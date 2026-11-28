@@ -107,6 +107,16 @@ describe('Public search controller', () => {
     expect(await controller.popular(request)).toEqual({ data: { queries: [] } });
   });
 
+  it('returns suggestions while a metric write is still pending', async () => {
+    const result = { data: { items: [], meta: { total: 0 } } };
+    const catalog = { searchPublicProducts: vi.fn().mockResolvedValue(result) };
+    const metric = vi.fn().mockReturnValue(new Promise<void>(() => undefined));
+    const controller = new SearchController(catalog as unknown as CatalogService, { enforce: vi.fn().mockResolvedValue(undefined) } as unknown as RateLimitService, { metric } as unknown as SearchAdminService);
+    const request = { ip: '127.0.0.1', socket: {} } as Parameters<SearchController['suggest']>[1];
+    await expect(controller.suggest({ q: 'لولا' } as Parameters<SearchController['suggest']>[0], request)).resolves.toBe(result);
+    expect(metric).toHaveBeenCalledWith('لولا', 0);
+  });
+
   it('records a click only when the product was in the verified suggestion list', async () => {
     const catalog = { searchPublicProducts: vi.fn().mockResolvedValue({ data: { items: [{ id: 'p1' }], meta: { total: 1 } } }) };
     const admin = { metric: vi.fn().mockResolvedValue(undefined) };
