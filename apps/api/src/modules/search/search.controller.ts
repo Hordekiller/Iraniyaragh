@@ -49,7 +49,9 @@ export class SearchController {
   async suggest(@Query() query: SearchQueryDto, @Req() request: Request) {
     await this.throttle(request);
     const result = await this.catalog.searchPublicProducts({ ...query, search: query.q, page: 1, perPage: 8, sortBy: 'relevance' });
-    await this.admin.metric(query.q,result.data.meta.total).catch(() => undefined);
+    // Analytics must not hold up the customer-facing autocomplete response.
+    // A failed metric is best effort and cannot change a successful search.
+    void this.admin.metric(query.q,result.data.meta.total).catch(() => undefined);
     return result;
   }
 
