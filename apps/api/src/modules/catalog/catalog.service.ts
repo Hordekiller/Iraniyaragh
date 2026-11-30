@@ -12,7 +12,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { ContentTooLargeError, rewriteDescriptionImages, sanitizeDescriptionFragment, type ResolvedContentImage } from '../content/content-sanitizer';
 import { widestRenditionProjection } from '../media/media-url';
 import { AuditLogService } from '../audit/audit-log.service';
-import type { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryCreateDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import type { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryCreateDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { SearchEngine } from '../search/search-engine.service';
 import { filteredCatalogSql } from './public-catalog-query';
 import { publicProductStockStatus } from './public-product-stock';
@@ -31,16 +31,23 @@ const PRODUCT_SORT_FIELDS = new Set(['name', 'createdAt', 'updatedAt', 'popular'
 const ORDER_DIRECTIONS = new Set(['asc', 'desc'] as const);
 
 type ImageFields = { imageAssetId?: string | null; imageAlt?: string | null; shopOrder?: number; shopFeatured?: boolean };
-type CategoryTreeNode = ImageFields & { id: string; name: string; slug: string; parentId: string | null; children: CategoryTreeNode[]; createdAt: string; updatedAt: string };
-type CategoryInput = ImageFields & { id: string; name: string; slug: string; parentId: string | null; createdAt: Date | string; updatedAt: Date | string; children?: CategoryInput[] };
-type BrandRow = { id: string; name: string; slug: string; _count: { products: number } };
-type CategoryRow = { id: string; name: string; slug: string; parentId: string | null; _count: { products: number } };
+type SeoMetadataRow = { seoTitle: string | null; seoDescription: string | null; seoFocusKeyword: string | null; seoOgTitle: string | null; seoOgDescription: string | null };
+type SeoEditorialRow = SeoMetadataRow & { seoIntro: string | null; seoBodyHtml?: string | null };
+function seoInput(input: SeoMetadataDto) {
+  const fields = ['seoTitle', 'seoDescription', 'seoFocusKeyword', 'seoOgTitle', 'seoOgDescription'] as const;
+  return Object.fromEntries(fields.filter(key => input[key] !== undefined).map(key => [key, input[key]?.trim() || null])) as Partial<SeoMetadataRow>;
+}
+function seoMetadata(row: SeoMetadataRow) { return { seoTitle: row.seoTitle, seoDescription: row.seoDescription, seoFocusKeyword: row.seoFocusKeyword, seoOgTitle: row.seoOgTitle, seoOgDescription: row.seoOgDescription }; }
+type CategoryTreeNode = ImageFields & SeoEditorialRow & { id: string; name: string; slug: string; parentId: string | null; children: CategoryTreeNode[]; createdAt: string; updatedAt: string };
+type CategoryInput = ImageFields & SeoEditorialRow & { id: string; name: string; slug: string; parentId: string | null; createdAt: Date | string; updatedAt: Date | string; children?: CategoryInput[] };
+type BrandRow = SeoMetadataRow & { id: string; name: string; slug: string; _count: { products: number } };
+type CategoryRow = SeoEditorialRow & { id: string; name: string; slug: string; parentId: string | null; _count: { products: number } };
 type VariantAttributeValueRow = { attributeId: string; optionId: string; attribute: { code: string; name: string }; option: { code: string; label: string } };
 type VariantRow = { id: string; sku: string; barcode: string | null; title: string | null; costPrice: bigint | null; salePrice: bigint; weightGrams: number | null; lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null; isActive: boolean; status?: string; version?: number; createdAt: Date; updatedAt: Date; attributeValues?: VariantAttributeValueRow[] };
 type ProductAttributeRow = { attributeId: string; isVariantAxis: boolean; isRequired: boolean; attribute: { code: string; name: string } };
 type PublicRenditionRow = { objectKey: string; format: string; width: number; height: number; purpose: string };
 type PublicMediaRow = { id: string; kind: string; role: string; position: number; altText: string | null; caption: string | null; width: number | null; height: number | null; renditions: PublicRenditionRow[] };
-type ProductDetailRow = { id: string; name: string; slug: string; description: string | null; status: ProductStatus; version: number; brandId: string | null; categoryId: string | null; createdAt: Date; updatedAt: Date; brand: BrandRow | null; category: CategoryRow | null; variants: VariantRow[]; attributes?: ProductAttributeRow[]; media?: PublicMediaRow[] };
+type ProductDetailRow = SeoMetadataRow & { id: string; name: string; slug: string; description: string | null; status: ProductStatus; version: number; brandId: string | null; categoryId: string | null; createdAt: Date; updatedAt: Date; brand: BrandRow | null; category: CategoryRow | null; variants: VariantRow[]; attributes?: ProductAttributeRow[]; media?: PublicMediaRow[] };
 type GenerationOption = { attributeId: string; attributeCode: string; attributeName: string; optionId: string; optionCode: string; optionLabel: string };
 type GenerationCombination = { signature: string; values: GenerationOption[] };
 type GenerationContext = { slug: string; status: ProductStatus; requiredAttributes: Array<{ attributeId: string; isRequired: boolean }>; axes: Array<{ id: string; code: string; name: string; options: GenerationOption[] }> };
@@ -280,10 +287,12 @@ export class CatalogService {
     }
     const sanitized = input.description === undefined ? undefined : this.sanitizeDescription(input.description, { images: 'drop' });
     const normalized = { ...input, name: input.name.trim(), description: sanitized?.html ?? undefined };
+    const metadata = seoInput(input);
     const idempotencyPayload = {
       name: normalized.name,
       slug: normalized.slug,
       description: normalized.description ?? null,
+      ...metadata,
       brandId: normalized.brandId ?? null,
       categoryId: normalized.categoryId ?? null,
       status: normalized.status ?? 'DRAFT',
@@ -303,7 +312,7 @@ export class CatalogService {
         const singleVariant = normalized.variants?.length === 1;
         const created = await this.mapPrismaError(tx.product.create({
           data: {
-            name: normalized.name, slug: normalized.slug, description: normalized.description, brandId: normalized.brandId, categoryId: normalized.categoryId,
+            name: normalized.name, slug: normalized.slug, description: normalized.description, brandId: normalized.brandId, categoryId: normalized.categoryId, ...metadata,
             status: statusToDb(normalized.status) ?? ProductStatus.DRAFT,
             variants: normalized.variants ? { create: normalized.variants.map(variant => ({ sku: variant.sku, barcode: variant.barcode, title: variant.title, costPrice: variant.costPrice ? BigInt(variant.costPrice.amount) : null, salePrice: BigInt(variant.salePrice.amount), weightGrams: variant.weightGrams, isActive: variant.isActive ?? true, skuKey: canonicalizeSku(variant.sku), combinationSignature: singleVariant ? EMPTY_AXIS_SIGNATURE : pendingCombinationSignature() })) } : undefined,
           }, include: this.productInclude(),
@@ -356,6 +365,24 @@ export class CatalogService {
         if (changed.count !== 1) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict', details: { expected: input.expectedVersion, actual: current.version } });
         const updated = await tx.product.findUniqueOrThrow({ where: { id }, include: this.adminProductInclude() });
         await this.audit.record({ actorId, action: 'catalog.product.description_updated', entityType: 'Product', entityId: id, requestId: getRequestId(), before: { version: current.version }, after: { version: updated.version, length: stored?.length ?? 0, sha256: stored ? createHash('sha256').update(stored, 'utf8').digest('hex') : null, mediaCount } }, tx);
+        return { response: { data: { product: this.productDetail(updated) } }, resourceType: 'Product', resourceId: id };
+      },
+    });
+  }
+
+  async updateProductSeo(actorId: string, idempotencyKey: string, id: string, input: ProductSeoUpdateDto): Promise<ProductDetailResponse> {
+    const metadata = seoInput(input);
+    if (!Object.keys(metadata).length) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'At least one SEO field is required.' });
+    return this.idempotency.run({
+      actorId, scope: `catalog.product.seo:${id}`, key: idempotencyKey, payload: { ...metadata, expectedVersion: input.expectedVersion },
+      execute: async tx => {
+        const current = await tx.product.findUnique({ where: { id }, select: { version: true } });
+        if (!current) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Product not found.' });
+        if (current.version !== input.expectedVersion) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict', details: { expected: input.expectedVersion, actual: current.version } });
+        const changed = await tx.product.updateMany({ where: { id, version: input.expectedVersion }, data: { ...metadata, version: { increment: 1 } } });
+        if (changed.count !== 1) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict' });
+        const updated = await tx.product.findUniqueOrThrow({ where: { id }, include: this.adminProductInclude() });
+        await this.audit.record({ actorId, action: 'catalog.product.seo_updated', entityType: 'Product', entityId: id, requestId: getRequestId(), before: { version: current.version }, after: { version: updated.version, fields: Object.keys(metadata) } }, tx);
         return { response: { data: { product: this.productDetail(updated) } }, resourceType: 'Product', resourceId: id };
       },
     });
@@ -579,36 +606,39 @@ export class CatalogService {
 
   async createBrand(actorId: string, idempotencyKey: string, input: BrandCreateDto): Promise<BrandResponse> {
     const normalized = { ...input, name: input.name.trim() };
+    const metadata = seoInput(input);
+    const intro = input.seoIntro === undefined ? {} : { seoIntro: input.seoIntro?.trim() || null };
     return this.idempotency.run({
       actorId, scope: 'catalog.brand.create', key: idempotencyKey, payload: normalized,
       execute: async tx => {
-      const created = await this.mapPrismaError(tx.brand.create({ data: { name: normalized.name, slug: normalized.slug, ...await this.imageInput(tx, input) }, include: { _count: { select: { products: true } } } }), 'Brand');
+      const created = await this.mapPrismaError(tx.brand.create({ data: { name: normalized.name, slug: normalized.slug, ...await this.imageInput(tx, input), ...metadata, ...intro }, include: { _count: { select: { products: true } } } }), 'Brand');
       await this.audit.record({ actorId, action: 'catalog.brand.created', entityType: 'Brand', entityId: created.id, requestId: getRequestId(), after: { name: created.name, slug: created.slug, ...this.imageMetadata(created) } }, tx);
-      return { response: { data: { brand: { id: created.id, name: created.name, slug: created.slug, productCount: created._count.products, ...this.imageMetadata(created) } } }, resourceType: 'Brand', resourceId: created.id };
+      return { response: { data: { brand: { id: created.id, name: created.name, slug: created.slug, productCount: created._count.products, ...this.imageMetadata(created), ...seoMetadata(created), seoIntro: created.seoIntro } } }, resourceType: 'Brand', resourceId: created.id };
       },
     });
   }
 
   async updateBrand(actorId: string, id: string, input: BrandUpdateDto): Promise<BrandResponse> {
     const brand = await this.mapPrismaError(this.prisma.$transaction(async tx => {
-      const updated = await tx.brand.update({ where: { id }, data: { ...(input.name ? { name: input.name.trim() } : {}), ...(input.slug ? { slug: input.slug } : {}), ...await this.imageInput(tx, input) }, include: { _count: { select: { products: true } } } });
+      const updated = await tx.brand.update({ where: { id }, data: { ...(input.name ? { name: input.name.trim() } : {}), ...(input.slug ? { slug: input.slug } : {}), ...await this.imageInput(tx, input), ...seoInput(input), ...(input.seoIntro === undefined ? {} : { seoIntro: input.seoIntro?.trim() || null }) }, include: { _count: { select: { products: true } } } });
       await this.audit.record({ actorId, action: 'catalog.brand.updated', entityType: 'Brand', entityId: id, requestId: getRequestId(), after: { name: updated.name, slug: updated.slug, ...this.imageMetadata(updated) } }, tx);
       return updated;
     }), 'Brand');
-    return { data: { brand: { id: brand.id, name: brand.name, slug: brand.slug, productCount: brand._count.products, ...this.imageMetadata(brand) } } };
+    return { data: { brand: { id: brand.id, name: brand.name, slug: brand.slug, productCount: brand._count.products, ...this.imageMetadata(brand), ...seoMetadata(brand), seoIntro: brand.seoIntro } } };
   }
 
   async listBrands(): Promise<BrandListResponse> {
     const brands = await this.prisma.brand.findMany({ orderBy: { name: 'asc' }, include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } });
-    return { data: { items: brands.map(brand => ({ id: brand.id, name: brand.name, slug: brand.slug, productCount: brand._count.products, ...this.imageMetadata(brand), image: this.imageProjection(brand.imageAsset) })) } };
+    return { data: { items: brands.map(brand => ({ id: brand.id, name: brand.name, slug: brand.slug, productCount: brand._count.products, ...this.imageMetadata(brand), ...seoMetadata(brand), seoIntro: brand.seoIntro, image: this.imageProjection(brand.imageAsset) })) } };
   }
 
   async createCategory(actorId: string, idempotencyKey: string, input: CategoryCreateDto): Promise<CategoryResponse> {
     const normalized = { ...input, name: input.name.trim() };
+    const editorial = this.categorySeoInput(input);
     return this.idempotency.run({
       actorId, scope: 'catalog.category.create', key: idempotencyKey, payload: normalized,
       execute: async tx => {
-      const created = await this.mapPrismaError(tx.category.create({ data: { name: normalized.name, slug: normalized.slug, parentId: normalized.parentId, ...await this.imageInput(tx, input) }, include: this.categoryInclude() }), 'Category');
+      const created = await this.mapPrismaError(tx.category.create({ data: { name: normalized.name, slug: normalized.slug, parentId: normalized.parentId, ...await this.imageInput(tx, input), ...editorial }, include: this.categoryInclude() }), 'Category');
       await this.audit.record({ actorId, action: 'catalog.category.created', entityType: 'Category', entityId: created.id, requestId: getRequestId(), after: { name: created.name, slug: created.slug, ...this.imageMetadata(created) } }, tx);
       return { response: { data: { category: this.categoryNode(created) } }, resourceType: 'Category', resourceId: created.id };
       },
@@ -622,7 +652,7 @@ export class CatalogService {
       if (input.parentId !== undefined && input.parentId !== null) {
         await this.assertCategoryParentDoesNotCreateCycle(tx, id, input.parentId);
       }
-      const updated = await tx.category.update({ where: { id }, data: { ...(input.name ? { name: input.name.trim() } : {}), ...(input.slug ? { slug: input.slug } : {}), ...(input.parentId !== undefined ? { parentId: input.parentId } : {}), ...await this.imageInput(tx, input) }, include: this.categoryInclude() });
+      const updated = await tx.category.update({ where: { id }, data: { ...(input.name ? { name: input.name.trim() } : {}), ...(input.slug ? { slug: input.slug } : {}), ...(input.parentId !== undefined ? { parentId: input.parentId } : {}), ...await this.imageInput(tx, input), ...this.categorySeoInput(input) }, include: this.categoryInclude() });
       await this.audit.record({ actorId, action: 'catalog.category.updated', entityType: 'Category', entityId: id, requestId: getRequestId(), after: { name: updated.name, slug: updated.slug, ...this.imageMetadata(updated) } }, tx);
       return updated;
     }), 'Category');
@@ -645,7 +675,13 @@ export class CatalogService {
       remainingChildren.set(parent, remaining);
       if (remaining === 0) ready.push(parent);
     }
-    return { data: { items: categories.map(category => ({ id: category.id, name: category.name, slug: category.slug, parentId: category.parentId, productCount: counts.get(category.id)!, ...this.imageMetadata(category), image: this.imageProjection(category.imageAsset) })) } };
+    return { data: { items: categories.map(category => ({ id: category.id, name: category.name, slug: category.slug, parentId: category.parentId, productCount: counts.get(category.id)!, ...this.imageMetadata(category), ...seoMetadata(category), seoIntro: category.seoIntro, image: this.imageProjection(category.imageAsset) })) } };
+  }
+
+  async getCategorySeo(slug: string) {
+    const category = await this.prisma.category.findUnique({ where: { slug }, select: { seoTitle: true, seoDescription: true, seoOgTitle: true, seoOgDescription: true, seoIntro: true, seoBodyHtml: true, seoFaq: true } });
+    if (!category) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category not found.' });
+    return { data: { ...category, seoBodyHtml: category.seoBodyHtml === null ? null : this.sanitizeDescription(category.seoBodyHtml, { images: 'drop' }).html } };
   }
 
   async categoryFilters(categoryId: string) {
@@ -671,12 +707,22 @@ export class CatalogService {
 
   async categoryTree(): Promise<CategoryTreeResponse> {
     const rows = await this.prisma.category.findMany({ orderBy: { name: 'asc' }, include: { children: true } });
-    const nodes = new Map<string, CategoryTreeNode>(rows.map(row => [row.id, { ...this.imageMetadata(row), id: row.id, name: row.name, slug: row.slug, parentId: row.parentId, children: [], createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() }]));
+    const nodes = new Map<string, CategoryTreeNode>(rows.map(row => [row.id, { ...this.imageMetadata(row), ...seoMetadata(row), seoIntro: row.seoIntro, id: row.id, name: row.name, slug: row.slug, parentId: row.parentId, children: [], createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() }]));
     for (const node of nodes.values()) if (node.parentId && nodes.has(node.parentId)) nodes.get(node.parentId)!.children.push(node);
     return { data: { tree: [...nodes.values()].filter(node => node.parentId === null) } };
   }
 
   private imageMetadata(row: ImageFields) { return { imageAssetId: row.imageAssetId ?? null, imageAlt: row.imageAlt ?? null, shopOrder: row.shopOrder ?? 0, shopFeatured: row.shopFeatured ?? false }; }
+  private categorySeoInput(input: CategoryCreateDto | CategoryUpdateDto) {
+    const faq = input.seoFaq?.map(entry => ({ question: entry.question.trim(), answer: entry.answer.trim() }));
+    if (faq && (faq.some(entry => entry.question.length < 5 || entry.answer.length < 10) || new Set(faq.map(entry => entry.question.normalize('NFKC').replace(/[يى]/gu, 'ی').replace(/ك/gu, 'ک').toLocaleLowerCase('fa-IR'))).size !== faq.length)) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Category FAQ entries must be meaningful and questions unique.' });
+    return {
+      ...seoInput(input),
+      ...(input.seoIntro === undefined ? {} : { seoIntro: input.seoIntro?.trim() || null }),
+      ...(input.seoBodyHtml === undefined ? {} : { seoBodyHtml: input.seoBodyHtml === null ? null : this.sanitizeDescription(input.seoBodyHtml, { images: 'drop' }).html }),
+      ...(faq === undefined ? {} : { seoFaq: faq }),
+    };
+  }
   private imageProjection(asset: { state: string; renditions: PublicRenditionRow[] } | null | undefined) {
     return asset?.state === 'READY' ? widestRenditionProjection(this.config?.get('PUBLIC_MEDIA_ORIGIN', { infer: true }) ?? 'http://localhost:9000/products', asset.renditions) : null;
   }
@@ -693,12 +739,27 @@ export class CatalogService {
   private adminProductInclude() { return { brand: { include: { _count: { select: { products: true } } } }, category: { include: { _count: { select: { products: true } } } }, media: { where: { state: 'READY' as const, kind: 'IMAGE' as const }, orderBy: { position: 'asc' as const }, include: { renditions: true } }, attributes: { include: { attribute: { select: { code: true, name: true } } }, orderBy: { attribute: { code: 'asc' as const } } }, variants: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] as Prisma.ProductVariantOrderByWithRelationInput[], include: { attributeValues: { include: { attribute: { select: { code: true, name: true } }, option: { select: { code: true, label: true } } } } } } } as const; }
   private publicImageMediaFilter() { return { state: 'READY' as const, kind: 'IMAGE' as const, altText: { not: null }, width: { not: null }, height: { not: null } } as const; }
   private publicListMediaInclude() { return { variants: { where: { isActive: true, status: 'ACTIVE' as const }, orderBy: [{ salePrice: 'asc' }, { id: 'asc' }] as Prisma.ProductVariantOrderByWithRelationInput[], select: { salePrice: true, priceRecords: { where: { effectiveAt: { lte: new Date() } }, orderBy: [{ effectiveAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }] as Prisma.VariantPriceRecordOrderByWithRelationInput[], take: 2, select: { salePrice: true } }, inventory: { select: { available: true } } } }, media: { where: { ...this.publicImageMediaFilter(), role: 'PRIMARY' as const }, take: 1, include: { renditions: { where: { purpose: 'CARD' }, orderBy: { format: 'asc' as const } } } } } as const; }
-  private publicProductInclude() { return { brand: { include: { _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } }, category: { include: { _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } }, attributes: { include: { attribute: { select: { code: true, name: true } } } }, variants: { where: { isActive: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] as Prisma.ProductVariantOrderByWithRelationInput[], include: { attributeValues: { include: { attribute: { select: { code: true, name: true } }, option: { select: { code: true, label: true } } } } } }, media: { where: this.publicImageMediaFilter(), orderBy: { position: 'asc' as const }, include: { renditions: { orderBy: { width: 'asc' as const } } } } } as const; }
+  private publicProductInclude() {
+    return {
+      brand: { include: { _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } },
+      category: { include: { _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } },
+      attributes: { include: { attribute: { select: { code: true, name: true } } } },
+      variants: {
+        where: { isActive: true, status: 'ACTIVE' as const },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] as Prisma.ProductVariantOrderByWithRelationInput[],
+        include: { attributeValues: { include: {
+          attribute: { select: { code: true, name: true } },
+          option: { select: { code: true, label: true } },
+        } } },
+      },
+      media: { where: this.publicImageMediaFilter(), orderBy: { position: 'asc' as const }, include: { renditions: { orderBy: { width: 'asc' as const } } } },
+    } as const;
+  }
   private categoryInclude() { return { children: true } as const; }
-  private productListItem(row: { id: string; name: string; slug: string; status: ProductStatus; brandId: string | null; categoryId: string | null; createdAt: Date; updatedAt: Date; media?: PublicMediaRow[]; variants?: Array<{ salePrice: bigint; priceRecords?: Array<{salePrice: bigint}>; inventory?: Array<{ available: number }> }> }) { const prices = row.variants?.map(variant => variant.salePrice) ?? []; const startingPrice = prices.length ? { amount: prices.reduce((lowest, price) => price < lowest ? price : lowest, prices[0]!).toString(), currency: 'IRR' as const } : null; const lowest = row.variants?.reduce((a, b) => b.salePrice < a.salePrice ? b : a, row.variants[0]!); const history = lowest?.priceRecords; const previousPrice = history?.length === 2 && history[0]!.salePrice === lowest?.salePrice && history[1]!.salePrice > lowest.salePrice ? { amount: history[1]!.salePrice.toString(), currency: 'IRR' as const } : null; const primary = row.media && row.media[0] && row.media[0].kind === 'IMAGE' && row.media[0].altText !== null && row.media[0].width !== null && row.media[0].height !== null ? this.publicImage(row.media[0]) : null; return { id: row.id, name: row.name, slug: row.slug, status: statusToApi(row.status), brandId: row.brandId, categoryId: row.categoryId, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), ...(row.media ? { primaryMedia: primary } : {}), ...(row.variants ? { startingPrice, previousPrice } : {}), ...(row.variants?.every(variant => variant.inventory !== undefined) ? { stockStatus: publicProductStockStatus(row.variants.map(variant => variant.inventory!)) } : {}) }; }
-  private categoryNode(row: CategoryInput): CategoryTreeNode { return { ...this.imageMetadata(row), id: row.id, name: row.name, slug: row.slug, parentId: row.parentId, children: (row.children ?? []).map(child => this.categoryNode(child)), createdAt: new Date(row.createdAt).toISOString(), updatedAt: new Date(row.updatedAt).toISOString() }; }
-  private productDetail(row: ProductDetailRow) { return { ...this.productListItem(row), version: row.version, description: this.descriptionProjection(row.description, row.media), brand: row.brand ? { id: row.brand.id, name: row.brand.name, slug: row.brand.slug, productCount: row.brand._count.products } : null, category: row.category ? { id: row.category.id, name: row.category.name, slug: row.category.slug, parentId: row.category.parentId, productCount: row.category._count.products } : null, attributes: row.attributes?.map(attribute => ({ attributeCode: attribute.attribute.code, attributeName: attribute.attribute.name, isVariantAxis: attribute.isVariantAxis, isRequired: attribute.isRequired })), variants: row.variants.map(variant => this.productVariantPrivateDetail(variant, row.attributes)) }; }
-  private productDetailPublic(row: ProductDetailRow) { return { ...this.productListItem(row), description: this.descriptionProjection(row.description, row.media), brand: row.brand ? { id: row.brand.id, name: row.brand.name, slug: row.brand.slug, productCount: row.brand._count.products } : null, category: row.category ? { id: row.category.id, name: row.category.name, slug: row.category.slug, parentId: row.category.parentId, productCount: row.category._count.products } : null, variants: row.variants.map(variant => this.productVariantPublic(variant, row.attributes)), media: (row.media ?? []).filter(media => media.kind === 'IMAGE').map(media => this.publicImage(media)) }; }
+  private productListItem(row: { id: string; name: string; slug: string; status: ProductStatus; brandId: string | null; categoryId: string | null; createdAt: Date; updatedAt: Date; media?: PublicMediaRow[]; variants?: Array<{ salePrice: bigint; priceRecords?: Array<{salePrice: bigint}>; inventory?: Array<{ available: number }> }> }) { const prices = row.variants?.map(variant => variant.salePrice) ?? []; const startingPrice = prices.length ? { amount: prices.reduce((lowest, price) => price < lowest ? price : lowest, prices[0]!).toString(), currency: 'IRR' as const } : null; const isStartingPrice = prices.length > 1 && prices.some(price => price !== prices[0]); const lowest = row.variants?.reduce((a, b) => b.salePrice < a.salePrice ? b : a, row.variants[0]!); const history = lowest?.priceRecords; const previousPrice = history?.length === 2 && history[0]!.salePrice === lowest?.salePrice && history[1]!.salePrice > lowest.salePrice ? { amount: history[1]!.salePrice.toString(), currency: 'IRR' as const } : null; const primary = row.media && row.media[0] && row.media[0].kind === 'IMAGE' && row.media[0].altText !== null && row.media[0].width !== null && row.media[0].height !== null ? this.publicImage(row.media[0]) : null; return { id: row.id, name: row.name, slug: row.slug, status: statusToApi(row.status), brandId: row.brandId, categoryId: row.categoryId, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), ...(row.media ? { primaryMedia: primary } : {}), ...(row.variants ? { startingPrice, isStartingPrice, previousPrice } : {}), ...(row.variants?.every(variant => variant.inventory !== undefined) ? { stockStatus: publicProductStockStatus(row.variants.map(variant => variant.inventory!)) } : {}) }; }
+  private categoryNode(row: CategoryInput): CategoryTreeNode { return { ...this.imageMetadata(row), ...seoMetadata(row), seoIntro: row.seoIntro, seoBodyHtml: row.seoBodyHtml, id: row.id, name: row.name, slug: row.slug, parentId: row.parentId, children: (row.children ?? []).map(child => this.categoryNode(child)), createdAt: new Date(row.createdAt).toISOString(), updatedAt: new Date(row.updatedAt).toISOString() }; }
+  private productDetail(row: ProductDetailRow) { return { ...this.productListItem(row), ...seoMetadata(row), version: row.version, description: this.descriptionProjection(row.description, row.media), brand: row.brand ? { id: row.brand.id, name: row.brand.name, slug: row.brand.slug, productCount: row.brand._count.products } : null, category: row.category ? { id: row.category.id, name: row.category.name, slug: row.category.slug, parentId: row.category.parentId, productCount: row.category._count.products } : null, attributes: row.attributes?.map(attribute => ({ attributeCode: attribute.attribute.code, attributeName: attribute.attribute.name, isVariantAxis: attribute.isVariantAxis, isRequired: attribute.isRequired })), variants: row.variants.map(variant => this.productVariantPrivateDetail(variant, row.attributes)) }; }
+  private productDetailPublic(row: ProductDetailRow) { return { ...this.productListItem(row), ...seoMetadata(row), description: this.descriptionProjection(row.description, row.media), brand: row.brand ? { id: row.brand.id, name: row.brand.name, slug: row.brand.slug, productCount: row.brand._count.products } : null, category: row.category ? { id: row.category.id, name: row.category.name, slug: row.category.slug, parentId: row.category.parentId, productCount: row.category._count.products } : null, variants: row.variants.map(variant => this.productVariantPublic(variant, row.attributes)), media: (row.media ?? []).filter(media => media.kind === 'IMAGE').map(media => this.publicImage(media)) }; }
   private publicImage(media: PublicMediaRow): PublicProductMediaImage {
     if (media.kind !== 'IMAGE' || media.width === null || media.height === null || media.altText === null) throw new Error('Invalid ready public image projection.');
     return { id: media.id, kind: 'IMAGE', position: media.position, role: media.role as PublicProductMediaImage['role'], alt: media.altText, caption: media.caption, width: media.width, height: media.height, sources: media.renditions.map(rendition => ({ url: `${this.mediaOrigin().replace(/\/$/u, '')}/${rendition.objectKey.split('/').map(encodeURIComponent).join('/')}`, width: rendition.width, height: rendition.height, type: rendition.format === 'jpeg' ? 'image/jpeg' : `image/${rendition.format}` })) };

@@ -558,6 +558,12 @@ model Brand {
   imageAlt String? @db.VarChar(200)
   shopOrder Int @default(0)
   shopFeatured Boolean @default(false)
+  seoTitle String? @db.VarChar(90)
+  seoDescription String? @db.VarChar(250)
+  seoFocusKeyword String? @db.VarChar(120)
+  seoOgTitle String? @db.VarChar(90)
+  seoOgDescription String? @db.VarChar(250)
+  seoIntro String? @db.VarChar(1000)
   id        String    @id @default(cuid())
   name      String
   slug      String    @unique
@@ -573,6 +579,14 @@ model Category {
   imageAlt String? @db.VarChar(200)
   shopOrder Int @default(0)
   shopFeatured Boolean @default(false)
+  seoTitle String? @db.VarChar(90)
+  seoDescription String? @db.VarChar(250)
+  seoFocusKeyword String? @db.VarChar(120)
+  seoOgTitle String? @db.VarChar(90)
+  seoOgDescription String? @db.VarChar(250)
+  seoIntro String? @db.VarChar(1000)
+  seoBodyHtml String?
+  seoFaq Json @default("[]")
   id        String     @id @default(cuid())
   name      String
   slug      String     @unique
@@ -591,6 +605,11 @@ model Product {
   name        String
   slug        String                          @unique
   description String?
+  seoTitle String? @db.VarChar(90)
+  seoDescription String? @db.VarChar(250)
+  seoFocusKeyword String? @db.VarChar(120)
+  seoOgTitle String? @db.VarChar(90)
+  seoOgDescription String? @db.VarChar(250)
   status      ProductStatus                   @default(DRAFT)
   version     Int                             @default(1)
   brandId     String?
@@ -607,6 +626,22 @@ model Product {
   @@index([status, brandId, createdAt, id])
 }
 
+/// Approved metadata overrides for a fixed set of public routes. Canonical and
+/// indexability remain route-owned and cannot be changed through this table.
+model SeoPage {
+  key String @id @db.VarChar(60)
+  seoImageAssetId String?
+  seoImageAsset ProductMedia? @relation("SeoPageShareImage", fields: [seoImageAssetId], references: [id], onDelete: Restrict)
+  seoTitle String? @db.VarChar(90)
+  seoDescription String? @db.VarChar(250)
+  seoFocusKeyword String? @db.VarChar(120)
+  seoOgTitle String? @db.VarChar(90)
+  seoOgDescription String? @db.VarChar(250)
+  version Int @default(1)
+  updatedAt DateTime @updatedAt
+  @@index([seoImageAssetId])
+}
+
 model ProductMedia {
   assetScope String @default("PRODUCT") @db.VarChar(16)
   categoryImages Category[] @relation("CategoryImage")
@@ -614,6 +649,7 @@ model ProductMedia {
   shopReferences ShopAssetReference[]
   doorModels       DoorModel[]
   blogPostCovers   BlogPost[]
+  seoPageImages    SeoPage[] @relation("SeoPageShareImage")
   id               String                  @id @default(cuid())
   productId        String?
   product          Product?                @relation(fields: [productId], references: [id], onDelete: Restrict)

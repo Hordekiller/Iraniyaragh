@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Box, Button, Chip, IconButton, Stack, Typography } from '@mui/material';
 import { ArrowRight, Edit, Lock, Plus } from 'lucide-react';
@@ -25,6 +25,7 @@ export function BrandsView() {
   const [reloadKey, setReloadKey] = useState(0);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<BrandSummary | null>(null);
+  const openedFromLink = useRef(false);
 
   useEffect(() => {
     if (!canRead) return;
@@ -42,6 +43,13 @@ export function BrandsView() {
       });
     return () => controller.abort();
   }, [canRead, reloadKey]);
+
+  useEffect(() => {
+    if (loading || !canWrite || openedFromLink.current) return;
+    const id = new URLSearchParams(window.location.search).get('edit');
+    const target = brands.find(item => item.id === id);
+    if (target) { openedFromLink.current = true; setEditing(target); setDialogOpen(true); }
+  }, [loading, canWrite, brands]);
 
   const total = useMemo(() => brands.length, [brands]);
 

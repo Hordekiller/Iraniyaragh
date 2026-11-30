@@ -6,14 +6,15 @@ import { HeroSlider, HomeBanners } from '../../components/shop/ShopMedia'
 import type { CatalogQuery } from '../../services/catalog/types'
 import { RecentlyViewed } from '../../components/shop/RecentlyViewed'
 import { brands, categories, shopConfig } from '../../server/catalog'
-import { metadataFor, type SearchParams } from '../../server/policy'
+import { type SearchParams } from '../../server/policy'
+import { pageMetadata } from '../../server/seo-pages'
 import { JsonLd, breadcrumb } from '../../server/structured-data'
 import { ROUTES } from '../../lib/routes'
 
 type Props = { searchParams: Promise<SearchParams> }
 export async function generateMetadata({ searchParams }: Props) {
   // The main shop is discoverable; query variants remain outside the index.
-  return metadataFor({ title: 'فروشگاه ابزار و یراق‌آلات', description: 'دسته‌بندی‌ها، تازه‌ترین کالاها و پرفروش‌های واقعی ایرانی یراق را ببینید و از کاتالوگ کامل خرید کنید.', path: ROUTES.shop, indexable: Object.keys(await searchParams).length === 0 })
+  return pageMetadata('shop', { title: 'فروشگاه ابزار و یراق‌آلات', description: 'دسته‌بندی‌ها، تازه‌ترین کالاها و پرفروش‌های واقعی ایرانی یراق را ببینید و از کاتالوگ کامل خرید کنید.', path: ROUTES.shop, indexable: Object.keys(await searchParams).length === 0 })
 }
 
 export default async function ShopPage() {

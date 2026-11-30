@@ -2,13 +2,14 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi } from 'vitest';
 import type { CategorySummary } from '@iranyaragh/contracts';
 import { ApiClientError } from '@/lib/api/client';
-import { createCategory, updateCategory } from '@/lib/catalog/catalog-api';
+import { createCategory, getCategorySeo, updateCategory } from '@/lib/catalog/catalog-api';
 import { FeedbackProvider } from '@/components/ui/FeedbackProvider';
 import { CategoryDialog } from '../CategoryDialog';
 
 vi.mock('@/lib/catalog/catalog-api', () => ({
   createCategory: vi.fn(),
   updateCategory: vi.fn(),
+  getCategorySeo: vi.fn(async () => ({ seoBodyHtml: null, seoFaq: [] })),
   createIdempotencyKey: (prefix: string) => `${prefix}-test-key`,
 }));
 
@@ -17,6 +18,7 @@ const categories: CategorySummary[] = [
   { id: 'c2', name: 'قفل‌ها', slug: 'locks', parentId: null, productCount: 5 },
 ];
 const imageFields = { imageAssetId: null, imageAlt: '', shopOrder: 0, shopFeatured: false };
+const seoFields = { seoTitle: null, seoDescription: null, seoFocusKeyword: null, seoOgTitle: null, seoOgDescription: null, seoIntro: '', seoBodyHtml: '', seoFaq: [] };
 
 function renderDialog(props: Partial<React.ComponentProps<typeof CategoryDialog>> = {}) {
   const onClose = vi.fn();
@@ -38,7 +40,7 @@ describe('CategoryDialog', () => {
     fireEvent.change(screen.getByLabelText(/شناسهٔ یکتا/), { target: { value: 'doors' } });
     fireEvent.click(screen.getByRole('button', { name: 'ساخت دسته‌بندی' }));
 
-    await waitFor(() => expect(createCategory).toHaveBeenCalledWith({ ...imageFields, name: 'درب‌ها', slug: 'doors' }, expect.any(String)));
+    await waitFor(() => expect(createCategory).toHaveBeenCalledWith({ ...imageFields, ...seoFields, name: 'درب‌ها', slug: 'doors' }, expect.any(String)));
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -56,6 +58,7 @@ describe('CategoryDialog', () => {
     await waitFor(() =>
       expect(createCategory).toHaveBeenCalledWith({
         ...imageFields,
+        ...seoFields,
         name: 'قفل دستگیره‌ای',
         slug: 'handle-locks',
         parentId: 'c2',
@@ -66,6 +69,7 @@ describe('CategoryDialog', () => {
 
   it('excludes the edited category from its own parent picker', async () => {
     renderDialog({ category: categories[1] });
+    await waitFor(() => expect(getCategorySeo).toHaveBeenCalledWith('locks', expect.any(AbortSignal)));
     expect(screen.getByText('ویرایش دسته‌بندی')).toBeInTheDocument();
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'دستهٔ والد' }));
@@ -76,6 +80,7 @@ describe('CategoryDialog', () => {
   it('submits an update with parent cleared to null', async () => {
     vi.mocked(updateCategory).mockResolvedValue({ category: categories[1] } as never);
     renderDialog({ category: { ...categories[1], parentId: 'c1' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'ذخیرهٔ تغییرات' })).toBeEnabled());
 
     fireEvent.change(screen.getByLabelText(/شناسهٔ یکتا/), { target: { value: 'locks-v2' } });
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'دستهٔ والد' }));
@@ -83,7 +88,7 @@ describe('CategoryDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ تغییرات' }));
 
     await waitFor(() =>
-      expect(updateCategory).toHaveBeenCalledWith('c2', { ...imageFields, name: 'قفل‌ها', slug: 'locks-v2', parentId: null }),
+      expect(updateCategory).toHaveBeenCalledWith('c2', { ...imageFields, ...seoFields, name: 'قفل‌ها', slug: 'locks-v2', parentId: null }),
     );
   });
 

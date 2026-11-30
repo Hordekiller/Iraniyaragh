@@ -54,7 +54,44 @@ export type CatalogImageFields = {
 };
 export type CatalogImageInput = Omit<CatalogImageFields, 'image'>;
 
-export type CategoryNode = CatalogImageFields & {
+/** Optional reviewed overrides. Null clears an override and restores generated metadata. */
+export type SeoMetadataFields = {
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  seoFocusKeyword?: string | null;
+  seoOgTitle?: string | null;
+  seoOgDescription?: string | null;
+};
+export type SeoEditorialFields = SeoMetadataFields & {
+  seoIntro?: string | null;
+  seoBodyHtml?: string | null;
+  seoFaq?: Array<{ question: string; answer: string }>;
+};
+export type SeoPageRecord = Required<SeoMetadataFields> & { key: string; version: number; updatedAt: string | null; seoImageAssetId: string | null };
+export type SeoPageListResponse = ApiSuccess<{ items: SeoPageRecord[] }>;
+export type SeoPageResponse = ApiSuccess<{ page: SeoPageRecord }>;
+export type SeoAuditKind = 'products' | 'categories' | 'brands' | 'blog';
+export type SeoAuditIssue = 'automatic_title' | 'automatic_description' | 'missing_content' | 'missing_alt' | 'duplicate_title' | 'duplicate_description';
+export type SeoAuditResponse = ApiSuccess<{
+  kind: SeoAuditKind;
+  issue: SeoAuditIssue;
+  items: Array<{ id: string; name: string; slug: string; titleSource: 'manual' | 'automatic'; descriptionSource: 'manual' | 'automatic' }>;
+  counts: Record<SeoAuditIssue, number | null>;
+  meta: { page: number; perPage: number; total: number; pages: number };
+  checkedAt: string;
+  source: 'database';
+}>;
+export type SeoBulkKind = 'products' | 'categories' | 'brands';
+export type SeoBulkMode = 'generate' | 'reset';
+export type SeoBulkField = 'seoTitle' | 'seoDescription';
+export type SeoBulkInput = { kind: SeoBulkKind; mode: SeoBulkMode; ids: string[]; fields: SeoBulkField[] };
+export type SeoBulkPreviewResponse = ApiSuccess<SeoBulkInput & { proposals: Array<{
+  id: string; name: string; slug: string; seoTitle: string | null; seoDescription: string | null;
+  nextTitle: string | null; nextDescription: string | null; changedFields: SeoBulkField[];
+}>; previewDigest: string; changedCount: number }>;
+export type SeoBulkApplyResponse = ApiSuccess<{ appliedCount: number; previewDigest: string }>;
+
+export type CategoryNode = CatalogImageFields & SeoEditorialFields & {
   id: string;
   name: string;
   slug: string;
@@ -66,7 +103,7 @@ export type CategoryNode = CatalogImageFields & {
 
 export type CategoryTreeResponse = ApiSuccess<{ tree: CategoryNode[] }>;
 
-export type CategorySummary = CatalogImageFields & {
+export type CategorySummary = CatalogImageFields & SeoEditorialFields & {
   id: string;
   name: string;
   slug: string;
@@ -76,13 +113,13 @@ export type CategorySummary = CatalogImageFields & {
 
 export type CategoryListResponse = ApiSuccess<{ items: CategorySummary[] }>;
 
-export type CategoryCreateRequest = CatalogImageInput & {
+export type CategoryCreateRequest = CatalogImageInput & SeoEditorialFields & {
   name: string;
   slug: string;
   parentId?: string;
 };
 
-export type CategoryUpdateRequest = CatalogImageInput & {
+export type CategoryUpdateRequest = CatalogImageInput & SeoEditorialFields & {
   name?: string;
   slug?: string;
   parentId?: string | null;
@@ -90,7 +127,7 @@ export type CategoryUpdateRequest = CatalogImageInput & {
 
 export type CategoryResponse = ApiSuccess<{ category: CategoryNode }>;
 
-export type BrandSummary = CatalogImageFields & {
+export type BrandSummary = CatalogImageFields & SeoMetadataFields & { seoIntro?: string | null } & {
   id: string;
   name: string;
   slug: string;
@@ -99,12 +136,12 @@ export type BrandSummary = CatalogImageFields & {
 
 export type BrandListResponse = ApiSuccess<{ items: BrandSummary[] }>;
 
-export type BrandCreateRequest = CatalogImageInput & {
+export type BrandCreateRequest = CatalogImageInput & SeoMetadataFields & { seoIntro?: string | null } & {
   name: string;
   slug: string;
 };
 
-export type BrandUpdateRequest = CatalogImageInput & {
+export type BrandUpdateRequest = CatalogImageInput & SeoMetadataFields & { seoIntro?: string | null } & {
   name?: string;
   slug?: string;
 };
@@ -124,7 +161,7 @@ export type ProductVariantPayload = {
   attributeValues?: VariantAttributeValuePayload[];
 };
 
-export type ProductPayload = {
+export type ProductPayload = SeoMetadataFields & {
   name: string;
   slug: string;
   description?: string;
@@ -154,6 +191,8 @@ export type ProductDescriptionUpdateRequest = {
   expectedVersion: number;
 };
 
+export type ProductSeoUpdateRequest = SeoMetadataFields & { expectedVersion: number };
+
 export type ProductListItem = {
   id: string;
   name: string;
@@ -166,6 +205,8 @@ export type ProductListItem = {
   primaryMedia?: PublicProductMediaImage | null;
   /** Lowest active-variant sale price, in IRR. Public catalog read model. */
   startingPrice?: Money | null;
+  /** True only when active sellable variants have different sale prices. */
+  isStartingPrice?: boolean;
   previousPrice?: Money | null;
   /** Public status only; warehouse quantities are never exposed. */
   stockStatus?: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
@@ -212,7 +253,7 @@ export type ProductAttributeConfiguration = {
   isRequired: boolean;
 };
 
-export type ProductDetail = ProductListItem & {
+export type ProductDetail = ProductListItem & SeoMetadataFields & {
   description: string | null;
   brand: BrandSummary | null;
   category: CategorySummary | null;
@@ -228,7 +269,7 @@ export type ProductVariantPublic = Omit<
   'barcode' | 'costPrice'
 >;
 
-export type ProductDetailPublic = ProductListItem & {
+export type ProductDetailPublic = ProductListItem & SeoMetadataFields & {
   description: string | null;
   brand: BrandSummary | null;
   category: CategorySummary | null;

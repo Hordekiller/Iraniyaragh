@@ -82,6 +82,7 @@ export function ProductCard({ product, variant = 'default' }: { product: Catalog
   const href = ROUTES.product(product.slug)
   const shop = variant === 'shop'
   const fallbackPurchase = product.variants.length === 0
+  const shownPrice = product.priceAvailable === false ? 'قیمت در دسترس نیست' : `${product.isStartingPrice ? 'از ' : ''}${formatToman(product.price.amount)}`
 
   return (
     <article data-shop-product={product.id} className={`group flex h-full min-w-0 flex-col overflow-hidden rounded-[20px] border bg-white transition hover:shadow-lg motion-reduce:transition-none ${variant === 'offer' ? 'border-orange-200 hover:border-orange-300' : 'border-slate-100 hover:border-slate-200'}`}>
@@ -105,18 +106,18 @@ export function ProductCard({ product, variant = 'default' }: { product: Catalog
 
         {shop ? (
           <div className="mt-auto flex min-h-12 items-center justify-between gap-1 rounded-xl bg-orange-50 p-1.5 lg:hidden">
-            <span className="min-w-0 text-[12px] font-black text-slate-900">{product.priceAvailable === false ? 'قیمت در دسترس نیست' : <>{formatToman(product.price.amount)}</>}</span>
+            <span className="min-w-0 text-[12px] font-black text-slate-900">{shownPrice}</span>
             <Link to={href} aria-label={`مشاهده ${product.name}`} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#FF4D00] text-white hover:bg-[#C2410C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2"><Store size={20} aria-hidden="true" /></Link>
           </div>
         ) : (
           <div className="flex flex-1 flex-col lg:hidden">
             <div className={`mt-2 flex items-center justify-center gap-1 text-[10px] font-bold ${STOCK_CLASS[product.stockStatus].split(' ').find(c => c.startsWith('text-'))}`}><span className={`size-2 rounded-full ${soldOut || product.stockStatus === 'UNKNOWN' ? 'bg-slate-400' : product.stockStatus === 'LOW_STOCK' ? 'bg-amber-500' : 'bg-emerald-600'}`} aria-hidden="true" />{STOCK_LABEL[product.stockStatus]}</div>
-            <div className="mt-2 text-center"><strong className="block text-[15px] font-black text-slate-900">{product.priceAvailable === false ? 'قیمت در دسترس نیست' : formatToman(product.price.amount)}</strong>{oldToman != null && <span className="text-xs text-slate-500 line-through">{formatToman(oldToman)}</span>}</div>
+            <div className="mt-2 text-center"><strong className="block text-[15px] font-black text-slate-900">{shownPrice}</strong>{oldToman != null && <span className="text-xs text-slate-500 line-through">{formatToman(oldToman)}</span>}</div>
             {fallbackPurchase ? <div className="mt-auto pt-2"><Link to={href} className="flex min-h-11 items-center justify-center rounded-xl bg-[#FF4D00] px-2 text-center text-[11px] font-black text-white hover:bg-[#C2410C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">مشاهده محصول</Link></div> : <PurchaseButtons product={product} />}
           </div>
         )}
 
-        <div className="hidden lg:flex lg:flex-1 lg:flex-col"><div className="mt-3 mb-3 flex items-baseline gap-1.5"><span className="text-[15px] font-black text-slate-900">{product.priceAvailable === false ? 'قیمت در دسترس نیست' : formatToman(product.price.amount)}</span></div>{oldToman != null && <div className="text-xs text-slate-600 line-through">{formatToman(oldToman)}</div>}<div className={`mt-auto inline-flex self-start rounded-full border px-2.5 py-1 text-[11px] font-bold ${STOCK_CLASS[product.stockStatus]}`}>{STOCK_LABEL[product.stockStatus]}</div></div>
+        <div className="hidden lg:flex lg:flex-1 lg:flex-col"><div className="mt-3 mb-3 flex items-baseline gap-1.5"><span className="text-[15px] font-black text-slate-900">{shownPrice}</span></div>{oldToman != null && <div className="text-xs text-slate-600 line-through">{formatToman(oldToman)}</div>}<div className={`mt-auto inline-flex self-start rounded-full border px-2.5 py-1 text-[11px] font-bold ${STOCK_CLASS[product.stockStatus]}`}>{STOCK_LABEL[product.stockStatus]}</div></div>
       </div>
     </article>
   )

@@ -1,7 +1,8 @@
 import 'reflect-metadata';
 import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
 import { describe, expect, it } from 'vitest';
-import { AttributeDefinitionCreateDto, AttributeOptionCreateDto, MoneyDto, ProductCreateDto, ProductDescriptionDto, ProductVariantDto, VariantPriceUpdateDto } from './catalog.dto';
+import { AttributeDefinitionCreateDto, AttributeOptionCreateDto, CategoryCreateDto, MoneyDto, ProductCreateDto, ProductDescriptionDto, ProductSeoUpdateDto, ProductVariantDto, VariantPriceUpdateDto } from './catalog.dto';
 
 describe('MoneyDto', () => {
   it('accepts canonical integer Rial and rejects currencies that cannot be persisted', async () => {
@@ -47,6 +48,21 @@ describe('ProductDescriptionDto', () => {
     const tooLarge = Object.assign(new ProductDescriptionDto(), { description: 'x'.repeat(100_001), expectedVersion: 0 });
     expect((await validate(missing)).length).toBeGreaterThan(0);
     expect((await validate(tooLarge)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('SEO authoring DTOs', () => {
+  it('requires a version and bounds reviewed metadata', async () => {
+    expect(await validate(plainToInstance(ProductSeoUpdateDto, { seoTitle: 'لولا', expectedVersion: 3 }))).toHaveLength(0);
+    expect((await validate(plainToInstance(ProductSeoUpdateDto, { seoTitle: 'x'.repeat(91), expectedVersion: 3 }))).length).toBeGreaterThan(0);
+    expect((await validate(plainToInstance(ProductSeoUpdateDto, { seoTitle: 'لولا' }))).length).toBeGreaterThan(0);
+  });
+
+  it('bounds category FAQs and validates nested questions and answers', async () => {
+    const base = { name: 'لولا', slug: 'hinges' };
+    expect(await validate(plainToInstance(CategoryCreateDto, { ...base, seoFaq: [{ question: 'چه نوع لولایی؟', answer: 'نوع لولا را از مشخصات کالا انتخاب کنید.' }] }))).toHaveLength(0);
+    expect((await validate(plainToInstance(CategoryCreateDto, { ...base, seoFaq: [{ question: 'x', answer: 'y' }] }))).length).toBeGreaterThan(0);
+    expect((await validate(plainToInstance(CategoryCreateDto, { ...base, seoFaq: Array.from({ length: 13 }, () => ({ question: 'چه نوع لولایی؟', answer: 'نوع لولا را از مشخصات کالا انتخاب کنید.' })) }))).length).toBeGreaterThan(0);
   });
 });
 

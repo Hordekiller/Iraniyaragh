@@ -13,6 +13,9 @@ export function JsonLd({ data }: { data: unknown }) {
 export function breadcrumb(items: { name: string; path: string }[]) {
   return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: absolute(item.path) })) }
 }
+export function faqPageJsonLd(path: string, questions: Array<{ question: string; answer: string }>) {
+  return { '@context': 'https://schema.org', '@type': 'FAQPage', '@id': `${absolute(path)}#faq`, mainEntity: questions.map(item => ({ '@type': 'Question', name: item.question, acceptedAnswer: { '@type': 'Answer', text: item.answer } })) }
+}
 /** Plain text extraction, never a regex-based HTML sanitizer. Embedding stays escaped. */
 export function plainDescription(html: string | null) {
   const text: string[] = []

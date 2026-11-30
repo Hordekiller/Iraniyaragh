@@ -5,10 +5,11 @@ import { ProductGrid } from '../components/product/ProductGrid'
 import { CategoryGrid } from '../components/catalog/CategoryGrid'
 import { CategoryChips } from '../components/catalog/CategoryChips'
 import { catalogFilters, listingHref } from './catalog-filters'
-import { brands, categories, categoryFilters, eligibility, products } from './catalog'
+import { brands, categories, categoryEditorial, categoryFilters, eligibility, products } from './catalog'
 import { decodedRouteSlug, entityPath, hasNonPageQuery, metadataFor, pageNumber, type SearchParams } from './policy'
-import { JsonLd, breadcrumb, collectionJsonLd } from './structured-data'
+import { JsonLd, breadcrumb, collectionJsonLd, faqPageJsonLd } from './structured-data'
 import { categoryAncestors } from './category-ancestors'
+import { pageSeo } from './seo-pages'
 
 type Kind = 'categories' | 'brands' | 'catalog'
 export async function collectionData(kind: Kind, slug: string, query: SearchParams) {
@@ -33,11 +34,19 @@ const collectionSnapshot = cache(async (kind: Kind, slug: string, page: number, 
   const basePath = kind === 'catalog' ? '/catalog' : entityPath(kind, slug)
   const title = entity?.name ?? 'همهٔ کالاها'
   const ancestors = kind === 'categories' && entity ? categoryAncestors(allCategories, entity.id) : []
-  return { category, ancestors, title, basePath, path: `${basePath}${page > 1 ? `?page=${page}` : ''}`, page, result, indexable: indexable && !filtered && result.items.length > 0, children: entity ? allCategories.filter(item => item.parentId === entity.id) : [], siblings: category ? allCategories.filter(item => item.parentId === category.parentId) : [] }
+  const editorial = kind === 'categories' && page === 1 && !filtered ? await categoryEditorial(slug) : null
+  return { category, entity, editorial, ancestors, title, basePath, path: `${basePath}${page > 1 ? `?page=${page}` : ''}`, page, result, indexable: indexable && !filtered && result.items.length > 0, children: entity ? allCategories.filter(item => item.parentId === entity.id) : [], siblings: category ? allCategories.filter(item => item.parentId === category.parentId) : [] }
 })
 export async function collectionMetadata(kind: Kind, slug: string, query: SearchParams) {
   const data = await collectionData(kind, slug, query)
-  return metadataFor({ title: `${data.title}${data.page > 1 ? ` — صفحهٔ ${data.page}` : ''}`, description: `کالاهای ${data.title} در ایرانی یراق؛ مشاهدهٔ مشخصات و قیمت محصولات منتشرشده.`, path: data.path, indexable: data.indexable })
+  const title = data.entity?.seoTitle?.trim() || data.title
+  const description = data.entity?.seoDescription?.trim() || `کالاهای ${data.title} در ایرانی یراق؛ مشاهدهٔ مشخصات و قیمت محصولات منتشرشده.`
+  const image = kind === 'categories' && data.category?.image ? { url: data.category.image, alt: data.category.imageAlt || data.category.name } : kind === 'brands' && data.entity && 'image' in data.entity && data.entity.image && typeof data.entity.image === 'object' ? { ...data.entity.image, alt: data.entity.imageAlt || data.entity.name } : undefined
+  if (kind === 'catalog') {
+    const override = await pageSeo('catalog')
+    return metadataFor({ title: `${override.seoTitle?.trim() || title}${data.page > 1 ? ` — صفحهٔ ${data.page}` : ''}`, description: override.seoDescription?.trim() || description, path: data.path, indexable: data.indexable, ogTitle: override.seoOgTitle, ogDescription: override.seoOgDescription, image: override.image ?? undefined })
+  }
+  return metadataFor({ title: `${title}${data.page > 1 ? ` — صفحهٔ ${data.page}` : ''}`, description, path: data.path, indexable: data.indexable, ogTitle: data.entity?.seoOgTitle, ogDescription: data.entity?.seoOgDescription, image })
 }
 export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; slug?: string; query: SearchParams }) {
   const data = await collectionData(kind, slug, query)
@@ -46,6 +55,7 @@ export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; s
     <div className="max-w-[1280px] mx-auto px-4 lg:px-6 py-6">
       <nav aria-label="مسیر صفحه" className="text-xs text-slate-500 mb-3"><Link href="/">خانه</Link>{kind === 'categories' && <><span className="mx-1" aria-hidden="true">/</span><Link href="/categories">همه دسته‌بندی‌ها</Link></>}{data.ancestors.map(ancestor => <span key={ancestor.id}> / <Link href={entityPath('categories', ancestor.slug)}>{ancestor.name}</Link></span>)} / <span aria-current="page">{data.title}</span></nav>
       <h1 className="font-black text-slate-900 text-xl">{data.title}{data.page > 1 ? ` — صفحهٔ ${data.page}` : ''}</h1>
+      {data.page === 1 && !hasNonPageQuery(query) && data.entity?.seoIntro && <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-700">{data.entity.seoIntro}</p>}
       {kind === 'categories' && data.category && <CategoryChips categories={[...data.siblings, ...data.children.filter(child => !data.siblings.some(sibling => sibling.id === child.id))]} activeId={data.category.id} />}
       {data.children.length > 0 && <section className="mt-6 hidden lg:block" aria-labelledby="category-children-title"><h2 id="category-children-title" className="text-base font-bold text-slate-900">زیردسته‌های {data.title}</h2><CategoryGrid categories={data.children} /></section>}
       <form action={data.basePath} method="get" className="my-5 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
@@ -65,7 +75,9 @@ export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; s
         {data.page > 1 && <Link rel="prev" href={listingHref(data.basePath, query, data.page - 1)}>صفحهٔ قبل</Link>}
         {data.page < data.result.meta.pages && <Link rel="next" href={listingHref(data.basePath, query, data.page + 1)}>صفحهٔ بعد</Link>}
       </nav>
-      {data.indexable && <JsonLd data={[collectionJsonLd({ name: data.title, path: data.path, products: data.result.items, offset: (data.page - 1) * 24 }), breadcrumb([{ name: 'خانه', path: '/' }, ...data.ancestors.map(ancestor => ({ name: ancestor.name, path: entityPath('categories', ancestor.slug) })), { name: data.title, path: data.path }])]} />}
+      {data.editorial?.seoBodyHtml && <section className="prose prose-slate mt-10 max-w-none rounded-2xl border border-slate-200 bg-white p-5" aria-label={`راهنمای خرید ${data.title}`} dangerouslySetInnerHTML={{ __html: data.editorial.seoBodyHtml }} />}
+      {data.editorial && data.editorial.seoFaq.length > 0 && <section className="mt-10" aria-label={`پرسش‌های رایج ${data.title}`}><h2 className="mb-4 text-lg font-bold">پرسش‌های رایج</h2><div className="space-y-3">{data.editorial.seoFaq.map((item, index) => <details key={`${index}:${item.question}`} className="rounded-xl border border-slate-200 bg-white p-4"><summary className="cursor-pointer font-semibold">{item.question}</summary><p className="mt-3 whitespace-pre-wrap leading-7 text-slate-700">{item.answer}</p></details>)}</div></section>}
+      {data.indexable && <JsonLd data={[collectionJsonLd({ name: data.title, path: data.path, products: data.result.items, offset: (data.page - 1) * 24 }), breadcrumb([{ name: 'خانه', path: '/' }, ...data.ancestors.map(ancestor => ({ name: ancestor.name, path: entityPath('categories', ancestor.slug) })), { name: data.title, path: data.path }]), ...(data.editorial?.seoFaq.length ? [faqPageJsonLd(data.path, data.editorial.seoFaq)] : [])]} />}
     </div>
   </>
 }

@@ -132,6 +132,7 @@ export const navigation: NavigationGroup[] = [
   {
     label: 'محتوا',
     items: [
+      { label: 'مدیریت SEO', href: '/seo', icon: ChartNoAxesCombined, permission: 'catalog.read' },
       { label: 'مقالات وبلاگ', href: '/blog', icon: Newspaper, permission: 'blog.read' },
       { label: 'نظرات مشتریان', href: '/reviews', icon: MessageSquareText, permission: 'reviews.read' },
     ],

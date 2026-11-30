@@ -19,6 +19,12 @@ const publicFetch: typeof fetch = (input, init) => fetch(input, { ...init, cache
 function isolatedFixture() { return process.env.APP_ENVIRONMENT === 'test' && process.env.NEXT_PUBLIC_FIXTURE_CATALOG === 'true' }
 export function catalogApi(): CatalogApi { return isolatedFixture() ? new CatalogFixtureClient({ delayMs: 0 }) : new CatalogHttpClient({ baseUrl: apiOrigin(), fetch: publicFetch }) }
 export const categories = cache(() => catalogApi().listCategories())
+export const categoryEditorial = cache(async (slug: string): Promise<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }> => {
+  if (isolatedFixture()) return { seoBodyHtml: null, seoFaq: [] }
+  const result = (await publicJson<{ data: { seoBodyHtml: string | null; seoFaq: unknown } }>(`/api/v1/catalog/categories/${encodeURIComponent(slug)}/seo`)).data
+  const faq = Array.isArray(result.seoFaq) ? result.seoFaq.filter((entry): entry is { question: string; answer: string } => typeof entry === 'object' && entry !== null && typeof entry.question === 'string' && typeof entry.answer === 'string').slice(0, 12) : []
+  return { seoBodyHtml: result.seoBodyHtml, seoFaq: faq }
+})
 export const brands = cache(async (): Promise<BrandSummary[]> => isolatedFixture() ? [...new Set(fixtureAllProducts.map(item => item.brand).filter((name): name is string => !!name))].map(name => ({ id: name, name, slug: name.toLowerCase(), productCount: 0 })) : (await publicJson<BrandListResponse>('/api/v1/catalog/brands')).data.items)
 export const products = cache(async (query: Parameters<ReturnType<typeof catalogApi>['listProducts']>[0]) => catalogApi().listProducts(query))
 export const product = cache(async (slug: string) => {

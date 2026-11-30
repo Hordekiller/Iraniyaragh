@@ -22,6 +22,12 @@ import { StorefrontContactsController } from './storefront-contacts.controller';
 import { StorefrontContactsService } from './storefront-contacts.service';
 import { HomepageHeroController } from './homepage-hero.controller';
 import { HomepageHeroService } from './homepage-hero.service';
+import { SeoPagesController } from './seo-pages.controller';
+import { SeoPagesService } from './seo-pages.service';
+import { SeoAuditController } from './seo-audit.controller';
+import { SeoAuditService } from './seo-audit.service';
+import { SeoBulkController } from './seo-bulk.controller';
+import { SeoBulkService } from './seo-bulk.service';
 
-@Module({ imports: [AuditModule, AuthModule], controllers: [SearchController, WishlistController, ShopController, CatalogController, HomepageCollectionsController, HomepageBannersController, HomepageHeroController, StorefrontHelperController, StorefrontContactsController], providers: [SearchAdminService, SearchEngine, WishlistService, ShopService, CatalogService, CatalogIdempotencyService, CatalogImportService, HomepageCollectionsService, HomepageBannersService, HomepageHeroService, StorefrontHelperService, StorefrontContactsService], exports: [CatalogService, CatalogImportService, CatalogIdempotencyService] })
+@Module({ imports: [AuditModule, AuthModule], controllers: [SearchController, WishlistController, ShopController, CatalogController, SeoPagesController, SeoAuditController, SeoBulkController, HomepageCollectionsController, HomepageBannersController, HomepageHeroController, StorefrontHelperController, StorefrontContactsController], providers: [SearchAdminService, SearchEngine, WishlistService, ShopService, CatalogService, SeoPagesService, SeoAuditService, SeoBulkService, CatalogIdempotencyService, CatalogImportService, HomepageCollectionsService, HomepageBannersService, HomepageHeroService, StorefrontHelperService, StorefrontContactsService], exports: [CatalogService, CatalogImportService, CatalogIdempotencyService] })
 export class CatalogModule {}

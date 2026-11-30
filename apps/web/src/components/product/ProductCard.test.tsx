@@ -36,6 +36,14 @@ describe('ProductCard', () => {
     expect(screen.queryByText('۰ تومان')).not.toBeInTheDocument()
   })
 
+  it('marks a minimum price only when active variants actually differ in price', () => {
+    const pricedProduct: CatalogProduct = { ...product, priceAvailable: true, isStartingPrice: true, price: { amount: '1000', currency: 'IRR' } }
+    const { rerender } = render(<MemoryRouter><ProductCard product={pricedProduct} /></MemoryRouter>)
+    expect(screen.getAllByText(/^از /u).length).toBeGreaterThan(0)
+    rerender(<MemoryRouter><ProductCard product={{ ...pricedProduct, isStartingPrice: false }} /></MemoryRouter>)
+    expect(screen.queryByText(/^از /u)).not.toBeInTheDocument()
+  })
+
   it('uses separate product links and no purchase action when the list has no variants', () => {
     render(<MemoryRouter><ProductCard product={product} /></MemoryRouter>)
     const card = screen.getByRole('article')

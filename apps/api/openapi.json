@@ -3919,6 +3919,38 @@
         ]
       }
     },
+    "/catalog/categories/{slug}/seo": {
+      "get": {
+        "operationId": "CatalogController_categorySeo",
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "Previously returned ETag for conditional revalidation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "304": {
+            "description": "The public representation has not changed; no body is returned.",
+            "headers": {
+              "ETag": {
+                "description": "Strong validator for the current representation."
+              },
+              "Cache-Control": {
+                "description": "public, no-cache"
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/catalog/brands": {
       "get": {
         "operationId": "CatalogController_brands",
@@ -4828,6 +4860,30 @@
                 }
               }
             }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/catalog/admin/products/{id}/seo": {
+      "patch": {
+        "operationId": "CatalogController_productSeo",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Stable 8-96 character key retained across ambiguous retries.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
           }
         },
         "tags": [
@@ -7469,6 +7525,118 @@
         },
         "tags": [
           "Catalog"
+        ]
+      }
+    },
+    "/catalog/seo/pages/{key}": {
+      "get": {
+        "operationId": "SeoPagesController_publicPage",
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "Previously returned ETag for conditional revalidation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "304": {
+            "description": "The public representation has not changed; no body is returned.",
+            "headers": {
+              "ETag": {
+                "description": "Strong validator for the current representation."
+              },
+              "Cache-Control": {
+                "description": "public, no-cache"
+              }
+            }
+          }
+        },
+        "tags": [
+          "SeoPages"
+        ]
+      }
+    },
+    "/catalog/admin/seo/pages": {
+      "get": {
+        "operationId": "SeoPagesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SeoPages"
+        ]
+      }
+    },
+    "/catalog/admin/seo/pages/{key}": {
+      "put": {
+        "operationId": "SeoPagesController_update",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SeoPages"
+        ]
+      }
+    },
+    "/catalog/admin/seo/audit": {
+      "get": {
+        "operationId": "SeoAuditController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SeoAudit"
+        ]
+      }
+    },
+    "/catalog/admin/seo/bulk/preview": {
+      "post": {
+        "operationId": "SeoBulkController_preview",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SeoBulk"
+        ]
+      }
+    },
+    "/catalog/admin/seo/bulk/apply": {
+      "post": {
+        "operationId": "SeoBulkController_apply",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Stable 8-96 character key retained across ambiguous retries.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SeoBulk"
         ]
       }
     },

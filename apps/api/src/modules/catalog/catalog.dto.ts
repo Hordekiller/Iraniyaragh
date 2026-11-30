@@ -12,33 +12,54 @@ export class MoneyDto {
   @IsString() @IsIn(['IRR']) currency!: 'IRR';
 }
 
-export class CatalogImageDto {
+export class SeoMetadataDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(90) seoTitle?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(250) seoDescription?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) seoFocusKeyword?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(90) seoOgTitle?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(250) seoOgDescription?: string | null;
+}
+
+export class CatalogImageDto extends SeoMetadataDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(128) imageAssetId?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) imageAlt?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) shopOrder?: number;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() shopFeatured?: boolean;
 }
 
+export class SeoFaqEntryDto {
+  @IsString() @MinLength(5) @MaxLength(200) question!: string;
+  @IsString() @MinLength(10) @MaxLength(1000) answer!: string;
+}
+
 export class CategoryCreateDto extends CatalogImageDto {
   @IsString() @MaxLength(150) name!: string;
   @IsString() @Matches(SLUG) @MaxLength(150) slug!: string;
   @IsOptional() @IsString() @MaxLength(128) parentId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) seoIntro?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(CONTENT_HTML_LIMIT_UTF16) seoBodyHtml?: string | null;
+  @ApiPropertyOptional({ type: [SeoFaqEntryDto] }) @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => SeoFaqEntryDto) seoFaq?: SeoFaqEntryDto[];
 }
 
 export class CategoryUpdateDto extends CatalogImageDto {
   @IsOptional() @IsString() @MaxLength(150) name?: string;
   @IsOptional() @IsString() @Matches(SLUG) @MaxLength(150) slug?: string;
   @IsOptional() @IsString() @MaxLength(128) parentId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) seoIntro?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(CONTENT_HTML_LIMIT_UTF16) seoBodyHtml?: string | null;
+  @ApiPropertyOptional({ type: [SeoFaqEntryDto] }) @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => SeoFaqEntryDto) seoFaq?: SeoFaqEntryDto[];
 }
 
 export class BrandCreateDto extends CatalogImageDto {
   @IsString() @MaxLength(150) name!: string;
   @IsString() @Matches(SLUG) @MaxLength(150) slug!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) seoIntro?: string | null;
 }
 
 export class BrandUpdateDto extends CatalogImageDto {
   @IsOptional() @IsString() @MaxLength(150) name?: string;
   @IsOptional() @IsString() @Matches(SLUG) @MaxLength(150) slug?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) seoIntro?: string | null;
 }
 
 export class ProductVariantDto {
@@ -52,7 +73,7 @@ export class ProductVariantDto {
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 
-export class ProductCreateDto {
+export class ProductCreateDto extends SeoMetadataDto {
   @IsString() @MaxLength(250) name!: string;
   @IsString() @Matches(SLUG) @MaxLength(250) slug!: string;
   @IsOptional() @IsString() @MaxLength(CONTENT_HTML_LIMIT_UTF16) description?: string;
@@ -60,6 +81,10 @@ export class ProductCreateDto {
   @IsOptional() @IsString() @MaxLength(128) categoryId?: string;
   @IsOptional() @IsEnum(['DRAFT']) status?: 'DRAFT';
   @IsOptional() @ValidateNested({ each: true }) @Type(() => ProductVariantDto) variants?: ProductVariantDto[];
+}
+
+export class ProductSeoUpdateDto extends SeoMetadataDto {
+  @IsInt() @Min(1) expectedVersion!: number;
 }
 
 export class ProductDescriptionDto {
