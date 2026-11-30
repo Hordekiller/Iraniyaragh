@@ -146,6 +146,23 @@ describe('truthful server structured data', () => {
     }
     expect(schema.hasVariant.map(child => child?.sku)).toEqual(['TEST-S', 'TEST-L'])
   })
+  it('keeps merchant descriptions present and bounded for empty and long product copy', () => {
+    setup()
+    const axis = (code: string) => [{ attributeCode: 'size', attributeName: 'اندازه', optionCode: code, optionLabel: code, isVariantAxis: true }]
+    const variants = [
+      { ...item.variants[0], id: 'small', sku: 'TEST-S', attributes: axis('کوچک') },
+      { ...item.variants[0], id: 'large', sku: 'TEST-L', attributes: axis('بزرگ') },
+    ]
+    const empty = productJsonLd({ ...item, variants, description: null })
+    if (!empty || !('hasVariant' in empty)) throw new Error('Expected a ProductGroup')
+    expect(empty.description).toContain(item.name)
+    expect(empty.hasVariant.every(child => Boolean(child?.description))).toBe(true)
+
+    const long = productJsonLd({ ...item, variants, description: `<p>${'پایه کابینت قابل تنظیم. '.repeat(300)}</p>` })
+    if (!long || !('hasVariant' in long)) throw new Error('Expected a ProductGroup')
+    expect([...(long.description ?? '')].length).toBeLessThanOrEqual(1500)
+    expect(long.hasVariant.every(child => Boolean(child?.description))).toBe(true)
+  })
   it('never emits an incomplete Product or a fabricated free offer for a missing price', () => {
     setup()
     expect(productJsonLd({ ...item, variants: [] })).toBeNull()

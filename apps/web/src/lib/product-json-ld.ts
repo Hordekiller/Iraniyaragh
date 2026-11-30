@@ -4,6 +4,17 @@ import { defaultCatalogVariant } from '../services/catalog/variants'
 import { variantUrl } from '../services/catalog/variants'
 import { SITE_NAME } from './site-config'
 
+/** Merchant descriptions summarize the visible product copy, not the full article. */
+function boundedDescription(description: string) {
+  const text = description.trim()
+  if (text.length <= 1500) return text
+  const chars = [...text]
+  if (chars.length <= 1500) return text
+  const excerpt = chars.slice(0, 1500).join('')
+  const boundary = excerpt.lastIndexOf(' ')
+  return (boundary >= 1000 ? excerpt.slice(0, boundary) : excerpt).trim()
+}
+
 /** Describe a real sellable choice with its published price and inventory state. */
 export function productStructuredData(product: CatalogProduct, url: string, description: string, variant = defaultCatalogVariant(product.variants), sellerName = SITE_NAME, reviews: PublicReviewList | null = null) {
   // An incomplete Product fails Google's required-properties contract. Missing
@@ -31,12 +42,13 @@ export function productStructuredData(product: CatalogProduct, url: string, desc
   else if (variant.stockStatus === 'IN_STOCK' || variant.stockStatus === 'LOW_STOCK') availability = 'https://schema.org/InStock'
   // Only real, moderated, verified-purchase reviews are described; with none, no rating markup exists.
   const rated = reviews && Number.isSafeInteger(reviews.summary.count) && reviews.summary.count > 0 && reviews.summary.average !== null && Number.isFinite(reviews.summary.average) && reviews.summary.average >= 1 && reviews.summary.average <= 5 ? reviews : null
+  const summary = boundedDescription(description)
   return {
     '@context': 'https://schema.org', '@type': 'Product', '@id': `${url}#product`, name: product.name, url,
     ...standardProperties,
     ...(attributes.length ? { additionalProperty: attributes.map(item => ({ '@type': 'PropertyValue', propertyID: item.attributeCode, name: item.attributeName, value: item.optionLabel })) } : {}),
     ...(images.length ? { image: images } : {}),
-    ...(description ? { description } : {}),
+    ...(summary ? { description: summary } : {}),
     // Store categories remain visible in breadcrumbs; Google currently flags the
     // Persian label as an invalid optional merchant category. Do not invent a GPC.
     ...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {}),
@@ -64,9 +76,10 @@ export function productVariantGroup(product: CatalogProduct, url: string, descri
   // Each sellable variant needs a description of its own for merchant markup.
   // Reuse a short excerpt of the published product copy to avoid repeating a
   // long editorial page for every variant in the rendered HTML.
-  const draft = description.slice(0, 320)
+  const summary = boundedDescription(description)
+  const draft = summary.slice(0, 320)
   const lastSpace = draft.lastIndexOf(' ')
-  const excerpt = description.length > 320 && lastSpace > 0 ? draft.slice(0, lastSpace).trim() : draft.trim()
+  const excerpt = summary.length > 320 && lastSpace > 0 ? draft.slice(0, lastSpace).trim() : draft.trim()
   const children = variants.map(variant => {
     const schema = productStructuredData(product, variantUrl(url, variant.id), excerpt, variant, sellerName)
     if (!schema) return null
@@ -78,11 +91,11 @@ export function productVariantGroup(product: CatalogProduct, url: string, descri
     return { ...variantSchema, name: `${product.name} — ${label}` }
   })
   if (children.some(child => child === null)) return null
-  const shared = productStructuredData(product, url, description, undefined, sellerName, reviews)
+  const shared = productStructuredData(product, url, summary, undefined, sellerName, reviews)
   return {
     '@context': 'https://schema.org', '@type': 'ProductGroup', '@id': `${url}#product-group`,
     productGroupID: product.id, name: product.name, url,
-    ...(description ? { description } : {}),
+    ...(summary ? { description: summary } : {}),
     ...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {}),
     ...(shared?.aggregateRating ? { aggregateRating: shared.aggregateRating, review: shared.review } : {}),
     variesBy: axes.map(axis => ['color', 'size', 'material', 'pattern'].includes(axis.attributeCode) ? `https://schema.org/${axis.attributeCode}` : axis.attributeName),
