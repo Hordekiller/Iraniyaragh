@@ -58,4 +58,34 @@ describe('SEO page overrides', () => {
     expect(audit.record).toHaveBeenCalledOnce();
     expect(result.data.page.version).toBe(3);
   });
+
+  it('lists the fixed public routes with a zero-version automatic state for unedited pages', async () => {
+    const { service, prisma } = harness();
+    prisma.seoPage.findMany.mockResolvedValue([{ key: 'contact', version: 2, updatedAt: new Date('2026-11-30T00:00:00Z'), seoImageAssetId: null, seoTitle: 'تماس', seoDescription: null, seoFocusKeyword: null, seoOgTitle: null, seoOgDescription: null }]);
+    const result = await service.list();
+    expect(result.data.items.find(item => item.key === 'contact')).toMatchObject({ version: 2, seoTitle: 'تماس' });
+    expect(result.data.items.find(item => item.key === 'home')).toMatchObject({ version: 0, seoTitle: null });
+    expect(result.data.items.some(item => item.key === 'checkout')).toBe(false);
+  });
+
+  it('creates an approved first override with a ready public image and audit evidence', async () => {
+    const { service, tx, audit } = harness();
+    tx.productMedia.findFirst.mockResolvedValue({ id: 'image' });
+    tx.seoPage.findUnique.mockResolvedValue(null);
+    tx.seoPage.create.mockResolvedValue({ key: 'home', version: 0, updatedAt: new Date('2026-11-30T00:00:00Z'), seoImageAssetId: 'image', seoTitle: 'ایرانی یراق', seoDescription: null, seoFocusKeyword: null, seoOgTitle: null, seoOgDescription: null });
+    const result = await service.update('staff', 'home', { expectedVersion: 0, seoTitle: ' ایرانی یراق ', seoImageAssetId: 'image' });
+    expect(tx.productMedia.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'image', assetScope: 'STOREFRONT', state: 'READY' }) }));
+    expect(tx.seoPage.create).toHaveBeenCalledWith({ data: { key: 'home', seoTitle: 'ایرانی یراق', seoImageAssetId: 'image' } });
+    expect(result.data.page).toMatchObject({ key: 'home', version: 0, seoImageAssetId: 'image' });
+    expect(audit.record).toHaveBeenCalledOnce();
+  });
+
+  it('rejects an empty edit and a lost optimistic write without recording success', async () => {
+    const { service, tx, audit } = harness();
+    await expect(service.update('staff', 'contact', { expectedVersion: 0 })).rejects.toMatchObject({ status: 400 });
+    tx.seoPage.findUnique.mockResolvedValue({ version: 1 });
+    tx.seoPage.updateMany.mockResolvedValue({ count: 0 });
+    await expect(service.update('staff', 'contact', { expectedVersion: 1, seoTitle: 'تماس' })).rejects.toMatchObject({ status: 409 });
+    expect(audit.record).not.toHaveBeenCalled();
+  });
 });

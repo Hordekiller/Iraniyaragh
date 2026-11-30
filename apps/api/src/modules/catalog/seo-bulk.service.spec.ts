@@ -48,4 +48,20 @@ describe('bounded SEO bulk approval', () => {
     const { service } = harness();
     await expect(service.preview({ ...input, ids: Array.from({ length: 26 }, (_, index) => `p${index}`) })).rejects.toMatchObject({ status: 400 });
   });
+
+  it.each(['categories', 'brands'] as const)('resets reviewed %s metadata only after an exact preview', async kind => {
+    const { service, prisma, tx, audit } = harness();
+    const row = { id: 'c1', name: 'لولا', slug: 'hinges', seoTitle: 'عنوان قدیمی', seoDescription: 'شرح قدیمی', updatedAt: new Date('2026-11-30T00:00:00Z') };
+    const model = kind === 'categories' ? prisma.category : prisma.brand;
+    const txModel = kind === 'categories' ? tx.category : tx.brand;
+    model.findMany.mockResolvedValue([row]);
+    txModel.findMany.mockResolvedValue([row]);
+    txModel.updateMany.mockResolvedValue({ count: 1 });
+    const selection = { kind, mode: 'reset' as const, ids: ['c1'], fields: ['seoTitle', 'seoDescription'] as Array<'seoTitle' | 'seoDescription'> };
+    const preview = (await service.preview(selection)).data;
+    expect(preview.proposals[0]).toMatchObject({ nextTitle: null, nextDescription: null, changedFields: ['seoTitle', 'seoDescription'] });
+    await service.apply('staff', `reset-${kind}`, { ...selection, previewDigest: preview.previewDigest });
+    expect(txModel.updateMany).toHaveBeenCalledWith({ where: { id: 'c1', updatedAt: row.updatedAt }, data: { seoTitle: null, seoDescription: null } });
+    expect(audit.record).toHaveBeenCalledOnce();
+  });
 });
