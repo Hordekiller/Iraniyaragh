@@ -27,6 +27,13 @@ describe('bounded SEO bulk approval', () => {
     expect(preview.proposals[1]).toMatchObject({ id: 'p2', nextTitle: 'ریل کشو مدل دو', changedFields: ['seoTitle', 'seoDescription'] });
   });
 
+  it('keeps the approval digest stable when selected IDs or fields arrive in another order', async () => {
+    const { service } = harness();
+    const first = (await service.preview(input)).data;
+    const reordered = (await service.preview({ ...input, ids: [...input.ids].reverse(), fields: [...input.fields].reverse() })).data;
+    expect(reordered.previewDigest).toBe(first.previewDigest);
+  });
+
   it('rejects a stale preview before any catalog writes', async () => {
     const { service, tx, audit } = harness();
     await expect(service.apply('actor', 'bulk-command-1', { ...input, previewDigest: '0'.repeat(64) })).rejects.toMatchObject({ status: 409 });

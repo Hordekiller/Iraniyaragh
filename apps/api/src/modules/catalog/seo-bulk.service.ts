@@ -27,7 +27,7 @@ export class SeoBulkService {
   }
 
   private async candidates(db: PrismaService | Prisma.TransactionClient, input: SeoBulkPreviewDto): Promise<Candidate[]> {
-    const ids = [...input.ids].sort();
+    const ids = [...input.ids].sort((left, right) => left.localeCompare(right));
     let rows: Candidate[];
     if (input.kind === 'products') {
       const products = await db.product.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, slug: true, seoTitle: true, seoDescription: true, version: true, updatedAt: true, brand: { select: { name: true } }, category: { select: { name: true } } }, orderBy: { id: 'asc' }, take: 25 });
@@ -60,7 +60,7 @@ export class SeoBulkService {
   private async build(db: PrismaService | Prisma.TransactionClient, input: SeoBulkPreviewDto) {
     this.validate(input);
     const proposals = (await this.candidates(db, input)).map(row => this.proposal(row, input));
-    const digest = createHash('sha256').update(JSON.stringify({ kind: input.kind, mode: input.mode, fields: [...input.fields].sort(), proposals })).digest('hex');
+    const digest = createHash('sha256').update(JSON.stringify({ kind: input.kind, mode: input.mode, fields: [...input.fields].sort((left, right) => left.localeCompare(right)), proposals })).digest('hex');
     return { kind: input.kind, mode: input.mode, fields: input.fields, proposals, previewDigest: digest, changedCount: proposals.filter(row => row.changedFields.length > 0).length };
   }
 
