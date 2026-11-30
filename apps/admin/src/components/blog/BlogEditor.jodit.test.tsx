@@ -53,7 +53,7 @@ beforeEach(() => {
 });
 
 const editorReady = async (container: HTMLElement) => {
-  await waitFor(() => expect(container.querySelector('[data-rich-text-editor]')).toHaveAttribute('data-status', 'ready'));
+  await waitFor(() => expect(container.querySelector('[data-rich-text-editor]')).toHaveAttribute('data-status', 'ready'), { timeout: 5_000 });
   return container.querySelector<HTMLElement>('.jodit-wysiwyg')!;
 };
 

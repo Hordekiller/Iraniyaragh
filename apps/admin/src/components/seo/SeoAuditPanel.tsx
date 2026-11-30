@@ -94,7 +94,7 @@ export function SeoAuditPanel({ canRead, canWrite }: { canRead: boolean; canWrit
       <Typography variant="caption" color="text.secondary">منبع: پایگاه‌داده · زمان بررسی: {new Date(data.checkedAt).toLocaleString('fa-IR')} · {data.meta.total.toLocaleString('fa-IR')} مورد</Typography>
       {data.items.length === 0 ? <Typography>موردی برای این فیلتر پیدا نشد.</Typography> : <Stack spacing={1}>
         {data.items.map(item => <Box key={item.id} sx={{ p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 2, display: 'flex', gap: 2, alignItems: 'center', justifyContent: 'space-between' }}>
-          {canWrite && kind !== 'blog' && <Checkbox aria-label={`انتخاب ${item.name} برای عملیات گروهی`} checked={selectedIds.includes(item.id)} onChange={(_, checked) => setSelectedIds(current => checked ? [...current, item.id].slice(0, 25) : current.filter(id => id !== item.id))} />}
+          {canWrite && kind !== 'blog' && <Checkbox slotProps={{ input: { 'aria-label': `انتخاب ${item.name} برای عملیات گروهی` } }} checked={selectedIds.includes(item.id)} onChange={(_, checked) => setSelectedIds(current => checked ? [...current, item.id].slice(0, 25) : current.filter(id => id !== item.id))} />}
           <Box><Typography fontWeight={700}>{item.name}</Typography><Typography variant="caption" color="text.secondary">عنوان: {item.titleSource === 'manual' ? 'دستی' : 'خودکار'} · توضیح: {item.descriptionSource === 'manual' ? 'دستی' : 'خودکار'}</Typography></Box>
           <Button component={Link} href={editHref(kind, item.id)} size="small">ویرایش</Button>
         </Box>)}

@@ -45,7 +45,8 @@ const routes: Array<[string, () => Promise<void> | void]> = [
     '/categories/power-tools',
     async () => {
       expect(
-        await screen.findByRole('heading', { name: 'ابزار برقی' }),
+        // The route is lazy-loaded with a delayed fixture catalog response.
+        await screen.findByRole('heading', { name: 'ابزار برقی' }, { timeout: 5_000 }),
       ).toBeInTheDocument()
     },
   ],
