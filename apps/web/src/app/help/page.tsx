@@ -1,9 +1,10 @@
 import { HelpPage } from '../../views/HelpPage'
-import { metadataFor, type SearchParams } from '../../server/policy'
+import { type SearchParams } from '../../server/policy'
+import { pageMetadata } from '../../server/seo-pages'
 import { JsonLd, breadcrumb, webpageJsonLd } from '../../server/structured-data'
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  return metadataFor({
+  return pageMetadata('help', {
     title: 'مرکز راهنمای مشتری',
     description: 'راهنمای گام‌به‌گام ورود، خرید، پرداخت، پیگیری سفارش و سفارش ساخت درب در ایرانی یراق.',
     path: '/help', indexable: Object.keys(await searchParams).length === 0,

@@ -18,6 +18,7 @@ import { SLUG_PATTERN } from '@/lib/catalog/catalog-labels';
 import { FormField } from '@/components/ui/FormField';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import type { BrandSummary } from '@iranyaragh/contracts';
+import { SeoMetadataEditor, emptySeoDraft, seoDraft } from '@/components/seo/SeoMetadataEditor';
 
 type BrandDialogProps = {
   open: boolean;
@@ -32,6 +33,8 @@ export function BrandDialog({ open, onClose, brand, onSaved }: BrandDialogProps)
   const [image, setImage] = useState<ImageFields>(emptyImage);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
+  const [seo, setSeo] = useState(emptySeoDraft);
+  const [seoIntro, setSeoIntro] = useState('');
   const [errors, setErrors] = useState<{ name?: string; slug?: string }>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -42,6 +45,8 @@ export function BrandDialog({ open, onClose, brand, onSaved }: BrandDialogProps)
       setImage({ imageAssetId: brand?.imageAssetId ?? null, imageAlt: brand?.imageAlt ?? '', shopOrder: brand?.shopOrder ?? 0, shopFeatured: brand?.shopFeatured ?? false });
       setName(brand?.name ?? '');
       setSlug(brand?.slug ?? '');
+      setSeo(seoDraft(brand));
+      setSeoIntro(brand?.seoIntro ?? '');
       setErrors({});
       setSubmitError(null);
       idempotencyKey.current = null;
@@ -66,11 +71,11 @@ export function BrandDialog({ open, onClose, brand, onSaved }: BrandDialogProps)
     try {
       let saved: { id: string; name: string; slug: string };
       if (brand) {
-        saved = (await updateBrand(brand.id, { ...image, name: name.trim(), slug: slug.trim() })).brand;
+        saved = (await updateBrand(brand.id, { ...image, ...seo, seoIntro, name: name.trim(), slug: slug.trim() })).brand;
         feedback.success(`برند «${name.trim()}» به‌روزرسانی شد.`);
       } else {
         idempotencyKey.current ??= createIdempotencyKey('catalog-brand');
-        saved = (await createBrand({ ...image, name: name.trim(), slug: slug.trim() }, idempotencyKey.current)).brand;
+        saved = (await createBrand({ ...image, ...seo, seoIntro, name: name.trim(), slug: slug.trim() }, idempotencyKey.current)).brand;
         feedback.success(`برند «${name.trim()}» ساخته شد.`);
       }
       idempotencyKey.current = null;
@@ -123,6 +128,8 @@ export function BrandDialog({ open, onClose, brand, onSaved }: BrandDialogProps)
             />
           </FormField>
           <CatalogImageFields value={image} disabled={submitting} onChange={value => { idempotencyKey.current = null; setImage(value); }} />
+          <TextField label="معرفی کوتاه برند" value={seoIntro} disabled={submitting} multiline minRows={2} onChange={event => { idempotencyKey.current = null; setSeoIntro(event.target.value); }} slotProps={{ htmlInput: { maxLength: 1000 } }} />
+          <SeoMetadataEditor value={seo} onChange={value => { idempotencyKey.current = null; setSeo(value); }} automaticTitle={name || 'نام برند'} automaticDescription={`کالاهای برند ${name || 'برند'} در ایرانی یراق؛ مشاهدهٔ مشخصات و قیمت محصولات منتشرشده.`} path={`/brands/${slug || 'brand'}`} disabled={submitting} />
         </Stack>
       </DialogContent>
       <DialogActions>

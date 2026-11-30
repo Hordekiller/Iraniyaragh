@@ -291,7 +291,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
               className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
               aria-live="polite"
             >
-              <span className="text-xs text-slate-500">قیمت هر عدد</span>
+              <span className="text-xs text-slate-500">{!selectedVariant && product.isStartingPrice ? 'قیمت از' : 'قیمت هر عدد'}</span>
               <span className="font-black text-[22px] text-slate-900">
                 {selectedVariant || product.priceAvailable !== false
                   ? formatToman(selectedVariant?.price.amount ?? product.price.amount)

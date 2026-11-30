@@ -17,6 +17,7 @@ import type {
   ProductStatusAction,
   ProductStatusResponse,
   ProductDescriptionUpdateRequest,
+  ProductSeoUpdateRequest,
   AttributeDefinitionCreateRequest,
   AttributeDefinitionResponse,
   AttributeDefinitionUpdateRequest,
@@ -126,6 +127,13 @@ export async function updateProductDescription(
   return response.data;
 }
 
+export async function updateProductSeo(id: string, input: ProductSeoUpdateRequest, idempotencyKey: string): Promise<ProductDetailResponse['data']> {
+  const response = await apiFetch<ProductDetailResponse['data']>(`/catalog/admin/products/${id}/seo`, {
+    method: 'PATCH', body: input, token: authToken(), headers: { 'Idempotency-Key': idempotencyKey },
+  });
+  return response.data;
+}
+
 export async function listBrands(signal?: AbortSignal): Promise<BrandSummary[]> {
   const response = await apiFetch<BrandListResponse['data']>('/catalog/brands', { signal });
   return response.data.items;
@@ -156,6 +164,11 @@ export async function updateBrand(id: string, input: BrandUpdateRequest): Promis
 export async function listCategories(signal?: AbortSignal): Promise<CategorySummary[]> {
   const response = await apiFetch<CategoryListResponse['data']>('/catalog/categories', { signal });
   return response.data.items;
+}
+
+export async function getCategorySeo(slug: string, signal?: AbortSignal): Promise<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }> {
+  const response = await apiFetch<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }>(`/catalog/categories/${encodeURIComponent(slug)}/seo`, { signal });
+  return response.data;
 }
 
 export async function listCategoryTree(signal?: AbortSignal): Promise<CategoryTreeResponse['data']> {

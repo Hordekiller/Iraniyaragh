@@ -109,7 +109,7 @@ describe('CatalogService', () => {
           include: expect.objectContaining({
             brand: { include: { _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } },
             category: { include: { _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } },
-            variants: expect.objectContaining({ where: { isActive: true } }),
+            variants: expect.objectContaining({ where: { isActive: true, status: 'ACTIVE' } }),
           }),
         }),
       );

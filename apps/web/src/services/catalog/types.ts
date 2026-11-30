@@ -33,6 +33,10 @@ export type CatalogProduct = {
   id: string
   slug: string
   name: string
+  seoTitle?: string | null
+  seoDescription?: string | null
+  seoOgTitle?: string | null
+  seoOgDescription?: string | null
   brand: string | null
   /** Stored public slug; never derived from a display name. */
   brandSlug?: string | null
@@ -47,6 +51,7 @@ export type CatalogProduct = {
   price: Money
   /** False when the public API omitted a sellable price; zero must not impersonate it. */
   priceAvailable?: boolean
+  isStartingPrice?: boolean
   oldPrice: Money | null
   rating: number | null
   reviews: number
@@ -78,6 +83,11 @@ export type CatalogCategory = {
   id: string
   parentId: string | null
   name: string
+  seoTitle?: string | null
+  seoDescription?: string | null
+  seoOgTitle?: string | null
+  seoOgDescription?: string | null
+  seoIntro?: string | null
   slug: string
   productCount: number
   image: string

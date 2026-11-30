@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { metadataFor, publicOrigin, pageNumber, hasNonPageQuery, validSlug, decodedRouteSlug, entityPath } from './policy'
-import { breadcrumb, collectionJsonLd, organizationJsonLd, websiteJsonLd, plainDescription, productJsonLd, JsonLd, webpageJsonLd } from './structured-data'
+import { breadcrumb, collectionJsonLd, faqPageJsonLd, organizationJsonLd, websiteJsonLd, plainDescription, productJsonLd, JsonLd, webpageJsonLd } from './structured-data'
 import { categoryAncestors } from './category-ancestors'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { CatalogProduct, CatalogCategory } from '../services/catalog/types'
@@ -40,6 +40,14 @@ describe('public URL and indexing policy', () => {
   })
 })
 describe('share metadata and site structured data', () => {
+  it('keeps one store suffix across Persian and Arabic spelling and applies reviewed social overrides', () => {
+    setup()
+    const result = metadataFor({ title: 'لولا | ايراني يراق', description: 'توضیح اصلی', ogTitle: 'عنوان اجتماعی', ogDescription: 'توضیح اجتماعی', path: '/categories/hinges' })
+    expect(result.title).toBe('لولا | ايراني يراق')
+    expect(result.description).toBe('توضیح اصلی')
+    expect(result.openGraph).toMatchObject({ title: 'عنوان اجتماعی', description: 'توضیح اجتماعی' })
+    expect(result.twitter).toMatchObject({ title: 'عنوان اجتماعی', description: 'توضیح اجتماعی' })
+  })
   it('falls back to the brand mark for og/twitter images and prefers a real page image', () => {
     setup()
     const plain = metadataFor({ title: 'ابزار', description: 'تست', path: '/catalog' })
@@ -62,6 +70,13 @@ describe('share metadata and site structured data', () => {
     expect(schema.mainEntity?.itemListElement.map(entry => entry.position)).toEqual([25, 26])
     expect(schema.mainEntity?.itemListElement[0]?.url).toBe(origin + '/products/a')
     expect(collectionJsonLd({ name: 'خالی', path: '/catalog', products: [], offset: 0 })).not.toHaveProperty('mainEntity')
+  })
+  it('serializes FAQ answers safely as matching visible text', () => {
+    setup()
+    const faq = faqPageJsonLd('/categories/hinges', [{ question: 'این لولا مناسب چه کاری است؟', answer: '</script><script>alert(1)</script>' }])
+    const html = renderToStaticMarkup(JsonLd({ data: faq }))
+    expect(html).not.toContain('</script><script>')
+    expect(faq.mainEntity[0]?.acceptedAnswer.text).toBe('</script><script>alert(1)</script>')
   })
 })
 describe('truthful server structured data', () => {

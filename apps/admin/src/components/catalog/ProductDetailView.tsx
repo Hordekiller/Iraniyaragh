@@ -39,6 +39,7 @@ import { getProduct, listAttributes } from '@/lib/catalog/catalog-api';
 import { AttributeConfigEditor } from './AttributeConfigEditor';
 import { ProductDescriptionEditor, ProductDescriptionPreview } from './ProductDescriptionEditor';
 import { ProductStatusActions } from './ProductStatusActions';
+import { ProductSeoCard } from '@/components/seo/ProductSeoCard';
 import { VariantGenerateDialog } from './VariantGenerateDialog';
 import { VariantRowActions } from './VariantRowActions';
 
@@ -174,6 +175,8 @@ export function ProductDetailView({ productId }: { productId: string }) {
               </Grid>
             </CardContent>
           </Card>
+
+          <ProductSeoCard product={product} canWrite={canWrite} onServerProduct={setProduct} />
 
           <Card variant="outlined">
             <CardContent>

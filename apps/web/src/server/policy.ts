@@ -39,14 +39,19 @@ export const DEFAULT_SHARE_IMAGE_PATH = '/brand/wordmark-print.png?v=20261104'
 /** A share image with its real dimensions and alt text so previews size and describe it correctly. */
 export type ShareImage = { url: string; width?: number; height?: number; alt?: string }
 export type ArticleMeta = { publishedTime: string; modifiedTime: string; tags: string[] }
-export function metadataFor({ title, description, path, indexable = true, image, article, rss }: { title: string; description: string; path: string; indexable?: boolean; image?: string | ShareImage; article?: ArticleMeta; rss?: boolean }): Metadata {
+function normalizedBrand(value: string) { return value.normalize('NFKC').replace(/[يى]/gu, 'ی').replace(/ك/gu, 'ک').replace(/\s+/gu, ' ').trim() }
+export function metadataFor({ title, description, path, indexable = true, image, article, rss, ogTitle, ogDescription }: { title: string; description: string; path: string; indexable?: boolean; image?: string | ShareImage; article?: ArticleMeta; rss?: boolean; ogTitle?: string | null; ogDescription?: string | null }): Metadata {
   const url = absolute(path)
   const shareImage: ShareImage = typeof image === 'string' ? { url: image } : image ?? { url: absolute(DEFAULT_SHARE_IMAGE_PATH), width: 1086, height: 370, alt: STORE_NAME }
+  const pageTitle = title.trim() || STORE_NAME
+  const fullTitle = normalizedBrand(pageTitle).endsWith(normalizedBrand(STORE_NAME)) ? pageTitle : `${pageTitle} | ${STORE_NAME}`
+  const socialTitle = ogTitle?.trim() || pageTitle
+  const socialDescription = ogDescription?.trim() || description
   return {
-    title: `${title} | ${STORE_NAME}`, description,
+    title: fullTitle, description,
     alternates: { canonical: url, ...(rss ? { types: { 'application/rss+xml': absolute('/blog/feed.xml') } } : {}) },
     robots: { index: isProductionDiscovery() && indexable, follow: isProductionDiscovery(), ...(isProductionDiscovery() && indexable ? { googleBot: { index: true, follow: true, 'max-image-preview': 'large' as const, 'max-snippet': -1, 'max-video-preview': -1 } } : {}) },
-    openGraph: { type: article ? 'article' : 'website', ...(article ? { publishedTime: article.publishedTime, modifiedTime: article.modifiedTime, tags: article.tags } : {}), locale: 'fa_IR', siteName: STORE_NAME, title, description, url, images: [shareImage] },
-    twitter: { card: image ? 'summary_large_image' : 'summary', title, description, images: [shareImage] },
+    openGraph: { type: article ? 'article' : 'website', ...(article ? { publishedTime: article.publishedTime, modifiedTime: article.modifiedTime, tags: article.tags } : {}), locale: 'fa_IR', siteName: STORE_NAME, title: socialTitle, description: socialDescription, url, images: [shareImage] },
+    twitter: { card: image ? 'summary_large_image' : 'summary', title: socialTitle, description: socialDescription, images: [shareImage] },
   }
 }

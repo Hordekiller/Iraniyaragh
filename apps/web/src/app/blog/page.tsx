@@ -4,6 +4,7 @@ import { BlogCard } from '../../components/blog/BlogCard'
 import { blogList } from '../../server/blog'
 import { hasNonPageQuery, metadataFor, pageNumber, type SearchParams } from '../../server/policy'
 import { JsonLd, blogIndexJsonLd, breadcrumb } from '../../server/structured-data'
+import { pageSeo } from '../../server/seo-pages'
 
 type Props = { searchParams: Promise<SearchParams> }
 const title = 'مقالات و راهنماهای یراق‌آلات کابینت'
@@ -18,7 +19,8 @@ async function data(query: SearchParams) {
 }
 export async function generateMetadata({ searchParams }: Props) {
   const { page, filtered } = await data(await searchParams)
-  return metadataFor({ title: page > 1 ? `${title} — صفحهٔ ${page}` : title, description, path: page > 1 ? `/blog?page=${page}` : '/blog', indexable: !filtered, rss: true })
+  const override = await pageSeo('blog')
+  return metadataFor({ title: page > 1 ? `${override.seoTitle?.trim() || title} — صفحهٔ ${page}` : override.seoTitle?.trim() || title, description: override.seoDescription?.trim() || description, ogTitle: override.seoOgTitle, ogDescription: override.seoOgDescription, image: override.image ?? undefined, path: page > 1 ? `/blog?page=${page}` : '/blog', indexable: !filtered, rss: true })
 }
 export default async function Page({ searchParams }: Props) {
   const { page, list, filtered } = await data(await searchParams)

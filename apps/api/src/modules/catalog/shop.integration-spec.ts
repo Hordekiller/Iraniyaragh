@@ -54,6 +54,19 @@ describe.sequential('Dedicated shop PostgreSQL invariants', () => {
     expect(result.data.items.map(p => p.startingPrice?.amount)).toEqual(['3700', '3600', '3500']);
     expect((await catalog.listPublicProducts({ categoryId: category, available: 'true' })).data.meta.total).toBe(0);
   });
+  it('labels a starting price only for differently priced active variants', async () => {
+    const product = products[3]!;
+    const extra = await prisma.productVariant.create({ data: { productId: product.id, sku: `shop-${run}-extra`, skuKey: `shop-${run}-extra`, combinationSignature: 'extra', salePrice: 900n, isActive: true, status: 'ACTIVE' } });
+    try {
+      const varying = (await catalog.listPublicProducts({ ids: product.id })).data.items[0];
+      expect(varying).toMatchObject({ startingPrice: { amount: '400' }, isStartingPrice: true });
+      expect((await catalog.getPublicProduct(product.slug)).data.product.isStartingPrice).toBe(true);
+      await prisma.productVariant.update({ where: { id: extra.id }, data: { status: 'INACTIVE' } });
+      expect((await catalog.listPublicProducts({ ids: product.id })).data.items[0]?.isStartingPrice).toBe(false);
+    } finally {
+      await prisma.productVariant.delete({ where: { id: extra.id } });
+    }
+  });
   it('requires verified prior price history for an offer', async () => {
     const product = products[0]!;
     expect((await catalog.listPublicProducts({ ids: product.id, discounted: 'true' })).data.items).toHaveLength(0);

@@ -1,11 +1,12 @@
 import { CategoriesPage } from '../../views/CategoriesPage'
 import { categories } from '../../server/catalog'
 import { JsonLd, breadcrumb } from '../../server/structured-data'
-import { metadataFor, type SearchParams } from '../../server/policy'
+import { type SearchParams } from '../../server/policy'
+import { pageMetadata } from '../../server/seo-pages'
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const items = await categories()
-  return metadataFor({
+  return pageMetadata('categories', {
     title: 'دسته‌بندی کالاها',
     description: 'دسته‌بندی‌های ابزار و یراق‌آلات ایرانی یراق؛ جستجو میان دسته‌ها و دسترسی به زیر‌دسته‌ها و کالاها.',
     path: '/categories',

@@ -5,7 +5,7 @@ import type { AttributeDefinitionResponse, AttributeListResponse, AttributeOptio
 import { CurrentPrincipal, RequireAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { CatalogService } from './catalog.service';
-import { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryCreateDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryCreateDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { PublicCatalogCache } from './public-catalog-cache.interceptor';
 import { CatalogImportService } from './catalog-import.service';
 import { openApiCatalogFailures, openApiPublicCatalog } from './catalog.openapi';
@@ -53,6 +53,10 @@ export class CatalogController {
   @Get('categories/tree')
   @PublicCatalogCache()
   async categoryTree(): Promise<CategoryTreeResponse> { return this.catalog.categoryTree(); }
+
+  @Get('categories/:slug/seo')
+  @PublicCatalogCache()
+  async categorySeo(@Param('slug') slug: string) { return this.catalog.getCategorySeo(slug); }
 
   @Get('brands')
   @PublicCatalogCache()
@@ -113,6 +117,12 @@ export class CatalogController {
   @ApiResponse({ status: 409, schema: catalogFailure.descriptionConflict, description: catalogFailure.descriptionConflict.description })
   @ApiResponse({ status: 422, schema: catalogFailure.descriptionInvalid, description: catalogFailure.descriptionInvalid.description })
   async description(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') idempotencyKey: string, @Param('id') id: string, @Body() input: ProductDescriptionDto): Promise<ProductDetailResponse> { return this.catalog.updateProductDescription(principal.userId, idempotencyKey, id, input); }
+
+  @Patch('admin/products/:id/seo')
+  @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.write')
+  async productSeo(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') idempotencyKey: string, @Param('id') id: string, @Body() input: ProductSeoUpdateDto): Promise<ProductDetailResponse> { return this.catalog.updateProductSeo(principal.userId, idempotencyKey, id, input); }
 
   @Post('admin/products/:id/status')
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })

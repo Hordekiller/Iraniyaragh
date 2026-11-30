@@ -50,6 +50,9 @@ export class CatalogHttpClient implements CatalogApi {
           id: category.id,
           parentId: category.parentId,
           name: category.name,
+          seoTitle: category.seoTitle, seoDescription: category.seoDescription,
+          seoOgTitle: category.seoOgTitle, seoOgDescription: category.seoOgDescription,
+          seoIntro: category.seoIntro,
           slug: category.slug,
           productCount: category.productCount,
           image: category.image?.url ?? '',
@@ -240,6 +243,8 @@ export class CatalogHttpClient implements CatalogApi {
       id: product.id,
       slug: product.slug,
       name: product.name,
+      seoTitle: detail?.seoTitle, seoDescription: detail?.seoDescription,
+      seoOgTitle: detail?.seoOgTitle, seoOgDescription: detail?.seoOgDescription,
       brand: detail?.brand?.name ?? null,
       category: detail?.category
         ? {
@@ -255,6 +260,7 @@ export class CatalogHttpClient implements CatalogApi {
       price: product.startingPrice ??
         variantPrice ?? { amount: '0', currency: 'IRR' },
       priceAvailable: product.startingPrice != null || variantPrice != null,
+      isStartingPrice: product.isStartingPrice ?? false,
       oldPrice: 'previousPrice' in product ? product.previousPrice ?? null : null,
       rating: null,
       reviews: 0,
