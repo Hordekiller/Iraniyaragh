@@ -5,6 +5,7 @@ function harness(owner: string | null = null) {
   const category = { id: 'real-category', name: 'لولا', slug: 'new-hinges', parentId: null, createdAt: new Date(), updatedAt: new Date(), imageAssetId: null, imageAlt: null, shopOrder: 0, shopFeatured: false, seoTitle: null, seoDescription: null, seoFocusKeyword: null, seoOgTitle: null, seoOgDescription: null, seoIntro: null, seoBodyHtml: null, seoFaq: [] };
   const tx = {
     $queryRaw: vi.fn(async () => []),
+    $executeRaw: vi.fn(async () => 1),
     category: { findUniqueOrThrow: vi.fn(async () => ({ slug: 'old-hinges' })), update: vi.fn(async () => category) },
     categorySlugAlias: { findUnique: vi.fn(async () => owner ? { categoryId: owner } : null), delete: vi.fn(async () => ({})), upsert: vi.fn(async () => ({})) },
   };

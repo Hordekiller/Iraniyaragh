@@ -25,6 +25,7 @@ const readyPrimaryMedia = {
 function createFakeClient(overrides: Record<string, unknown> = {}) {
   return {
     $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn().mockResolvedValue(1),
     product: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
