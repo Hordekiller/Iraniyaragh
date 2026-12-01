@@ -3922,7 +3922,17 @@
     "/catalog/categories/aliases/{slug}": {
       "get": {
         "operationId": "CatalogController_categoryAlias",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "description": "A historical category slug.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""

@@ -55,6 +55,7 @@ export class CatalogController {
   async categoryTree(): Promise<CategoryTreeResponse> { return this.catalog.categoryTree(); }
 
   @Get('categories/aliases/:slug')
+  @ApiParam({ name: 'slug', type: String, description: 'A historical category slug.' })
   async categoryAlias(@Param('slug') slug: string) { return this.catalog.resolveCategoryAlias(slug); }
 
   @Get('categories/:slug/seo')
