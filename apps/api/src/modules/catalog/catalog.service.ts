@@ -641,7 +641,7 @@ export class CatalogService {
     return this.idempotency.run({
       actorId, scope: 'catalog.category.create', key: idempotencyKey, payload: normalized,
       execute: async tx => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(390389)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(390389)`;
       if (await tx.categorySlugAlias.findUnique({ where: { slug: normalized.slug }, select: { slug: true } })) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A historical category URL already owns this slug.' });
       const created = await this.mapPrismaError(tx.category.create({ data: { name: normalized.name, slug: normalized.slug, parentId: normalized.parentId, ...await this.imageInput(tx, input), ...editorial }, include: this.categoryInclude() }), 'Category');
       await this.audit.record({ actorId, action: 'catalog.category.created', entityType: 'Category', entityId: created.id, requestId: getRequestId(), after: { name: created.name, slug: created.slug, ...this.imageMetadata(created) } }, tx);
@@ -652,7 +652,7 @@ export class CatalogService {
 
   async updateCategory(actorId: string, id: string, input: CategoryUpdateDto): Promise<CategoryResponse> {
     const category = await this.mapPrismaError(this.prisma.$transaction(async tx => {
-      if (input.slug) await tx.$queryRaw`SELECT pg_advisory_xact_lock(390389)`;
+      if (input.slug) await tx.$executeRaw`SELECT pg_advisory_xact_lock(390389)`;
       const previous = input.slug ? await tx.category.findUniqueOrThrow({ where: { id }, select: { slug: true } }) : null;
       if (input.slug && previous?.slug !== input.slug) {
         const owner = await tx.categorySlugAlias.findUnique({ where: { slug: input.slug }, select: { categoryId: true } });
