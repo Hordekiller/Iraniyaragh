@@ -15,7 +15,7 @@ import { AuditLogService } from '../audit/audit-log.service';
 import type { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryCreateDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { SearchEngine } from '../search/search-engine.service';
 import { filteredCatalogSql } from './public-catalog-query';
-import { publicBrandWhere, publicCategoryWhere, publicCatalogProductSql, publicProductWhere } from './public-catalog-policy';
+import { isolateDemoCatalog, publicBrandWhere, publicCategoryWhere, publicCatalogProductSql, publicProductWhere } from './public-catalog-policy';
 import { publicProductStockStatus } from './public-product-stock';
 import { CatalogIdempotencyService } from './catalog-idempotency.service';
 import { EMPTY_AXIS_SIGNATURE, canonicalizeSku, combinationSignature, legacyCombinationSignature, pendingCombinationSignature } from './variant-identifiers';
@@ -694,7 +694,7 @@ export class CatalogService {
   async resolveCategoryAlias(slug: string) {
     if (!isCanonicalSlug(slug)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category alias not found.' });
     const alias = await this.prisma.categorySlugAlias.findUnique({ where: { slug }, select: { category: { select: { slug: true, id: true } } } });
-    if (!alias || alias.category.id === 'seed_demo_category' || alias.category.slug.startsWith('demo-v1-')) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category alias not found.' });
+    if (!alias || (isolateDemoCatalog() && (alias.category.id === 'seed_demo_category' || alias.category.slug.startsWith('demo-v1-')))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category alias not found.' });
     return { data: { slug: alias.category.slug } };
   }
 

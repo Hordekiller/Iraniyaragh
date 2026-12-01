@@ -41,7 +41,7 @@ No production database was available to distinguish authored descriptions from f
 
 ## Demo exposure
 
-The guarded seed owns `seed_demo_*` catalog IDs. The historical staging import owns `demo-v1-*` product, category and brand slugs. Public product lists, filtered lists, search and autocomplete, detail, facets, brand/category lists, shop selections, discovery eligibility and sitemap rows now exclude these explicit markers. Real brands are not classified by their names. Related storefront selections use these public product endpoints. The database rows, stock and order history are untouched. Regression tests cover the query predicates and retention of real shop references. A Merchant feed is not implemented in this repository, so there is no feed projection to change or validate in this branch.
+The guarded seed owns `seed_demo_*` catalog IDs. The historical staging import owns `demo-v1-*` product, category and brand slugs. Production public product lists, filtered lists, search and autocomplete, detail, facets, brand/category lists, shop selections, discovery eligibility and sitemap rows now exclude these explicit markers. Labelled samples remain visible in development and staging demo environments. Real brands are not classified by their names. Related storefront selections use these public product endpoints. The database rows, stock and order history are untouched. Regression tests cover the query predicates and retention of real shop references. A Merchant feed is not implemented in this repository, so there is no feed projection to change or validate in this branch.
 
 ## Structured data and policy blockers
 

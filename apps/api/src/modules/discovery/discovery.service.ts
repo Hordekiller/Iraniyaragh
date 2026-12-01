@@ -7,7 +7,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { widestRenditionProjection } from '../media/media-url';
 import { HELP_TOPIC_SLUGS } from './help-topic-slugs';
-import { publicBrandWhere, publicCatalogProductSql, publicProductWhere } from '../catalog/public-catalog-policy';
+import { publicBrandWhere, publicCatalogCategorySql, publicCatalogProductSql, publicProductWhere } from '../catalog/public-catalog-policy';
 import { DISCOVERY_KINDS, escapeXml, IMAGE_NAMESPACE, isCanonicalSlug, isDiscoveryKind, parsePublicWebOrigin, SITEMAP_NAMESPACE, XML_HEADER, type DiscoveryKind } from './discovery.policy';
 
 const compress = promisify(gzip);
@@ -123,7 +123,7 @@ export class DiscoveryService {
       indexable = Boolean(row?.variants.length);
     } else if (kind === 'categories') {
       const rows = await this.prisma.$queryRaw<Array<{ id: string; indexable: boolean }>>`
-        WITH RECURSIVE selected AS (SELECT id FROM "Category" WHERE slug=${slug} AND left(id,10)<>'seed_demo_' AND left(slug,8)<>'demo-v1-'),
+        WITH RECURSIVE selected AS (SELECT id FROM "Category" WHERE slug=${slug} AND ${publicCatalogCategorySql('selected')}),
         descendants(id) AS (SELECT id FROM selected UNION SELECT c.id FROM "Category" c JOIN descendants d ON c."parentId"=d.id)
         SELECT s.id, EXISTS(SELECT 1 FROM "Product" p JOIN descendants d ON p."categoryId"=d.id
           WHERE p.status='ACTIVE' AND ${publicCatalogProductSql()} AND EXISTS(SELECT 1 FROM "ProductVariant" v WHERE v."productId"=p.id AND v."isActive" AND v.status='ACTIVE')) AS indexable
@@ -150,7 +150,7 @@ export class DiscoveryService {
           AND EXISTS(SELECT 1 FROM "ProductVariant" v WHERE v."productId"=p.id AND v."isActive" AND v.status='ACTIVE')
         UNION SELECT c."parentId" FROM "Category" c JOIN eligible e ON c.id=e.id WHERE c."parentId" IS NOT NULL
       ) SELECT c.id,c.slug FROM "Category" c JOIN eligible e ON e.id=c.id
-        WHERE left(c.id,10)<>'seed_demo_' AND left(c.slug,8)<>'demo-v1-' ${range.after ? Prisma.sql`AND c.id>${range.after}` : Prisma.empty}
+        WHERE ${publicCatalogCategorySql()} ${range.after ? Prisma.sql`AND c.id>${range.after}` : Prisma.empty}
         ${range.through ? Prisma.sql`AND c.id<=${range.through}` : Prisma.empty}
         ORDER BY c.id ASC LIMIT ${take}`);
     return tx.brand.findMany({ ...common, where: { ...landingEligibility, ...publicBrandWhere, id } });
