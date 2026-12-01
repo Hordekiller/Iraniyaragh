@@ -44,7 +44,9 @@ function createFakeClient(overrides: Record<string, unknown> = {}) {
       update: vi.fn(),
       findMany: vi.fn(),
       findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ slug: 'category-one' }),
     },
+    categorySlugAlias: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn(), delete: vi.fn() },
     auditLog: { create: vi.fn() },
     ...overrides,
   };
@@ -340,7 +342,7 @@ describe('CatalogService', () => {
       (ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([brandRow]);
       const list = await ctx.service.listBrands();
       expect(ctx.prisma.brand.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } }),
+        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: expect.objectContaining({ status: ProductStatus.ACTIVE }) } } } } }),
       );
       expect(list.data.items[0]).toMatchObject({ id: 'brand-1', productCount: 2 });
     });
@@ -349,7 +351,7 @@ describe('CatalogService', () => {
       (ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([categoryRow]);
       const list = await ctx.service.listCategories();
       expect(ctx.prisma.category.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } }),
+        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: expect.objectContaining({ status: ProductStatus.ACTIVE }) } } } } }),
       );
       expect(list.data.items[0]).toMatchObject({ id: 'cat-1', productCount: 3 });
     });

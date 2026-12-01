@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { widestRenditionProjection } from '../media/media-url';
 import { HELP_TOPIC_SLUGS } from './help-topic-slugs';
+import { publicBrandWhere, publicCatalogProductSql, publicProductWhere } from '../catalog/public-catalog-policy';
 import { DISCOVERY_KINDS, escapeXml, IMAGE_NAMESPACE, isCanonicalSlug, isDiscoveryKind, parsePublicWebOrigin, SITEMAP_NAMESPACE, XML_HEADER, type DiscoveryKind } from './discovery.policy';
 
 const compress = promisify(gzip);
@@ -15,7 +16,7 @@ const MAX_SHARD_URLS = 10_000;
 const MAX_INDEX_SHARDS = 1_000;
 const MAX_XML_BYTES = 50 * 1024 * 1024;
 // Same published lifecycle as public catalog, narrowed to sellable active variants.
-const productEligibility: Prisma.ProductWhereInput = { status: 'ACTIVE', variants: { some: { isActive: true, status: 'ACTIVE' } } };
+const productEligibility: Prisma.ProductWhereInput = { status: 'ACTIVE', ...publicProductWhere, variants: { some: { isActive: true, status: 'ACTIVE' } } };
 const landingEligibility = { products: { some: productEligibility } };
 /** Live = published and past its go-live time. */
 const liveBlog = (now: Date): Prisma.BlogPostWhereInput => ({ status: 'PUBLISHED', publishedAt: { lte: now } });
@@ -117,20 +118,20 @@ export class DiscoveryService {
     let exists: boolean;
     let indexable: boolean;
     if (kind === 'products') {
-      const row = await this.prisma.product.findFirst({ where: { slug, status: 'ACTIVE' }, select: { id: true, variants: { where: { isActive: true, status: 'ACTIVE' }, select: { id: true }, take: 1 } } });
+      const row = await this.prisma.product.findFirst({ where: { slug, status: 'ACTIVE', ...publicProductWhere }, select: { id: true, variants: { where: { isActive: true, status: 'ACTIVE' }, select: { id: true }, take: 1 } } });
       exists = Boolean(row);
       indexable = Boolean(row?.variants.length);
     } else if (kind === 'categories') {
       const rows = await this.prisma.$queryRaw<Array<{ id: string; indexable: boolean }>>`
-        WITH RECURSIVE selected AS (SELECT id FROM "Category" WHERE slug=${slug}),
+        WITH RECURSIVE selected AS (SELECT id FROM "Category" WHERE slug=${slug} AND left(id,10)<>'seed_demo_' AND left(slug,8)<>'demo-v1-'),
         descendants(id) AS (SELECT id FROM selected UNION SELECT c.id FROM "Category" c JOIN descendants d ON c."parentId"=d.id)
         SELECT s.id, EXISTS(SELECT 1 FROM "Product" p JOIN descendants d ON p."categoryId"=d.id
-          WHERE p.status='ACTIVE' AND EXISTS(SELECT 1 FROM "ProductVariant" v WHERE v."productId"=p.id AND v."isActive" AND v.status='ACTIVE')) AS indexable
+          WHERE p.status='ACTIVE' AND ${publicCatalogProductSql()} AND EXISTS(SELECT 1 FROM "ProductVariant" v WHERE v."productId"=p.id AND v."isActive" AND v.status='ACTIVE')) AS indexable
         FROM selected s`;
       exists = rows.length > 0;
       indexable = rows[0]?.indexable ?? false;
     } else {
-      const row = await this.prisma.brand.findUnique({ where: { slug }, select: { id: true, products: { where: productEligibility, select: { id: true }, take: 1 } } });
+      const row = await this.prisma.brand.findFirst({ where: { slug, ...publicBrandWhere }, select: { id: true, products: { where: productEligibility, select: { id: true }, take: 1 } } });
       exists = Boolean(row);
       indexable = Boolean(row?.products.length);
     }
@@ -145,14 +146,14 @@ export class DiscoveryService {
     if (kind === 'products') return tx.product.findMany({ ...common, where: { ...productEligibility, id } });
     if (kind === 'categories') return tx.$queryRaw<Row[]>(Prisma.sql`
       WITH RECURSIVE eligible(id) AS (
-        SELECT p."categoryId" FROM "Product" p WHERE p."categoryId" IS NOT NULL AND p.status='ACTIVE'
+        SELECT p."categoryId" FROM "Product" p WHERE p."categoryId" IS NOT NULL AND p.status='ACTIVE' AND ${publicCatalogProductSql()}
           AND EXISTS(SELECT 1 FROM "ProductVariant" v WHERE v."productId"=p.id AND v."isActive" AND v.status='ACTIVE')
         UNION SELECT c."parentId" FROM "Category" c JOIN eligible e ON c.id=e.id WHERE c."parentId" IS NOT NULL
       ) SELECT c.id,c.slug FROM "Category" c JOIN eligible e ON e.id=c.id
-        WHERE TRUE ${range.after ? Prisma.sql`AND c.id>${range.after}` : Prisma.empty}
+        WHERE left(c.id,10)<>'seed_demo_' AND left(c.slug,8)<>'demo-v1-' ${range.after ? Prisma.sql`AND c.id>${range.after}` : Prisma.empty}
         ${range.through ? Prisma.sql`AND c.id<=${range.through}` : Prisma.empty}
         ORDER BY c.id ASC LIMIT ${take}`);
-    return tx.brand.findMany({ ...common, where: { ...landingEligibility, id } });
+    return tx.brand.findMany({ ...common, where: { ...landingEligibility, ...publicBrandWhere, id } });
   }
 
   private async blogShard(range?: Range): Promise<DiscoveryArtifact> {

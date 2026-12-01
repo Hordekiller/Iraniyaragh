@@ -5,6 +5,7 @@ import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { PrismaService } from '../../database/prisma.service';
 import { assertIsolatedTestDatabase } from '../../test/database-url.guard';
 import { DiscoveryService } from './discovery.service';
+import { CatalogService } from '../catalog/catalog.service';
 
 describe.sequential('Real catalog sitemap PostgreSQL acceptance', () => {
   const prisma = new PrismaService();
@@ -72,6 +73,29 @@ describe.sequential('Real catalog sitemap PostgreSQL acceptance', () => {
     const robots = service.robots().body.toString(); expect(robots).toContain('Sitemap: https://iraniyaragh.com/sitemap.xml');
     const preview = new DiscoveryService(prisma, new ConfigService({ NODE_ENV: 'staging', PUBLIC_WEB_ORIGIN: 'https://iraniyaragh.com' }));
     expect(preview.robots().body.toString()).toBe('User-agent: *\nDisallow: /\n');
+  });
+  it('excludes imported demo records without hiding a real brand or product', async () => {
+    const demoSlug = `demo-v1-${run}`;
+    const demoBrand = await prisma.brand.create({ data: { name: '[دمو] نمونه', slug: `${demoSlug}-brand` } });
+    const demoCategory = await prisma.category.create({ data: { name: '[دمو] نمونه', slug: `${demoSlug}-category` } });
+    const demoProduct = await prisma.product.create({ data: { name: '[دمو] کالا', slug: `${demoSlug}-product`, status: 'ACTIVE', brandId: demoBrand.id, categoryId: demoCategory.id,
+      variants: { create: { sku: `DEMO-V1-${run}`, skuKey: `DEMO-V1-${run}`, combinationSignature: 'empty', salePrice: 10000n, status: 'ACTIVE', isActive: true } } } });
+    try {
+      const catalog = new CatalogService(prisma, {} as never, {} as never);
+      expect((await catalog.listBrands()).data.items.some(item => item.id === demoBrand.id)).toBe(false);
+      expect((await catalog.listBrands()).data.items.some(item => item.id === brandId)).toBe(true);
+      expect((await catalog.listCategories()).data.items.some(item => item.id === demoCategory.id)).toBe(false);
+      expect((await catalog.listPublicProducts({ slugs: demoProduct.slug })).data.items).toEqual([]);
+      await expect(service.catalogPolicy('products', demoProduct.slug)).rejects.toMatchObject({ status: 404 });
+      await expect(service.catalogPolicy('categories', demoCategory.slug)).rejects.toMatchObject({ status: 404 });
+      const index = (await service.index()).body.toString();
+      for (const shard of locations(index)) expect(gunzipSync((await service.shard(filename(shard))).body).toString()).not.toContain(demoSlug);
+    } finally {
+      await prisma.productVariant.deleteMany({ where: { productId: demoProduct.id } });
+      await prisma.product.delete({ where: { id: demoProduct.id } });
+      await prisma.category.delete({ where: { id: demoCategory.id } });
+      await prisma.brand.delete({ where: { id: demoBrand.id } });
+    }
   });
   it('revalidates an old shard after archival rather than serving stale public URLs', async () => {
     const oldIndex = (await service.index()).body.toString();

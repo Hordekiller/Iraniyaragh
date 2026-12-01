@@ -54,6 +54,9 @@ export class CatalogController {
   @PublicCatalogCache()
   async categoryTree(): Promise<CategoryTreeResponse> { return this.catalog.categoryTree(); }
 
+  @Get('categories/aliases/:slug')
+  async categoryAlias(@Param('slug') slug: string) { return this.catalog.resolveCategoryAlias(slug); }
+
   @Get('categories/:slug/seo')
   @PublicCatalogCache()
   async categorySeo(@Param('slug') slug: string) { return this.catalog.getCategorySeo(slug); }

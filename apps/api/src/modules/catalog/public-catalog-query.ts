@@ -1,10 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { ProductListQueryDto } from './catalog.dto';
+import { publicCatalogProductSql } from './public-catalog-policy';
 
 /** Full-catalog filters are applied before pagination; money stays in integer IRR. */
 export function filteredCatalogSql(query: Partial<ProductListQueryDto>, categoryIds: string[] | null, includePrice = true): Prisma.Sql {
-  const conditions: Prisma.Sql[] = [Prisma.sql`p.status = 'ACTIVE'`];
+  const conditions: Prisma.Sql[] = [Prisma.sql`p.status = 'ACTIVE'`, publicCatalogProductSql()];
   if (categoryIds) conditions.push(categoryIds.length ? Prisma.sql`p."categoryId" IN (${Prisma.join(categoryIds)})` : Prisma.sql`FALSE`);
   if (query.brandId) conditions.push(Prisma.sql`p."brandId" = ${query.brandId}`);
   if (query.search?.trim()) { const term = `%${query.search.trim().replace(/[\\%_]/gu, '\\$&')}%`; conditions.push(Prisma.sql`(p.name ILIKE ${term} OR p.slug ILIKE ${term})`); }

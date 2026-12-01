@@ -3919,6 +3919,20 @@
         ]
       }
     },
+    "/catalog/categories/aliases/{slug}": {
+      "get": {
+        "operationId": "CatalogController_categoryAlias",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/catalog/categories/{slug}/seo": {
       "get": {
         "operationId": "CatalogController_categorySeo",

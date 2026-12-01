@@ -1,5 +1,7 @@
 # Search Console and technical SEO audit — 2026-11-15
 
+The December 1 production remediation findings, legacy URL decision log, policy blockers and actual validation results are recorded in [PRODUCTION-REMEDIATION-2026-12-01.md](PRODUCTION-REMEDIATION-2026-12-01.md). This earlier snapshot is retained as historical evidence.
+
 Property: `sc-domain:iraniyaragh.com`. Observations below come from the authenticated Search Console UI on 2026-11-15 and a limited public-site crawl. Search Console reports are snapshots and can lag a deployment or recrawl. Code changes in this worktree are not production evidence until deployed.
 
 ## Verified Search Console state
