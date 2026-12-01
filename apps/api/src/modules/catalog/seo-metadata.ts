@@ -1,18 +1,25 @@
+type ProductMetaInput = { name: string; descriptionText?: string | null; brandName?: string | null };
+const storeName = 'ایرانی یراق';
+const normalize = (value: string | null | undefined) => (value ?? '').normalize('NFC').replace(/\s+/gu, ' ').trim();
+
 /** A conservative fallback for published product copy. Input must already be plain text. */
-export function productMetaDescription(input: { name: string; descriptionText?: string | null; brandName?: string | null }): string {
-  const clean = (value: string) => value.normalize('NFC').replace(/\s+/gu, ' ').trim();
-  const name = clean(input.name).replace(/^ایرانی یراق\s*[|،؛-]?\s*/u, '').replace(/(?:\s*[|،؛-]\s*)?ایرانی یراق$/u, '').trim();
-  const brand = clean(input.brandName ?? '');
-  const store = 'ایرانی یراق';
-  const suffix = `مشخصات و قیمت در ${store}.`;
-  const raw = clean(input.descriptionText ?? '');
-  // A complete first sentence or clause is preferable to a cut word or claim.
-  const sentences = raw.split(/(?<=[.!؟؛])\s+/u).map(part => part.trim()).filter(Boolean);
-  const available = 160 - name.length - suffix.length - 4;
-  const feature = sentences.find(part => part.length <= available && part.length >= 18
-    && !part.includes(store) && !part.toLowerCase().startsWith(name.toLowerCase())) ?? '';
-  const parts = [name];
-  if (brand && !name.includes(brand) && !feature.includes(brand) && name.length + brand.length + suffix.length + (feature ? feature.length : 0) + 12 <= 160) parts.push(`برند ${brand}`);
-  if (feature) parts.push(feature.replace(/[.!؟؛]+$/u, ''));
-  return `${parts.join('؛ ')}؛ ${suffix}`;
+export function productMetaDescription({ name, descriptionText, brandName }: ProductMetaInput): string {
+  const title = normalize(name)
+    .replace(/^ایرانی یراق\s*[|،؛-]?\s*/u, '')
+    .replace(/(?:\s*[|،؛-]\s*)?ایرانی یراق$/u, '')
+    .trim();
+  const ending = `مشخصات و قیمت در ${storeName}.`;
+  const room = 160 - title.length - ending.length - 4;
+  let detail = '';
+  for (const clause of normalize(descriptionText).split(/(?<=[.!؟؛])\s+/u)) {
+    if (clause.length >= 18 && clause.length <= room && !clause.includes(storeName)
+      && !clause.toLowerCase().startsWith(title.toLowerCase())) {
+      detail = clause;
+      break;
+    }
+  }
+  const brand = normalize(brandName);
+  const includeBrand = brand && !title.includes(brand) && !detail.includes(brand)
+    && title.length + brand.length + ending.length + (detail ? detail.length : 0) + 12 <= 160;
+  return [title, ...(includeBrand ? [`برند ${brand}`] : []), ...(detail ? [detail.replace(/[.!؟؛]+$/u, '')] : []), ending].join('؛ ');
 }
