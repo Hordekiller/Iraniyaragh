@@ -630,8 +630,8 @@ export class CatalogService {
     return { data: { brand: { id: brand.id, name: brand.name, slug: brand.slug, productCount: brand._count.products, ...this.imageMetadata(brand), ...seoMetadata(brand), seoIntro: brand.seoIntro } } };
   }
 
-  async listBrands(): Promise<BrandListResponse> {
-    const brands = await this.prisma.brand.findMany({ where: publicBrandWhere, orderBy: { name: 'asc' }, include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE, ...publicProductWhere } } } } } });
+  async listBrands(includeDemo = false): Promise<BrandListResponse> {
+    const brands = await this.prisma.brand.findMany({ where: includeDemo ? {} : publicBrandWhere, orderBy: { name: 'asc' }, include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE, ...(includeDemo ? {} : publicProductWhere) } } } } } });
     return { data: { items: brands.map(brand => ({ id: brand.id, name: brand.name, slug: brand.slug, productCount: brand._count.products, ...this.imageMetadata(brand), ...seoMetadata(brand), seoIntro: brand.seoIntro, image: this.imageProjection(brand.imageAsset) })) } };
   }
 
@@ -672,8 +672,8 @@ export class CatalogService {
     return { data: { category: this.categoryNode(category) } };
   }
 
-  async listCategories(): Promise<CategoryListResponse> {
-    const categories = await this.prisma.category.findMany({ where: publicCategoryWhere, orderBy: { name: 'asc' }, include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE, ...publicProductWhere } } } } } });
+  async listCategories(includeDemo = false): Promise<CategoryListResponse> {
+    const categories = await this.prisma.category.findMany({ where: includeDemo ? {} : publicCategoryWhere, orderBy: { name: 'asc' }, include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE, ...(includeDemo ? {} : publicProductWhere) } } } } } });
     const counts = new Map(categories.map(category => [category.id, category._count.products]));
     const parents = new Map(categories.map(category => [category.id, category.parentId]));
     const remainingChildren = new Map<string, number>();

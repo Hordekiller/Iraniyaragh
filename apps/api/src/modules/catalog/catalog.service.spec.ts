@@ -357,6 +357,19 @@ describe('CatalogService', () => {
       expect(list.data.items[0]).toMatchObject({ id: 'cat-1', productCount: 3 });
     });
 
+    it('keeps demo catalog editable in admin lists while public lists filter it', async () => {
+      (ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([brandRow]);
+      (ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([categoryRow]);
+      await ctx.service.listBrands();
+      await ctx.service.listCategories();
+      expect((ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0].where).not.toEqual({});
+      expect((ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0].where).not.toEqual({});
+      await ctx.service.listBrands(true);
+      await ctx.service.listCategories(true);
+      expect((ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mock.calls[1][0].where).toEqual({});
+      expect((ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mock.calls[1][0].where).toEqual({});
+    });
+
     it('builds a category tree rooted at top-level nodes', async () => {
       const parent = { id: 'parent', name: 'Parent', slug: 'parent', parentId: null, createdAt: new Date(), updatedAt: new Date(), children: [] };
       const child = { id: 'child', name: 'Child', slug: 'child', parentId: 'parent', createdAt: new Date(), updatedAt: new Date(), children: [] };

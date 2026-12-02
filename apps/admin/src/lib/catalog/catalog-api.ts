@@ -135,7 +135,7 @@ export async function updateProductSeo(id: string, input: ProductSeoUpdateReques
 }
 
 export async function listBrands(signal?: AbortSignal): Promise<BrandSummary[]> {
-  const response = await apiFetch<BrandListResponse['data']>('/catalog/brands', { signal });
+  const response = await apiFetch<BrandListResponse['data']>('/catalog/admin/brands', { signal, token: authToken() });
   return response.data.items;
 }
 
@@ -162,7 +162,7 @@ export async function updateBrand(id: string, input: BrandUpdateRequest): Promis
 }
 
 export async function listCategories(signal?: AbortSignal): Promise<CategorySummary[]> {
-  const response = await apiFetch<CategoryListResponse['data']>('/catalog/categories', { signal });
+  const response = await apiFetch<CategoryListResponse['data']>('/catalog/admin/categories', { signal, token: authToken() });
   return response.data.items;
 }
 

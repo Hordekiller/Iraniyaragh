@@ -41,7 +41,7 @@ No production database was available to distinguish authored descriptions from f
 
 ## Demo exposure
 
-The guarded seed owns `seed_demo_*` catalog IDs. The historical staging import owns `demo-v1-*` product, category and brand slugs. Production public product lists, filtered lists, search and autocomplete, detail, facets, brand/category lists, shop selections, discovery eligibility and sitemap rows now exclude these explicit markers. Labelled samples remain visible in development and staging demo environments. Real brands are not classified by their names. Related storefront selections use these public product endpoints. The database rows, stock and order history are untouched. Regression tests cover the query predicates and retention of real shop references. A Merchant feed is not implemented in this repository, so there is no feed projection to change or validate in this branch.
+The guarded seed owns `seed_demo_*` catalog IDs. The historical staging import owns `demo-v1-*` product, category and brand slugs. Production public product lists, filtered lists, search and autocomplete, detail, facets, brand/category lists, shop selections, discovery eligibility and sitemap rows now exclude these explicit markers. Authenticated catalog-read staff use separate admin brand and category lists so demo records remain editable without appearing in public responses or public caches. Labelled samples remain visible in development and staging demo environments. Real brands are not classified by their names. Related storefront selections use these public product endpoints. The database rows, stock and order history are untouched. Regression tests cover the query predicates and retention of real shop references. A Merchant feed is not implemented in this repository, so there is no feed projection to change or validate in this branch.
 
 ## Structured data and policy blockers
 
@@ -55,7 +55,7 @@ Product and ProductGroup already project actual IRR prices, SKU, availability an
 - Web full unit suite: 91 files, 734 tests passed; runtime asset checks: 9 passed.
 - Focused SEO, catalog and discovery tests: passed.
 - API and web production builds: passed. The API runtime artifact check enforced the existing unbuilt-contract boundary.
-- PostgreSQL integration and browser SEO E2E: not run because `DATABASE_URL` and `WEB_E2E_REAL_URL` are unset. The E2E suite has an isolated `*_test` database guard.
+- PostgreSQL integration and browser SEO E2E were not run locally because `DATABASE_URL` and `WEB_E2E_REAL_URL` are unset. CI runs both against isolated services; its current results are recorded in the pull request. The E2E suite has an isolated `*_test` database guard.
 - Production sitemap index, gzip shards, robots, redirects and HTML: not reverified after code changes; deployment has not happened.
 
 Deploy only after review, forward migration, and release authorization. Post-deploy, check the old and new category paths for a single 308/200 hop, canonical and robots HTML, real products and variant JSON-LD in IRR, no demo records in public APIs or sitemap shards, and all sitemap index entries with gzip/XML parsing. IndexNow and content-lifecycle outbox invalidation are recorded as unfinished work in the existing issue register; this branch does not claim to preserve a running integration. Roll back the app release if projection or redirect checks fail; leave the additive alias table in place and preserve financial/audit records.

@@ -6246,6 +6246,18 @@
       }
     },
     "/catalog/admin/brands": {
+      "get": {
+        "operationId": "CatalogController_adminBrands",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      },
       "post": {
         "operationId": "CatalogController_createBrand",
         "parameters": [
@@ -6454,6 +6466,18 @@
       }
     },
     "/catalog/admin/categories": {
+      "get": {
+        "operationId": "CatalogController_adminCategories",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      },
       "post": {
         "operationId": "CatalogController_createCategory",
         "parameters": [

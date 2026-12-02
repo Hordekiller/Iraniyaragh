@@ -237,6 +237,11 @@ export class CatalogController {
   @RequirePermission('catalog.read')
   async variantPriceHistory(@Param('id') id: string): Promise<VariantPriceHistoryResponse> { return this.catalog.variantPriceHistory(id); }
 
+  @Get('admin/brands')
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.read')
+  async adminBrands(): Promise<BrandListResponse> { return this.catalog.listBrands(true); }
+
   @Post('admin/brands')
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })
   @RequireAuthentication('STAFF_MFA')
@@ -251,6 +256,11 @@ export class CatalogController {
   @RequireAuthentication('STAFF_MFA')
   @RequirePermission('catalog.write')
   async updateBrand(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('id') id: string, @Body() input: BrandUpdateDto): Promise<BrandResponse> { return this.catalog.updateBrand(principal.userId, id, input); }
+
+  @Get('admin/categories')
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.read')
+  async adminCategories(): Promise<CategoryListResponse> { return this.catalog.listCategories(true); }
 
   @Post('admin/categories')
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })
