@@ -73,7 +73,7 @@ export function CategoryDialog({ open, onClose, categories, category, initialPar
   useEffect(() => {
     if (!open || !category) return;
     const controller = new AbortController();
-    getCategorySeo(category.slug, controller.signal)
+    getCategorySeo(category.id, controller.signal)
       .then(result => { if (!controller.signal.aborted) { setSeoBodyHtml(result.seoBodyHtml ?? ''); setSeoFaq(result.seoFaq ?? []); } })
       .catch(() => { if (!controller.signal.aborted) setSubmitError('بارگیری محتوای راهنمای دسته ناموفق بود. پنجره را دوباره باز کنید.'); })
       .finally(() => { if (!controller.signal.aborted) setSeoBodyLoading(false); });

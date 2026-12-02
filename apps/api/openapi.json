@@ -6715,6 +6715,20 @@
         ]
       }
     },
+    "/catalog/admin/categories/{id}/seo": {
+      "get": {
+        "operationId": "CatalogController_adminCategorySeo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/catalog/admin/categories/{id}": {
       "patch": {
         "operationId": "CatalogController_updateCategory",

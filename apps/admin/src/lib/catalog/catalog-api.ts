@@ -166,8 +166,8 @@ export async function listCategories(signal?: AbortSignal): Promise<CategorySumm
   return response.data.items;
 }
 
-export async function getCategorySeo(slug: string, signal?: AbortSignal): Promise<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }> {
-  const response = await apiFetch<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }>(`/catalog/categories/${encodeURIComponent(slug)}/seo`, { signal });
+export async function getCategorySeo(id: string, signal?: AbortSignal): Promise<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }> {
+  const response = await apiFetch<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }>(`/catalog/admin/categories/${encodeURIComponent(id)}/seo`, { signal, token: authToken() });
   return response.data;
 }
 

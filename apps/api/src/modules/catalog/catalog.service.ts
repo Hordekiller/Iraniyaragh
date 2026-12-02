@@ -701,6 +701,16 @@ export class CatalogService {
   async getCategorySeo(slug: string) {
     const category = await this.prisma.category.findFirst({ where: { slug, ...publicCategoryWhere }, select: { seoTitle: true, seoDescription: true, seoOgTitle: true, seoOgDescription: true, seoIntro: true, seoBodyHtml: true, seoFaq: true } });
     if (!category) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category not found.' });
+    return this.categorySeoResponse(category);
+  }
+
+  async getAdminCategorySeo(id: string) {
+    const category = await this.prisma.category.findUnique({ where: { id }, select: { seoTitle: true, seoDescription: true, seoOgTitle: true, seoOgDescription: true, seoIntro: true, seoBodyHtml: true, seoFaq: true } });
+    if (!category) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category not found.' });
+    return this.categorySeoResponse(category);
+  }
+
+  private categorySeoResponse<T extends { seoBodyHtml: string | null }>(category: T) {
     return { data: { ...category, seoBodyHtml: category.seoBodyHtml === null ? null : this.sanitizeDescription(category.seoBodyHtml, { images: 'drop' }).html } };
   }
 

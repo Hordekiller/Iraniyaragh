@@ -44,6 +44,7 @@ function createFakeClient(overrides: Record<string, unknown> = {}) {
       create: vi.fn(),
       update: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
       findUnique: vi.fn(),
       findUniqueOrThrow: vi.fn().mockResolvedValue({ slug: 'category-one' }),
     },
@@ -68,6 +69,7 @@ function buildService() {
       create: vi.fn(),
       update: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
       findUnique: vi.fn(),
     },
     $transaction: vi.fn().mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn(tx as never)),
@@ -368,6 +370,15 @@ describe('CatalogService', () => {
       await ctx.service.listCategories(true);
       expect((ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mock.calls[1][0].where).toEqual({});
       expect((ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mock.calls[1][0].where).toEqual({});
+    });
+
+    it('loads category SEO by id for staff while public slug lookup keeps demo categories hidden', async () => {
+      const seo = { seoTitle: null, seoDescription: null, seoOgTitle: null, seoOgDescription: null, seoIntro: null, seoBodyHtml: '<p>Guide</p>', seoFaq: [] };
+      (ctx.prisma.category.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(seo);
+      (ctx.prisma.category.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+      expect((await ctx.service.getAdminCategorySeo('seed_demo_category')).data.seoBodyHtml).toBe('<p>Guide</p>');
+      expect(ctx.prisma.category.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'seed_demo_category' } }));
+      await expect(ctx.service.getCategorySeo('demo-tools')).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('builds a category tree rooted at top-level nodes', async () => {

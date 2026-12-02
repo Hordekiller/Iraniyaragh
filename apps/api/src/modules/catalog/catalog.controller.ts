@@ -262,6 +262,11 @@ export class CatalogController {
   @RequirePermission('catalog.read')
   async adminCategories(): Promise<CategoryListResponse> { return this.catalog.listCategories(true); }
 
+  @Get('admin/categories/:id/seo')
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.read')
+  async adminCategorySeo(@Param('id') id: string) { return this.catalog.getAdminCategorySeo(id); }
+
   @Post('admin/categories')
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })
   @RequireAuthentication('STAFF_MFA')

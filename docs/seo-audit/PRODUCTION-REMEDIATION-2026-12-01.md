@@ -41,7 +41,7 @@ No production database was available to distinguish authored descriptions from f
 
 ## Demo exposure
 
-The guarded seed owns `seed_demo_*` catalog IDs. The historical staging import owns `demo-v1-*` product, category and brand slugs. Production public product lists, filtered lists, search and autocomplete, detail, facets, brand/category lists, shop selections, discovery eligibility and sitemap rows now exclude these explicit markers. Authenticated catalog-read staff use separate admin brand and category lists so demo records remain editable without appearing in public responses or public caches. Labelled samples remain visible in development and staging demo environments. Real brands are not classified by their names. Related storefront selections use these public product endpoints. The database rows, stock and order history are untouched. Regression tests cover the query predicates and retention of real shop references. A Merchant feed is not implemented in this repository, so there is no feed projection to change or validate in this branch.
+The guarded seed owns `seed_demo_*` catalog IDs. The historical staging import owns `demo-v1-*` product, category and brand slugs. Production public product lists, filtered lists, search and autocomplete, detail, facets, brand/category lists, shop selections, discovery eligibility and sitemap rows now exclude these explicit markers. Authenticated catalog-read staff use separate admin brand and category lists and a protected category SEO detail endpoint so demo records remain editable without appearing in public responses or public caches. Labelled samples remain visible in development and staging demo environments. Real brands are not classified by their names. Related storefront selections use these public product endpoints. The database rows, stock and order history are untouched. Regression tests cover the query predicates and retention of real shop references. A Merchant feed is not implemented in this repository, so there is no feed projection to change or validate in this branch.
 
 ## Structured data and policy blockers
 
@@ -54,6 +54,7 @@ Product and ProductGroup already project actual IRR prices, SKU, availability an
 - API full unit suite: 193 files, 2,266 tests passed; Node migration/seed tests: 49 passed, 10 skipped.
 - Web full unit suite: 91 files, 734 tests passed; runtime asset checks: 9 passed.
 - Focused SEO, catalog and discovery tests: passed.
+- The production dependency audit passes with patched transitive dependency versions in the lockfile.
 - API and web production builds: passed. The API runtime artifact check enforced the existing unbuilt-contract boundary.
 - PostgreSQL integration and browser SEO E2E were not run locally because `DATABASE_URL` and `WEB_E2E_REAL_URL` are unset. CI runs both against isolated services; its current results are recorded in the pull request. The E2E suite has an isolated `*_test` database guard.
 - Production sitemap index, gzip shards, robots, redirects and HTML: not reverified after code changes; deployment has not happened.
