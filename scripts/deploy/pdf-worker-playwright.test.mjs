@@ -17,12 +17,17 @@ test('the PDF worker base image matches the playwright package the API runs', ()
 
 test('the PDF build includes every API workspace dependency before install and compile', () => {
   const dependencies = JSON.parse(read('apps/api/package.json')).dependencies;
-  const dockerfile = read('infrastructure/docker/pdf.Dockerfile');
+  const lines = read('infrastructure/docker/pdf.Dockerfile').split('\n');
+  const install = lines.findIndex(line => line.includes('pnpm install --frozen-lockfile'));
+  const compile = lines.findIndex(line => line.includes('pnpm --filter @iranyaragh/api build'));
+  assert.ok(install >= 0 && compile > install, 'the PDF build must install dependencies before API compilation');
   for (const [name, version] of Object.entries(dependencies)) {
     if (!name.startsWith('@iranyaragh/') || version !== 'workspace:*') continue;
     const directory = `packages/${name.slice('@iranyaragh/'.length)}`;
-    assert.ok(dockerfile.split('\n').includes(`COPY ${directory}/package.json ${directory}/`), `${name} manifest must be present for pnpm install`);
-    assert.ok(dockerfile.split('\n').includes(`COPY ${directory} ${directory}`), `${name} source must be present for API compilation`);
+    const manifest = lines.indexOf(`COPY ${directory}/package.json ${directory}/`);
+    const source = lines.indexOf(`COPY ${directory} ${directory}`);
+    assert.ok(manifest >= 0 && manifest < install, `${name} manifest must be present before pnpm install`);
+    assert.ok(source > install && source < compile, `${name} source must be present before API compilation`);
   }
 });
 
