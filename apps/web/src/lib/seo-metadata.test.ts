@@ -34,4 +34,8 @@ describe('Persian product metadata fallback', () => {
   it('keeps a verified Latin brand when the product name does not contain it', () => {
     expect(productMetaDescription({ name: 'لولا مدل ۱۲', brandName: 'Hettich' })).toContain('برند Hettich')
   })
+
+  it('removes store identity from both sides of a title without backtracking', () => {
+    expect(productMetaDescription({ name: 'ایرانی یراق | لولا مدل ۱۲ - ایرانی یراق', descriptionText: 'لولای کابینت برای نصب روی درب استفاده می‌شود!!!' })).toBe('لولا مدل ۱۲؛ لولای کابینت برای نصب روی درب استفاده می‌شود؛ مشخصات و قیمت در ایرانی یراق.')
+  })
 })
