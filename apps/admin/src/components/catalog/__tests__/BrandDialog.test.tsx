@@ -49,6 +49,8 @@ describe('BrandDialog', () => {
     renderDialog({ brand });
 
     expect((screen.getByLabelText(/نام برند/) as HTMLInputElement).value).toBe('آبان لک');
+    expect(screen.getByLabelText(/شناسهٔ یکتا/)).toHaveAttribute('readonly');
+    expect(screen.getByText('نشانی عمومی برند پس از ایجاد ثابت می‌ماند.')).toBeInTheDocument();
     const button = screen.getByRole('button', { name: 'ذخیرهٔ تغییرات' });
     fireEvent.click(button);
 

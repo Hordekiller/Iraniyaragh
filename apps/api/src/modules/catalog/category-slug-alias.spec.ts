@@ -9,7 +9,7 @@ function harness(owner: string | null = null) {
     category: { findUniqueOrThrow: vi.fn(async () => ({ slug: 'old-hinges' })), update: vi.fn(async () => category) },
     categorySlugAlias: { findUnique: vi.fn(async () => owner ? { categoryId: owner } : null), delete: vi.fn(async () => ({})), upsert: vi.fn(async () => ({})) },
   };
-  const prisma = { $transaction: vi.fn(async (fn: (value: typeof tx) => Promise<unknown>) => fn(tx)), categorySlugAlias: { findUnique: vi.fn(async () => ({ category: { id: category.id, slug: category.slug } })) } };
+  const prisma = { $transaction: vi.fn(async (fn: (value: typeof tx) => Promise<unknown>) => fn(tx)), categorySlugAlias: { findUnique: vi.fn(async () => ({ category: { id: category.id, slug: category.slug } })) }, category: { findFirst: vi.fn(async () => ({ id: category.id })) } };
   const audit = { record: vi.fn(async () => undefined) };
   return { service: new CatalogService(prisma as never, audit as never, {} as never), tx, prisma, audit };
 }

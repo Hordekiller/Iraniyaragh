@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { Parser } from 'htmlparser2';
-import { productMetaDescription } from './seo-metadata';
+import { productMetaDescription } from '@iranyaragh/seo-metadata';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
 import { getRequestId } from '../../common/request-context';
@@ -29,6 +29,20 @@ function plainText(html: string | null | undefined): string {
   }, { decodeEntities: true });
   parser.end(html ?? '');
   return parts.join('').replace(/\s+/gu, ' ').trim();
+}
+
+function metadataParagraph(html: string | null | undefined): string {
+  const paragraphs: string[] = [];
+  let depth = 0;
+  let hidden = 0;
+  let current = '';
+  const parser = new Parser({
+    onopentag(name) { if (['script', 'style', 'template'].includes(name)) hidden++; if (name === 'p' && !hidden) { depth++; if (depth === 1) current = ''; } },
+    ontext(value) { if (depth && !hidden) current += value; },
+    onclosetag(name) { if (name === 'p' && depth && !hidden) { depth--; if (!depth) paragraphs.push(current.replace(/\s+/gu, ' ').trim()); } if (['script', 'style', 'template'].includes(name) && hidden) hidden--; },
+  }, { decodeEntities: true });
+  parser.end(html ?? '');
+  return paragraphs.find(value => /[.!؟]$/u.test(value)) ?? paragraphs[0] ?? plainText(html);
 }
 
 /** A bounded, explicit two-step editorial command. No crawler or worker is involved. */
@@ -60,7 +74,7 @@ export class SeoBulkService {
   private proposal(row: Candidate, input: SeoBulkPreviewDto): Proposal {
     const title = row.name.trim().length <= 70 ? row.name.trim() : null;
     const context = input.kind === 'products'
-      ? productMetaDescription({ name: row.name, descriptionText: plainText(row.description), brandName: row.brandName })
+      ? productMetaDescription({ name: row.name, descriptionText: metadataParagraph(row.description), brandName: row.brandName })
       : `محصولات ${row.name} را در ایرانی یراق بررسی کنید؛ مشخصات و قیمت کالاهای منتشرشده را ببینید.`;
     const description = input.kind === 'products' ? context : shortText(context, 160);
     const nextTitle = input.fields.includes('seoTitle') ? input.mode === 'reset' ? null : row.seoTitle || title : row.seoTitle;

@@ -143,6 +143,9 @@ importers:
       '@iranyaragh/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@iranyaragh/seo-metadata':
+        specifier: workspace:*
+        version: link:../../packages/seo-metadata
       '@nestjs/common':
         specifier: ^11.1.6
         version: 11.2.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -267,6 +270,9 @@ importers:
       '@iranyaragh/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@iranyaragh/seo-metadata':
+        specifier: workspace:*
+        version: link:../../packages/seo-metadata
       '@tailwindcss/vite':
         specifier: ^4.2.1
         version: 4.3.3(vite@7.3.7(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.3))
@@ -387,6 +393,8 @@ importers:
         version: 8.72.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
 
   packages/contracts: {}
+
+  packages/seo-metadata: {}
 
 packages:
 

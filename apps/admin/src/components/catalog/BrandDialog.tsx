@@ -115,7 +115,7 @@ export function BrandDialog({ open, onClose, brand, onSaved }: BrandDialogProps)
             label="شناسهٔ یکتا (Slug)"
             required
             htmlFor="brand-slug"
-            helperText="نمونه: abanlock"
+            helperText={brand ? 'نشانی عمومی برند پس از ایجاد ثابت می‌ماند.' : 'نمونه: abanlock'}
             error={Boolean(errors.slug)}
             errorText={errors.slug}
           >
@@ -124,6 +124,8 @@ export function BrandDialog({ open, onClose, brand, onSaved }: BrandDialogProps)
               size="small"
               dir="ltr"
               value={slug}
+              slotProps={{ htmlInput: { readOnly: Boolean(brand) } }}
+              disabled={submitting}
                onChange={(event) => { idempotencyKey.current = null; setSlug(event.target.value.toLocaleLowerCase('en-US').replace(/\s+/g, '-')); }}
             />
           </FormField>

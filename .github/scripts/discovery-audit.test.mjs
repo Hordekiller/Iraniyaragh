@@ -7,7 +7,7 @@ const origin = "https://example.com";
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
 const loc = urls => urls.map(url => `<loc>${origin}${url}</loc>`).join("");
-function fixtures({ html, headers = {}, secondShard = false, responseStatus = 200 } = {}) {
+function fixtures({ html, headers = {}, secondShard = false, responseStatus = 200, fourthBroken = false } = {}) {
   const url = `${origin}/products/test`;
   const meta = (property, content) => `<meta property="${property}" content="${content}">`;
   const crumbs = { "@type": "BreadcrumbList", itemListElement: [{ position: 1, name: "خانه", item: `${origin}/` }, { position: 2, name: "تست", item: url }] };
@@ -18,9 +18,10 @@ function fixtures({ html, headers = {}, secondShard = false, responseStatus = 20
     const path = new URL(url).pathname;
     if (path === "/robots.txt") return new Response(`User-agent: *\nSitemap: ${origin}/sitemap.xml`, { headers: { "content-type": "text/plain" } });
     if (path === "/sitemap.xml") return new Response(`<sitemapindex>${loc(secondShard ? ["/one.xml.gz", "/two.xml.gz"] : ["/one.xml.gz"])}</sitemapindex>`, { headers: { "content-type": "application/xml" } });
-    if (path.endsWith(".xml.gz")) return new Response(gzipSync(`<urlset>${loc(["/products/test"])}</urlset>`), { headers: { "content-type": "application/gzip" } });
-    assert.equal(path, "/products/test");
-    return new Response(page, { status: responseStatus, headers: { "content-type": "text/html", ...headers } });
+    if (path.endsWith(".xml.gz")) return new Response(gzipSync(`<urlset>${loc(fourthBroken ? ["/products/test", "/products/test-2", "/products/test-3", "/products/test-4"] : ["/products/test"])}</urlset>`), { headers: { "content-type": "application/gzip" } });
+    if (fourthBroken && path === "/products/test-4") return new Response("missing", { status: 404, headers: { "content-type": "text/html" } });
+    assert.match(path, /^\/products\/test(?:-[23])?$/u);
+    return new Response(page.replaceAll(`${origin}/products/test`, `${origin}${path}`), { status: responseStatus, headers: { "content-type": "text/html", ...headers } });
   };
 }
 
@@ -59,4 +60,9 @@ test("rejects missing, duplicate and conflicting canonical tags", async () => {
 test("rejects partial success responses for sitemap destinations", async () => {
   fixtures({ responseStatus: 206 });
   await assert.rejects(audit(origin), /HTTP 206/u);
+});
+test("deep audit checks a broken destination beyond the routine sample", async () => {
+  fixtures({ fourthBroken: true });
+  assert.equal((await audit(origin)).sampledPages, 3);
+  await assert.rejects(audit(origin, { allPages: true }), /HTTP 404/u);
 });
