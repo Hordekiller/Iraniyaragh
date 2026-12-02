@@ -659,16 +659,7 @@ export class CatalogService {
 
   async updateCategory(actorId: string, id: string, input: CategoryUpdateDto): Promise<CategoryResponse> {
     const category = await this.mapPrismaError(this.prisma.$transaction(async tx => {
-      if (input.slug) await tx.$executeRaw`SELECT pg_advisory_xact_lock(390389)`;
-      const previous = input.slug ? await tx.category.findUniqueOrThrow({ where: { id }, select: { slug: true } }) : null;
-      if (input.slug && previous?.slug !== input.slug) {
-        const owner = await tx.categorySlugAlias.findUnique({ where: { slug: input.slug }, select: { categoryId: true } });
-        if (owner && owner.categoryId !== id) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A historical category URL already owns this slug.' });
-        if (owner) await tx.categorySlugAlias.delete({ where: { slug: input.slug } });
-        const previousOwner = await tx.categorySlugAlias.findUnique({ where: { slug: previous!.slug }, select: { categoryId: true } });
-        if (previousOwner && previousOwner.categoryId !== id) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A historical category URL already owns this slug.' });
-        await tx.categorySlugAlias.upsert({ where: { slug: previous!.slug }, create: { slug: previous!.slug, categoryId: id }, update: { categoryId: id } });
-      }
+      if (input.slug) await this.transferCategoryAliasOnRename(tx, id, input.slug);
       // Serialize graph mutations so concurrent A→B and B→A cannot both pass cycle checks.
       if (input.parentId !== undefined) await tx.$queryRaw`SELECT true AS locked FROM pg_advisory_xact_lock(390388)`;
       if (input.parentId !== undefined && input.parentId !== null) {
@@ -679,6 +670,20 @@ export class CatalogService {
       return updated;
     }), 'Category');
     return { data: { category: this.categoryNode(category) } };
+  }
+
+  private async transferCategoryAliasOnRename(tx: Prisma.TransactionClient, categoryId: string, nextSlug: string): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(390389)`;
+    const previous = await tx.category.findUniqueOrThrow({ where: { id: categoryId }, select: { slug: true } });
+    if (previous.slug === nextSlug) return;
+
+    const owner = await tx.categorySlugAlias.findUnique({ where: { slug: nextSlug }, select: { categoryId: true } });
+    if (owner && owner.categoryId !== categoryId) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A historical category URL already owns this slug.' });
+    if (owner) await tx.categorySlugAlias.delete({ where: { slug: nextSlug } });
+
+    const previousOwner = await tx.categorySlugAlias.findUnique({ where: { slug: previous.slug }, select: { categoryId: true } });
+    if (previousOwner && previousOwner.categoryId !== categoryId) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A historical category URL already owns this slug.' });
+    await tx.categorySlugAlias.upsert({ where: { slug: previous.slug }, create: { slug: previous.slug, categoryId }, update: { categoryId } });
   }
 
   async registerCategoryHistoricalAlias(actorId: string, key: string, categoryId: string, input: CategoryHistoricalAliasDto) {

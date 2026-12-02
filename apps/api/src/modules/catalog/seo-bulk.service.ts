@@ -37,9 +37,23 @@ function metadataParagraph(html: string | null | undefined): string {
   let hidden = 0;
   let current = '';
   const parser = new Parser({
-    onopentag(name) { if (['script', 'style', 'template'].includes(name)) hidden++; if (name === 'p' && !hidden) { depth++; if (depth === 1) current = ''; } },
-    ontext(value) { if (depth && !hidden) current += value; },
-    onclosetag(name) { if (name === 'p' && depth && !hidden) { depth--; if (!depth) paragraphs.push(current.replace(/\s+/gu, ' ').trim()); } if (['script', 'style', 'template'].includes(name) && hidden) hidden--; },
+    onopentag(name) {
+      if (['script', 'style', 'template'].includes(name)) hidden++;
+      if (name === 'p' && !hidden) {
+        depth++;
+        if (depth === 1) current = '';
+      }
+    },
+    ontext(value) {
+      if (depth && !hidden) current += value;
+    },
+    onclosetag(name) {
+      if (name === 'p' && depth && !hidden) {
+        depth--;
+        if (!depth) paragraphs.push(current.replace(/\s+/gu, ' ').trim());
+      }
+      if (['script', 'style', 'template'].includes(name) && hidden) hidden--;
+    },
   }, { decodeEntities: true });
   parser.end(html ?? '');
   return paragraphs.find(value => /[.!؟]$/u.test(value)) ?? paragraphs[0] ?? plainText(html);
