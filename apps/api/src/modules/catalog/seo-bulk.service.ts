@@ -1,13 +1,15 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
+import { Parser } from 'htmlparser2';
+import { productMetaDescription } from './seo-metadata';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
 import { getRequestId } from '../../common/request-context';
 import { CatalogIdempotencyService } from './catalog-idempotency.service';
 import type { SeoBulkApplyDto, SeoBulkPreviewDto } from './seo-bulk.dto';
 
-type Candidate = { id: string; name: string; slug: string; seoTitle: string | null; seoDescription: string | null; version: number | null; updatedAt: string; brandName?: string | null; categoryName?: string | null };
+type Candidate = { id: string; name: string; slug: string; seoTitle: string | null; seoDescription: string | null; version: number | null; updatedAt: string; brandName?: string | null; description?: string | null };
 type Proposal = Candidate & { nextTitle: string | null; nextDescription: string | null; changedFields: Array<'seoTitle' | 'seoDescription'> };
 
 function shortText(text: string, max: number): string {
@@ -15,6 +17,18 @@ function shortText(text: string, max: number): string {
   if (value.length <= max) return value;
   const cut = value.slice(0, max - 1);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), Math.floor(max * 0.8))).trimEnd()}…`;
+}
+
+function plainText(html: string | null | undefined): string {
+  const parts: string[] = [];
+  let hidden = 0;
+  const parser = new Parser({
+    onopentag(name) { if (['script', 'style', 'template'].includes(name)) hidden++; if (!hidden) parts.push(' '); },
+    ontext(value) { if (!hidden) parts.push(value); },
+    onclosetag(name) { if (['script', 'style', 'template'].includes(name) && hidden) hidden--; if (!hidden) parts.push(' '); },
+  }, { decodeEntities: true });
+  parser.end(html ?? '');
+  return parts.join('').replace(/\s+/gu, ' ').trim();
 }
 
 /** A bounded, explicit two-step editorial command. No crawler or worker is involved. */
@@ -30,8 +44,8 @@ export class SeoBulkService {
     const ids = [...input.ids].sort((left, right) => left.localeCompare(right));
     let rows: Candidate[];
     if (input.kind === 'products') {
-      const products = await db.product.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, slug: true, seoTitle: true, seoDescription: true, version: true, updatedAt: true, brand: { select: { name: true } }, category: { select: { name: true } } }, orderBy: { id: 'asc' }, take: 25 });
-      rows = products.map(row => ({ id: row.id, name: row.name, slug: row.slug, seoTitle: row.seoTitle, seoDescription: row.seoDescription, version: row.version, updatedAt: row.updatedAt.toISOString(), brandName: row.brand?.name, categoryName: row.category?.name }));
+      const products = await db.product.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, slug: true, description: true, seoTitle: true, seoDescription: true, version: true, updatedAt: true, brand: { select: { name: true } } }, orderBy: { id: 'asc' }, take: 25 });
+      rows = products.map(row => ({ id: row.id, name: row.name, slug: row.slug, description: row.description, seoTitle: row.seoTitle, seoDescription: row.seoDescription, version: row.version, updatedAt: row.updatedAt.toISOString(), brandName: row.brand?.name }));
     } else if (input.kind === 'categories') {
       const categories = await db.category.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, slug: true, seoTitle: true, seoDescription: true, updatedAt: true }, orderBy: { id: 'asc' }, take: 25 });
       rows = categories.map(row => ({ ...row, version: null, updatedAt: row.updatedAt.toISOString() }));
@@ -44,11 +58,11 @@ export class SeoBulkService {
   }
 
   private proposal(row: Candidate, input: SeoBulkPreviewDto): Proposal {
-    const title = row.name.trim().length <= 90 ? row.name.trim() : null;
+    const title = row.name.trim().length <= 70 ? row.name.trim() : null;
     const context = input.kind === 'products'
-      ? `${row.name}${row.brandName ? `، برند ${row.brandName}` : ''}${row.categoryName ? `، دستهٔ ${row.categoryName}` : ''}. مشخصات و قیمت در ایرانی یراق.`
-      : `کالاهای ${row.name} در ایرانی یراق؛ مشاهدهٔ مشخصات و قیمت محصولات منتشرشده.`;
-    const description = shortText(context, 250);
+      ? productMetaDescription({ name: row.name, descriptionText: plainText(row.description), brandName: row.brandName })
+      : `محصولات ${row.name} را در ایرانی یراق بررسی کنید؛ مشخصات و قیمت کالاهای منتشرشده را ببینید.`;
+    const description = input.kind === 'products' ? context : shortText(context, 160);
     const nextTitle = input.fields.includes('seoTitle') ? input.mode === 'reset' ? null : row.seoTitle || title : row.seoTitle;
     const nextDescription = input.fields.includes('seoDescription') ? input.mode === 'reset' ? null : row.seoDescription || description : row.seoDescription;
     const changedFields: Proposal['changedFields'] = [];

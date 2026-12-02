@@ -69,7 +69,7 @@ describe('CategoryDialog', () => {
 
   it('excludes the edited category from its own parent picker', async () => {
     renderDialog({ category: categories[1] });
-    await waitFor(() => expect(getCategorySeo).toHaveBeenCalledWith('locks', expect.any(AbortSignal)));
+    await waitFor(() => expect(getCategorySeo).toHaveBeenCalledWith('c2', expect.any(AbortSignal)));
     expect(screen.getByText('ویرایش دسته‌بندی')).toBeInTheDocument();
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'دستهٔ والد' }));

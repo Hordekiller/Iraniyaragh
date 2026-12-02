@@ -3919,6 +3919,30 @@
         ]
       }
     },
+    "/catalog/categories/aliases/{slug}": {
+      "get": {
+        "operationId": "CatalogController_categoryAlias",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "description": "A historical category slug.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/catalog/categories/{slug}/seo": {
       "get": {
         "operationId": "CatalogController_categorySeo",
@@ -6222,6 +6246,18 @@
       }
     },
     "/catalog/admin/brands": {
+      "get": {
+        "operationId": "CatalogController_adminBrands",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      },
       "post": {
         "operationId": "CatalogController_createBrand",
         "parameters": [
@@ -6430,6 +6466,18 @@
       }
     },
     "/catalog/admin/categories": {
+      "get": {
+        "operationId": "CatalogController_adminCategories",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      },
       "post": {
         "operationId": "CatalogController_createCategory",
         "parameters": [
@@ -6660,6 +6708,20 @@
                 }
               }
             }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/catalog/admin/categories/{id}/seo": {
+      "get": {
+        "operationId": "CatalogController_adminCategorySeo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
           }
         },
         "tags": [

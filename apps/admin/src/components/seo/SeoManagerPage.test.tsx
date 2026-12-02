@@ -23,6 +23,7 @@ describe('SEO page editor', () => {
     expect(await screen.findByRole('textbox', { name: 'عنوان SEO' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ذخیرهٔ صفحه' })).toBeDisabled();
     fireEvent.change(screen.getByRole('textbox', { name: 'عنوان SEO' }), { target: { value: 'ایرانی یراق' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'ذخیرهٔ صفحه' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ صفحه' }));
     await waitFor(() => expect(updateSeoPage).toHaveBeenCalledWith('home', expect.objectContaining({ expectedVersion: 3, seoTitle: 'ایرانی یراق', seoImageAssetId: null })));
     expect(await screen.findByText('متادیتای صفحه ذخیره شد.')).toBeInTheDocument();

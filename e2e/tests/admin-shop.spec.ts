@@ -10,7 +10,10 @@ test('admin publishes an independent category image and shop slide without chang
   test.skip(isMobile(page), 'The admin mutation is verified once on the desktop project.')
   const homepageBefore = await (await request.get(`${api}/api/v1/catalog/homepage-hero`)).json()
   await signInDiAsAdmin(page)
+  const adminCategoriesRequest = page.waitForRequest(req => req.method() === 'GET' && req.url().endsWith('/api/v1/catalog/admin/categories'))
   await page.goto('/catalog/categories')
+  const authorization = (await adminCategoriesRequest).headers().authorization
+  expect(authorization).toMatch(/^Bearer /)
   await page.getByRole('button', { name: 'ویرایش ابزار دمو' }).click()
   const dialog = page.getByRole('dialog', { name: 'ویرایش دسته‌بندی' })
   await dialog.getByRole('textbox', { name: 'متن جایگزین تصویر' }).fill('تصویر ابزار دمو در فروشگاه')
@@ -19,7 +22,7 @@ test('admin publishes an independent category image and shop slide without chang
   await dialog.getByRole('button', { name: 'ذخیرهٔ تغییرات' }).click()
   await expect(dialog).toHaveCount(0)
 
-  const categoryResponse = await request.get(`${api}/api/v1/catalog/categories`)
+  const categoryResponse = await request.get(`${api}/api/v1/catalog/admin/categories`, { headers: { authorization } })
   expect(categoryResponse.ok()).toBe(true)
   const categoryBody = await categoryResponse.json() as { data: { items: Array<{ id: string; image: { url: string } | null }> } }
   const category = categoryBody.data.items.find(item => item.id === 'seed_demo_category')

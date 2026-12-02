@@ -135,7 +135,7 @@ export async function updateProductSeo(id: string, input: ProductSeoUpdateReques
 }
 
 export async function listBrands(signal?: AbortSignal): Promise<BrandSummary[]> {
-  const response = await apiFetch<BrandListResponse['data']>('/catalog/brands', { signal });
+  const response = await apiFetch<BrandListResponse['data']>('/catalog/admin/brands', { signal, token: authToken() });
   return response.data.items;
 }
 
@@ -162,12 +162,12 @@ export async function updateBrand(id: string, input: BrandUpdateRequest): Promis
 }
 
 export async function listCategories(signal?: AbortSignal): Promise<CategorySummary[]> {
-  const response = await apiFetch<CategoryListResponse['data']>('/catalog/categories', { signal });
+  const response = await apiFetch<CategoryListResponse['data']>('/catalog/admin/categories', { signal, token: authToken() });
   return response.data.items;
 }
 
-export async function getCategorySeo(slug: string, signal?: AbortSignal): Promise<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }> {
-  const response = await apiFetch<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }>(`/catalog/categories/${encodeURIComponent(slug)}/seo`, { signal });
+export async function getCategorySeo(id: string, signal?: AbortSignal): Promise<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }> {
+  const response = await apiFetch<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }>(`/catalog/admin/categories/${encodeURIComponent(id)}/seo`, { signal, token: authToken() });
   return response.data;
 }
 

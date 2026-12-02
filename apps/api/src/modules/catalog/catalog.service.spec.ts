@@ -25,6 +25,7 @@ const readyPrimaryMedia = {
 function createFakeClient(overrides: Record<string, unknown> = {}) {
   return {
     $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn().mockResolvedValue(1),
     product: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -43,8 +44,11 @@ function createFakeClient(overrides: Record<string, unknown> = {}) {
       create: vi.fn(),
       update: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
       findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ slug: 'category-one' }),
     },
+    categorySlugAlias: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn(), delete: vi.fn() },
     auditLog: { create: vi.fn() },
     ...overrides,
   };
@@ -65,6 +69,7 @@ function buildService() {
       create: vi.fn(),
       update: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
       findUnique: vi.fn(),
     },
     $transaction: vi.fn().mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn(tx as never)),
@@ -340,7 +345,7 @@ describe('CatalogService', () => {
       (ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([brandRow]);
       const list = await ctx.service.listBrands();
       expect(ctx.prisma.brand.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } }),
+        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: expect.objectContaining({ status: ProductStatus.ACTIVE }) } } } } }),
       );
       expect(list.data.items[0]).toMatchObject({ id: 'brand-1', productCount: 2 });
     });
@@ -349,9 +354,31 @@ describe('CatalogService', () => {
       (ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([categoryRow]);
       const list = await ctx.service.listCategories();
       expect(ctx.prisma.category.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } }),
+        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: expect.objectContaining({ status: ProductStatus.ACTIVE }) } } } } }),
       );
       expect(list.data.items[0]).toMatchObject({ id: 'cat-1', productCount: 3 });
+    });
+
+    it('keeps demo catalog editable in admin lists while public lists filter it', async () => {
+      (ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([brandRow]);
+      (ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([categoryRow]);
+      await ctx.service.listBrands();
+      await ctx.service.listCategories();
+      expect((ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0].where).not.toEqual({});
+      expect((ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0].where).not.toEqual({});
+      await ctx.service.listBrands(true);
+      await ctx.service.listCategories(true);
+      expect((ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mock.calls[1][0].where).toEqual({});
+      expect((ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mock.calls[1][0].where).toEqual({});
+    });
+
+    it('loads category SEO by id for staff while public slug lookup keeps demo categories hidden', async () => {
+      const seo = { seoTitle: null, seoDescription: null, seoOgTitle: null, seoOgDescription: null, seoIntro: null, seoBodyHtml: '<p>Guide</p>', seoFaq: [] };
+      (ctx.prisma.category.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(seo);
+      (ctx.prisma.category.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+      expect((await ctx.service.getAdminCategorySeo('seed_demo_category')).data.seoBodyHtml).toBe('<p>Guide</p>');
+      expect(ctx.prisma.category.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'seed_demo_category' } }));
+      await expect(ctx.service.getCategorySeo('demo-tools')).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('builds a category tree rooted at top-level nodes', async () => {

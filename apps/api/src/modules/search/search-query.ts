@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { publicCatalogProductSql } from '../catalog/public-catalog-policy';
 
 /** Only the Persian keyboard mapping is automatic; catalog aliases are reviewed in Admin. */
 export function keyboardAlternative(input: string): string | null {
@@ -34,6 +35,6 @@ export function rankedSearchSql(queries: string[]): Prisma.Sql {
     ) SELECT d."productId" AS id, max(m.score + greatest(${Prisma.join(exact)}) + coalesce(k.boost,0)) AS score
     FROM documents m JOIN "SearchDocument" d ON d.id=m."documentId"
     JOIN "ProductVariant" v ON v.id=d.id AND v."isActive" AND v.status='ACTIVE'
-    JOIN "Product" p ON p.id=d."productId" AND p.status='ACTIVE'
+    JOIN "Product" p ON p.id=d."productId" AND p.status='ACTIVE' AND ${publicCatalogProductSql()}
     LEFT JOIN "SearchProductKeywords" k ON k."productId"=p.id GROUP BY d."productId"`;
 }
