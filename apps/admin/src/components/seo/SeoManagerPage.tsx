@@ -33,8 +33,8 @@ export function SeoManagerPage() {
   const canWrite = Boolean(user?.permissions.includes('catalog.write'));
   const [rows, setRows] = useState<SeoPageRecord[]>([]);
   const [selected, setSelected] = useState('home');
-  const [draft, setDraft] = useState<SeoDraft>(() => seoDraft(null));
-  const [imageAssetId, setImageAssetId] = useState<string | null>(null);
+  const [draftEdit, setDraftEdit] = useState<{ key: string; version: number; value: SeoDraft } | null>(null);
+  const [imageEdit, setImageEdit] = useState<{ key: string; version: number; value: string | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +47,18 @@ export function SeoManagerPage() {
   }, [canRead]);
   const row = rows.find(item => item.key === selected);
   const page = useMemo(() => pages.find(item => item.key === selected) ?? pages[0]!, [selected]);
-  useEffect(() => { setDraft(seoDraft(row)); setImageAssetId(row?.seoImageAssetId ?? null); }, [row]);
+  const draft = row && draftEdit?.key === selected && draftEdit.version === row.version ? draftEdit.value : seoDraft(row);
+  const imageAssetId = row && imageEdit?.key === selected && imageEdit.version === row.version ? imageEdit.value : row?.seoImageAssetId ?? null;
+  function changeDraft(value: SeoDraft) {
+    if (!row) return;
+    setDraftEdit({ key: selected, version: row.version, value });
+    setSuccess(false);
+  }
+  function changeImage(value: string | null) {
+    if (!row) return;
+    setImageEdit({ key: selected, version: row.version, value });
+    setSuccess(false);
+  }
   async function save() {
     if (!row) return;
     setSaving(true); setError(null); setSuccess(false);
@@ -76,11 +87,11 @@ export function SeoManagerPage() {
         {loading ? <Typography role="status">در حال بارگیری…</Typography> : null}
         {error && <Alert severity="error">{error}</Alert>}
         {success && <Alert severity="success">متادیتای صفحه ذخیره شد.</Alert>}
-        <Select value={selected} onChange={event => { setSelected(event.target.value); setSuccess(false); setError(null); }} inputProps={{ 'aria-label': 'انتخاب صفحه برای SEO' }}>
+        <Select value={selected} onChange={event => { setSelected(event.target.value); setDraftEdit(null); setImageEdit(null); setSuccess(false); setError(null); }} inputProps={{ 'aria-label': 'انتخاب صفحه برای SEO' }}>
           {pages.map(item => <MenuItem key={item.key} value={item.key}>{item.label}</MenuItem>)}
         </Select>
-        {row && <SeoMetadataEditor value={draft} onChange={value => { setDraft(value); setSuccess(false); }} automaticTitle={page.label} automaticDescription={`اطلاعات ${page.label} در ایرانی یراق`} path={page.path} disabled={!canWrite || saving} />}
-        {row && <StorefrontAssetPicker label="تصویر اشتراک‌گذاری صفحه" alt={draft.seoOgTitle || draft.seoTitle || page.label} value={imageAssetId} disabled={!canWrite || saving} onChange={value => { setImageAssetId(value); setSuccess(false); }} />}
+        {row && <SeoMetadataEditor value={draft} onChange={changeDraft} automaticTitle={page.label} automaticDescription={`اطلاعات ${page.label} در ایرانی یراق`} path={page.path} disabled={!canWrite || saving} />}
+        {row && <StorefrontAssetPicker label="تصویر اشتراک‌گذاری صفحه" alt={draft.seoOgTitle || draft.seoTitle || page.label} value={imageAssetId} disabled={!canWrite || saving} onChange={changeImage} />}
         {row && canWrite && <Button variant="contained" onClick={() => void save()} disabled={saving || (JSON.stringify(draft) === JSON.stringify(seoDraft(row)) && imageAssetId === row.seoImageAssetId)}>ذخیرهٔ صفحه</Button>}
         <Typography variant="caption" color="text.secondary">پیش‌نمایش تقریبی است. متن خودکار واقعی از محتوای همان صفحه در فروشگاه ساخته می‌شود.</Typography>
       </Stack></CardContent></Card>

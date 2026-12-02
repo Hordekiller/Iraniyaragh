@@ -15,6 +15,17 @@ test('the PDF worker base image matches the playwright package the API runs', ()
   assert.equal(base[1], version);
 });
 
+test('the PDF build includes every API workspace dependency before install and compile', () => {
+  const dependencies = JSON.parse(read('apps/api/package.json')).dependencies;
+  const dockerfile = read('infrastructure/docker/pdf.Dockerfile');
+  for (const [name, version] of Object.entries(dependencies)) {
+    if (!name.startsWith('@iranyaragh/') || version !== 'workspace:*') continue;
+    const directory = `packages/${name.slice('@iranyaragh/'.length)}`;
+    assert.ok(dockerfile.split('\n').includes(`COPY ${directory}/package.json ${directory}/`), `${name} manifest must be present for pnpm install`);
+    assert.ok(dockerfile.split('\n').includes(`COPY ${directory} ${directory}`), `${name} source must be present for API compilation`);
+  }
+});
+
 test('the PDF worker runs Chromium sandboxed under its seccomp profile', () => {
   assert.match(read('apps/api/src/modules/invoices/invoice-pdf-render.processor.ts'), /chromium\.launch\(\{[^}]*chromiumSandbox: true/);
   assert.match(read('infrastructure/docker/compose.staging.yml'), /pdf-render-worker:[\s\S]*?security_opt:\s+- seccomp=\$\{PDF_SECCOMP_PROFILE:-\/opt\/iranyaragh\/infrastructure\/docker\/chromium-seccomp\.json\}/);

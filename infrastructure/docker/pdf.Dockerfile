@@ -32,10 +32,12 @@ COPY apps/admin/package.json apps/admin/
 COPY apps/web/package.json apps/web/
 COPY e2e/package.json e2e/
 COPY packages/contracts/package.json packages/contracts/
+COPY packages/seo-metadata/package.json packages/seo-metadata/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile
 
 COPY packages/contracts packages/contracts
+COPY packages/seo-metadata packages/seo-metadata
 COPY apps/api apps/api
 
 RUN set -eu; \
