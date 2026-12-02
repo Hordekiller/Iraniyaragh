@@ -78,7 +78,7 @@ These are laboratory observations, not Core Web Vitals field data. INP is unavai
 | Custom doors | PARTIAL | SSR/hydration H1 verified; detailed factual content review pending |
 | Performance and field CWV | PARTIAL | Mobile lab samples above; field INP/CrUX unavailable |
 | Iran localization | PARTIAL | Existing fa-IR/RTL/IRR contracts retained; live Iran network and Search Console refresh pending |
-| Full regression and mandatory CI | PARTIAL | Local API 2,272 full-suite unit tests plus the later focused alias-evidence regression, 647 PostgreSQL integration tests, Web 737 and Admin 1,210 unit tests, production builds, lint, typecheck, OpenAPI and dependency audit passed; final SHA GitHub Actions/E2E pending |
+| Full regression and mandatory CI | PARTIAL | Local API 2,272 full-suite unit tests plus the later focused alias-evidence regression, 647 PostgreSQL integration tests, Web 737 and Admin 1,210 unit tests, production builds, lint, typecheck, OpenAPI and dependency audit passed. All GitHub checks including E2E passed on `84118e9`; Sonar maintainability cleanup was then pushed, with 45 focused API and 24 Web tests plus API/Web lint and typecheck passing locally. Checks on the updated HEAD are pending. |
 
 Release status: **NO-GO** until mandatory tests and review pass. Merge and VPS deployment require the requested release authorization. Rollback uses `scripts/deploy/rollback.sh` against the previous exact SHA after a verified backup; no database migration is introduced here.
 
