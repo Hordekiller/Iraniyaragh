@@ -1,0 +1,13 @@
+{
+  "name": "@iranyaragh/seo-metadata",
+  "private": true,
+  "version": "0.1.0",
+  "main": "./index.cjs",
+  "types": "./index.d.cts",
+  "exports": {
+    ".": {
+      "types": "./index.d.cts",
+      "default": "./index.cjs"
+    }
+  }
+}

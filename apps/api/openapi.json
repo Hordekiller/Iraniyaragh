@@ -6743,6 +6743,29 @@
         ]
       }
     },
+    "/catalog/admin/categories/{id}/historical-aliases": {
+      "post": {
+        "operationId": "CatalogController_registerCategoryHistoricalAlias",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/catalog/admin/imports": {
       "post": {
         "operationId": "CatalogController_uploadImport",

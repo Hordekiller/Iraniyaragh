@@ -37,11 +37,13 @@ test.afterAll(async () => {
 });
 
 test('web: historical category alias redirects once to the published canonical category', async ({ request }) => {
-  const response = await request.get(`${realWeb}/category/${legacyCategorySlug}`, { maxRedirects: 0 });
-  expect(response.status()).toBe(308);
-  expect(response.headers().location).toBe(`/categories/${categorySlug}`);
+  for (const route of ['category', 'categories']) {
+    const response = await request.get(`${realWeb}/${route}/${legacyCategorySlug}`, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(response.headers().location).toBe(`/categories/${categorySlug}`);
+  }
   expect((await request.get(`${realWeb}/categories/${categorySlug}`)).status()).toBe(200);
-  expect((await request.get(`${realWeb}/category/seo-missing-${run}`, { maxRedirects: 0 })).status()).toBe(404);
+  for (const route of ['category', 'categories']) expect((await request.get(`${realWeb}/${route}/seo-missing-${run}`, { maxRedirects: 0 })).status()).toBe(404);
 });
 
 test('web: public product and category primary content work without JavaScript', async ({ browser }) => {

@@ -9,8 +9,13 @@ describe('demo catalog visibility boundary', () => {
     expect(isolateDemoCatalog('development')).toBe(false);
   });
   it('matches explicit seed/import IDs rather than real brand names', () => {
-    expect(publicProductWhere).toMatchObject({ NOT: [{ id: { startsWith: 'seed_demo_' } }, { slug: { startsWith: 'demo-v1-' } }] });
-    expect(publicBrandWhere).toMatchObject({ NOT: [{ id: 'seed_demo_brand' }, { slug: { startsWith: 'demo-v1-' } }] });
+    expect(publicProductWhere.NOT).toContainEqual({ id: { startsWith: 'seed_demo_' } });
+    expect(publicProductWhere.NOT).toContainEqual({ slug: { startsWith: 'demo-v1-' } });
+    expect(publicBrandWhere.NOT).toContainEqual({ id: 'seed_demo_brand' });
+    expect(publicBrandWhere.NOT).toContainEqual({ slug: { startsWith: 'demo-v1-' } });
     expect(publicCategoryWhere).toMatchObject({ NOT: [{ id: 'seed_demo_category' }, { slug: { startsWith: 'demo-v1-' } }] });
+    expect(publicBrandWhere.NOT).toContainEqual({ id: 'cmvajtlzy0002l1srlz814gmn' });
+    expect(publicBrandWhere.NOT).toContainEqual({ slug: 'payment-acceptance' });
+    expect(publicProductWhere.AND).toBeDefined();
   });
 });

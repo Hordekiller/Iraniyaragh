@@ -19,6 +19,20 @@ const publicFetch: typeof fetch = (input, init) => fetch(input, { ...init, cache
 function isolatedFixture() { return process.env.APP_ENVIRONMENT === 'test' && process.env.NEXT_PUBLIC_FIXTURE_CATALOG === 'true' }
 export function catalogApi(): CatalogApi { return isolatedFixture() ? new CatalogFixtureClient({ delayMs: 0 }) : new CatalogHttpClient({ baseUrl: apiOrigin(), fetch: publicFetch }) }
 export const categories = cache(() => catalogApi().listCategories())
+/** Resolve both public category route families against the same current catalog snapshot. */
+export const resolveCategory = cache(async (routeSlug: string) => {
+  const slug = decodedRouteSlug(routeSlug)
+  if (slug === null) notFound()
+  const published = await categories()
+  let item = published.find(category => category.slug === slug || category.id === slug)
+  if (!item) {
+    const alias = await publicJson<{ data: { slug: string } }>(`/api/v1/catalog/categories/aliases/${encodeURIComponent(slug)}`)
+    if (!validSlug(alias.data.slug) || alias.data.slug === slug) notFound()
+    item = published.find(category => category.slug === alias.data.slug)
+  }
+  if (!item) notFound()
+  return { item, indexable: await eligibility('categories', item.slug) }
+})
 export const categoryEditorial = cache(async (slug: string): Promise<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }> => {
   if (isolatedFixture()) return { seoBodyHtml: null, seoFaq: [] }
   const result = (await publicJson<{ data: { seoBodyHtml: string | null; seoFaq: unknown } }>(`/api/v1/catalog/categories/${encodeURIComponent(slug)}/seo`)).data
