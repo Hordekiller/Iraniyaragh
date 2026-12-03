@@ -113,7 +113,7 @@ function validatePage(html, headers, pageUrl) {
   assert(failures.length === 0, `SEO contract failed for ${pageUrl}: ${failures.map(issue => issue.message).join("; ")}`);
 }
 
-export async function audit(originInput) {
+export async function audit(originInput, { allPages = false } = {}) {
   const origin = normalizeOrigin(originInput);
   const { text: robots } = await boundedResource(`${origin}/robots.txt`, ["text/plain"]);
   const advertised = robots.match(/^sitemap:\s*(\S+)\s*$/imu)?.[1];
@@ -142,10 +142,13 @@ export async function audit(originInput) {
     assert(pageUrls.length <= 50_000, `${shardUrl} exceeds 50,000 URLs.`);
     assert(pageUrls.length > 0, `${shardUrl} is empty.`);
     validateSameOrigin(pageUrls, origin, allPageUrls);
-    for (const pageUrl of pageUrls.slice(0, SAMPLE_PER_SITEMAP)) {
-      const { text: html, headers } = await boundedResource(pageUrl, ["text/html"]);
-      validatePage(html, headers, pageUrl);
-      sampledPages += 1;
+    const destinations = allPages ? pageUrls : pageUrls.slice(0, SAMPLE_PER_SITEMAP);
+    for (let offset = 0; offset < destinations.length; offset += 6) {
+      await Promise.all(destinations.slice(offset, offset + 6).map(async pageUrl => {
+        const { text: html, headers } = await boundedResource(pageUrl, ["text/html"]);
+        validatePage(html, headers, pageUrl);
+      }));
+      sampledPages += Math.min(6, destinations.length - offset);
     }
   }
   return { origin, sitemapShards: shardUrls.length, sitemapUrls: allPageUrls.size, sampledPages };
@@ -184,6 +187,6 @@ export function selfTest() {
 if (process.argv[1]?.endsWith("discovery-audit.mjs")) {
   const argument = process.argv[2];
   const result =
-    argument === "--self-test" ? selfTest() : await audit(argument ?? "");
+    argument === "--self-test" ? selfTest() : await audit(argument ?? "", { allPages: process.argv.includes("--all-pages") });
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }

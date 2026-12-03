@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 type Model = { create(input: unknown): Promise<{ id: string }>; delete(input: unknown): Promise<unknown>; deleteMany(input: unknown): Promise<unknown>; update(input: unknown): Promise<unknown> };
-type SeoTestDatabase = { product: Model; category: Model; productVariant: Model; $disconnect(): Promise<void> };
+type SeoTestDatabase = { product: Model; category: Model; categorySlugAlias: Model; productVariant: Model; $disconnect(): Promise<void> };
 
 const realWeb = process.env.WEB_E2E_REAL_URL ?? 'http://127.0.0.1:4174';
 const canonical = process.env.PUBLIC_WEB_ORIGIN ?? 'https://iraniyaragh.example';
@@ -11,6 +11,7 @@ const run = randomUUID().replaceAll('-', '').slice(0, 12);
 let prisma: SeoTestDatabase;
 let productId = '', categoryId = '', draftId = '';
 const slug = `seo-browser-${run}`, categorySlug = `seo-category-${run}`;
+const legacyCategorySlug = `seo-legacy-${run}`;
 const title = `لولای آزمایشی سئو ${run}`;
 
 test.beforeAll(async () => {
@@ -20,6 +21,7 @@ test.beforeAll(async () => {
   const { PrismaClient } = require('@prisma/client') as { PrismaClient: new () => SeoTestDatabase };
   prisma = new PrismaClient();
   categoryId = (await prisma.category.create({ data: { name: `دسته آزمایشی سئو ${run}`, slug: categorySlug } })).id;
+  await prisma.categorySlugAlias.create({ data: { slug: legacyCategorySlug, categoryId } });
   const create = (status: 'ACTIVE' | 'DRAFT', suffix: string) => prisma.product.create({ data: { name: title+suffix, slug: slug+suffix, categoryId, status, description: '<h2>راهنمای نصب آزمایشی</h2><p>متن فارسی واقعی در HTML اولیه</p>', variants: { create: { sku: `SEO-BROWSER-${run}${suffix}`, skuKey: `SEO-BROWSER-${run}${suffix}`.toUpperCase(), combinationSignature: 'empty', salePrice: 150000n, status: 'ACTIVE', isActive: true } } } });
   productId = (await create('ACTIVE', '')).id;
   draftId = (await create('DRAFT', '-draft')).id;
@@ -29,8 +31,19 @@ test.afterAll(async () => {
   const ids = [productId, draftId].filter(Boolean);
   await prisma.productVariant.deleteMany({ where: { productId: { in: ids } } });
   await prisma.product.deleteMany({ where: { id: { in: ids } } });
+  await prisma.categorySlugAlias.delete({ where: { slug: legacyCategorySlug } });
   if (categoryId) await prisma.category.delete({ where: { id: categoryId } });
   await prisma.$disconnect();
+});
+
+test('web: historical category alias redirects once to the published canonical category', async ({ request }) => {
+  for (const route of ['category', 'categories']) {
+    const response = await request.get(`${realWeb}/${route}/${legacyCategorySlug}`, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(response.headers().location).toBe(`/categories/${categorySlug}`);
+  }
+  expect((await request.get(`${realWeb}/categories/${categorySlug}`)).status()).toBe(200);
+  for (const route of ['category', 'categories']) expect((await request.get(`${realWeb}/${route}/seo-missing-${run}`, { maxRedirects: 0 })).status()).toBe(404);
 });
 
 test('web: public product and category primary content work without JavaScript', async ({ browser }) => {

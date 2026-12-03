@@ -1,11 +1,11 @@
 import Link from 'next/link'
 import { cache } from 'react'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 import { ProductGrid } from '../components/product/ProductGrid'
 import { CategoryGrid } from '../components/catalog/CategoryGrid'
 import { CategoryChips } from '../components/catalog/CategoryChips'
 import { catalogFilters, listingHref } from './catalog-filters'
-import { brands, categories, categoryEditorial, categoryFilters, eligibility, products } from './catalog'
+import { brands, categories, categoryEditorial, categoryFilters, eligibility, products, resolveCategory } from './catalog'
 import { decodedRouteSlug, entityPath, hasNonPageQuery, metadataFor, pageNumber, type SearchParams } from './policy'
 import { JsonLd, breadcrumb, collectionJsonLd, faqPageJsonLd } from './structured-data'
 import { categoryAncestors } from './category-ancestors'
@@ -16,6 +16,13 @@ export async function collectionData(kind: Kind, slug: string, query: SearchPara
   const page = pageNumber(query)
   const decodedSlug = kind === 'catalog' ? '' : decodedRouteSlug(slug)
   if (!page || decodedSlug === null) notFound()
+  if (kind === 'categories') {
+    const resolved = await resolveCategory(slug)
+    if (resolved.item.slug !== decodedSlug) {
+      if (!resolved.indexable) notFound()
+      permanentRedirect(entityPath('categories', resolved.item.slug))
+    }
+  }
   const filters = catalogFilters(query)
   if (!filters) notFound()
   return collectionSnapshot(kind, decodedSlug, page, hasNonPageQuery(query), JSON.stringify(filters))

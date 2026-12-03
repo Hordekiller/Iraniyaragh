@@ -1,11 +1,9 @@
 import { notFound, permanentRedirect } from 'next/navigation'
-import { categories } from '../../../server/catalog'
-import { decodedRouteSlug, entityPath } from '../../../server/policy'
+import { resolveCategory } from '../../../server/catalog'
+import { entityPath } from '../../../server/policy'
 
 export default async function LegacyCategory({ params }: { params: Promise<{ slug: string }> }) {
-  const slug = decodedRouteSlug((await params).slug)
-  if (slug === null) notFound()
-  const item = (await categories()).find(category => category.slug === slug || category.id === slug)
-  if (!item) notFound()
+  const { item, indexable } = await resolveCategory((await params).slug)
+  if (!indexable) notFound()
   permanentRedirect(entityPath('categories', item.slug))
 }

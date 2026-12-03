@@ -159,14 +159,6 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
     }
   }
 
-  // Illustrations that already live inside the description are not repeated
-  // in the gallery, so the shopper never sees the same picture twice.
-  const descriptionMediaIds = new Set(
-    [...(product.description ?? '').matchAll(/<img\b[^>]*\bdata-media-id="([^"]+)"/giu)].map(
-      match => match[1],
-    ),
-  )
-
   // Structured data uses only values that actually exist in the API response;
   // counts and dates that are not returned are never invented (spec §7).
   const structuredData: Record<string, unknown>[] = []
@@ -222,12 +214,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-8">
         <MediaGallery
-          media={product.media.filter(
-            (media) =>
-              media.kind !== 'IMAGE' ||
-              media.role === 'PRIMARY' ||
-              !descriptionMediaIds.has(media.id),
-          )}
+          media={product.media}
           productName={product.name}
           badge={product.badge}
           fallbackImage={product.image}

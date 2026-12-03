@@ -15,6 +15,22 @@ test('the PDF worker base image matches the playwright package the API runs', ()
   assert.equal(base[1], version);
 });
 
+test('the PDF build includes every API workspace dependency before install and compile', () => {
+  const dependencies = JSON.parse(read('apps/api/package.json')).dependencies;
+  const lines = read('infrastructure/docker/pdf.Dockerfile').split('\n');
+  const install = lines.findIndex(line => line.includes('pnpm install --frozen-lockfile'));
+  const compile = lines.findIndex(line => line.includes('pnpm --filter @iranyaragh/api build'));
+  assert.ok(install >= 0 && compile > install, 'the PDF build must install dependencies before API compilation');
+  for (const [name, version] of Object.entries(dependencies)) {
+    if (!name.startsWith('@iranyaragh/') || version !== 'workspace:*') continue;
+    const directory = `packages/${name.slice('@iranyaragh/'.length)}`;
+    const manifest = lines.indexOf(`COPY ${directory}/package.json ${directory}/`);
+    const source = lines.indexOf(`COPY ${directory} ${directory}`);
+    assert.ok(manifest >= 0 && manifest < install, `${name} manifest must be present before pnpm install`);
+    assert.ok(source > install && source < compile, `${name} source must be present before API compilation`);
+  }
+});
+
 test('the PDF worker runs Chromium sandboxed under its seccomp profile', () => {
   assert.match(read('apps/api/src/modules/invoices/invoice-pdf-render.processor.ts'), /chromium\.launch\(\{[^}]*chromiumSandbox: true/);
   assert.match(read('infrastructure/docker/compose.staging.yml'), /pdf-render-worker:[\s\S]*?security_opt:\s+- seccomp=\$\{PDF_SECCOMP_PROFILE:-\/opt\/iranyaragh\/infrastructure\/docker\/chromium-seccomp\.json\}/);

@@ -15,9 +15,11 @@ COPY apps/api/package.json apps/api/
 COPY apps/admin/package.json apps/admin/
 COPY e2e/package.json e2e/
 COPY packages/contracts/package.json packages/contracts/
+COPY packages/seo-metadata/package.json packages/seo-metadata/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile
 COPY packages/contracts packages/contracts
+COPY packages/seo-metadata packages/seo-metadata
 COPY apps/web apps/web
 # Next type-checks the regression test that imports the production SEO checker.
 COPY .github/scripts/seo-page-check.mjs .github/scripts/seo-page-check.mjs

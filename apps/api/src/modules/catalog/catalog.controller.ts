@@ -5,7 +5,7 @@ import type { AttributeDefinitionResponse, AttributeListResponse, AttributeOptio
 import { CurrentPrincipal, RequireAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { CatalogService } from './catalog.service';
-import { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryCreateDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { PublicCatalogCache } from './public-catalog-cache.interceptor';
 import { CatalogImportService } from './catalog-import.service';
 import { openApiCatalogFailures, openApiPublicCatalog } from './catalog.openapi';
@@ -53,6 +53,10 @@ export class CatalogController {
   @Get('categories/tree')
   @PublicCatalogCache()
   async categoryTree(): Promise<CategoryTreeResponse> { return this.catalog.categoryTree(); }
+
+  @Get('categories/aliases/:slug')
+  @ApiParam({ name: 'slug', type: String, description: 'A historical category slug.' })
+  async categoryAlias(@Param('slug') slug: string) { return this.catalog.resolveCategoryAlias(slug); }
 
   @Get('categories/:slug/seo')
   @PublicCatalogCache()
@@ -233,6 +237,11 @@ export class CatalogController {
   @RequirePermission('catalog.read')
   async variantPriceHistory(@Param('id') id: string): Promise<VariantPriceHistoryResponse> { return this.catalog.variantPriceHistory(id); }
 
+  @Get('admin/brands')
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.read')
+  async adminBrands(): Promise<BrandListResponse> { return this.catalog.listBrands(true); }
+
   @Post('admin/brands')
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })
   @RequireAuthentication('STAFF_MFA')
@@ -247,6 +256,16 @@ export class CatalogController {
   @RequireAuthentication('STAFF_MFA')
   @RequirePermission('catalog.write')
   async updateBrand(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('id') id: string, @Body() input: BrandUpdateDto): Promise<BrandResponse> { return this.catalog.updateBrand(principal.userId, id, input); }
+
+  @Get('admin/categories')
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.read')
+  async adminCategories(): Promise<CategoryListResponse> { return this.catalog.listCategories(true); }
+
+  @Get('admin/categories/:id/seo')
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.read')
+  async adminCategorySeo(@Param('id') id: string) { return this.catalog.getAdminCategorySeo(id); }
 
   @Post('admin/categories')
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })
@@ -263,6 +282,12 @@ export class CatalogController {
   @RequireAuthentication('STAFF_MFA')
   @RequirePermission('catalog.write')
   async updateCategory(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('id') id: string, @Body() input: CategoryUpdateDto): Promise<CategoryResponse> { return this.catalog.updateCategory(principal.userId, id, input); }
+
+  @Post('admin/categories/:id/historical-aliases')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.write')
+  async registerCategoryHistoricalAlias(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') key: string, @Param('id') id: string, @Body() input: CategoryHistoricalAliasDto) { return this.catalog.registerCategoryHistoricalAlias(principal.userId, key, id, input); }
 
   @Post('admin/imports')
   @ApiConsumes('multipart/form-data')

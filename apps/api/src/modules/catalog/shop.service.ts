@@ -8,6 +8,7 @@ import { getRequestId } from '../../common/request-context';
 import { CatalogIdempotencyService } from './catalog-idempotency.service';
 import { isLive, validateBanners } from './homepage-banners.service';
 import { widestRenditionProjection } from '../media/media-url';
+import { publicBrandWhere, publicCategoryWhere, publicProductWhere } from './public-catalog-policy';
 
 export const DEFAULT_SHOP_CONTENT: ShopContent = {
   hero: [], banners: [], categoryIds: [], brandIds: [],
@@ -24,6 +25,15 @@ export class ShopService {
   }
   async readPublic(): Promise<ShopPublicConfig> {
     const { hero, banners, sections, categoryIds, brandIds } = await this.readAdmin();
+    const sectionProducts = [...new Set(sections.flatMap(section => section.productIds))];
+    const [availableCategories, availableBrands, availableProducts] = await Promise.all([
+      this.prisma.category.findMany({ where: { id: { in: [...new Set([...categoryIds, ...sections.flatMap(section => section.categoryId ? [section.categoryId] : [])])] }, ...publicCategoryWhere }, select: { id: true } }),
+      this.prisma.brand.findMany({ where: { id: { in: brandIds }, ...publicBrandWhere }, select: { id: true } }),
+      this.prisma.product.findMany({ where: { id: { in: sectionProducts }, status: 'ACTIVE', ...publicProductWhere }, select: { id: true } }),
+    ]);
+    const categorySet = new Set(availableCategories.map(row => row.id));
+    const brandSet = new Set(availableBrands.map(row => row.id));
+    const productSet = new Set(availableProducts.map(row => row.id));
     const now = new Date();
     const ids = [...new Set([...hero, ...banners].filter(b => isLive(b, now)).flatMap(b => [b.desktopMediaId, ...(b.mobileMediaId ? [b.mobileMediaId] : [])]))];
     const rows = ids.length ? await this.prisma.productMedia.findMany({ where: { id: { in: ids }, assetScope: 'STOREFRONT', state: 'READY', kind: 'IMAGE' }, include: { renditions: true } }) : [];
@@ -32,7 +42,7 @@ export class ShopService {
       const desktopImage = images.get(b.desktopMediaId);
       return isLive(b, now) && desktopImage ? [{ id: b.id, title: b.title, subtitle: b.subtitle, ctaLabel: b.ctaLabel, href: b.href, imageAlt: b.imageAlt, desktopImage, mobileImage: b.mobileMediaId ? images.get(b.mobileMediaId) ?? null : null }] : [];
     });
-    return { hero: project(hero), banners: project(banners), sections: sections.filter(s => s.enabled), categoryIds, brandIds };
+    return { hero: project(hero), banners: project(banners), sections: sections.filter(s => s.enabled && (!s.categoryId || categorySet.has(s.categoryId))).map(s => ({ ...s, productIds: s.productIds.filter(id => productSet.has(id)) })), categoryIds: categoryIds.filter(id => categorySet.has(id)), brandIds: brandIds.filter(id => brandSet.has(id)) };
   }
   async update(actorId: string, key: string, input: ShopUpdate): Promise<ShopAdminConfig> {
     const hero = validateBanners({ expectedVersion: input.expectedVersion, banners: input.hero });

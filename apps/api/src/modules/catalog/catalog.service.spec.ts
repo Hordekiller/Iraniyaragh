@@ -25,6 +25,7 @@ const readyPrimaryMedia = {
 function createFakeClient(overrides: Record<string, unknown> = {}) {
   return {
     $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn().mockResolvedValue(1),
     product: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -38,13 +39,17 @@ function createFakeClient(overrides: Record<string, unknown> = {}) {
       create: vi.fn(),
       update: vi.fn(),
       findMany: vi.fn(),
+      findUnique: vi.fn(),
     },
     category: {
       create: vi.fn(),
       update: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
       findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ slug: 'category-one' }),
     },
+    categorySlugAlias: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn(), create: vi.fn(), delete: vi.fn() },
     auditLog: { create: vi.fn() },
     ...overrides,
   };
@@ -65,6 +70,7 @@ function buildService() {
       create: vi.fn(),
       update: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
       findUnique: vi.fn(),
     },
     $transaction: vi.fn().mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn(tx as never)),
@@ -282,13 +288,41 @@ describe('CatalogService', () => {
       await expect(ctx.service.updateBrand('actor-1', 'missing', { name: 'Brand One' })).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('maps a duplicate brand slug to Conflict on update', async () => {
-      (ctx.tx.brand.update as ReturnType<typeof vi.fn>).mockRejectedValue(knownError('P2002', { target: ['slug'] }));
-      await expect(ctx.service.updateBrand('actor-1', 'brand-1', { slug: 'taken' })).rejects.toBeInstanceOf(ConflictException);
+    it('prevents a brand URL change before touching the record', async () => {
+      (ctx.tx.brand.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({ slug: 'brand-one' });
+      await expect(ctx.service.updateBrand('actor-1', 'brand-1', { slug: 'taken' })).rejects.toMatchObject({ response: { code: 'IMMUTABLE_PUBLIC_SLUG' } });
+      expect(ctx.tx.brand.update).not.toHaveBeenCalled();
     });
   });
 
   describe('category mutations', () => {
+    it('registers a verified historical alias once with audit evidence', async () => {
+      (ctx.tx.category.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'cat-1', slug: 'current' });
+      (ctx.tx.category.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+      const input = { slug: 'old-category', evidence: 'Verified against archived catalog export.' };
+      const created = await ctx.service.registerCategoryHistoricalAlias('actor-1', 'alias-key-1', 'cat-1', input);
+      expect(created.data).toEqual({ slug: 'old-category', canonicalSlug: 'current', created: true });
+      expect(ctx.tx.categorySlugAlias.create).toHaveBeenCalledWith({ data: { slug: 'old-category', categoryId: 'cat-1' } });
+      expect(ctx.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'catalog.category.historical_alias_registered', after: expect.objectContaining({ evidence: input.evidence }) }), ctx.tx);
+      (ctx.tx.categorySlugAlias.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({ categoryId: 'cat-1' });
+      const repeated = await ctx.service.registerCategoryHistoricalAlias('actor-1', 'alias-key-2', 'cat-1', input);
+      expect(repeated.data.created).toBe(false);
+      expect(ctx.tx.categorySlugAlias.create).toHaveBeenCalledTimes(1);
+      expect(ctx.audit.record).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects historical aliases owned by another category', async () => {
+      (ctx.tx.category.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'cat-1', slug: 'current' });
+      (ctx.tx.category.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+      (ctx.tx.categorySlugAlias.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({ categoryId: 'cat-2' });
+      await expect(ctx.service.registerCategoryHistoricalAlias('actor-1', 'alias-key-3', 'cat-1', { slug: 'owned', evidence: 'Verified against archived catalog export.' })).rejects.toBeInstanceOf(ConflictException);
+      expect(ctx.tx.categorySlugAlias.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects empty mapping evidence before writing an alias', async () => {
+      await expect(ctx.service.registerCategoryHistoricalAlias('actor-1', 'alias-key-4', 'cat-1', { slug: 'old-category', evidence: '              ' })).rejects.toMatchObject({ status: 400 });
+      expect(ctx.tx.categorySlugAlias.create).not.toHaveBeenCalled();
+    });
     it('creates a category and records audit', async () => {
       (ctx.tx.category.create as ReturnType<typeof vi.fn>).mockResolvedValue({ ...categoryRow, children: [] });
       const result = await ctx.service.createCategory('actor-1', 'unit-create-category', { name: 'Category One', slug: 'category-one' });
@@ -340,7 +374,7 @@ describe('CatalogService', () => {
       (ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([brandRow]);
       const list = await ctx.service.listBrands();
       expect(ctx.prisma.brand.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } }),
+        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: expect.objectContaining({ status: ProductStatus.ACTIVE }) } } } } }),
       );
       expect(list.data.items[0]).toMatchObject({ id: 'brand-1', productCount: 2 });
     });
@@ -349,9 +383,31 @@ describe('CatalogService', () => {
       (ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([categoryRow]);
       const list = await ctx.service.listCategories();
       expect(ctx.prisma.category.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } }),
+        expect.objectContaining({ include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: expect.objectContaining({ status: ProductStatus.ACTIVE }) } } } } }),
       );
       expect(list.data.items[0]).toMatchObject({ id: 'cat-1', productCount: 3 });
+    });
+
+    it('keeps demo catalog editable in admin lists while public lists filter it', async () => {
+      (ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([brandRow]);
+      (ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([categoryRow]);
+      await ctx.service.listBrands();
+      await ctx.service.listCategories();
+      expect((ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0].where).not.toEqual({});
+      expect((ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0].where).not.toEqual({});
+      await ctx.service.listBrands(true);
+      await ctx.service.listCategories(true);
+      expect((ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mock.calls[1][0].where).toEqual({});
+      expect((ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mock.calls[1][0].where).toEqual({});
+    });
+
+    it('loads category SEO by id for staff while public slug lookup keeps demo categories hidden', async () => {
+      const seo = { seoTitle: null, seoDescription: null, seoOgTitle: null, seoOgDescription: null, seoIntro: null, seoBodyHtml: '<p>Guide</p>', seoFaq: [] };
+      (ctx.prisma.category.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(seo);
+      (ctx.prisma.category.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+      expect((await ctx.service.getAdminCategorySeo('seed_demo_category')).data.seoBodyHtml).toBe('<p>Guide</p>');
+      expect(ctx.prisma.category.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'seed_demo_category' } }));
+      await expect(ctx.service.getCategorySeo('demo-tools')).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('builds a category tree rooted at top-level nodes', async () => {

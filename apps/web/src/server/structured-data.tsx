@@ -30,6 +30,35 @@ export function plainDescription(html: string | null) {
   return text.join('').replace(/\s+/gu, ' ').trim()
 }
 
+/** Use a body paragraph for metadata; headings are labels, not sentence prefixes. */
+export function metadataParagraph(html: string | null) {
+  const paragraphs: string[] = []
+  let depth = 0
+  let hidden = 0
+  let current = ''
+  const parser = new Parser({
+    onopentag(name) {
+      if (['script', 'style', 'template'].includes(name)) hidden++
+      if (name === 'p' && !hidden) {
+        depth++
+        if (depth === 1) current = ''
+      }
+    },
+    ontext(value) {
+      if (depth && !hidden) current += value
+    },
+    onclosetag(name) {
+      if (name === 'p' && depth && !hidden) {
+        depth--
+        if (!depth) paragraphs.push(current.replace(/\s+/gu, ' ').trim())
+      }
+      if (['script', 'style', 'template'].includes(name) && hidden) hidden--
+    },
+  }, { decodeEntities: true })
+  parser.end(html ?? '')
+  return paragraphs.find(value => /[.!؟]$/u.test(value)) ?? paragraphs[0] ?? plainDescription(html)
+}
+
 export function productJsonLd(product: CatalogProduct, reviews: PublicReviewList | null = null, variantId?: string) {
   const url = absolute(entityPath('products', product.slug))
   const variant = requestedCatalogVariant(product.variants, variantId)

@@ -387,11 +387,11 @@ function Configurator() {
       <section ref={createdRef} tabIndex={-1} className="mx-auto max-w-3xl scroll-mt-24 px-4 py-12 focus:outline-none">
         <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-7">
           <Check className="text-emerald-700" aria-hidden="true" />
-          <h1 className="mt-4 text-2xl font-black">
+          <h2 className="mt-4 text-2xl font-black">
             {created.status === "DRAFT"
               ? "پیش‌نویس ذخیره شد"
               : "سفارش ساخت درب ثبت شد"}
-          </h1>
+          </h2>
           <p className="mt-3">شماره سفارش: {created.number}</p>
           <p className="mt-3 text-sm leading-7">
             وضعیت قیمت، تأیید مشخصات، مبلغ نهایی و مراحل تولید در حساب کاربری شما
@@ -421,14 +421,14 @@ function Configurator() {
           <p className="text-sm font-bold text-orange-300">
             اندازه شما، ساخت ایرانی یراق
           </p>
-          <h1
+          <h2
             id="custom-door-title"
             className="mt-4 text-2xl font-black leading-relaxed md:text-4xl"
           >
             سفارش آنلاین درب
             <br />
             دکوفیکس
-          </h1>
+          </h2>
           <p className="mt-5 max-w-xl text-sm leading-8 text-slate-300">
             مدل و متریال ثبت‌شده را انتخاب کنید، ابعاد دلخواه را وارد کنید و چند
             درب را در یک سفارش بسازید. مشخصات و قیمت، پیش از پرداخت مبلغ نهایی تأیید

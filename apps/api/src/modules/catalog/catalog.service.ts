@@ -12,12 +12,14 @@ import { PrismaService } from '../../database/prisma.service';
 import { ContentTooLargeError, rewriteDescriptionImages, sanitizeDescriptionFragment, type ResolvedContentImage } from '../content/content-sanitizer';
 import { widestRenditionProjection } from '../media/media-url';
 import { AuditLogService } from '../audit/audit-log.service';
-import type { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryCreateDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import type { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { SearchEngine } from '../search/search-engine.service';
 import { filteredCatalogSql } from './public-catalog-query';
+import { publicBrandWhere, publicCategoryWhere, publicCatalogProductSql, publicProductWhere } from './public-catalog-policy';
 import { publicProductStockStatus } from './public-product-stock';
 import { CatalogIdempotencyService } from './catalog-idempotency.service';
 import { EMPTY_AXIS_SIGNATURE, canonicalizeSku, combinationSignature, legacyCombinationSignature, pendingCombinationSignature } from './variant-identifiers';
+import { isCanonicalSlug } from '../discovery/discovery.policy';
 
 const VARIANT_COMBINATION_LIMIT = 2_000;
 
@@ -64,7 +66,7 @@ export class CatalogService {
   async searchPublicProducts(query: Partial<ProductListQueryDto>) {
     if (!this.searchEngine) throw new BadRequestException('Search is unavailable.');
     const ranked = await this.searchEngine.search(query);
-    const rows = ranked.ids.length ? await this.prisma.product.findMany({ where: { id: { in: ranked.ids }, status: 'ACTIVE' }, include: this.publicListMediaInclude() }) : [];
+    const rows = ranked.ids.length ? await this.prisma.product.findMany({ where: { id: { in: ranked.ids }, status: 'ACTIVE', ...publicProductWhere }, include: this.publicListMediaInclude() }) : [];
     const byId = new Map(rows.map(row => [row.id, row]));
     return { data: {
       items: ranked.ids.flatMap(id => { const row = byId.get(id); return row ? [this.productListItem(row)] : []; }),
@@ -172,6 +174,7 @@ export class CatalogService {
     const status = includeDrafts ? statusesToDb(query.status) : [ProductStatus.ACTIVE];
     const categoryIds = query.categoryId && !includeDrafts ? await this.publicCategoryIds(query.categoryId) : null;
     const where: Prisma.ProductWhereInput = {
+      ...(!includeDrafts ? publicProductWhere : {}),
       ...(status.length ? { status: { in: status } } : {}),
       ...(query.brandId ? { brandId: query.brandId } : {}),
       ...(query.categoryId ? { categoryId: categoryIds ? { in: categoryIds } : query.categoryId } : {}),
@@ -210,18 +213,18 @@ export class CatalogService {
       query.sortBy === 'popular' ? this.popularProductIds({ categoryIds, brandId: query.brandId, search: query.search, page, perPage, eligible: filtered }) : this.prisma.$queryRaw<{id: string}[]>(Prisma.sql`SELECT id FROM (${filtered}) matched ORDER BY ${order} ${direction} NULLS LAST, id ASC LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`).then(rows => rows.map(row => row.id)),
       this.prisma.$queryRaw<{total: bigint}[]>(Prisma.sql`SELECT COUNT(*) AS total FROM (${filtered}) matched`),
     ]);
-    const byId = new Map((ids.length ? await this.prisma.product.findMany({ where: { id: { in: ids }, status: 'ACTIVE' }, include: this.publicListMediaInclude() }) : []).map(row => [row.id, row]));
+    const byId = new Map((ids.length ? await this.prisma.product.findMany({ where: { id: { in: ids }, status: 'ACTIVE', ...publicProductWhere }, include: this.publicListMediaInclude() }) : []).map(row => [row.id, row]));
     const total = Number(counts[0]?.total ?? 0);
     return { data: { items: ids.flatMap(id => { const row = byId.get(id); return row ? [this.productListItem(row)] : []; }), meta: { page, perPage, total, pages: Math.ceil(total / perPage) } } };
   }
 
   private async popularProductIds(input: { categoryIds: string[] | null; brandId?: string; search?: string; page: number; perPage: number; eligible?: Prisma.Sql }): Promise<string[]> {
     if (input.categoryIds?.length === 0) return [];
-    const conditions: Prisma.Sql[] = [Prisma.sql`p.status::text = 'ACTIVE'`];
+    const conditions: Prisma.Sql[] = [Prisma.sql`p.status::text = 'ACTIVE'`, publicCatalogProductSql()];
     if (input.categoryIds) conditions.push(Prisma.sql`p."categoryId" IN (${Prisma.join(input.categoryIds)})`);
     if (input.brandId) conditions.push(Prisma.sql`p."brandId" = ${input.brandId}`);
     if (input.eligible) conditions.push(Prisma.sql`p.id IN (SELECT id FROM (${input.eligible}) eligible)`);
-    const salesConditions: Prisma.Sql[] = [Prisma.sql`product.status::text = 'ACTIVE'`];
+    const salesConditions: Prisma.Sql[] = [Prisma.sql`product.status::text = 'ACTIVE'`, publicCatalogProductSql('product')];
     if (input.categoryIds) salesConditions.push(Prisma.sql`product."categoryId" IN (${Prisma.join(input.categoryIds)})`);
     if (input.brandId) salesConditions.push(Prisma.sql`product."brandId" = ${input.brandId}`);
     if (input.search?.trim()) {
@@ -273,7 +276,7 @@ export class CatalogService {
   }
 
   async getPublicProduct(idOrSlug: string): Promise<ProductDetailPublicResponse> {
-    const product = await this.prisma.product.findFirst({ where: { status: ProductStatus.ACTIVE, OR: [{ id: idOrSlug }, { slug: idOrSlug }] }, include: this.publicProductInclude() });
+    const product = await this.prisma.product.findFirst({ where: { status: ProductStatus.ACTIVE, ...publicProductWhere, OR: [{ id: idOrSlug }, { slug: idOrSlug }] }, include: this.publicProductInclude() });
     if (!product) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Product not found.' });
     return { data: { product: this.productDetailPublic(product) } };
   }
@@ -620,6 +623,13 @@ export class CatalogService {
 
   async updateBrand(actorId: string, id: string, input: BrandUpdateDto): Promise<BrandResponse> {
     const brand = await this.mapPrismaError(this.prisma.$transaction(async tx => {
+      // Brand has no historical alias table. Freeze its public URL rather than
+      // silently breaking links when a staff member edits its display name.
+      if (input.slug) {
+        const current = await tx.brand.findUnique({ where: { id }, select: { slug: true } });
+        if (!current) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Brand not found.' });
+        if (input.slug !== current.slug) throw new ConflictException({ code: 'IMMUTABLE_PUBLIC_SLUG', message: 'A brand URL cannot be changed after creation.' });
+      }
       const updated = await tx.brand.update({ where: { id }, data: { ...(input.name ? { name: input.name.trim() } : {}), ...(input.slug ? { slug: input.slug } : {}), ...await this.imageInput(tx, input), ...seoInput(input), ...(input.seoIntro === undefined ? {} : { seoIntro: input.seoIntro?.trim() || null }) }, include: { _count: { select: { products: true } } } });
       await this.audit.record({ actorId, action: 'catalog.brand.updated', entityType: 'Brand', entityId: id, requestId: getRequestId(), after: { name: updated.name, slug: updated.slug, ...this.imageMetadata(updated) } }, tx);
       return updated;
@@ -627,8 +637,8 @@ export class CatalogService {
     return { data: { brand: { id: brand.id, name: brand.name, slug: brand.slug, productCount: brand._count.products, ...this.imageMetadata(brand), ...seoMetadata(brand), seoIntro: brand.seoIntro } } };
   }
 
-  async listBrands(): Promise<BrandListResponse> {
-    const brands = await this.prisma.brand.findMany({ orderBy: { name: 'asc' }, include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } });
+  async listBrands(includeDemo = false): Promise<BrandListResponse> {
+    const brands = await this.prisma.brand.findMany({ where: includeDemo ? {} : publicBrandWhere, orderBy: { name: 'asc' }, include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE, ...(includeDemo ? {} : publicProductWhere) } } } } } });
     return { data: { items: brands.map(brand => ({ id: brand.id, name: brand.name, slug: brand.slug, productCount: brand._count.products, ...this.imageMetadata(brand), ...seoMetadata(brand), seoIntro: brand.seoIntro, image: this.imageProjection(brand.imageAsset) })) } };
   }
 
@@ -638,6 +648,8 @@ export class CatalogService {
     return this.idempotency.run({
       actorId, scope: 'catalog.category.create', key: idempotencyKey, payload: normalized,
       execute: async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(390389)`;
+      if (await tx.categorySlugAlias.findUnique({ where: { slug: normalized.slug }, select: { slug: true } })) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A historical category URL already owns this slug.' });
       const created = await this.mapPrismaError(tx.category.create({ data: { name: normalized.name, slug: normalized.slug, parentId: normalized.parentId, ...await this.imageInput(tx, input), ...editorial }, include: this.categoryInclude() }), 'Category');
       await this.audit.record({ actorId, action: 'catalog.category.created', entityType: 'Category', entityId: created.id, requestId: getRequestId(), after: { name: created.name, slug: created.slug, ...this.imageMetadata(created) } }, tx);
       return { response: { data: { category: this.categoryNode(created) } }, resourceType: 'Category', resourceId: created.id };
@@ -647,6 +659,7 @@ export class CatalogService {
 
   async updateCategory(actorId: string, id: string, input: CategoryUpdateDto): Promise<CategoryResponse> {
     const category = await this.mapPrismaError(this.prisma.$transaction(async tx => {
+      if (input.slug) await this.transferCategoryAliasOnRename(tx, id, input.slug);
       // Serialize graph mutations so concurrent A→B and B→A cannot both pass cycle checks.
       if (input.parentId !== undefined) await tx.$queryRaw`SELECT true AS locked FROM pg_advisory_xact_lock(390388)`;
       if (input.parentId !== undefined && input.parentId !== null) {
@@ -659,8 +672,44 @@ export class CatalogService {
     return { data: { category: this.categoryNode(category) } };
   }
 
-  async listCategories(): Promise<CategoryListResponse> {
-    const categories = await this.prisma.category.findMany({ orderBy: { name: 'asc' }, include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE } } } } } });
+  private async transferCategoryAliasOnRename(tx: Prisma.TransactionClient, categoryId: string, nextSlug: string): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(390389)`;
+    const previous = await tx.category.findUniqueOrThrow({ where: { id: categoryId }, select: { slug: true } });
+    if (previous.slug === nextSlug) return;
+
+    const owner = await tx.categorySlugAlias.findUnique({ where: { slug: nextSlug }, select: { categoryId: true } });
+    if (owner && owner.categoryId !== categoryId) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A historical category URL already owns this slug.' });
+    if (owner) await tx.categorySlugAlias.delete({ where: { slug: nextSlug } });
+
+    const previousOwner = await tx.categorySlugAlias.findUnique({ where: { slug: previous.slug }, select: { categoryId: true } });
+    if (previousOwner && previousOwner.categoryId !== categoryId) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A historical category URL already owns this slug.' });
+    await tx.categorySlugAlias.upsert({ where: { slug: previous.slug }, create: { slug: previous.slug, categoryId }, update: { categoryId } });
+  }
+
+  async registerCategoryHistoricalAlias(actorId: string, key: string, categoryId: string, input: CategoryHistoricalAliasDto) {
+    if (!isCanonicalSlug(input.slug) || input.evidence.trim().length < 12) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'A safe historical slug and documented mapping evidence are required.' });
+    return this.idempotency.run({
+      actorId, scope: 'catalog.category.historical_alias', key, payload: { categoryId, ...input },
+      execute: async tx => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(390389)`;
+        const category = await tx.category.findFirst({ where: { id: categoryId, ...publicCategoryWhere }, select: { id: true, slug: true } });
+        if (!category) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Public category not found.' });
+        if (input.slug === category.slug) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'The current category slug cannot be its historical alias.' });
+        const activeOwner = await tx.category.findUnique({ where: { slug: input.slug }, select: { id: true } });
+        if (activeOwner) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A current category owns this slug.' });
+        const alias = await tx.categorySlugAlias.findUnique({ where: { slug: input.slug }, select: { categoryId: true } });
+        if (alias && alias.categoryId !== categoryId) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A different category owns this historical URL.' });
+        if (!alias) {
+          await tx.categorySlugAlias.create({ data: { slug: input.slug, categoryId } });
+          await this.audit.record({ actorId, action: 'catalog.category.historical_alias_registered', entityType: 'Category', entityId: categoryId, requestId: getRequestId(), after: { slug: input.slug, canonicalSlug: category.slug, evidence: input.evidence.trim() } }, tx);
+        }
+        return { response: { data: { slug: input.slug, canonicalSlug: category.slug, created: !alias } }, resourceType: 'Category', resourceId: categoryId };
+      },
+    });
+  }
+
+  async listCategories(includeDemo = false): Promise<CategoryListResponse> {
+    const categories = await this.prisma.category.findMany({ where: includeDemo ? {} : publicCategoryWhere, orderBy: { name: 'asc' }, include: { imageAsset: { include: { renditions: true } }, _count: { select: { products: { where: { status: ProductStatus.ACTIVE, ...(includeDemo ? {} : publicProductWhere) } } } } } });
     const counts = new Map(categories.map(category => [category.id, category._count.products]));
     const parents = new Map(categories.map(category => [category.id, category.parentId]));
     const remainingChildren = new Map<string, number>();
@@ -678,9 +727,26 @@ export class CatalogService {
     return { data: { items: categories.map(category => ({ id: category.id, name: category.name, slug: category.slug, parentId: category.parentId, productCount: counts.get(category.id)!, ...this.imageMetadata(category), ...seoMetadata(category), seoIntro: category.seoIntro, image: this.imageProjection(category.imageAsset) })) } };
   }
 
+  async resolveCategoryAlias(slug: string) {
+    if (!isCanonicalSlug(slug)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category alias not found.' });
+    const alias = await this.prisma.categorySlugAlias.findUnique({ where: { slug }, select: { category: { select: { slug: true, id: true } } } });
+    if (!alias || !await this.prisma.category.findFirst({ where: { id: alias.category.id, ...publicCategoryWhere }, select: { id: true } })) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category alias not found.' });
+    return { data: { slug: alias.category.slug } };
+  }
+
   async getCategorySeo(slug: string) {
-    const category = await this.prisma.category.findUnique({ where: { slug }, select: { seoTitle: true, seoDescription: true, seoOgTitle: true, seoOgDescription: true, seoIntro: true, seoBodyHtml: true, seoFaq: true } });
+    const category = await this.prisma.category.findFirst({ where: { slug, ...publicCategoryWhere }, select: { seoTitle: true, seoDescription: true, seoOgTitle: true, seoOgDescription: true, seoIntro: true, seoBodyHtml: true, seoFaq: true } });
     if (!category) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category not found.' });
+    return this.categorySeoResponse(category);
+  }
+
+  async getAdminCategorySeo(id: string) {
+    const category = await this.prisma.category.findUnique({ where: { id }, select: { seoTitle: true, seoDescription: true, seoOgTitle: true, seoOgDescription: true, seoIntro: true, seoBodyHtml: true, seoFaq: true } });
+    if (!category) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category not found.' });
+    return this.categorySeoResponse(category);
+  }
+
+  private categorySeoResponse<T extends { seoBodyHtml: string | null }>(category: T) {
     return { data: { ...category, seoBodyHtml: category.seoBodyHtml === null ? null : this.sanitizeDescription(category.seoBodyHtml, { images: 'drop' }).html } };
   }
 
@@ -693,7 +759,7 @@ export class CatalogService {
       JOIN "ProductVariantAttributeValue" av ON av."variantId" = v.id
       JOIN "AttributeDefinition" a ON a.id = av."attributeId"
       JOIN "AttributeOption" o ON o.id = av."optionId"
-      WHERE p.status = 'ACTIVE' AND p."categoryId" IN (${Prisma.join(ids)}) AND v."isActive" AND v.status = 'ACTIVE' AND a.status = 'ACTIVE' AND o.status = 'ACTIVE'
+      WHERE p.status = 'ACTIVE' AND ${publicCatalogProductSql()} AND p."categoryId" IN (${Prisma.join(ids)}) AND v."isActive" AND v.status = 'ACTIVE' AND a.status = 'ACTIVE' AND o.status = 'ACTIVE'
       ORDER BY a.code, o.code LIMIT 201`);
     // A truncated facet could hide valid values. Omit it rather than pretend it is complete.
     if (rows.length > 200) return { data: { attributes: [] } };
@@ -706,7 +772,7 @@ export class CatalogService {
   }
 
   async categoryTree(): Promise<CategoryTreeResponse> {
-    const rows = await this.prisma.category.findMany({ orderBy: { name: 'asc' }, include: { children: true } });
+    const rows = await this.prisma.category.findMany({ where: publicCategoryWhere, orderBy: { name: 'asc' }, include: { children: true } });
     const nodes = new Map<string, CategoryTreeNode>(rows.map(row => [row.id, { ...this.imageMetadata(row), ...seoMetadata(row), seoIntro: row.seoIntro, id: row.id, name: row.name, slug: row.slug, parentId: row.parentId, children: [], createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() }]));
     for (const node of nodes.values()) if (node.parentId && nodes.has(node.parentId)) nodes.get(node.parentId)!.children.push(node);
     return { data: { tree: [...nodes.values()].filter(node => node.parentId === null) } };

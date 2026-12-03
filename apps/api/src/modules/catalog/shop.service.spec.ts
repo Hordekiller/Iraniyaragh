@@ -12,6 +12,9 @@ function service(content?: ShopContent) {
   const prisma = {
     shopConfig: { findUnique: vi.fn(async () => content ? { content, version: 3, updatedAt: new Date('2026-01-01') } : null) },
     productMedia: { findMany: vi.fn(async () => []) },
+    category: { findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.filter(id => !id.startsWith('seed_demo_') && !id.startsWith('demo-v1-')).map(id => ({ id }))) },
+    brand: { findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.filter(id => !id.startsWith('seed_demo_') && !id.startsWith('demo-v1-')).map(id => ({ id }))) },
+    product: { findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.filter(id => !id.startsWith('seed_demo_') && !id.startsWith('demo-v1-')).map(id => ({ id }))) },
   };
   const idempotency = { run: vi.fn() };
   const audit = { record: vi.fn(async () => undefined) };
@@ -47,6 +50,16 @@ describe('ShopService', () => {
     expect(published.sections.map(item => item.kind)).toEqual(['offers']);
     expect(published).toMatchObject({ categoryIds: ['category-1'], brandIds: ['brand-1'] });
     expect(prisma.productMedia.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ assetScope: 'STOREFRONT', state: 'READY' }) }));
+  });
+
+  it('removes confirmed demo IDs while retaining real catalog references', async () => {
+    const content: ShopContent = { ...DEFAULT_SHOP_CONTENT, categoryIds: ['category-1', 'seed_demo_category'], brandIds: ['brand-1', 'seed_demo_brand'], sections: [{ ...DEFAULT_SHOP_CONTENT.sections[0]!, productIds: ['product-1', 'seed_demo_product_1'] }] };
+    const { shop, prisma } = service(content);
+    const published = await shop.readPublic();
+    expect(published.categoryIds).toEqual(['category-1']);
+    expect(published.brandIds).toEqual(['brand-1']);
+    expect(published.sections[0]?.productIds).toEqual(['product-1']);
+    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ NOT: expect.any(Array) }) }));
   });
 
   it('rejects duplicate section identifiers before starting a mutation', async () => {

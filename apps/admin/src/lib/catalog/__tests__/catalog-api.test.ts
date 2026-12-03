@@ -176,17 +176,18 @@ describe('catalog-api', () => {
     expect(result.product.version).toBe(2);
   });
 
-  it('reads brands and categories from the public endpoints', async () => {
+  it('reads brands and categories from authenticated admin endpoints', async () => {
+    setAccessToken('at');
     const fetchMock = vi.fn(async () => jsonResponse({ data: { items: [{ id: 'b1', name: 'ب', slug: 'b', productCount: 1 }] } }));
     vi.stubGlobal('fetch', fetchMock);
 
     const brands = await listBrands();
     expect(brands).toEqual([{ id: 'b1', name: 'ب', slug: 'b', productCount: 1 }]);
-    expect(callsOf(fetchMock)[0][0]).toBe(`${baseUrl}/catalog/brands`);
+    expect(callsOf(fetchMock)[0][0]).toBe(`${baseUrl}/catalog/admin/brands`);
 
     const categories = await listCategories();
     expect(categories).toEqual([{ id: 'b1', name: 'ب', slug: 'b', productCount: 1 }]);
-    expect(callsOf(fetchMock)[1][0]).toBe(`${baseUrl}/catalog/categories`);
+    expect(callsOf(fetchMock)[1][0]).toBe(`${baseUrl}/catalog/admin/categories`);
   });
 
   it('creates and updates a brand through the admin endpoints', async () => {
@@ -235,13 +236,13 @@ describe('catalog-api', () => {
     );
   });
 
-  it('does not leak the token through public brand/category reads', async () => {
+  it('sends the token only to the admin brand/category endpoint', async () => {
     setAccessToken('at-secret');
     const fetchMock = vi.fn(async () => jsonResponse({ data: { items: [] } }));
     vi.stubGlobal('fetch', fetchMock);
 
     await listBrands();
-    expect(callsOf(fetchMock)[0][1].headers).not.toHaveProperty('Authorization');
+    expect(callsOf(fetchMock)[0][1].headers).toHaveProperty('Authorization', 'Bearer at-secret');
     expect(getAccessToken()).toBe('at-secret');
   });
 });

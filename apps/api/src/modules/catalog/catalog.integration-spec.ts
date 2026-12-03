@@ -282,12 +282,13 @@ describe.sequential('CatalogService database integration', () => {
     }
   });
 
-  it('updates a brand name and slug and records an audit event', async () => {
+  it('updates a brand name, preserves its public URL, and records an audit event', async () => {
     const updated = await catalog.updateBrand(actorId, brandId, {
       name: `${brandName} Updated`,
-      slug: `${brandSlug}-updated`,
     });
     expect(updated.data.brand.name).toBe(`${brandName} Updated`);
+    expect(updated.data.brand.slug).toBe(brandSlug);
+    await expect(catalog.updateBrand(actorId, brandId, { slug: `${brandSlug}-updated` })).rejects.toMatchObject({ response: { code: 'IMMUTABLE_PUBLIC_SLUG' } });
 
     const audit = await prisma.auditLog.findFirst({
       where: { action: 'catalog.brand.updated', entityId: brandId },
@@ -297,7 +298,7 @@ describe.sequential('CatalogService database integration', () => {
 
     await prisma.brand.update({
       where: { id: brandId },
-      data: { name: brandName, slug: brandSlug },
+      data: { name: brandName },
     });
     await prisma.auditLog.deleteMany({
       where: { requestId: { startsWith: requestIdPrefix } },
@@ -380,5 +381,33 @@ describe.sequential('CatalogService database integration', () => {
         parentId: 'does-not-exist',
       }),
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
+
+  it('keeps A-to-B-to-C, reversal and concurrent category URLs on one final slug', async () => {
+    const slugs = ['a', 'b', 'c', 'd', 'e'].map(value => `history-${value}-${runId}`);
+    const row = await prisma.category.create({ data: { name: 'Historical URL integration', slug: slugs[0]! } });
+    try {
+      await catalog.updateCategory(actorId, row.id, { slug: slugs[1] });
+      await catalog.updateCategory(actorId, row.id, { slug: slugs[2] });
+      for (const old of slugs.slice(0, 2)) expect((await catalog.resolveCategoryAlias(old!)).data.slug).toBe(slugs[2]);
+      await catalog.updateCategory(actorId, row.id, { slug: slugs[0] });
+      expect(await prisma.categorySlugAlias.findUnique({ where: { slug: slugs[0]! } })).toBeNull();
+      for (const old of slugs.slice(1, 3)) expect((await catalog.resolveCategoryAlias(old!)).data.slug).toBe(slugs[0]);
+      const competing = await prisma.category.create({ data: { name: 'Competing owner', slug: `history-owner-${runId}` } });
+      try {
+        await expect(catalog.registerCategoryHistoricalAlias(actorId, key('competing-alias'), competing.id, { slug: slugs[1]!, evidence: 'Verified isolated test history.' })).rejects.toBeInstanceOf(ConflictException);
+      } finally { await prisma.category.delete({ where: { id: competing.id } }); }
+      const results = await Promise.allSettled([slugs[3]!, slugs[4]!].map(slug => catalog.updateCategory(actorId, row.id, { slug })));
+      expect(results.filter(result => result.status === 'fulfilled').length).toBeGreaterThanOrEqual(1);
+      const final = (await prisma.category.findUniqueOrThrow({ where: { id: row.id } })).slug;
+      for (const old of slugs.filter(slug => slug !== final)) {
+        const alias = await prisma.categorySlugAlias.findUnique({ where: { slug: old } });
+        if (alias) expect((await catalog.resolveCategoryAlias(old)).data.slug).toBe(final);
+      }
+    } finally {
+      await prisma.categorySlugAlias.deleteMany({ where: { categoryId: row.id } });
+      await prisma.auditLog.deleteMany({ where: { entityType: 'Category', entityId: row.id } });
+      await prisma.category.delete({ where: { id: row.id } });
+    }
   });
 });

@@ -50,6 +50,11 @@ export class CategoryUpdateDto extends CatalogImageDto {
   @ApiPropertyOptional({ type: [SeoFaqEntryDto] }) @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => SeoFaqEntryDto) seoFaq?: SeoFaqEntryDto[];
 }
 
+export class CategoryHistoricalAliasDto {
+  @IsString() @Matches(SLUG) @MaxLength(150) slug!: string;
+  @IsString() @MinLength(12) @MaxLength(500) evidence!: string;
+}
+
 export class BrandCreateDto extends CatalogImageDto {
   @IsString() @MaxLength(150) name!: string;
   @IsString() @Matches(SLUG) @MaxLength(150) slug!: string;
