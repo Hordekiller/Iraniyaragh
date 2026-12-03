@@ -162,6 +162,11 @@ describe('truthful server structured data', () => {
     if (!long || !('hasVariant' in long)) throw new Error('Expected a ProductGroup')
     expect([...(long.description ?? '')].length).toBeLessThanOrEqual(1500)
     expect(long.hasVariant.every(child => Boolean(child?.description))).toBe(true)
+
+    const excerpt = 'ی'.repeat(319) + '🛠'
+    const unicode = productJsonLd({ ...item, variants, description: `<p>${excerpt} ادامه توضیحات</p>` })
+    if (!unicode || !('hasVariant' in unicode)) throw new Error('Expected a ProductGroup')
+    expect(unicode.hasVariant.map(child => child?.description)).toEqual([excerpt, excerpt])
   })
   it('never emits an incomplete Product or a fabricated free offer for a missing price', () => {
     setup()

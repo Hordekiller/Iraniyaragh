@@ -5,14 +5,14 @@ import { variantUrl } from '../services/catalog/variants'
 import { SITE_NAME } from './site-config'
 
 /** Merchant descriptions summarize the visible product copy, not the full article. */
-function boundedDescription(description: string) {
+function boundedDescription(description: string, limit: number, minimumWordBoundary: number) {
   const text = description.trim()
-  if (text.length <= 1500) return text
+  if (text.length <= limit) return text
   const chars = [...text]
-  if (chars.length <= 1500) return text
-  const excerpt = chars.slice(0, 1500).join('')
+  if (chars.length <= limit) return text
+  const excerpt = chars.slice(0, limit).join('')
   const boundary = excerpt.lastIndexOf(' ')
-  return (boundary >= 1000 ? excerpt.slice(0, boundary) : excerpt).trim()
+  return (boundary >= minimumWordBoundary ? excerpt.slice(0, boundary) : excerpt).trim()
 }
 
 /** Describe a real sellable choice with its published price and inventory state. */
@@ -42,7 +42,7 @@ export function productStructuredData(product: CatalogProduct, url: string, desc
   else if (variant.stockStatus === 'IN_STOCK' || variant.stockStatus === 'LOW_STOCK') availability = 'https://schema.org/InStock'
   // Only real, moderated, verified-purchase reviews are described; with none, no rating markup exists.
   const rated = reviews && Number.isSafeInteger(reviews.summary.count) && reviews.summary.count > 0 && reviews.summary.average !== null && Number.isFinite(reviews.summary.average) && reviews.summary.average >= 1 && reviews.summary.average <= 5 ? reviews : null
-  const summary = boundedDescription(description)
+  const summary = boundedDescription(description, 1500, 1000)
   return {
     '@context': 'https://schema.org', '@type': 'Product', '@id': `${url}#product`, name: product.name, url,
     ...standardProperties,
@@ -76,10 +76,8 @@ export function productVariantGroup(product: CatalogProduct, url: string, descri
   // Each sellable variant needs a description of its own for merchant markup.
   // Reuse a short excerpt of the published product copy to avoid repeating a
   // long editorial page for every variant in the rendered HTML.
-  const summary = boundedDescription(description)
-  const draft = summary.slice(0, 320)
-  const lastSpace = draft.lastIndexOf(' ')
-  const excerpt = summary.length > 320 && lastSpace > 0 ? draft.slice(0, lastSpace).trim() : draft.trim()
+  const summary = boundedDescription(description, 1500, 1000)
+  const excerpt = boundedDescription(summary, 320, 1)
   const children = variants.map(variant => {
     const schema = productStructuredData(product, variantUrl(url, variant.id), excerpt, variant, sellerName)
     if (!schema) return null
