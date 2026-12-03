@@ -255,16 +255,29 @@ describe('ProductPage rich description', () => {
     expect(purchase).toHaveTextContent('قیمت هر عدد')
   })
 
-  it('keeps article illustrations in the description instead of duplicating them in the gallery', async () => {
-    const product = drillWithDescription('<p>راهنما</p><img data-media-id="article-image" src="/article.webp" alt="تصویر راهنما">')
+  it('shows every product image in the gallery even when all are used in the description', async () => {
+    const product = drillWithDescription('<p>راهنما</p><img data-media-id="media-1" src="/images/hero1.jpg" alt="تصویر اصلی مقاله"><img data-media-id="article-image" src="/article.webp" alt="تصویر راهنما"><img data-media-id="gallery-image" src="/gallery.webp" alt="تصویر دوم راهنما">')
     const primary = product.media[0]
     if (primary.kind !== 'IMAGE') throw new Error('Expected the primary image fixture')
-    product.media.push({ ...primary, id: 'article-image', kind: 'IMAGE', role: 'GALLERY', position: 1 })
-    product.media.push({ ...primary, id: 'gallery-image', kind: 'IMAGE', role: 'GALLERY', position: 2 })
+    product.media.push({ ...primary, id: 'article-image', kind: 'IMAGE', role: 'GALLERY', position: 1, alt: 'تصویر گالری اول', sources: [{ ...primary.sources[0], url: '/article.webp' }] })
+    product.media.push({ ...primary, id: 'gallery-image', kind: 'IMAGE', role: 'GALLERY', position: 2, alt: 'تصویر گالری دوم', sources: [{ ...primary.sources[0], url: '/gallery.webp' }] })
     renderPageWithProduct(product)
     await screen.findByRole('heading', { name: 'توضیحات و راهنمای محصول' })
-    expect(screen.getAllByRole('button', { name: /^عکس / })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: /^عکس / })).toHaveLength(3)
+    fireEvent.click(screen.getByRole('button', { name: 'عکس ۲' }))
+    expect(screen.getByRole('img', { name: 'تصویر گالری اول' })).toHaveAttribute('src', '/article.webp')
+    fireEvent.click(screen.getByRole('button', { name: 'عکس ۳' }))
+    expect(screen.getByRole('img', { name: 'تصویر گالری دوم' })).toHaveAttribute('src', '/gallery.webp')
     expect(screen.getByRole('img', { name: 'تصویر راهنما' })).toHaveAttribute('src', '/article.webp')
+    expect(screen.getByRole('img', { name: 'تصویر دوم راهنما' })).toHaveAttribute('src', '/gallery.webp')
+  })
+
+  it('keeps a single-image product without gallery navigation', async () => {
+    renderPageWithProduct(drillWithDescription('<p>راهنما</p><img data-media-id="media-1" src="/images/hero1.jpg" alt="تصویر اصلی مقاله">'))
+    await screen.findByRole('heading', { name: 'توضیحات و راهنمای محصول' })
+    expect(screen.getByRole('img', { name: 'دریل' })).toHaveAttribute('src', '/images/hero1.jpg')
+    expect(screen.queryByRole('button', { name: /^عکس / })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'تصویر بعدی' })).not.toBeInTheDocument()
   })
 
   it('renders the sanitized description as markup, never escaped text', async () => {
