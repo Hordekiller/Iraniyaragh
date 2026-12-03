@@ -62,7 +62,7 @@ export function metadataParagraph(html: string | null) {
 export function productJsonLd(product: CatalogProduct, reviews: PublicReviewList | null = null, variantId?: string) {
   const url = absolute(entityPath('products', product.slug))
   const variant = requestedCatalogVariant(product.variants, variantId)
-  const description = plainDescription(product.description)
+  const description = plainDescription(product.description) || product.seoDescription?.trim() || `مشخصات و گزینه‌های ${product.name} در ایرانی یراق.`
   const group = productVariantGroup(product, url, description, undefined, reviews)
   if (group) {
     // Google's single-page pattern is one ProductGroup with nested sellable
