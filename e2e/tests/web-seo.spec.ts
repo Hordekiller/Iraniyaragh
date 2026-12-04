@@ -87,7 +87,9 @@ test('web: audited manual alias can be revoked through the staff API', async ({ 
     expect(await (await api.get(item, { headers: { authorization } })).json()).toMatchObject({ data: { status: 'revoked' } });
     for (const route of routes) expect((await request.get(route, { maxRedirects: 0 })).status()).toBe(404);
     expect((await request.get(`${realWeb}/category/${legacyCategorySlug}`, { maxRedirects: 0 })).status()).toBe(308);
-    for (const path of ['/sitemap.xml', '/shop']) expect((await request.get(realWeb + path)).status()).toBe(200);
+    expect((await request.get(`${realWeb}/shop`)).status()).toBe(200);
+    // The standalone storefront harness has no nginx rewrite for /sitemap.xml.
+    expect((await api.get('/api/v1/discovery/sitemap.xml')).status()).toBe(200);
   } finally {
     await api.dispose();
   }
