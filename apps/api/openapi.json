@@ -6743,6 +6743,85 @@
         ]
       }
     },
+    "/catalog/admin/categories/{id}/historical-aliases/{slug}": {
+      "get": {
+        "operationId": "CatalogController_historicalAliasStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "slug",
+                        "canonicalSlug",
+                        "categoryId",
+                        "status",
+                        "evidence",
+                        "revokedAt",
+                        "revokeReason"
+                      ],
+                      "properties": {
+                        "slug": {
+                          "type": "string",
+                          "maxLength": 150
+                        },
+                        "canonicalSlug": {
+                          "type": "string",
+                          "maxLength": 150
+                        },
+                        "categoryId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active",
+                            "revoked",
+                            "protected"
+                          ]
+                        },
+                        "evidence": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "nullable": true
+                        },
+                        "revokedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "revokeReason": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/catalog/admin/categories/{id}/historical-aliases": {
       "post": {
         "operationId": "CatalogController_registerCategoryHistoricalAlias",
@@ -6758,9 +6837,103 @@
         ],
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "slug",
+                        "canonicalSlug",
+                        "created"
+                      ],
+                      "properties": {
+                        "slug": {
+                          "type": "string",
+                          "maxLength": 150
+                        },
+                        "canonicalSlug": {
+                          "type": "string",
+                          "maxLength": 150
+                        },
+                        "created": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/catalog/admin/categories/{id}/historical-aliases/{slug}/revoke": {
+      "post": {
+        "operationId": "CatalogController_revokeHistoricalAlias",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "slug",
+                        "revoked"
+                      ],
+                      "properties": {
+                        "slug": {
+                          "type": "string",
+                          "maxLength": 150
+                        },
+                        "revoked": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "Catalog"
         ]

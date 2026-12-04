@@ -49,6 +49,7 @@ function createFakeClient(overrides: Record<string, unknown> = {}) {
       findUnique: vi.fn(),
       findUniqueOrThrow: vi.fn().mockResolvedValue({ slug: 'category-one' }),
     },
+    categoryManualAlias: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn(), update: vi.fn() },
     categorySlugAlias: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn(), create: vi.fn(), delete: vi.fn() },
     auditLog: { create: vi.fn() },
     ...overrides,
@@ -323,6 +324,87 @@ describe('CatalogService', () => {
       await expect(ctx.service.registerCategoryHistoricalAlias('actor-1', 'alias-key-4', 'cat-1', { slug: 'old-category', evidence: '              ' })).rejects.toMatchObject({ status: 400 });
       expect(ctx.tx.categorySlugAlias.create).not.toHaveBeenCalled();
     });
+    it('distinguishes protected URLs from revoked manual mappings in staff status', async () => {
+      const revokedAt = new Date('2026-12-04T00:00:00Z');
+      ctx.tx.category.findUnique
+        .mockResolvedValueOnce({ slug: 'canonical', manualAliases: [], slugAliases: [{ slug: 'old-category' }] })
+        .mockResolvedValueOnce({
+          slug: 'canonical',
+          manualAliases: [{ evidence: 'Verified archived catalog.', revokedAt, revokeReason: 'Historical scope differs.' }],
+          slugAliases: [],
+        });
+      await expect(ctx.service.getCategoryHistoricalAlias('cat-1', 'old-category')).resolves.toMatchObject({
+        data: { status: 'protected', canonicalSlug: 'canonical', evidence: null },
+      });
+      await expect(ctx.service.getCategoryHistoricalAlias('cat-1', 'manual-old')).resolves.toMatchObject({
+        data: { status: 'revoked', canonicalSlug: 'canonical', revokedAt: revokedAt.toISOString(), revokeReason: 'Historical scope differs.' },
+      });
+    });
+
+    it('refuses a missing, malformed or inconsistent alias status', async () => {
+      ctx.tx.category.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          slug: 'canonical',
+          manualAliases: [{ revokedAt: new Date('2026-12-04T00:00:00Z') }],
+          slugAliases: [{ slug: 'old-category' }],
+        });
+      await expect(ctx.service.getCategoryHistoricalAlias('cat-1', 'https://example.com')).rejects.toBeInstanceOf(NotFoundException);
+      await expect(ctx.service.getCategoryHistoricalAlias('cat-1', 'missing')).rejects.toBeInstanceOf(NotFoundException);
+      await expect(ctx.service.getCategoryHistoricalAlias('cat-1', 'old-category')).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('revokes only the selected manual routing record and audits the command once', async () => {
+      const reason = 'Historical scope no longer matches.';
+      ctx.tx.categoryManualAlias.findUnique
+        .mockResolvedValueOnce({ categoryId: 'cat-1', revokedAt: null })
+        .mockResolvedValueOnce({ categoryId: 'cat-1', revokedAt: new Date() });
+      ctx.tx.categorySlugAlias.findUnique.mockResolvedValueOnce({ categoryId: 'cat-1' });
+      await expect(ctx.service.revokeCategoryHistoricalAlias('actor-1', 'revoke-key-1', 'cat-1', 'old-category', { reason })).resolves.toEqual({
+        data: { slug: 'old-category', revoked: true },
+      });
+      await expect(ctx.service.revokeCategoryHistoricalAlias('actor-1', 'revoke-key-2', 'cat-1', 'old-category', { reason })).resolves.toEqual({
+        data: { slug: 'old-category', revoked: false },
+      });
+      expect(ctx.tx.categorySlugAlias.delete).toHaveBeenCalledExactlyOnceWith({ where: { slug: 'old-category', categoryId: 'cat-1' } });
+      expect(ctx.tx.categoryManualAlias.update).toHaveBeenCalledExactlyOnceWith({
+        where: { slug: 'old-category', categoryId: 'cat-1' }, data: { revokedAt: expect.any(Date), revokeReason: reason },
+      });
+      expect(ctx.audit.record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        action: 'catalog.category.historical_alias_revoked', after: { slug: 'old-category', reason },
+      }), ctx.tx);
+    });
+
+    it('rejects wrong-owner, protected and inconsistent revocation without deleting a routing record', async () => {
+      const reason = { reason: 'Historical scope no longer matches.' };
+      ctx.tx.categorySlugAlias.findUnique
+        .mockResolvedValueOnce({ categoryId: 'other' })
+        .mockResolvedValueOnce({ categoryId: 'cat-1' });
+      ctx.tx.categoryManualAlias.findUnique
+        .mockResolvedValueOnce({ categoryId: 'other', revokedAt: null })
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ categoryId: 'cat-1', revokedAt: null });
+      const revoke = () => ctx.service.revokeCategoryHistoricalAlias('actor-1', 'revoke-key-1', 'cat-1', 'old-category', reason);
+      await expect(ctx.service.revokeCategoryHistoricalAlias('actor-1', 'revoke-key-1', 'cat-1', 'old-category', { reason: '  ' })).rejects.toMatchObject({ status: 400 });
+      await expect(revoke()).rejects.toBeInstanceOf(NotFoundException);
+      await expect(revoke()).rejects.toBeInstanceOf(ConflictException);
+      await expect(revoke()).rejects.toMatchObject({ response: { message: 'Manual alias state is inconsistent.' } });
+      expect(ctx.tx.categorySlugAlias.delete).not.toHaveBeenCalled();
+      expect(ctx.audit.record).not.toHaveBeenCalled();
+    });
+
+    it('rejects registrations against a revoked reservation, category ID, or former owner', async () => {
+      const input = { slug: 'old-category', evidence: 'Verified archived catalog.' };
+      ctx.tx.categoryManualAlias.findUnique
+        .mockResolvedValueOnce({ categoryId: 'cat-1', revokedAt: new Date() })
+        .mockResolvedValueOnce({ categoryId: 'other', revokedAt: null });
+      ctx.tx.category.findFirst.mockResolvedValue({ slug: 'canonical' });
+      ctx.tx.category.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: input.slug });
+      const register = () => ctx.service.registerCategoryHistoricalAlias('actor-1', 'alias-key-1', 'cat-1', input);
+      for (let attempt = 0; attempt < 3; attempt += 1) await expect(register()).rejects.toBeInstanceOf(ConflictException);
+      expect(ctx.tx.categorySlugAlias.create).not.toHaveBeenCalled();
+    });
+
     it('creates a category and records audit', async () => {
       (ctx.tx.category.create as ReturnType<typeof vi.fn>).mockResolvedValue({ ...categoryRow, children: [] });
       const result = await ctx.service.createCategory('actor-1', 'unit-create-category', { name: 'Category One', slug: 'category-one' });

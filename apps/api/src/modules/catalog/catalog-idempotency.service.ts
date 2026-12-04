@@ -22,6 +22,7 @@ type IdempotentCommand<T> = {
   scope: string;
   key: string;
   payload: unknown;
+  categorySlugMutation?: boolean;
   execute: (tx: Prisma.TransactionClient) => Promise<{
     response: T;
     resourceType?: string;
@@ -50,11 +51,17 @@ function conflict(): ConflictException {
   });
 }
 
+// All category slug writers take this lock. Read Committed lets commands see
+// the previous writer's commit after waiting, including across the two tables.
+export async function lockCategorySlugs(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(390389)`;
+}
+
 @Injectable()
 export class CatalogIdempotencyService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async run<T>({ actorId, scope, key, payload, execute }: IdempotentCommand<T>): Promise<T> {
+  async run<T>({ actorId, scope, key, payload, execute, categorySlugMutation }: IdempotentCommand<T>): Promise<T> {
     if (typeof key !== 'string' || !KEY_PATTERN.test(key)) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
@@ -68,6 +75,7 @@ export class CatalogIdempotencyService {
     for (let attempt = 1; attempt <= SERIALIZABLE_RETRIES; attempt += 1) {
       try {
         return await this.prisma.$transaction(async tx => {
+          if (categorySlugMutation) await lockCategorySlugs(tx);
           const [lockKeyHi, lockKeyLo] = advisoryLockIdKey('idempotency', actorId, scope, keyHash);
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lockKeyHi}::int, ${lockKeyLo}::int)`;
 
@@ -102,7 +110,7 @@ export class CatalogIdempotencyService {
             },
           });
           return result.response;
-        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+        }, { isolationLevel: categorySlugMutation ? Prisma.TransactionIsolationLevel.ReadCommitted : Prisma.TransactionIsolationLevel.Serializable });
       } catch (error) {
         if (isPrismaTransactionConflict(error)) {
           if (attempt === SERIALIZABLE_RETRIES) {

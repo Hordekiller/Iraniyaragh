@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { signInStaff } from './staff-auth';
 type Model = { create(input: unknown): Promise<{ id: string }>; delete(input: unknown): Promise<unknown>; deleteMany(input: unknown): Promise<unknown>; update(input: unknown): Promise<unknown> };
-type SeoTestDatabase = { product: Model; category: Model; categorySlugAlias: Model; productVariant: Model; $disconnect(): Promise<void> };
+type SeoTestDatabase = { product: Model; category: Model; categorySlugAlias: Model; categoryManualAlias: Model; productVariant: Model; $disconnect(): Promise<void> };
 
 const realWeb = process.env.WEB_E2E_REAL_URL ?? 'http://127.0.0.1:4174';
 const canonical = process.env.PUBLIC_WEB_ORIGIN ?? 'https://iraniyaragh.example';
@@ -11,6 +12,7 @@ const run = randomUUID().replaceAll('-', '').slice(0, 12);
 let prisma: SeoTestDatabase;
 let productId = '', categoryId = '', draftId = '';
 const slug = `seo-browser-${run}`, categorySlug = `seo-category-${run}`;
+const manualCategorySlug = `seo-manual-${run}`;
 const legacyCategorySlug = `seo-legacy-${run}`;
 const title = `لولای آزمایشی سئو ${run}`;
 
@@ -31,7 +33,8 @@ test.afterAll(async () => {
   const ids = [productId, draftId].filter(Boolean);
   await prisma.productVariant.deleteMany({ where: { productId: { in: ids } } });
   await prisma.product.deleteMany({ where: { id: { in: ids } } });
-  await prisma.categorySlugAlias.delete({ where: { slug: legacyCategorySlug } });
+  await prisma.categorySlugAlias.deleteMany({ where: { categoryId } });
+  await prisma.categoryManualAlias.deleteMany({ where: { categoryId } });
   if (categoryId) await prisma.category.delete({ where: { id: categoryId } });
   await prisma.$disconnect();
 });
@@ -44,6 +47,52 @@ test('web: historical category alias redirects once to the published canonical c
   }
   expect((await request.get(`${realWeb}/categories/${categorySlug}`)).status()).toBe(200);
   for (const route of ['category', 'categories']) expect((await request.get(`${realWeb}/${route}/seo-missing-${run}`, { maxRedirects: 0 })).status()).toBe(404);
+});
+
+test('web: audited manual alias can be revoked through the staff API', async ({ playwright, request, isMobile }) => {
+  test.skip(isMobile, 'The HTTP contract is the same for both viewport projects.');
+  const api = await playwright.request.newContext({ baseURL: process.env.API_E2E_URL ?? 'http://127.0.0.1:4000' });
+  const resource = `/api/v1/catalog/admin/categories/${categoryId}/historical-aliases`;
+  const item = `${resource}/${manualCategorySlug}`;
+  const routes = ['category', 'categories'].map(prefix => `${realWeb}/${prefix}/${manualCategorySlug}`);
+  const data = { slug: manualCategorySlug, evidence: 'Verified matching synthetic categories.' };
+  try {
+    expect((await api.get(item)).status()).toBe(401);
+    expect((await api.post(resource, { data })).status()).toBe(401);
+    expect((await api.post(`${item}/revoke`, { data: { reason: 'Unauthorized attempt' } })).status()).toBe(401);
+    const { accessToken } = await signInStaff(api);
+    const authorization = `Bearer ${accessToken}`;
+    const registration = { data, headers: { authorization, 'Idempotency-Key': `seo-register-${run}` } };
+    expect((await api.post(resource, registration)).status()).toBe(201);
+    expect(await (await api.get(item, { headers: { authorization } })).json()).toMatchObject({ data: { status: 'active', canonicalSlug: categorySlug } });
+    for (const route of routes) {
+      const response = await request.get(route, { maxRedirects: 0 });
+      expect(response.status()).toBe(308);
+      expect(response.headers().location).toBe(`/categories/${categorySlug}`);
+      expect(response.headers()['cache-control']).toMatch(/no-store/i);
+    }
+    const destination = await request.get(`${realWeb}/categories/${categorySlug}`);
+    expect(destination.status()).toBe(200);
+    expect(await destination.text()).toContain(`rel="canonical" href="${canonical}/categories/${categorySlug}"`);
+
+    await prisma.product.update({ where: { id: productId }, data: { status: 'DRAFT' } });
+    try {
+      for (const route of routes) expect((await request.get(route, { maxRedirects: 0 })).status()).toBe(404);
+    } finally {
+      await prisma.product.update({ where: { id: productId }, data: { status: 'ACTIVE' } });
+    }
+    const revoked = await api.post(`${item}/revoke`, { data: { reason: 'Verified one-alias rollback in test.' }, headers: { authorization, 'Idempotency-Key': `seo-revoke-${run}` } });
+    expect(revoked.status()).toBe(201);
+    expect((await api.post(resource, registration)).status()).toBe(201);
+    expect(await (await api.get(item, { headers: { authorization } })).json()).toMatchObject({ data: { status: 'revoked' } });
+    for (const route of routes) expect((await request.get(route, { maxRedirects: 0 })).status()).toBe(404);
+    expect((await request.get(`${realWeb}/category/${legacyCategorySlug}`, { maxRedirects: 0 })).status()).toBe(308);
+    expect((await request.get(`${realWeb}/shop`)).status()).toBe(200);
+    // The standalone storefront harness has no nginx rewrite for /sitemap.xml.
+    expect((await api.get('/api/v1/discovery/sitemap.xml')).status()).toBe(200);
+  } finally {
+    await api.dispose();
+  }
 });
 
 test('web: public product and category primary content work without JavaScript', async ({ browser }) => {

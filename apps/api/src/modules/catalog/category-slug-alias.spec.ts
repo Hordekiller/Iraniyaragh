@@ -7,6 +7,7 @@ function harness(owner: string | null = null) {
     $queryRaw: vi.fn(async () => []),
     $executeRaw: vi.fn(async () => 1),
     category: { findUniqueOrThrow: vi.fn(async () => ({ slug: 'old-hinges' })), update: vi.fn(async () => category) },
+    categoryManualAlias: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn() },
     categorySlugAlias: { findUnique: vi.fn(async () => owner ? { categoryId: owner } : null), delete: vi.fn(async () => ({})), upsert: vi.fn(async () => ({})) },
   };
   const prisma = { $transaction: vi.fn(async (fn: (value: typeof tx) => Promise<unknown>) => fn(tx)), categorySlugAlias: { findUnique: vi.fn(async () => ({ category: { id: category.id, slug: category.slug } })) }, category: { findFirst: vi.fn(async () => ({ id: category.id })) } };

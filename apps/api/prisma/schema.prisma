@@ -595,6 +595,7 @@ model Category {
   children  Category[] @relation("CategoryTree")
   products  Product[]
   slugAliases CategorySlugAlias[]
+  manualAliases CategoryManualAlias[]
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
   @@index([imageAssetId])
@@ -605,6 +606,17 @@ model CategorySlugAlias {
   categoryId String
   category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
+  @@index([categoryId])
+}
+
+model CategoryManualAlias {
+  slug String @id
+  categoryId String
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  evidence String @db.VarChar(500)
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+  revokeReason String? @db.VarChar(500)
   @@index([categoryId])
 }
 

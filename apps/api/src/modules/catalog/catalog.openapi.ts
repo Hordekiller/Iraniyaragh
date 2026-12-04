@@ -84,3 +84,22 @@ function failureSchema(description: string, codes: string[], exampleCode: string
     },
   };
 }
+
+function aliasEnvelope(properties: Record<string, SchemaObject>): SchemaObject {
+  return { type: 'object', required: ['data'], properties: {
+    data: { type: 'object', required: Object.keys(properties), properties },
+  } };
+}
+
+const aliasSlug: SchemaObject = { type: 'string', maxLength: 150 };
+export const openApiCategoryAliases = {
+  registration: aliasEnvelope({ slug: aliasSlug, canonicalSlug: aliasSlug, created: { type: 'boolean' } }),
+  revocation: aliasEnvelope({ slug: aliasSlug, revoked: { type: 'boolean' } }),
+  status: aliasEnvelope({
+    slug: aliasSlug, canonicalSlug: aliasSlug, categoryId: { type: 'string' },
+    status: { type: 'string', enum: ['active', 'revoked', 'protected'] },
+    evidence: { type: 'string', maxLength: 500, nullable: true },
+    revokedAt: { type: 'string', format: 'date-time', nullable: true },
+    revokeReason: { type: 'string', maxLength: 500, nullable: true },
+  }),
+};

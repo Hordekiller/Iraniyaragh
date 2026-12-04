@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma, ProductStatus } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import type {
-  AttributeDefinitionResponse, AttributeListResponse, AttributeOptionResponse, BrandListResponse, BrandResponse, CategoryListResponse, CategoryResponse, CategoryTreeResponse,
+  AttributeDefinitionResponse, AttributeListResponse, AttributeOptionResponse, BrandListResponse, BrandResponse, CategoryAliasRegistrationResponse, CategoryAliasRevocationResponse, CategoryAliasStatusResponse, CategoryListResponse, CategoryResponse, CategoryTreeResponse,
   ProductDetailPublicResponse, ProductDetailResponse, ProductListResponse, ProductStatusResponse, ProductVariantResponse, PublicProductMediaImage, VariantGeneratePreviewResponse, VariantGenerateResponse, VariantPriceHistoryResponse, VariantPriceResponse,
 } from '@iranyaragh/contracts';
 import { getRequestId } from '../../common/request-context';
@@ -12,12 +12,12 @@ import { PrismaService } from '../../database/prisma.service';
 import { ContentTooLargeError, rewriteDescriptionImages, sanitizeDescriptionFragment, type ResolvedContentImage } from '../content/content-sanitizer';
 import { widestRenditionProjection } from '../media/media-url';
 import { AuditLogService } from '../audit/audit-log.service';
-import type { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import type { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { SearchEngine } from '../search/search-engine.service';
 import { filteredCatalogSql } from './public-catalog-query';
 import { publicBrandWhere, publicCategoryWhere, publicCatalogProductSql, publicProductWhere } from './public-catalog-policy';
 import { publicProductStockStatus } from './public-product-stock';
-import { CatalogIdempotencyService } from './catalog-idempotency.service';
+import { CatalogIdempotencyService, lockCategorySlugs } from './catalog-idempotency.service';
 import { EMPTY_AXIS_SIGNATURE, canonicalizeSku, combinationSignature, legacyCombinationSignature, pendingCombinationSignature } from './variant-identifiers';
 import { isCanonicalSlug } from '../discovery/discovery.policy';
 
@@ -646,9 +646,9 @@ export class CatalogService {
     const normalized = { ...input, name: input.name.trim() };
     const editorial = this.categorySeoInput(input);
     return this.idempotency.run({
-      actorId, scope: 'catalog.category.create', key: idempotencyKey, payload: normalized,
+      actorId, scope: 'catalog.category.create', key: idempotencyKey, payload: normalized, categorySlugMutation: true,
       execute: async tx => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(390389)`;
+      await this.assertManualAliasNotReserved(tx, normalized.slug);
       if (await tx.categorySlugAlias.findUnique({ where: { slug: normalized.slug }, select: { slug: true } })) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A historical category URL already owns this slug.' });
       const created = await this.mapPrismaError(tx.category.create({ data: { name: normalized.name, slug: normalized.slug, parentId: normalized.parentId, ...await this.imageInput(tx, input), ...editorial }, include: this.categoryInclude() }), 'Category');
       await this.audit.record({ actorId, action: 'catalog.category.created', entityType: 'Category', entityId: created.id, requestId: getRequestId(), after: { name: created.name, slug: created.slug, ...this.imageMetadata(created) } }, tx);
@@ -673,9 +673,10 @@ export class CatalogService {
   }
 
   private async transferCategoryAliasOnRename(tx: Prisma.TransactionClient, categoryId: string, nextSlug: string): Promise<void> {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(390389)`;
+    await lockCategorySlugs(tx);
     const previous = await tx.category.findUniqueOrThrow({ where: { id: categoryId }, select: { slug: true } });
     if (previous.slug === nextSlug) return;
+    await this.assertManualAliasNotReserved(tx, nextSlug);
 
     const owner = await tx.categorySlugAlias.findUnique({ where: { slug: nextSlug }, select: { categoryId: true } });
     if (owner && owner.categoryId !== categoryId) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A historical category URL already owns this slug.' });
@@ -686,26 +687,96 @@ export class CatalogService {
     await tx.categorySlugAlias.upsert({ where: { slug: previous.slug }, create: { slug: previous.slug, categoryId }, update: { categoryId } });
   }
 
-  async registerCategoryHistoricalAlias(actorId: string, key: string, categoryId: string, input: CategoryHistoricalAliasDto) {
+  private async assertManualAliasNotReserved(tx: Prisma.TransactionClient, slug: string): Promise<void> {
+    if (await tx.categoryManualAlias.findUnique({ where: { slug }, select: { slug: true } })) {
+      throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A manual category alias reserves this slug.' });
+    }
+  }
+
+  async registerCategoryHistoricalAlias(actorId: string, key: string, categoryId: string, input: CategoryHistoricalAliasDto): Promise<CategoryAliasRegistrationResponse> {
     if (!isCanonicalSlug(input.slug) || input.evidence.trim().length < 12) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'A safe historical slug and documented mapping evidence are required.' });
     return this.idempotency.run({
-      actorId, scope: 'catalog.category.historical_alias', key, payload: { categoryId, ...input },
+      actorId, scope: 'catalog.category.historical_alias', key, payload: { categoryId, ...input }, categorySlugMutation: true,
       execute: async tx => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(390389)`;
+        const manual = await tx.categoryManualAlias.findUnique({ where: { slug: input.slug } });
+        if (manual && (manual.revokedAt || manual.categoryId !== categoryId)) {
+          throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A manual category alias reserves this slug.' });
+        }
         const category = await tx.category.findFirst({ where: { id: categoryId, ...publicCategoryWhere }, select: { id: true, slug: true } });
         if (!category) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Public category not found.' });
         if (input.slug === category.slug) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'The current category slug cannot be its historical alias.' });
         const activeOwner = await tx.category.findUnique({ where: { slug: input.slug }, select: { id: true } });
-        if (activeOwner) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A current category owns this slug.' });
+        const idOwner = await tx.category.findUnique({ where: { id: input.slug }, select: { id: true } });
+        if (activeOwner || idOwner) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A current category owns this slug.' });
         const alias = await tx.categorySlugAlias.findUnique({ where: { slug: input.slug }, select: { categoryId: true } });
         if (alias && alias.categoryId !== categoryId) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A different category owns this historical URL.' });
         if (!alias) {
+          if (manual) throw new ConflictException({ code: 'CONFLICT', message: 'Manual alias state is inconsistent.' });
+          await tx.categoryManualAlias.create({ data: { slug: input.slug, categoryId, evidence: input.evidence.trim() } });
           await tx.categorySlugAlias.create({ data: { slug: input.slug, categoryId } });
           await this.audit.record({ actorId, action: 'catalog.category.historical_alias_registered', entityType: 'Category', entityId: categoryId, requestId: getRequestId(), after: { slug: input.slug, canonicalSlug: category.slug, evidence: input.evidence.trim() } }, tx);
         }
         return { response: { data: { slug: input.slug, canonicalSlug: category.slug, created: !alias } }, resourceType: 'Category', resourceId: categoryId };
       },
     });
+  }
+
+  async getCategoryHistoricalAlias(categoryId: string, slug: string): Promise<CategoryAliasStatusResponse> {
+    this.assertHistoricalAliasSlug(slug);
+    const category = await this.prisma.$transaction(tx => tx.category.findUnique({
+      where: { id: categoryId },
+      select: {
+        slug: true,
+        manualAliases: { where: { slug } },
+        slugAliases: { where: { slug }, select: { slug: true } },
+      },
+    }), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    const manual = category?.manualAliases[0];
+    const alias = category?.slugAliases[0];
+    if (!category || (!manual && !alias)) throw this.historicalAliasNotFound();
+    if (manual && Boolean(manual.revokedAt) === Boolean(alias)) {
+      throw new ConflictException({ code: 'CONFLICT', message: 'Manual alias state is inconsistent.' });
+    }
+    return { data: {
+      slug, categoryId, canonicalSlug: category.slug,
+      status: manual ? (manual.revokedAt ? 'revoked' : 'active') : 'protected',
+      evidence: manual?.evidence ?? null,
+      revokedAt: manual?.revokedAt?.toISOString() ?? null,
+      revokeReason: manual?.revokeReason ?? null,
+    } };
+  }
+
+  async revokeCategoryHistoricalAlias(actorId: string, key: string, categoryId: string, slug: string, input: CategoryAliasRevokeDto): Promise<CategoryAliasRevocationResponse> {
+    this.assertHistoricalAliasSlug(slug);
+    const reason = input.reason.trim();
+    if (reason.length < 12) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'A documented revocation reason is required.' });
+    return this.idempotency.run({
+      actorId, scope: 'catalog.category.historical_alias.revoke', key,
+      payload: { categoryId, slug, reason }, categorySlugMutation: true,
+      execute: async tx => {
+        const alias = await tx.categorySlugAlias.findUnique({ where: { slug }, select: { categoryId: true } });
+        const manual = await tx.categoryManualAlias.findUnique({ where: { slug } });
+        if ((manual?.categoryId ?? alias?.categoryId) !== categoryId) throw this.historicalAliasNotFound();
+        if (!manual) throw new ConflictException({ code: 'CONFLICT', message: 'Aliases without verified manual provenance are protected.' });
+        if (manual.revokedAt ? Boolean(alias) : alias?.categoryId !== categoryId) {
+          throw new ConflictException({ code: 'CONFLICT', message: 'Manual alias state is inconsistent.' });
+        }
+        if (!manual.revokedAt) {
+          await tx.categorySlugAlias.delete({ where: { slug, categoryId } });
+          await tx.categoryManualAlias.update({ where: { slug, categoryId }, data: { revokedAt: new Date(), revokeReason: reason } });
+          await this.audit.record({ actorId, action: 'catalog.category.historical_alias_revoked', entityType: 'Category', entityId: categoryId, requestId: getRequestId(), after: { slug, reason } }, tx);
+        }
+        return { response: { data: { slug, revoked: !manual.revokedAt } }, resourceType: 'Category', resourceId: categoryId };
+      },
+    });
+  }
+
+  private assertHistoricalAliasSlug(slug: string): void {
+    if (!isCanonicalSlug(slug)) throw this.historicalAliasNotFound();
+  }
+
+  private historicalAliasNotFound(): NotFoundException {
+    return new NotFoundException({ code: 'NOT_FOUND', message: 'Historical category alias not found.' });
   }
 
   async listCategories(includeDemo = false): Promise<CategoryListResponse> {
