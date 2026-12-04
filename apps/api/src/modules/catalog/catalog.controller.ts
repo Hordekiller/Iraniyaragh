@@ -1,14 +1,14 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query, UnprocessableEntityException, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, Param, Patch, Post, Query, UnprocessableEntityException, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiHeader, ApiOkResponse, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import type { AttributeDefinitionResponse, AttributeListResponse, AttributeOptionResponse, BrandListResponse, BrandResponse, CatalogImportCommitResponse, CatalogImportDetailResponse, CatalogImportDryRunResponse, CatalogImportUploadResponse, CategoryListResponse, CategoryResponse, CategoryTreeResponse, ProductDetailPublicResponse, ProductDetailResponse, ProductListResponse, ProductStatusResponse, ProductVariantResponse, VariantGeneratePreviewResponse, VariantGenerateResponse, VariantPriceHistoryResponse, VariantPriceResponse } from '@iranyaragh/contracts';
 import { CurrentPrincipal, RequireAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { CatalogService } from './catalog.service';
-import { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { PublicCatalogCache } from './public-catalog-cache.interceptor';
 import { CatalogImportService } from './catalog-import.service';
-import { openApiCatalogFailures, openApiPublicCatalog } from './catalog.openapi';
+import { openApiCatalogFailures, openApiCategoryAliases, openApiPublicCatalog } from './catalog.openapi';
 
 const catalogFailure = openApiCatalogFailures;
 
@@ -55,6 +55,7 @@ export class CatalogController {
   async categoryTree(): Promise<CategoryTreeResponse> { return this.catalog.categoryTree(); }
 
   @Get('categories/aliases/:slug')
+  @Header('Cache-Control', 'no-store')
   @ApiParam({ name: 'slug', type: String, description: 'A historical category slug.' })
   async categoryAlias(@Param('slug') slug: string) { return this.catalog.resolveCategoryAlias(slug); }
 
@@ -283,11 +284,35 @@ export class CatalogController {
   @RequirePermission('catalog.write')
   async updateCategory(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('id') id: string, @Body() input: CategoryUpdateDto): Promise<CategoryResponse> { return this.catalog.updateCategory(principal.userId, id, input); }
 
+  @Get('admin/categories/:id/historical-aliases/:slug')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiBearerAuth()
+  @ApiOkResponse({ schema: openApiCategoryAliases.status })
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.read')
+  async historicalAliasStatus(@Param('id') id: string, @Param('slug') slug: string) {
+    return this.catalog.getCategoryHistoricalAlias(id, slug);
+  }
+
   @Post('admin/categories/:id/historical-aliases')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiBearerAuth()
+  @ApiCreatedResponse({ schema: openApiCategoryAliases.registration })
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @RequireAuthentication('STAFF_MFA')
   @RequirePermission('catalog.write')
   async registerCategoryHistoricalAlias(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') key: string, @Param('id') id: string, @Body() input: CategoryHistoricalAliasDto) { return this.catalog.registerCategoryHistoricalAlias(principal.userId, key, id, input); }
+
+  @Post('admin/categories/:id/historical-aliases/:slug/revoke')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiBearerAuth()
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiCreatedResponse({ schema: openApiCategoryAliases.revocation })
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.write')
+  async revokeHistoricalAlias(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') key: string, @Param('id') id: string, @Param('slug') slug: string, @Body() input: CategoryAliasRevokeDto) {
+    return this.catalog.revokeCategoryHistoricalAlias(principal.userId, key, id, slug, input);
+  }
 
   @Post('admin/imports')
   @ApiConsumes('multipart/form-data')

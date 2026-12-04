@@ -51,8 +51,12 @@ export class CategoryUpdateDto extends CatalogImageDto {
 }
 
 export class CategoryHistoricalAliasDto {
-  @IsString() @Matches(SLUG) @MaxLength(150) slug!: string;
-  @IsString() @MinLength(12) @MaxLength(500) evidence!: string;
+  @ApiProperty({ maxLength: 150 }) @IsString() @Matches(SLUG) @MaxLength(150) slug!: string;
+  @ApiProperty({ minLength: 12, maxLength: 500 }) @IsString() @MinLength(12) @MaxLength(500) evidence!: string;
+}
+
+export class CategoryAliasRevokeDto {
+  @ApiProperty({ minLength: 12, maxLength: 500 }) @IsString() @MinLength(12) @MaxLength(500) reason!: string;
 }
 
 export class BrandCreateDto extends CatalogImageDto {

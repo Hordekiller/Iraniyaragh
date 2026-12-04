@@ -410,4 +410,44 @@ describe.sequential('CatalogService database integration', () => {
       await prisma.category.delete({ where: { id: row.id } });
     }
   });
+  it('serializes manual alias registration, rename and revocation and preserves the slug reservation', async () => {
+    const manual = `manual-${runId}`;
+    const current = `canonical-${runId}`;
+    const successor = `successor-${runId}`;
+    const row = await prisma.category.create({ data: { name: 'Manual alias integration', slug: current } });
+    const input = { slug: manual, evidence: 'Verified isolated catalog history.' };
+    const reason = { reason: 'The manual mapping was withdrawn.' };
+    const register = (suffix: string) => catalog.registerCategoryHistoricalAlias(actorId, key(suffix), row.id, input);
+    const revoke = (suffix: string) => catalog.revokeCategoryHistoricalAlias(actorId, key(suffix), row.id, manual, reason);
+    try {
+      const registered = await Promise.all([register('manual'), register('manual-race')]);
+      expect(registered.filter(result => result.data.created)).toHaveLength(1);
+      expect(await catalog.getCategoryHistoricalAlias(row.id, manual)).toMatchObject({ data: { status: 'active', evidence: input.evidence } });
+      await expect(catalog.revokeCategoryHistoricalAlias(actorId, key('wrong-owner'), categoryId, manual, reason)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(catalog.updateCategory(actorId, row.id, { slug: manual })).rejects.toBeInstanceOf(ConflictException);
+
+      const [revoked] = await Promise.all([revoke('revoke'), catalog.updateCategory(actorId, row.id, { slug: successor })]);
+      expect(revoked.data.revoked).toBe(true);
+      expect(await revoke('revoke')).toEqual(revoked);
+      expect((await revoke('revoke-again')).data.revoked).toBe(false);
+      expect(await register('manual')).toEqual(registered[0]);
+      await expect(register('new-register')).rejects.toBeInstanceOf(ConflictException);
+      await expect(catalog.createCategory(actorId, key('reserved-create'), { name: 'Reserved', slug: manual })).rejects.toBeInstanceOf(ConflictException);
+      await expect(catalog.updateCategory(actorId, categoryId, { slug: manual })).rejects.toBeInstanceOf(ConflictException);
+      await expect(catalog.resolveCategoryAlias(manual)).rejects.toBeInstanceOf(NotFoundException);
+      expect(await catalog.getCategoryHistoricalAlias(row.id, manual)).toMatchObject({ data: { status: 'revoked', canonicalSlug: successor, revokeReason: reason.reason } });
+      expect(await catalog.getCategoryHistoricalAlias(row.id, current)).toMatchObject({ data: { status: 'protected', evidence: null } });
+      await expect(catalog.revokeCategoryHistoricalAlias(actorId, key('rename-revoke'), row.id, current, reason)).rejects.toBeInstanceOf(ConflictException);
+      expect(await catalog.resolveCategoryAlias(current)).toEqual({ data: { slug: successor } });
+      for (const action of ['registered', 'revoked']) {
+        expect(await prisma.auditLog.count({ where: { entityId: row.id, action: `catalog.category.historical_alias_${action}` } })).toBe(1);
+      }
+    } finally {
+      await prisma.categorySlugAlias.deleteMany({ where: { categoryId: row.id } });
+      await prisma.categoryManualAlias.deleteMany({ where: { categoryId: row.id } });
+      await prisma.auditLog.deleteMany({ where: { entityType: 'Category', entityId: row.id } });
+      await prisma.category.delete({ where: { id: row.id } });
+    }
+  });
+
 });

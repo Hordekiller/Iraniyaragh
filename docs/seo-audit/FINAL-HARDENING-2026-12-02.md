@@ -21,6 +21,9 @@ Production catalog has eight current categories. The nine paths below have no cu
 
 For a verified successor, staff with `catalog.write` and MFA can call `POST /api/v1/catalog/admin/categories/:id/historical-aliases` with an idempotency key and `{ "slug": "old-slug", "evidence": "source and scope comparison" }`. The service serializes slug ownership, rejects conflicting/current slugs, writes the alias once, and records the evidence in the audit log. No production alias is inserted by this branch. Both `/category/:slug` and `/categories/:slug` resolve to the final current slug with one 308 when the target is public and indexable.
 
+See [Historical category aliases](../CATEGORY_HISTORICAL_ALIASES.md) for the
+operator workflow, one-alias revocation and rollback.
+
 ## Demo record and metadata snapshot
 
 The remaining public filter brand is the verified payment-acceptance fixture: brand ID `cmvajtlzy0002l1srlz814gmn`, slug `payment-acceptance`. Its only product (`payment-acceptance-10000-toman`) and variant are archived. The previous seed/import prefix filter did not match this record. The new public policy excludes these exact IDs/slugs and products linked to excluded brands or categories. Staff catalog reads remain separate. No catalog row or financial record is deleted.

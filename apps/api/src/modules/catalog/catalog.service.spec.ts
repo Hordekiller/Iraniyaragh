@@ -49,6 +49,7 @@ function createFakeClient(overrides: Record<string, unknown> = {}) {
       findUnique: vi.fn(),
       findUniqueOrThrow: vi.fn().mockResolvedValue({ slug: 'category-one' }),
     },
+    categoryManualAlias: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn() },
     categorySlugAlias: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn(), create: vi.fn(), delete: vi.fn() },
     auditLog: { create: vi.fn() },
     ...overrides,

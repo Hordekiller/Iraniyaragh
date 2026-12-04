@@ -125,6 +125,18 @@ export type CategoryUpdateRequest = CatalogImageInput & SeoEditorialFields & {
   parentId?: string | null;
 };
 
+export type CategoryAliasRegistrationResponse = ApiSuccess<{ slug: string; canonicalSlug: string; created: boolean }>;
+export type CategoryAliasStatusResponse = ApiSuccess<{
+  slug: string;
+  categoryId: string;
+  canonicalSlug: string;
+  status: 'active' | 'revoked' | 'protected';
+  evidence: string | null;
+  revokedAt: string | null;
+  revokeReason: string | null;
+}>;
+export type CategoryAliasRevocationResponse = ApiSuccess<{ slug: string; revoked: boolean }>;
+
 export type CategoryResponse = ApiSuccess<{ category: CategoryNode }>;
 
 export type BrandSummary = CatalogImageFields & SeoMetadataFields & { seoIntro?: string | null } & {

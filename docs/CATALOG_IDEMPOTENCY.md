@@ -12,6 +12,7 @@ The following retry-prone commands require the `Idempotency-Key` HTTP header:
 - `POST /api/v1/catalog/admin/products/:id/status`
 - `POST /api/v1/catalog/admin/brands`
 - `POST /api/v1/catalog/admin/categories`
+- Category alias registration and revocation in [Historical category aliases](CATEGORY_HISTORICAL_ALIASES.md)
 
 PATCH commands use optimistic concurrency in their owning follow-up and are not
 silently treated as idempotent by this slice. Read operations ignore the header.
@@ -43,6 +44,10 @@ logged or written to audit metadata; diagnostics may use a SHA-256 hash.
   Failed commands are not stored in this slice and may be retried with the same key.
 - An unexpected commit outcome is never guessed. A retry uses the same key and lets
   the durable record determine whether the command committed.
+
+Category slug commands acquire the shared slug lock before the per-key lock
+and use Read Committed. Reads after either lock see the previous commit, so
+rename, create, manual registration and revocation share one ownership order.
 
 ## Canonical payload
 
