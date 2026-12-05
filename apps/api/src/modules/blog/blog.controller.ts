@@ -7,7 +7,7 @@ import type {
 } from '@iranyaragh/contracts';
 import { getRequestId } from '../../common/request-context';
 import { normalizeIdempotencyKey } from '../../common/idempotency-key';
-import { CurrentPrincipal, RequireAuthentication, RequireFreshAuthentication, RequirePermission } from '../auth/auth.guard';
+import { CurrentPrincipal, RequireAuthentication, RequirePermission, assertFreshAuthentication } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { BlogService } from './blog.service';
 
@@ -79,23 +79,24 @@ export class BlogController {
   async revisions(@Param(pipe(IdParam)) params: IdParam): Promise<BlogRevisionsResponse> { return { data: { items: await this.service.revisions(params.id) } }; }
 
   @Post('admin/posts')
-  @ApiBearerAuth('access-token') @RequireAuthentication('STAFF_MFA') @RequirePermission('blog.write') @RequireFreshAuthentication('STAFF_MFA')
+  @ApiBearerAuth('access-token') @RequireAuthentication('STAFF_MFA') @RequirePermission('blog.write')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   async create(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') key: string | undefined, @Body(pipe(PostDto)) body: PostDto): Promise<BlogAdminPostResponse> {
     return { data: { post: await this.service.create(principal.userId, getRequestId(), body, normalizeIdempotencyKey(key)) } };
   }
 
   @Put('admin/posts/:id')
-  @ApiBearerAuth('access-token') @RequireAuthentication('STAFF_MFA') @RequirePermission('blog.write') @RequireFreshAuthentication('STAFF_MFA')
+  @ApiBearerAuth('access-token') @RequireAuthentication('STAFF_MFA') @RequirePermission('blog.write')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   async update(@CurrentPrincipal() principal: AuthPrincipalContext, @Param(pipe(IdParam)) params: IdParam, @Headers('idempotency-key') key: string | undefined, @Body(pipe(UpdateDto)) body: UpdateDto): Promise<BlogAdminPostResponse> {
     return { data: { post: await this.service.update(principal.userId, principal.permissions, getRequestId(), params.id, body.expectedVersion, body.post, normalizeIdempotencyKey(key)) } };
   }
 
   @Post('admin/posts/:id/transition')
-  @ApiBearerAuth('access-token') @RequireAuthentication('STAFF_MFA') @RequirePermission('blog.write') @RequireFreshAuthentication('STAFF_MFA')
+  @ApiBearerAuth('access-token') @RequireAuthentication('STAFF_MFA') @RequirePermission('blog.write')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   async transition(@CurrentPrincipal() principal: AuthPrincipalContext, @Param(pipe(IdParam)) params: IdParam, @Headers('idempotency-key') key: string | undefined, @Body(pipe(TransitionDto)) body: TransitionDto): Promise<BlogAdminPostResponse> {
+    if (body.action === 'unpublish' || body.action === 'archive') assertFreshAuthentication(principal);
     return { data: { post: await this.service.transition(principal.userId, principal.permissions, getRequestId(), params.id, body, normalizeIdempotencyKey(key)) } };
   }
 }

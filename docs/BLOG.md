@@ -15,7 +15,8 @@ articles, `/blog` returns 404 and the homepage, navigation and sitemap omit blog
 | `blog.write`   | create/edit drafts and in-review articles, submit for review           |
 | `blog.publish` | publish (also scheduled), unpublish, archive, return to draft, edit live/archived content |
 
-Writes require STAFF_MFA with fresh authentication and an `Idempotency-Key`; updates
+Writes require a valid STAFF_MFA session and an `Idempotency-Key`. Unpublishing and
+archiving also require staff MFA within the last five minutes. Updates
 carry `expectedVersion` (stale writes get `STALE_VERSION`). Every write is audited and
 saves an immutable `BlogPostRevision`.
 
@@ -46,8 +47,9 @@ current text cursor. The same picker offers the existing READY product and blog
 library. An upload updates the library without saving any article fields.
 
 All routes below are under `/api/v1/blog/admin/media`. They require current
-`blog.write` and STAFF_MFA. Mutations also require fresh staff MFA and an ASCII
-`Idempotency-Key` of 8–96 characters.
+`blog.write` and a valid STAFF_MFA session. Mutations also require an ASCII
+`Idempotency-Key` of 8–96 characters. Archiving an image additionally requires
+staff MFA within the last five minutes.
 
 | Method and path | Request and response |
 | --- | --- |
