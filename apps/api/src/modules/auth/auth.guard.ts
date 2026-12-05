@@ -14,6 +14,16 @@ import { AuthPrincipalService, type AuthPrincipalContext } from './auth-principa
 
 const FRESH_AUTH_WINDOW_MS = 5 * 60 * 1_000;
 
+export function assertFreshAuthentication(principal: AuthPrincipalContext): void {
+  const authAgeMs = Date.now() - principal.authenticatedAt.getTime();
+  if (authAgeMs > FRESH_AUTH_WINDOW_MS) {
+    throw new UnauthorizedException({
+      code: 'AUTH_REAUTHENTICATION_REQUIRED',
+      message: 'Re-authentication is required before this action.',
+    });
+  }
+}
+
 export const REQUIRE_AUTH_LEVEL = 'auth:require-level';
 export const REQUIRE_PERMISSION = 'auth:require-permission';
 export const REQUIRE_SESSION = 'auth:require-session';
@@ -124,15 +134,7 @@ export class AuthGuard implements CanActivate {
       });
     }
 
-    if (metadata.freshAuth === true) {
-      const authAgeMs = Date.now() - principal.authenticatedAt.getTime();
-      if (authAgeMs > FRESH_AUTH_WINDOW_MS) {
-        throw new UnauthorizedException({
-          code: 'AUTH_REAUTHENTICATION_REQUIRED',
-          message: 'Re-authentication is required before this action.',
-        });
-      }
-    }
+    if (metadata.freshAuth === true) assertFreshAuthentication(principal);
 
     return true;
   }

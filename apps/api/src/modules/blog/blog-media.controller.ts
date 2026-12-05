@@ -40,7 +40,6 @@ export class BlogMediaController {
   ) {}
 
   @Post('uploads')
-  @RequireFreshAuthentication('STAFF_MFA')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiBody({ type: BlogMediaUploadDto })
   @ApiOperation({ summary: 'Create a signed quarantine upload for a blog image' })
@@ -49,7 +48,6 @@ export class BlogMediaController {
   }
 
   @Post(':id/confirm')
-  @RequireFreshAuthentication('STAFF_MFA')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiParam({ name: 'id', type: String })
   @ApiBody({ type: ProductMediaConfirmDto })
