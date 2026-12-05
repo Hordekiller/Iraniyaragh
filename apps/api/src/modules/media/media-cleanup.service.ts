@@ -37,7 +37,10 @@ export class ProductMediaCleanupService {
 
     const archivedBefore = new Date(now.getTime() - ARCHIVED_RENDITION_RETENTION_MS);
     const archivedMedia = await this.prisma.productMedia.findMany({
-      where: { state: 'ARCHIVED', archivedAt: { lte: archivedBefore }, renditions: { some: {} } },
+      where: {
+        state: 'ARCHIVED', archivedAt: { lte: archivedBefore }, renditions: { some: {} },
+        blogPostCovers: { none: {} }, blogBodyReferences: { none: {} },
+      },
       orderBy: { archivedAt: 'asc' },
       take: BATCH_SIZE,
       select: { id: true, renditions: { select: { objectKey: true } } },

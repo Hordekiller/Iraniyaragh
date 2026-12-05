@@ -17,10 +17,10 @@ export class AssetListDto {
 }
 
 export class StorefrontAssetUploadDto {
-  @ApiProperty() @IsString() @MaxLength(255) originalFilename!: string;
+  @ApiProperty({ type: String, maxLength: 255 }) @IsString() @MaxLength(255) originalFilename!: string;
   @ApiProperty({ enum: ['image/jpeg', 'image/png', 'image/webp'] }) @IsIn(['image/jpeg', 'image/png', 'image/webp']) declaredMime!: 'image/jpeg' | 'image/png' | 'image/webp';
-  @ApiProperty() @IsInt() @Min(1) @Max(20 * 1024 * 1024) bytes!: number;
-  @ApiProperty() @IsString() @MaxLength(200) altText!: string;
+  @ApiProperty({ type: Number, minimum: 1, maximum: 20 * 1024 * 1024 }) @IsInt() @Min(1) @Max(20 * 1024 * 1024) bytes!: number;
+  @ApiProperty({ type: String, maxLength: 200 }) @IsString() @MaxLength(200) altText!: string;
 }
 
 /** Independent assets share product media's quarantine, scanner, worker and rendition lifecycle. */

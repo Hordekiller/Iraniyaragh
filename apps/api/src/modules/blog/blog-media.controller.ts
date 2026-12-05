@@ -14,7 +14,7 @@ import { widestRenditionProjection } from '../media/media-url';
 import { StorefrontAssetUploadDto } from '../media/storefront-assets.controller';
 
 export class BlogMediaUploadDto extends StorefrontAssetUploadDto {
-  @ApiProperty({ maxLength: 200, description: 'Persian text describing the image' })
+  @ApiProperty({ type: String, maxLength: 200, description: 'Persian text describing the image' })
   @IsString()
   @MaxLength(200)
   @Matches(/(?=\p{Script=Arabic})\p{Letter}/u, { message: 'Provide a Persian description of the image.' })
