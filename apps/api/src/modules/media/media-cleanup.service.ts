@@ -1,4 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { isPrismaTransactionConflict, withSerializableRetry } from '../../common/serializable-retry';
 import { PrismaService } from '../../database/prisma.service';
 import { lockMediaReferences } from './media-reference-lock';
 import { PRODUCT_MEDIA_STORAGE, type ProductMediaStorage } from './storage.port';
@@ -51,19 +53,38 @@ export class ProductMediaCleanupService {
       const removed = await this.prisma.productMediaRendition.deleteMany({ where: { mediaId: media.id } });
       archived += removed.count;
     }
-    // Independent library orphans receive a long authoring grace period.
-    // The reference lock also protects concurrent article saves.
+    await this.archiveOrphans('STOREFRONT', now);
+    // Article writes and archives are Serializable, including the orphan path.
+    // Concurrent attachment and archival conflict on the media row and reference predicate.
+    await withSerializableRetry({
+      operation: () => this.archiveOrphans('BLOG', now),
+      isContention: isPrismaTransactionConflict,
+      conflictMessage: 'Blog image references changed during cleanup.',
+    });
+    return { expired: expired.count, sources, archived };
+  }
+
+  private async archiveOrphans(scope: 'STOREFRONT' | 'BLOG', now: Date): Promise<void> {
     await this.prisma.$transaction(async tx => {
-      await lockMediaReferences(tx);
+      if (scope === 'STOREFRONT') await lockMediaReferences(tx);
       const orphans = await tx.productMedia.findMany({
-        where: { OR: [{ assetScope: 'STOREFRONT', state: 'READY' }, { assetScope: 'BLOG', state: { in: ['READY', 'FAILED'] } }], createdAt: { lt: new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000) }, categoryImages: { none: {} }, brandImages: { none: {} }, shopReferences: { none: {} }, blogPostCovers: { none: {} }, blogBodyReferences: { none: {} }, doorModels: { none: {} }, seoPageImages: { none: {} } },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: BATCH_SIZE, select: { id: true, assetScope: true },
+        where: {
+          assetScope: scope,
+          state: { in: scope === 'BLOG' ? ['READY', 'FAILED'] : ['READY'] },
+          createdAt: { lt: new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000) },
+          categoryImages: { none: {} }, brandImages: { none: {} }, shopReferences: { none: {} },
+          blogPostCovers: { none: {} }, blogBodyReferences: { none: {} }, doorModels: { none: {} },
+          seoPageImages: { none: {} },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: BATCH_SIZE, select: { id: true },
       });
       if (orphans.length) {
         await tx.productMedia.updateMany({ where: { id: { in: orphans.map(row => row.id) } }, data: { state: 'ARCHIVED', archivedAt: now, sourceDeleteAt: now, version: { increment: 1 } } });
-        await tx.auditLog.createMany({ data: orphans.map(row => ({ action: `${row.assetScope.toLowerCase()}.asset.orphan_archived`, entityType: 'ProductMedia', entityId: row.id })) });
+        await tx.auditLog.createMany({ data: orphans.map(row => ({ action: `${scope.toLowerCase()}.asset.orphan_archived`, entityType: 'ProductMedia', entityId: row.id })) });
       }
+    }, {
+      isolationLevel: scope === 'BLOG' ? Prisma.TransactionIsolationLevel.Serializable : Prisma.TransactionIsolationLevel.ReadCommitted,
     });
-    return { expired: expired.count, sources, archived };
   }
 }

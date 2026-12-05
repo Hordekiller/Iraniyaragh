@@ -9,7 +9,7 @@ import type {
 import type { EnvironmentVariables } from '../../config/environment';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
-import { lockMediaReferences } from '../media/media-reference-lock';
+import { isPrismaTransactionConflict } from '../../common/serializable-retry';
 import { publicMediaUrl, widestRenditionProjection } from '../media/media-url';
 import { isCanonicalSlug } from '../discovery/discovery.policy';
 import { hasPersianImageAlt, publishBlockers, readingMinutes, rewriteBlogImages, significantlyChanged, validateBlogInput, type ValidatedBlogDraft, type ValidatedBlogInput } from './blog.validation';
@@ -20,7 +20,8 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 type Tx = Prisma.TransactionClient;
 type PostRow = BlogPost & { coverMedia: (ProductMedia & { renditions: ProductMediaRendition[] }) | null; author: Pick<User, 'firstName' | 'lastName' | 'mobile'>; reviewer: Pick<User, 'firstName' | 'lastName' | 'mobile'> | null };
 const include = { coverMedia: { include: { renditions: true } }, author: { select: { firstName: true, lastName: true, mobile: true } }, reviewer: { select: { firstName: true, lastName: true, mobile: true } } } satisfies Prisma.BlogPostInclude;
-const BLOG_WRITE = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 8000, maxWait: 3000 } as const;
+// Matching isolation on article writers and media archives prevents write skew.
+const BLOG_WRITE = { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 8000, maxWait: 3000 } as const;
 
 const personName = (user: { firstName: string | null; lastName: string | null } | null) => user ? [user.firstName, user.lastName].filter(Boolean).join(' ') || null : null;
 const iso = (date: Date | null) => date?.toISOString() ?? null;
@@ -169,7 +170,6 @@ export class BlogService {
     const payloadHash = digest(JSON.stringify(payload));
     try {
       return await this.prisma.$transaction(async tx => {
-        await lockMediaReferences(tx);
         const replay = await tx.blogCommand.findUnique({ where: { actorId_keyHash: { actorId, keyHash } } });
         if (replay) {
           if (replay.payloadHash !== payloadHash) throw new ConflictException({ code: 'IDEMPOTENCY_CONFLICT', message: 'This retry key belongs to a different article change.' });
@@ -180,7 +180,7 @@ export class BlogService {
         return result;
       }, BLOG_WRITE);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') throw new ConflictException({ code: 'CONCURRENT_UPDATE', message: 'The article changed at the same time; reload and retry.' });
+      if (isPrismaTransactionConflict(error)) throw new ConflictException({ code: 'CONCURRENT_UPDATE', message: 'The article changed at the same time; reload and retry.' });
       throw error;
     }
   }

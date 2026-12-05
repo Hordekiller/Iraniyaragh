@@ -1,4 +1,3 @@
-import { lockMediaReferences } from './media-reference-lock';
 import { ConflictException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { randomUUID } from "node:crypto";
@@ -538,9 +537,7 @@ export class MediaService {
       scope: `media.archive:${mediaId}`,
       key: idempotencyKey,
       payload: { productId, mediaId, ...input },
-      readCommitted: true,
       execute: async (tx) => {
-        await lockMediaReferences(tx);
         const current = await tx.productMedia.findFirst({
           where: { id: mediaId, productId },
           include: { _count: { select: { blogPostCovers: true, blogBodyReferences: true } } },

@@ -17,7 +17,6 @@ const input = {
 
 function setup() {
   const tx = {
-    $executeRaw: vi.fn(),
     product: {
       findUnique: vi.fn().mockResolvedValue({ id: "product-1", version: 3 }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),

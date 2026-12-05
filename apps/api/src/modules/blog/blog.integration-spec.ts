@@ -216,22 +216,58 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
     await expect(service.create(author, 'req', { ...article, slug: `${article.slug}-archived` }, key())).rejects.toThrow(/available/u);
   });
 
-  it('commits either an attachment or archive when both race for an unreferenced image', async () => {
+  it.each([
+    ['BLOG', 'attach'],
+    ['BLOG', 'archive'],
+    ['PRODUCT', 'attach'],
+    ['PRODUCT', 'archive'],
+  ] as const)('protects %s references with a stale %s snapshot', async (assetScope, first) => {
+    const suffix = `race-${assetScope.toLowerCase()}-${first}`;
     const fresh = await prisma.productMedia.create({ data: {
-      assetScope: 'BLOG', kind: 'IMAGE', state: 'READY', position: 0, altText: 'تصویر آزمایش',
-      objectKey: `blog-${run}/race`, originalFilename: 'race.webp', declaredMime: 'image/webp', declaredBytes: 1n,
+      assetScope, productId: assetScope === 'PRODUCT' ? productId : null,
+      kind: 'IMAGE', state: 'READY', position: 0, altText: 'تصویر آزمایش',
+      objectKey: `blog-${run}/${suffix}`, originalFilename: 'race.webp', declaredMime: 'image/webp', declaredBytes: 1n,
       bytes: 1n, width: 1, height: 1, detectedMime: 'image/webp', checksumSha256: 'a'.repeat(64),
       createdById: author, uploadExpiresAt: new Date(),
-      renditions: { create: { purpose: 'CARD', format: 'webp', width: 1, height: 1, bytes: 1n, checksumSha256: 'a'.repeat(64), objectKey: `blog-${run}/race.webp` } },
+      renditions: { create: { purpose: 'CARD', format: 'webp', width: 1, height: 1, bytes: 1n, checksumSha256: 'a'.repeat(64), objectKey: `blog-${run}/${suffix}.webp` } },
     } });
-    const options = input('race', { bodyHtml: `${body}<img data-media-id="${fresh.id}" alt="تصویر آزمایش">` });
-    const results = await Promise.allSettled([
-      service.create(author, 'req', options, key()),
-      assets.archive('BLOG', author, key(), fresh.id, { expectedVersion: fresh.version }),
-    ]);
-    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    const read = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const pauseAfterRead = async () => { read.resolve(); await resume.promise; };
+    const delayed = prisma.$extends({ query: { productMedia: {
+      async findMany({ args, query }) {
+        const rows = await query(args);
+        if (first === 'attach') await pauseAfterRead();
+        return rows;
+      },
+      async findFirst({ args, query }) {
+        const row = await query(args);
+        if (first === 'archive') await pauseAfterRead();
+        return row;
+      },
+    } } }) as unknown as PrismaService;
+
+    const delayedIdempotency = new CatalogIdempotencyService(delayed);
+    const delayedAssets = new IndependentImagesService(delayed, delayedIdempotency, audit, policy, storage);
+    const delayedMedia = new MediaService(delayed, audit, delayedIdempotency, storage, { enqueue: async () => undefined }, policy);
+    const delayedBlog = new BlogService(delayed, audit);
+    const options = input(suffix, { bodyHtml: `${body}<img data-media-id="${fresh.id}" alt="تصویر آزمایش">` });
+    const attach = () => (first === 'attach' ? delayedBlog : service).create(author, 'req', options, key());
+    const archive = () => assetScope === 'BLOG'
+      ? (first === 'archive' ? delayedAssets : assets).archive('BLOG', author, key(), fresh.id, { expectedVersion: fresh.version })
+      : (first === 'archive' ? delayedMedia : mediaService).archive(author, key(), productId, fresh.id, { expectedVersion: fresh.version });
+    const lead = (first === 'attach' ? attach() : archive()).catch((error: unknown) => error);
+    try {
+      await Promise.race([read.promise, lead.then(() => { throw new Error('Transaction finished before the media read was paused.'); })]);
+      await (first === 'attach' ? archive() : attach());
+    } finally {
+      resume.resolve();
+      const error = await lead;
+      expect(error).toMatchObject({ status: 409 });
+    }
     const current = await prisma.productMedia.findUniqueOrThrow({ where: { id: fresh.id }, include: { _count: { select: { blogBodyReferences: true } } } });
-    expect(current._count.blogBodyReferences).toBe(current.state === 'READY' ? 1 : 0);
+    expect(current.state).toBe(first === 'attach' ? 'ARCHIVED' : 'READY');
+    expect(current._count.blogBodyReferences).toBe(first === 'attach' ? 0 : 1);
   });
 
   it('unpublish and archive remove the article from public reads and the sitemap source', async () => {

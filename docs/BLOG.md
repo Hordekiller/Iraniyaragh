@@ -65,8 +65,9 @@ The dedicated `BLOG` scope shares the existing quarantine, queue, scanning and
 rendition pipeline. It cannot be selected by the storefront asset endpoints.
 A forward migration records body references from the previous writer’s canonical
 HTML. Saves update these rows in the same transaction as the article and its
-revision. The product and independent media archive operations and orphan cleanup
-share the media reference lock with blog writes. Draft, scheduled, published and
+revision. Blog writes, product and blog image archives, and blog orphan cleanup use
+Serializable transactions. PostgreSQL rejects a concurrent attach/archive
+combination that would leave a reference to an archived image. Draft, scheduled, published and
 archived articles retain their current images, including when an archived article
 returns to publication. Historical revision snapshots keep their HTML, while
 only the current article protects its media. Unreferenced READY/FAILED blog assets
@@ -142,11 +143,19 @@ with an h2 and a normal blog link; no article count, summary or article body is 
 
 ### Deploying the media extension and rolling back
 
-Apply `20261204120000_blog_media` before starting the new API and media worker.
-The migration is additive for article data and compatible with reads by the
-previous release. It adds a relationship table, indexes and the new permitted
-media scope. Run the usual deploy and backup-restore checks. The existing
-`blog.write` permission is sufficient, so this release needs no role grants.
+Verify fresh database and media backups and record the current release SHA before
+entering the maintenance window. Keep the web, PostgreSQL and object-store
+services running. In the production Compose project, using the same environment
+and Compose files as the deploy script, stop the old API and media worker with
+`docker compose … stop --timeout 30 api media-worker`. Verify both are stopped.
+Run the official `scripts/deploy/deploy.sh` with the reviewed merged SHA checked out.
+It takes its pre-migration backup, applies `20261204120000_blog_media` and starts
+the new services. Keep the old API and media worker stopped until the new
+release is ready so no old writer can change article references after backfill.
+Expect a brief API interruption during this window.
+
+The migration adds a relationship table, indexes and the new permitted media
+scope. The existing `blog.write` permission is sufficient for the extension.
 
 For a UI rollback, use the previous web and Admin builds with the new API and
 worker. If the API must also roll back, temporarily freeze article writes and
