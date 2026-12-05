@@ -79,6 +79,7 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
     const draft = await service.create(author, 'req', input('flow'), key());
     expect(draft).toMatchObject({ status: 'DRAFT', version: 1, authorId: author });
     await expect(service.getPublic(draft.slug)).rejects.toThrow();
+    expect((await service.listPublic(1)).items.some(item => item.slug === draft.slug)).toBe(false);
     const review = await service.transition(author, writer, 'req', draft.id, { action: 'submit', expectedVersion: 1 }, key());
     expect(review.status).toBe('IN_REVIEW');
     await expect(service.transition(author, writer, 'req', draft.id, { action: 'publish', expectedVersion: 2 }, key())).rejects.toThrow(/cannot perform/u);
@@ -102,6 +103,7 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
     const at = new Date(Date.now() + 3_600_000).toISOString();
     await service.transition(publisher, editor, 'req', post.id, { action: 'publish', expectedVersion: 1, publishAt: at }, key());
     await expect(service.getPublic(post.slug)).rejects.toThrow();
+    expect((await service.listPublic(1)).items.some(item => item.slug === post.slug)).toBe(false);
     expect((await service.getPublic(post.slug, new Date(Date.now() + 7_200_000))).post?.slug).toBe(post.slug);
     expect((await service.sitemapRows()).some(row => row.slug === post.slug)).toBe(false);
   });
@@ -175,6 +177,21 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
     await processor.process(id);
     expect((await confirm(author, 'BLOG', confirmationKey)).data.media.state).toBe('READY');
     const row = await prisma.productMedia.findUniqueOrThrow({ where: { id } });
+    const withCover = (suffix: string, coverMediaId: string) => input(suffix, { coverMediaId, coverAlt: 'کاور آزمایشی' });
+    await expect(service.create(author, 'req', withCover('missing-image', randomUUID()), key())).rejects.toThrow(/cover/u);
+    const wrongScope = (await assets.upload('STOREFRONT', author, key(), request)).data.upload;
+    objects.set(new URL(wrongScope.uploadUrl).pathname.slice(1), { body: image, contentType: request.declaredMime });
+    await mediaService.confirmUpload(author, key(), null, wrongScope.mediaId, {}, { scope: 'STOREFRONT' });
+    await processor.process(wrongScope.mediaId);
+    await expect(service.create(author, 'req', withCover('storefront-image', wrongScope.mediaId), key())).rejects.toThrow(/cover/u);
+
+    const badBytes = Buffer.alloc(image.length, 32);
+    const failed = (await assets.upload('BLOG', author, key(), request)).data.upload;
+    objects.set(new URL(failed.uploadUrl).pathname.slice(1), { body: badBytes, contentType: request.declaredMime });
+    await mediaService.confirmUpload(author, key(), null, failed.mediaId, {}, { scope: 'BLOG', ownerId: author });
+    await expect(processor.process(failed.mediaId)).rejects.toThrow('MEDIA_TYPE_UNSUPPORTED');
+    expect((await prisma.productMedia.findUniqueOrThrow({ where: { id: failed.mediaId } })).state).toBe('FAILED');
+    await expect(service.create(author, 'req', withCover('failed-image', failed.mediaId), key())).rejects.toThrow(/cover/u);
     expect(row).toMatchObject({ assetScope: 'BLOG', productId: null, state: 'READY' });
     expect((await service.mediaOptions()).some(option => option.id === id)).toBe(true);
     const draft = await service.create(author, 'req', article, key());
@@ -223,6 +240,7 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
     const archived = await service.transition(publisher, editor, 'req', post.id, { action: 'archive', expectedVersion: live.version }, key());
     expect(archived.status).toBe('ARCHIVED');
     await expect(service.getPublic(post.slug)).rejects.toThrow();
+    expect((await service.listPublic(1)).items.some(item => item.slug === post.slug)).toBe(false);
     expect((await service.sitemapRows()).some(row => row.slug === post.slug)).toBe(false);
   });
 });
