@@ -1,5 +1,9 @@
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { generate } from 'otplib';
+import { ageTestSession } from './age-test-session';
+import { staffCredentials } from './staff-auth';
+import { waitForFreshTotpStep } from './totp-step';
 import type { Page, Response } from '@playwright/test';
 import { adminSidebar, isMobile, signInDiAsAdmin, tap } from './helpers';
 
@@ -32,8 +36,18 @@ const isApi = (response: Response, path: string, method = 'GET'): boolean =>
 const isApiExact = (response: Response, path: string, method = 'GET'): boolean =>
   new URL(response.url()).pathname === `/api/v1${path}` && response.request().method() === method;
 
-test('staff opens the review list, writes an article in the real editor, saves it and reads it back', async ({ page }) => {
+async function signInAndAgeSession(page: Page): Promise<void> {
+  const login = page.waitForResponse(response => isApiExact(response, '/auth/staff/totp/verify', 'POST') && response.ok());
   await signInDiAsAdmin(page);
+  const { data: { principal } } = await (await login).json() as { data: { principal: { sessionId: string } } };
+  await ageTestSession(principal.sessionId);
+  const restored = page.waitForResponse(response => isApiExact(response, '/auth/me'));
+  await page.reload();
+  expect((await restored).status()).toBe(200);
+}
+
+test('staff opens the review list, writes an article in the real editor, saves it and reads it back', async ({ page }) => {
+  await signInAndAgeSession(page);
 
   // ── Reviews: the default "pending" list is accepted by the real API ────────
   const reviewList = page.waitForResponse(response => isApi(response, '/reviews/admin?'));
@@ -163,7 +177,7 @@ test('staff opens the review list, writes an article in the real editor, saves i
 
 test('uploads blog cover and body images and exposes the article on the homepage only while published', async ({ page, request }) => {
   test.setTimeout(240_000);
-  await signInDiAsAdmin(page);
+  await signInAndAgeSession(page);
   await openFromSidebar(page, 'مقالات وبلاگ', /\/blog$/);
   await tap(page.getByRole('link', { name: 'مقالهٔ جدید' }));
   const editor = page.locator('[data-rich-text-editor]');
@@ -220,12 +234,29 @@ test('uploads blog cover and body images and exposes the article on the homepage
     return tap(page.getByRole('button', { name: button, exact: true })).then(() => response);
   };
   expect((await transition('انتشار')).ok()).toBe(true);
+  const freshDialog = page.getByRole('dialog', { name: 'تأیید مجدد عملیات حساس' });
+  await expect(freshDialog).toHaveCount(0);
+  await expect(page).not.toHaveURL(/\/login$/u);
   await expect.poll(homeHtml, { timeout: 75_000, intervals: [1_000, 3_000, 5_000] }).toContain(`href="${path}"`);
   expect(await homeHtml()).toContain(`alt="${coverAlt}"`);
   const published = await request.get(`${publicOrigin}${path}`);
   expect(published.ok()).toBe(true);
   expect(await published.text()).toContain(`alt="${inlineAlt}"`);
 
+  const denied = await transition('خارج‌کردن از انتشار');
+  expect(denied.status()).toBe(401);
+  expect(await denied.json()).toMatchObject({ code: 'AUTH_REAUTHENTICATION_REQUIRED' });
+  await expect(freshDialog).toBeVisible();
+  const credentials = staffCredentials();
+  await freshDialog.getByLabel('شناسه کارکن').fill(credentials.identifier);
+  await freshDialog.getByLabel('رمز عبور').fill(credentials.password);
+  await tap(freshDialog.getByRole('button', { name: 'ادامه', exact: true }));
+  const totp = freshDialog.getByLabel('کد تایید شش‌رقمی');
+  await expect(totp).toBeVisible();
+  await waitForFreshTotpStep();
+  await totp.fill(await generate({ secret: credentials.totpSecret }));
+  await tap(freshDialog.getByRole('button', { name: 'ورود', exact: true }));
+  await expect(freshDialog).toBeHidden();
   expect((await transition('خارج‌کردن از انتشار')).ok()).toBe(true);
   await expect.poll(homeHtml, { timeout: 75_000, intervals: [1_000, 3_000, 5_000] }).not.toContain(`href="${path}"`);
 });
