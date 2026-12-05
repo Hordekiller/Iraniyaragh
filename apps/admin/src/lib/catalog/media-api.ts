@@ -61,6 +61,7 @@ export function uploadMediaObject(
   upload: ProductMediaUploadResponse["data"]["upload"],
   file: File,
   onProgress: (percent: number) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
@@ -86,6 +87,13 @@ export function uploadMediaObject(
     request.addEventListener("abort", () =>
       reject(new ApiNetworkError("ارسال فایل لغو شد.")),
     );
+    const abort = () => request.abort();
+    if (signal?.aborted) {
+      reject(new ApiNetworkError("ارسال فایل لغو شد."));
+      return;
+    }
+    signal?.addEventListener("abort", abort, { once: true });
+    request.addEventListener("loadend", () => signal?.removeEventListener("abort", abort));
     request.send(file);
   });
 }

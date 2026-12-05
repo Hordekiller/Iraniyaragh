@@ -1,5 +1,5 @@
 import type {
-  BlogAdminListResponse, BlogAdminPostResponse, BlogMediaOptionsResponse, BlogPostInput, BlogPostStatus, BlogRevisionsResponse, BlogTransitionRequest,
+  BlogMediaUploadRequest, BlogMediaStatusResponse, ProductMediaUploadResponse, BlogAdminListResponse, BlogAdminPostResponse, BlogMediaOptionsResponse, BlogPostInput, BlogPostStatus, BlogRevisionsResponse, BlogTransitionRequest,
 } from '@iranyaragh/contracts';
 import { apiFetch } from '@/lib/api/client';
 import { getAccessToken } from '@/lib/auth/token-store';
@@ -33,4 +33,24 @@ export async function updateBlogPost(id: string, expectedVersion: number, post: 
 }
 export async function transitionBlogPost(id: string, request: BlogTransitionRequest, key: string, signal?: AbortSignal) {
   return (await apiFetch<BlogAdminPostResponse['data']>(`/blog/admin/posts/${encodeURIComponent(id)}/transition`, { token: getAccessToken(), signal, method: 'POST', body: request, headers: { 'Idempotency-Key': key } })).data.post;
+}
+
+const mediaRoot = '/blog/admin/media';
+
+export async function startBlogImageUpload(input: BlogMediaUploadRequest, key: string, signal: AbortSignal) {
+  return (await apiFetch<ProductMediaUploadResponse['data']>(`${mediaRoot}/uploads`, {
+    token: getAccessToken(), method: 'POST', body: input, headers: { 'Idempotency-Key': key }, signal,
+  })).data.upload;
+}
+
+export async function confirmBlogImageUpload(id: string, key: string, signal: AbortSignal) {
+  await apiFetch(`${mediaRoot}/${encodeURIComponent(id)}/confirm`, {
+    token: getAccessToken(), method: 'POST', body: {}, headers: { 'Idempotency-Key': key }, signal,
+  });
+}
+
+export async function readBlogImageStatus(id: string, signal: AbortSignal) {
+  return (await apiFetch<BlogMediaStatusResponse['data']>(`${mediaRoot}/${encodeURIComponent(id)}`, {
+    token: getAccessToken(), signal,
+  })).data;
 }

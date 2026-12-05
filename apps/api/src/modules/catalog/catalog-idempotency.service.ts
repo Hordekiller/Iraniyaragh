@@ -23,6 +23,7 @@ type IdempotentCommand<T> = {
   key: string;
   payload: unknown;
   categorySlugMutation?: boolean;
+  readCommitted?: boolean;
   execute: (tx: Prisma.TransactionClient) => Promise<{
     response: T;
     resourceType?: string;
@@ -61,7 +62,7 @@ export async function lockCategorySlugs(tx: Prisma.TransactionClient): Promise<v
 export class CatalogIdempotencyService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async run<T>({ actorId, scope, key, payload, execute, categorySlugMutation }: IdempotentCommand<T>): Promise<T> {
+  async run<T>({ actorId, scope, key, payload, execute, categorySlugMutation, readCommitted }: IdempotentCommand<T>): Promise<T> {
     if (typeof key !== 'string' || !KEY_PATTERN.test(key)) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
@@ -110,7 +111,7 @@ export class CatalogIdempotencyService {
             },
           });
           return result.response;
-        }, { isolationLevel: categorySlugMutation ? Prisma.TransactionIsolationLevel.ReadCommitted : Prisma.TransactionIsolationLevel.Serializable });
+        }, { isolationLevel: categorySlugMutation || readCommitted ? Prisma.TransactionIsolationLevel.ReadCommitted : Prisma.TransactionIsolationLevel.Serializable });
       } catch (error) {
         if (isPrismaTransactionConflict(error)) {
           if (attempt === SERIALIZABLE_RETRIES) {

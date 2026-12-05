@@ -9,9 +9,10 @@ import type {
 import type { EnvironmentVariables } from '../../config/environment';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
-import { widestRenditionProjection } from '../media/media-url';
+import { lockMediaReferences } from '../media/media-reference-lock';
+import { publicMediaUrl, widestRenditionProjection } from '../media/media-url';
 import { isCanonicalSlug } from '../discovery/discovery.policy';
-import { publishBlockers, readingMinutes, rewriteBlogImages, significantlyChanged, validateBlogInput, type ValidatedBlogDraft, type ValidatedBlogInput } from './blog.validation';
+import { hasPersianImageAlt, publishBlockers, readingMinutes, rewriteBlogImages, significantlyChanged, validateBlogInput, type ValidatedBlogDraft, type ValidatedBlogInput } from './blog.validation';
 
 // Keep in sync with BLOG_PAGE_SIZE in contracts (value imports from the unbuilt package crash compiled Node).
 export const BLOG_PAGE_SIZE = 12;
@@ -19,7 +20,7 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 type Tx = Prisma.TransactionClient;
 type PostRow = BlogPost & { coverMedia: (ProductMedia & { renditions: ProductMediaRendition[] }) | null; author: Pick<User, 'firstName' | 'lastName' | 'mobile'>; reviewer: Pick<User, 'firstName' | 'lastName' | 'mobile'> | null };
 const include = { coverMedia: { include: { renditions: true } }, author: { select: { firstName: true, lastName: true, mobile: true } }, reviewer: { select: { firstName: true, lastName: true, mobile: true } } } satisfies Prisma.BlogPostInclude;
-const SERIALIZABLE = { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 8000, maxWait: 3000 } as const;
+const BLOG_WRITE = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 8000, maxWait: 3000 } as const;
 
 const personName = (user: { firstName: string | null; lastName: string | null } | null) => user ? [user.firstName, user.lastName].filter(Boolean).join(' ') || null : null;
 const iso = (date: Date | null) => date?.toISOString() ?? null;
@@ -61,9 +62,12 @@ export class BlogService {
     };
   }
 
-  private summary(row: PostRow): BlogPublicSummary {
+  private summary(row: PostRow, includeCard = false): BlogPublicSummary {
+    const card = includeCard && row.coverMedia?.state === 'READY'
+      ? row.coverMedia.renditions.find(rendition => rendition.purpose === 'CARD' && rendition.format === 'webp')
+      : undefined;
     return {
-      slug: row.slug, title: row.title, excerpt: row.excerpt, cover: this.cover(row), tags: row.tags,
+      slug: row.slug, title: row.title, excerpt: row.excerpt, cover: this.cover(row), ...(card ? { cardCover: { url: publicMediaUrl(this.origin, card.objectKey), width: card.width, height: card.height, alt: row.coverAlt ?? '' } } : {}), tags: row.tags,
       publishedAt: row.publishedAt!.toISOString(), updatedAt: row.contentUpdatedAt.toISOString(), readingMinutes: readingMinutes(row.bodyHtml),
     };
   }
@@ -78,7 +82,7 @@ export class BlogService {
       this.prisma.blogPost.count({ where }),
       this.prisma.blogPost.findMany({ where, include, orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * BLOG_PAGE_SIZE, take: BLOG_PAGE_SIZE }),
     ]);
-    return { items: rows.map(row => this.summary(row)), meta: { page, pages: Math.max(1, Math.ceil(total / BLOG_PAGE_SIZE)), total, perPage: BLOG_PAGE_SIZE } };
+    return { items: rows.map(row => this.summary(row, true)), meta: { page, pages: Math.max(1, Math.ceil(total / BLOG_PAGE_SIZE)), total, perPage: BLOG_PAGE_SIZE } };
   }
 
   async getPublic(slug: string, now = new Date()): Promise<BlogPublicPostResult> {
@@ -126,24 +130,27 @@ export class BlogService {
   }
 
   async mediaOptions(): Promise<BlogMediaOption[]> {
-    const rows = await this.prisma.productMedia.findMany({ where: { assetScope: 'PRODUCT', state: 'READY', kind: 'IMAGE' }, orderBy: { createdAt: 'desc' }, take: 60, include: { renditions: true, product: { select: { name: true } } } });
-    return rows.flatMap(row => { const p = widestRenditionProjection(this.origin, row.renditions); return p ? [{ id: row.id, ...p, alt: row.altText ?? '', productName: row.product?.name ?? row.originalFilename }] : []; });
+    const rows = await this.prisma.productMedia.findMany({ where: { assetScope: { in: ['PRODUCT', 'BLOG'] }, state: 'READY', kind: 'IMAGE' }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 60, include: { renditions: true, product: { select: { name: true } } } });
+    return rows.flatMap(row => { const p = widestRenditionProjection(this.origin, row.renditions); return p ? [{ id: row.id, ...p, alt: row.altText ?? '', productName: row.product?.name ?? row.altText ?? '' }] : []; });
   }
 
   // ── Admin writes ──────────────────────────────────────────────────────────
 
   private async assertCover(tx: Tx, input: ValidatedBlogInput): Promise<void> {
     if (!input.coverMediaId) return;
-    const media = await tx.productMedia.findFirst({ where: { id: input.coverMediaId, assetScope: 'PRODUCT', state: 'READY', kind: 'IMAGE' }, select: { id: true } });
+    const media = await tx.productMedia.findFirst({ where: { id: input.coverMediaId, assetScope: { in: ['PRODUCT', 'BLOG'] }, state: 'READY', kind: 'IMAGE', renditions: { some: {} } }, select: { assetScope: true } });
     if (!media) throw new BadRequestException({ code: 'INVALID_MEDIA', message: 'The cover must be a ready, processed image.' });
+    if (media.assetScope === 'BLOG' && !hasPersianImageAlt(input.coverAlt ?? '')) {
+      throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'متن جایگزین تصویر شاخص را به فارسی وارد کنید.' });
+    }
   }
 
   /** Resolve body image references to READY images and store the rewritten, dimensioned HTML. */
   private async withBodyImages(tx: Tx, draft: ValidatedBlogDraft): Promise<ValidatedBlogInput> {
     const { imageIds, ...input } = draft;
     if (!imageIds.length) return input;
-    const rows = await tx.productMedia.findMany({ where: { id: { in: imageIds }, assetScope: 'PRODUCT', state: 'READY', kind: 'IMAGE' }, include: { renditions: true } });
-    const images = rows.flatMap(row => { const p = widestRenditionProjection(this.origin, row.renditions); return p ? [{ id: row.id, ...p, altText: row.altText }] : []; });
+    const rows = await tx.productMedia.findMany({ where: { id: { in: imageIds }, assetScope: { in: ['PRODUCT', 'BLOG'] }, state: 'READY', kind: 'IMAGE' }, include: { renditions: true } });
+    const images = rows.flatMap(row => { const p = widestRenditionProjection(this.origin, row.renditions); return p ? [{ id: row.id, ...p, altText: row.altText, requiresPersianAlt: row.assetScope === 'BLOG' }] : []; });
     return { ...input, bodyHtml: rewriteBlogImages(input.bodyHtml, images) };
   }
 
@@ -162,6 +169,7 @@ export class BlogService {
     const payloadHash = digest(JSON.stringify(payload));
     try {
       return await this.prisma.$transaction(async tx => {
+        await lockMediaReferences(tx);
         const replay = await tx.blogCommand.findUnique({ where: { actorId_keyHash: { actorId, keyHash } } });
         if (replay) {
           if (replay.payloadHash !== payloadHash) throw new ConflictException({ code: 'IDEMPOTENCY_CONFLICT', message: 'This retry key belongs to a different article change.' });
@@ -170,7 +178,7 @@ export class BlogService {
         const result = await work(tx);
         await tx.blogCommand.create({ data: { actorId, keyHash, payloadHash, response: result as unknown as Prisma.InputJsonObject } });
         return result;
-      }, SERIALIZABLE);
+      }, BLOG_WRITE);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') throw new ConflictException({ code: 'CONCURRENT_UPDATE', message: 'The article changed at the same time; reload and retry.' });
       throw error;
@@ -183,7 +191,7 @@ export class BlogService {
       const input = await this.withBodyImages(tx, draft);
       await this.assertSlugFree(tx, input.slug, null);
       await this.assertCover(tx, input);
-      const row = await tx.blogPost.create({ data: { ...input, sources: input.sources as unknown as Prisma.InputJsonValue, authorId: actorId }, include });
+      const row = await tx.blogPost.create({ data: { ...input, sources: input.sources as unknown as Prisma.InputJsonValue, authorId: actorId, bodyImages: { create: draft.imageIds.map(mediaId => ({ mediaId })) } }, include });
       await tx.blogPostRevision.create({ data: { postId: row.id, version: row.version, snapshot: this.snapshot(row), actorId } });
       const result = this.admin(row);
       await this.audit.record({ actorId, requestId, action: 'blog.post.created', entityType: 'blog_post', entityId: row.id, after: { slug: row.slug, title: row.title, status: row.status } }, tx);
@@ -209,7 +217,8 @@ export class BlogService {
       if (current.slug !== input.slug && current.publishedAt) await tx.blogPostSlug.upsert({ where: { slug: current.slug }, update: { postId: id }, create: { slug: current.slug, postId: id } });
       // Renaming back must not leave the live slug listed as a redirect to itself.
       await tx.blogPostSlug.deleteMany({ where: { slug: input.slug, postId: id } });
-      const row = await tx.blogPost.update({ where: { id }, data: { ...input, sources: input.sources as unknown as Prisma.InputJsonValue, version: { increment: 1 }, ...(changed ? { contentUpdatedAt: new Date() } : {}) }, include });
+      await tx.blogBodyImage.deleteMany({ where: { postId: id, mediaId: { notIn: draft.imageIds } } });
+      const row = await tx.blogPost.update({ where: { id }, data: { ...input, sources: input.sources as unknown as Prisma.InputJsonValue, version: { increment: 1 }, ...(draft.imageIds.length ? { bodyImages: { createMany: { data: draft.imageIds.map(mediaId => ({ mediaId })), skipDuplicates: true } } } : {}), ...(changed ? { contentUpdatedAt: new Date() } : {}) }, include });
       await tx.blogPostRevision.create({ data: { postId: id, version: row.version, snapshot: this.snapshot(row), actorId } });
       await this.audit.record({ actorId, requestId, action: 'blog.post.updated', entityType: 'blog_post', entityId: id, before: { version: current.version, slug: current.slug, title: current.title }, after: { version: row.version, slug: row.slug, title: row.title } }, tx);
       return this.admin(row);
@@ -234,6 +243,7 @@ export class BlogService {
       if (request.action === 'publish') {
         const blockers = publishBlockers(current);
         if (blockers.length) throw new BadRequestException({ code: 'PUBLISH_BLOCKED', message: blockers.join(' ') });
+        await this.withBodyImages(tx, validateBlogInput({ ...current, sources: this.source(current) }));
         const cover = this.cover(current);
         if (current.coverMediaId && !cover) throw new BadRequestException({ code: 'INVALID_MEDIA', message: 'The cover image is not ready.' });
         // Publishing is the review sign-off; it is recorded even when the author signs off alone (selfReviewed).

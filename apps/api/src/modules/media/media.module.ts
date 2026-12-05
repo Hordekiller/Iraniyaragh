@@ -1,3 +1,4 @@
+import { IndependentImagesService } from './independent-images.service';
 import { StorefrontAssetsController } from './storefront-assets.controller';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -19,6 +20,7 @@ import { PRODUCT_MEDIA_STORAGE } from './storage.port';
   imports: [AuditModule, CatalogModule],
   controllers: [MediaController, StorefrontAssetsController],
   providers: [
+    IndependentImagesService,
     MediaPolicyService,
     MediaService,
     ProductMediaImageProcessor,
@@ -36,6 +38,6 @@ import { PRODUCT_MEDIA_STORAGE } from './storage.port';
       useFactory: (config: ConfigService<EnvironmentVariables, true>) => new S3ProductMediaStorage(config),
     },
   ],
-  exports: [PRODUCT_MEDIA_MALWARE_SCANNER, MediaService, ProductMediaImageProcessor, ProductMediaCleanupService, PRODUCT_MEDIA_PROCESSING_QUEUE, PRODUCT_MEDIA_STORAGE],
+  exports: [IndependentImagesService, PRODUCT_MEDIA_MALWARE_SCANNER, MediaService, ProductMediaImageProcessor, ProductMediaCleanupService, PRODUCT_MEDIA_PROCESSING_QUEUE, PRODUCT_MEDIA_STORAGE],
 })
 export class MediaModule {}

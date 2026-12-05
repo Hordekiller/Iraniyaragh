@@ -50,9 +50,9 @@ function Editor({ postId }: { postId: string | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const [picker, setPicker] = useState<MediaPickerRequest | null>(null);
   const openPicker = useCallback((request: MediaPickerRequest) => setPicker(request), []);
-  // The editor's picker contract is product-scoped; articles use the shared ready-image library instead.
   const mediaPicker = useMemo(() => (canWrite ? { productId: 'blog', open: openPicker } : undefined), [canWrite, openPicker]);
   // Same payload retried after an uncertain network failure reuses its key (idempotent); a changed payload gets a new one.
   const keyRef = useRef<{ signature: string; key: string } | null>(null);
@@ -74,6 +74,8 @@ function Editor({ postId }: { postId: string | null }) {
   const editable = canWrite && (status === 'DRAFT' || status === 'IN_REVIEW' || canPublish);
   const change = (patch: Partial<BlogPostInput>) => { setForm(current => ({ ...current, ...patch })); setNotice(null); setError(null); };
   const parsedTags = () => tagText.split(/[،,]/u).map(tag => tag.trim()).filter(Boolean);
+  const rememberImage = (option: BlogMediaOption) => setMedia(items => [option, ...items.filter(item => item.id !== option.id)]);
+  const coverPreview = media.find(option => option.id === form.coverMediaId) ?? (post?.coverMediaId === form.coverMediaId ? post?.cover : null);
   const current = (): BlogPostInput => ({ ...form, tags: parsedTags(), seoTitle: form.seoTitle?.trim() || null, seoDescription: form.seoDescription?.trim() || null, coverAlt: form.coverMediaId ? form.coverAlt : null });
 
   const checklist = [
@@ -134,7 +136,12 @@ function Editor({ postId }: { postId: string | null }) {
           <Paper variant="outlined" sx={{ p: 2 }}>
             <Typography variant="subtitle2" sx={{ mb: 1 }}>تصویر شاخص</Typography>
             <Stack gap={2}>
-              <TextField select size="small" label="تصویر" value={form.coverMediaId ?? ''} disabled={!editable} onChange={event => change({ coverMediaId: event.target.value || null, coverAlt: event.target.value ? form.coverAlt : null })}>
+              {coverPreview && <Box component="img" src={coverPreview.url} alt={form.coverAlt ?? ''} width={coverPreview.width} height={coverPreview.height}
+                sx={{ width: 180, maxWidth: '100%', height: 'auto', borderRadius: 1 }} />}
+              <Button variant="outlined" disabled={!editable} onClick={() => setCoverPickerOpen(true)} sx={{ alignSelf: 'flex-start' }}>
+                بارگذاری یا انتخاب تصویر شاخص
+              </Button>
+              <TextField select size="small" label="تصویر" value={form.coverMediaId ?? ''} disabled={!editable} onChange={event => change({ coverMediaId: event.target.value || null, coverAlt: media.find(option => option.id === event.target.value)?.alt || null })}>
                 <MenuItem value="">بدون تصویر شاخص</MenuItem>
                 {form.coverMediaId && !media.some(option => option.id === form.coverMediaId) && <MenuItem value={form.coverMediaId}>تصویر فعلی</MenuItem>}
                 {media.map(option => <MenuItem key={option.id} value={option.id}><Stack direction="row" gap={1} alignItems="center"><Box component="img" src={option.url} alt="" sx={{ width: 48, height: 32, objectFit: 'cover', borderRadius: 0.5 }} /><span>{option.productName}{option.alt ? ` — ${option.alt}` : ''}</span></Stack></MenuItem>)}
@@ -217,7 +224,9 @@ function Editor({ postId }: { postId: string | null }) {
           )}
         </Stack>
       </Stack>
-      <BlogImagePickerDialog open={picker !== null} options={media} onCancel={() => { picker?.onCancel(); setPicker(null); }} onInsert={item => { picker?.onInsert(item); setPicker(null); }} />
+      <BlogImagePickerDialog mode="cover" open={coverPickerOpen} options={media} onReady={rememberImage}
+        onCancel={() => setCoverPickerOpen(false)} onInsert={item => { change({ coverMediaId: item.id, coverAlt: item.alt }); setCoverPickerOpen(false); }} />
+      <BlogImagePickerDialog open={picker !== null} options={media} onReady={rememberImage} onCancel={() => { picker?.onCancel(); setPicker(null); }} onInsert={item => { picker?.onInsert(item); setPicker(null); }} />
     </Box>
   );
 }

@@ -17,6 +17,7 @@ const input = {
 
 function setup() {
   const tx = {
+    $executeRaw: vi.fn(),
     product: {
       findUnique: vi.fn().mockResolvedValue({ id: "product-1", version: 3 }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -33,6 +34,7 @@ function setup() {
   };
   const storedMedia = {
     id: "media-id",
+    _count: { blogPostCovers: 0, blogBodyReferences: 0 },
     productId: "product-1",
     kind: "IMAGE",
     state: "PENDING_UPLOAD",

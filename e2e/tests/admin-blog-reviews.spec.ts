@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page, Response } from '@playwright/test';
 import { adminSidebar, isMobile, signInDiAsAdmin, tap } from './helpers';
@@ -158,4 +159,73 @@ test('staff opens the review list, writes an article in the real editor, saves i
   await expect(page.getByRole('link', { name: editedTitle })).toHaveCount(1);
   await expect(page.getByRole('row', { name: new RegExp(suffix, 'u') })).toContainText('در انتظار بازبینی');
   await expect(page.getByText(LIST_FAILED)).toHaveCount(0);
+});
+
+test('uploads blog cover and body images and exposes the article on the homepage only while published', async ({ page, request }) => {
+  test.setTimeout(240_000);
+  await signInDiAsAdmin(page);
+  await openFromSidebar(page, 'مقالات وبلاگ', /\/blog$/);
+  await tap(page.getByRole('link', { name: 'مقالهٔ جدید' }));
+  const editor = page.locator('[data-rich-text-editor]');
+  await expect(editor).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
+
+  const title = `راهنمای آزمایشی تصاویر ${Date.now().toString(36)}`;
+  const coverAlt = 'کاور آزمایشی انتخاب لولا';
+  const inlineAlt = 'تصویر آزمایشی در متن';
+  await page.getByRole('textbox', { name: 'عنوان', exact: true }).fill(title);
+  await page.getByRole('textbox', { name: 'خلاصهٔ پاسخ‌محور', exact: true }).fill('این خلاصهٔ آزمایشی برای آزمون درج و انتشار مقاله و نمایش تصویر در خانه نوشته شده است.');
+  const wysiwyg = editor.locator('.jodit-wysiwyg');
+  await wysiwyg.fill('انتخاب لولای مناسب به وزن و ضخامت درب بستگی دارد. '.repeat(9).trim());
+
+  const uploadImage = async (alt: string, selectButton: string) => {
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('فایل تصویر وبلاگ').setInputFiles(join(__dirname, 'fixtures', 'product-detail.png'));
+    await dialog.getByRole('textbox', { name: 'متن جایگزین فارسی برای فایل' }).fill(alt);
+    await tap(dialog.getByRole('button', { name: 'بارگذاری تصویر', exact: true }));
+    await expect(dialog.getByRole('button', { name: selectButton, exact: true })).toBeEnabled({ timeout: 35_000 });
+    await expect(dialog.locator('img')).toBeVisible();
+    await tap(dialog.getByRole('button', { name: selectButton, exact: true }));
+    await expect(dialog).toBeHidden();
+  };
+
+  await tap(page.getByRole('button', { name: 'بارگذاری یا انتخاب تصویر شاخص' }));
+  await uploadImage(coverAlt, 'انتخاب تصویر شاخص');
+  await wysiwyg.press('End');
+  await tap(editor.locator('.jodit-toolbar-button_image button'));
+  await uploadImage(inlineAlt, 'درج در مقاله');
+  await expect(wysiwyg.locator('img')).toHaveAttribute('data-media-id', /^[A-Za-z0-9_-]+$/u);
+  await expect(wysiwyg.locator('img')).toHaveAttribute('alt', inlineAlt);
+  await expect(page.getByRole('textbox', { name: 'عنوان', exact: true })).toHaveValue(title);
+
+  const created = page.waitForResponse(response => isApiExact(response, '/blog/admin/posts', 'POST'));
+  await tap(page.getByRole('button', { name: 'ایجاد پیش‌نویس' }));
+  const createdResponse = await created;
+  expect(createdResponse.ok()).toBe(true);
+  const { data: { post } } = await createdResponse.json() as { data: { post: { id: string; slug: string; bodyHtml: string; coverMediaId: string | null } } };
+  expect(post.bodyHtml).toContain(inlineAlt);
+  expect(post.coverMediaId).toBeTruthy();
+  await expect(page).toHaveURL(new RegExp(`/blog/${post.id}$`, 'u'));
+  await expect(page.getByRole('button', { name: 'انتشار', exact: true })).toBeEnabled();
+  const publicOrigin = process.env.WEB_E2E_REAL_URL ?? 'http://127.0.0.1:4174';
+  const path = `/blog/${encodeURIComponent(post.slug)}`;
+  const homeHtml = async () => {
+    const response = await request.get(publicOrigin);
+    expect(response.status()).toBe(200);
+    return response.text();
+  };
+  expect(await homeHtml()).not.toContain(`href="${path}"`);
+
+  const transition = (button: string) => {
+    const response = page.waitForResponse(value => isApiExact(value, `/blog/admin/posts/${post.id}/transition`, 'POST'));
+    return tap(page.getByRole('button', { name: button, exact: true })).then(() => response);
+  };
+  expect((await transition('انتشار')).ok()).toBe(true);
+  await expect.poll(homeHtml, { timeout: 75_000, intervals: [1_000, 3_000, 5_000] }).toContain(`href="${path}"`);
+  expect(await homeHtml()).toContain(`alt="${coverAlt}"`);
+  const published = await request.get(`${publicOrigin}${path}`);
+  expect(published.ok()).toBe(true);
+  expect(await published.text()).toContain(`alt="${inlineAlt}"`);
+
+  expect((await transition('خارج‌کردن از انتشار')).ok()).toBe(true);
+  await expect.poll(homeHtml, { timeout: 75_000, intervals: [1_000, 3_000, 5_000] }).not.toContain(`href="${path}"`);
 });

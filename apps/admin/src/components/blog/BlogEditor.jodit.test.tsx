@@ -9,7 +9,7 @@ import 'jodit/esm/plugins/hr/hr.js';
 import type { BlogPostAdmin } from '@iranyaragh/contracts';
 import { BlogEditor } from './BlogEditor';
 import { ApiNetworkError } from '@/lib/api/client';
-import { createBlogPost, readBlogMedia, readBlogPost, readBlogRevisions } from '@/lib/blog/blog-api';
+import { createBlogPost, readBlogMedia, readBlogPost, readBlogRevisions, startBlogImageUpload, confirmBlogImageUpload, readBlogImageStatus } from '@/lib/blog/blog-api';
 
 // Unlike BlogEditor.test.tsx this suite keeps the real RichTextEditor and the packaged Jodit,
 // because the article page failed only when the actual editor started with the page's own props.
@@ -18,8 +18,11 @@ vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => auth }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock('@/lib/blog/blog-api', async importOriginal => ({
   ...(await importOriginal<typeof import('@/lib/blog/blog-api')>()),
-  createBlogPost: vi.fn(), updateBlogPost: vi.fn(), transitionBlogPost: vi.fn(), readBlogPost: vi.fn(), readBlogRevisions: vi.fn(), readBlogMedia: vi.fn(),
+  createBlogPost: vi.fn(), updateBlogPost: vi.fn(), transitionBlogPost: vi.fn(), readBlogPost: vi.fn(), readBlogRevisions: vi.fn(), readBlogMedia: vi.fn(), startBlogImageUpload: vi.fn(), confirmBlogImageUpload: vi.fn(), readBlogImageStatus: vi.fn(),
 }));
+
+const { uploadObject } = vi.hoisted(() => ({ uploadObject: vi.fn() }));
+vi.mock('@/lib/catalog/media-api', () => ({ uploadMediaObject: uploadObject }));
 
 const UNCONFIRMED = /درخواست تأیید نشد/u;
 const EDITOR_FAILED = /راه‌اندازی ویرایشگر ناموفق/u;
@@ -98,5 +101,34 @@ describe('blog article page with the real editor', () => {
     expect(() => new Headers({ 'Idempotency-Key': first![1] })).not.toThrow();
     expect(second![0]).toEqual(first![0]);
     await waitFor(() => expect(screen.queryByText(UNCONFIRMED)).toBeNull());
+  });
+  it('preserves the draft and Jodit selection while retrying an upload, then inserts only the READY image', async () => {
+    const image = { id: 'blog-image', url: 'https://cdn.test/example.webp', width: 640, height: 426, alt: 'نمودار آزمایشی', productName: '' };
+    vi.mocked(startBlogImageUpload).mockResolvedValue({ mediaId: image.id, uploadUrl: 'https://upload.test/put', method: 'PUT', expiresAt: new Date().toISOString(), requiredHeaders: {}, version: 1 });
+    uploadObject.mockResolvedValue(undefined);
+    vi.mocked(confirmBlogImageUpload).mockRejectedValueOnce(new ApiNetworkError('network')).mockResolvedValueOnce(undefined);
+    vi.mocked(readBlogImageStatus).mockResolvedValue({ state: 'READY', version: 4, failureCode: null, image });
+    const { container } = render(<BlogEditor postId="p1" />);
+    const wysiwyg = await editorReady(container);
+    await waitFor(() => expect(wysiwyg.innerHTML).toBe(body));
+    fireEvent.click(container.querySelector('.jodit-toolbar-button_image button')!);
+    const input = await screen.findByLabelText('فایل تصویر وبلاگ');
+    fireEvent.change(input, { target: { files: [new File(['img'], 'test.webp', { type: 'image/webp' })] } });
+    const upload = screen.getByRole('button', { name: 'بارگذاری تصویر' });
+    expect(upload).toBeDisabled();
+    fireEvent.change(screen.getByRole('textbox', { name: 'متن جایگزین فارسی برای فایل' }), { target: { value: image.alt } });
+    fireEvent.click(upload);
+    expect(await screen.findByRole('button', { name: 'تلاش دوباره' })).toBeEnabled();
+    expect(wysiwyg.querySelector('img')).toBeNull();
+    expect(wysiwyg.textContent).toContain('متن کامل مقاله');
+    fireEvent.click(screen.getByRole('button', { name: 'تلاش دوباره' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'درج در مقاله' }));
+    await waitFor(() => expect(wysiwyg.querySelector('img')).toHaveAttribute('data-media-id', image.id));
+    expect(wysiwyg.querySelector('img')).toHaveAttribute('alt', image.alt);
+    expect(wysiwyg.textContent).toContain('متن کامل مقاله');
+    expect(vi.mocked(startBlogImageUpload)).toHaveBeenCalledTimes(1);
+    expect(uploadObject).toHaveBeenCalledTimes(1);
+    const [first, retry] = vi.mocked(confirmBlogImageUpload).mock.calls;
+    expect(retry?.slice(0, 2)).toEqual(first?.slice(0, 2));
   });
 });

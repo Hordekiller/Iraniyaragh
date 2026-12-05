@@ -1,7 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import { notFound, permanentRedirect } from 'next/navigation'
-import type { BlogPublicList, BlogPublicListResponse, BlogPublicPost, BlogPublicPostResponse } from '@iranyaragh/contracts'
+import type { BlogPublicList, BlogPublicListResponse, BlogPublicSummary, BlogImage, BlogPublicPost, BlogPublicPostResponse } from '@iranyaragh/contracts'
 import { apiOrigin, publicJson } from './catalog'
 import { fixtureBlogList, fixtureBlogPost } from './blog-fixture'
 import { decodedRouteSlug } from './policy'
@@ -21,15 +21,29 @@ export const blogPost = cache(async (slug: string): Promise<BlogPublicPost> => {
   if (!result.post) notFound()
   return result.post
 })
-/**
- * Whether navigation should link to the blog. Best-effort: an API hiccup hides the link
- * instead of failing every page, and the short revalidation keeps it off the hot path.
- */
-export async function hasLiveBlog(): Promise<boolean> {
-  if (isolatedFixture()) return true
+function validCover(cover: BlogImage): boolean {
+  return typeof cover.url === 'string' && typeof cover.alt === 'string'
+    && Number.isInteger(cover.width) && cover.width > 0 && Number.isInteger(cover.height) && cover.height > 0
+}
+
+function validSummary(post: BlogPublicSummary): boolean {
+  return Boolean(post) && typeof post.slug === 'string' && decodedRouteSlug(post.slug) !== null
+    && typeof post.title === 'string' && typeof post.excerpt === 'string'
+    && (post.cover === null || Boolean(post.cover && validCover(post.cover)))
+    && (post.cardCover === undefined || Boolean(post.cardCover && validCover(post.cardCover)))
+}
+
+/** Shared by the root layout and home. An unavailable API affects only blog discovery. */
+export const firstLiveBlogPage = cache(async (): Promise<BlogPublicList | null> => {
+  if (isolatedFixture()) return fixtureBlogList(1)
   try {
     const response = await fetch(`${apiOrigin()}/api/v1/blog/posts?page=1`, { credentials: 'omit', signal: AbortSignal.timeout(1_500), next: { revalidate: 60 } })
-    if (!response.ok) return false
-    return ((await response.json()) as BlogPublicListResponse).data.meta.total > 0
-  } catch { return false }
+    if (!response.ok) return null
+    const { data } = (await response.json()) as BlogPublicListResponse
+    return Array.isArray(data?.items) && Number.isInteger(data?.meta?.total) && data.items.every(validSummary) ? data : null
+  } catch { return null }
+})
+
+export async function hasLiveBlog(): Promise<boolean> {
+  return ((await firstLiveBlogPage())?.meta.total ?? 0) > 0
 }

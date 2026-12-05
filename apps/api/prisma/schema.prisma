@@ -670,6 +670,7 @@ model ProductMedia {
   shopReferences ShopAssetReference[]
   doorModels       DoorModel[]
   blogPostCovers   BlogPost[]
+  blogBodyReferences BlogBodyImage[]
   seoPageImages    SeoPage[] @relation("SeoPageShareImage")
   id               String                  @id @default(cuid())
   productId        String?
@@ -3006,9 +3007,22 @@ model BlogPost {
   updatedAt        DateTime           @updatedAt
   revisions        BlogPostRevision[]
   slugHistory      BlogPostSlug[]
+  bodyImages       BlogBodyImage[]
+
+  @@index([coverMediaId])
 
   @@index([status, publishedAt(sort: Desc), id])
   @@index([updatedAt])
+}
+
+model BlogBodyImage {
+  postId  String
+  mediaId String
+  post    BlogPost     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  media   ProductMedia @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@id([postId, mediaId])
+  @@index([mediaId])
 }
 
 /// Previous slugs resolve with a permanent redirect to the current article.
