@@ -8866,6 +8866,168 @@
         ]
       }
     },
+    "/blog/admin/media/uploads": {
+      "post": {
+        "operationId": "BlogMediaController_upload",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogMediaUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Create a signed quarantine upload for a blog image",
+        "tags": [
+          "BlogMedia"
+        ]
+      }
+    },
+    "/blog/admin/media/{id}/confirm": {
+      "post": {
+        "operationId": "BlogMediaController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductMediaConfirmDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Confirm an owned blog upload and enqueue processing",
+        "tags": [
+          "BlogMedia"
+        ]
+      }
+    },
+    "/blog/admin/media/{id}": {
+      "get": {
+        "operationId": "BlogMediaController_status",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Read processing status and the ready preview of an owned blog upload",
+        "tags": [
+          "BlogMedia"
+        ]
+      }
+    },
+    "/blog/admin/media/{id}/archive": {
+      "post": {
+        "operationId": "BlogMediaController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductMediaArchiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Archive an owned blog image once it is no longer referenced",
+        "tags": [
+          "BlogMedia"
+        ]
+      }
+    },
     "/reviews/summaries": {
       "get": {
         "operationId": "ReviewsController_summaries",
@@ -61152,6 +61314,60 @@
           "values"
         ]
       },
+      "BlogMediaUploadDto": {
+        "type": "object",
+        "properties": {
+          "originalFilename": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "declaredMime": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "bytes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 20971520
+          },
+          "altText": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Persian text describing the image"
+          }
+        },
+        "required": [
+          "originalFilename",
+          "declaredMime",
+          "bytes",
+          "altText"
+        ]
+      },
+      "ProductMediaConfirmDto": {
+        "type": "object",
+        "properties": {
+          "checksumSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      },
+      "ProductMediaArchiveDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
       "ProductMediaUploadDto": {
         "type": "object",
         "properties": {
@@ -61206,15 +61422,6 @@
           "bytes",
           "productVersion"
         ]
-      },
-      "ProductMediaConfirmDto": {
-        "type": "object",
-        "properties": {
-          "checksumSha256": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          }
-        }
       },
       "ProductMediaMetadataDto": {
         "type": "object",
@@ -61282,18 +61489,6 @@
         "required": [
           "expectedProductVersion",
           "items"
-        ]
-      },
-      "ProductMediaArchiveDto": {
-        "type": "object",
-        "properties": {
-          "expectedVersion": {
-            "type": "number",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "expectedVersion"
         ]
       },
       "ProductMediaPrimaryDto": {

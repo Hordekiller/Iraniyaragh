@@ -1,4 +1,9 @@
 import 'reflect-metadata';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../database/prisma.service';
+import { IndependentImagesService } from '../media/independent-images.service';
+import { MediaService } from '../media/media.service';
+import { BlogMediaController } from './blog-media.controller';
 import { Module, VersioningType } from '@nestjs/common';
 import { APP_GUARD, NestFactory, type INestApplication } from '@nestjs/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +21,7 @@ const principal = (level: 'CUSTOMER_OTP' | 'STAFF_MFA', permissions: string[], s
 });
 const principals = {
   writer: principal('STAFF_MFA', ['blog.read', 'blog.write']), reader: principal('STAFF_MFA', ['blog.read']), none: principal('STAFF_MFA', []),
+  catalog: principal('STAFF_MFA', ['catalog.media.read', 'catalog.media.write']),
   stale: principal('STAFF_MFA', ['blog.read', 'blog.write'], true), customer: principal('CUSTOMER_OTP', ['blog.read', 'blog.write']),
 };
 const resolver = { resolveBearerToken: vi.fn(async (authorization?: string) => {
@@ -29,7 +35,12 @@ const service = {
   listAdmin: vi.fn(async () => ({ items: [], meta: { page: 1, pages: 1, total: 0, perPage: 20 } })), getAdmin: vi.fn(async () => post), revisions: vi.fn(async () => []), mediaOptions: vi.fn(async () => []),
   create: vi.fn(async () => post), update: vi.fn(async () => post), transition: vi.fn(async () => post),
 };
-@Module({ imports: [ApiFoundationModule], controllers: [BlogController], providers: [
+const images = { upload: vi.fn(async () => ({ data: { upload: { mediaId: 'm1' } } })), archive: vi.fn(async () => ({ data: { archived: true } })) };
+const media = { confirmUpload: vi.fn(async () => ({ data: { media: { id: 'm1' } } })) };
+const prisma = { productMedia: { findFirst: vi.fn(async () => null) } };
+@Module({ imports: [ApiFoundationModule], controllers: [BlogController, BlogMediaController], providers: [
+  { provide: IndependentImagesService, useValue: images }, { provide: MediaService, useValue: media },
+  { provide: PrismaService, useValue: prisma }, { provide: ConfigService, useValue: new ConfigService() },
   { provide: BlogService, useValue: service }, { provide: AuthPrincipalService, useValue: resolver },
   { provide: APP_GUARD, useValue: new AuthGuard(resolver as unknown as AuthPrincipalService, { record: vi.fn(async () => undefined) } as unknown as AuditLogService) },
 ] })
@@ -78,6 +89,34 @@ describe('blog HTTP security and contract', () => {
       expect((await call('POST', '/admin/posts', 'writer', invalid)).status).toBe(400);
     }
     expect(service.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('scopes uploads to fresh blog writers and strictly validates MIME, size and Persian alt', async () => {
+    const input = { originalFilename: 'test.webp', declaredMime: 'image/webp', bytes: 360, altText: 'تصویر آزمون' };
+    for (const token of ['reader', 'catalog', 'customer', 'none']) {
+      for (const [method, path, data] of [
+        ['POST', '/admin/media/uploads', input],
+        ['POST', '/admin/media/m1/confirm', {}],
+        ['GET', '/admin/media/m1'],
+        ['POST', '/admin/media/m1/archive', { expectedVersion: 4 }],
+      ] as const) expect((await call(method, path, token, data)).status).toBe(403);
+    }
+    for (const [path, data] of [['uploads', input], ['m1/confirm', {}], ['m1/archive', { expectedVersion: 4 }]] as const) {
+      expect((await call('POST', `/admin/media/${path}`, 'stale', data)).status).toBe(401);
+      expect((await call('POST', `/admin/media/${path}`, 'writer', data, null)).status).toBe(400);
+    }
+    for (const invalid of [{ ...input, bytes: 20 * 1024 * 1024 + 1 }, { ...input, altText: '123 English' }, { ...input, altText: 'ا'.repeat(201) }, { ...input, declaredMime: 'image/svg+xml' }, { ...input, productId: 'p1' }]) {
+      expect((await call('POST', '/admin/media/uploads', 'writer', invalid)).status).toBe(400);
+    }
+    expect(images.upload).not.toHaveBeenCalled();
+    expect((await call('POST', '/admin/media/uploads', 'writer', input)).status).toBe(201);
+    expect(images.upload).toHaveBeenCalledWith('BLOG', 'operator', 'blog-key', expect.objectContaining(input));
+    expect((await call('POST', '/admin/media/m1/confirm', 'writer', {})).status).toBe(201);
+    expect(media.confirmUpload).toHaveBeenCalledWith('operator', 'blog-key', null, 'm1', {}, { scope: 'BLOG', ownerId: 'operator' });
+    expect((await call('GET', '/admin/media/m1', 'writer')).status).toBe(404);
+    expect(prisma.productMedia.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'm1', assetScope: 'BLOG', createdById: 'operator' },
+    }));
   });
 
   it('validates transition actions and forwards the actor permissions to the service', async () => {

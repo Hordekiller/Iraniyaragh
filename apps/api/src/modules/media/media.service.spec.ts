@@ -33,6 +33,7 @@ function setup() {
   };
   const storedMedia = {
     id: "media-id",
+    _count: { blogPostCovers: 0, blogBodyReferences: 0 },
     productId: "product-1",
     kind: "IMAGE",
     state: "PENDING_UPLOAD",

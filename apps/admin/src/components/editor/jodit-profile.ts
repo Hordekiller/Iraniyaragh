@@ -130,7 +130,7 @@ export function buildJoditProfile(options: JoditProfileOptions = {}): JoditProfi
     extraButtons.push({
       name: 'image',
       icon: 'image',
-      tooltip: 'درج تصویر از کتابخانهٔ محصولات ایرانی یراق',
+      tooltip: options.variant === 'article' ? 'بارگذاری یا درج تصویر مقاله' : 'درج تصویر از کتابخانهٔ محصولات ایرانی یراق',
       exec: (editor) => {
         options.onInsertMedia?.(editor);
       },

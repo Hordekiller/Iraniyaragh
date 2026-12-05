@@ -2,9 +2,8 @@
 
 > Documentation review: **2026-11-07**. [Current implementation and release boundaries](CURRENT_STATE.md) is the starting point. Source, CI, published images, deployed SHA and operator/provider acceptance are separate evidence levels. Dated sections below preserve their original checkpoint and do not assert current VPS parity.
 
-Status: implemented 2026-11-06 (delivers the article part of #125). No article is
-authored by the system: the blog stays hidden (`/blog` is a real 404, no footer link,
-no sitemap entry) until an operator publishes the first article.
+The blog stays hidden until an operator publishes the first article. With no live
+articles, `/blog` returns 404 and the homepage, navigation and sitemap omit blog links.
 
 ## Workflow and permissions
 
@@ -39,6 +38,50 @@ It is allowed so a one-person shop can publish, but it is visible, never silent.
   (`BlogPostSlug`); a slug can never be reused by another article.
 - A future `publishedAt` schedules publication; the article is invisible to the
   public API and sitemap until it is due.
+
+## Image uploads and retention
+
+Blog writers can upload and preview a cover or insert images individually at the
+current text cursor. The same picker offers the existing READY product and blog
+library. An upload updates the library without saving any article fields.
+
+All routes below are under `/api/v1/blog/admin/media`. They require current
+`blog.write` and STAFF_MFA. Mutations also require fresh staff MFA and an ASCII
+`Idempotency-Key` of 8–96 characters.
+
+| Method and path | Request and response |
+| --- | --- |
+| `POST /uploads` | `originalFilename`, `declaredMime` (JPEG, PNG or WebP), `bytes` (up to the configured image limit, maximum 20 MiB), and Persian `altText` (up to 200 characters). Returns `data.upload` with `mediaId`, signed PUT URL, required headers, expiry and version. |
+| `POST /:id/confirm` | Send `{}` or `checksumSha256` after the PUT. Storage metadata is checked and the shared worker is queued. The worker checks actual bytes and image type, scans the source and generates renditions. |
+| `GET /:id` | Returns `data` with `state`, `version`, `failureCode` and `image`. The owner can preview and select the image after it reaches READY. |
+| `POST /:id/archive` | Pass `expectedVersion`. The owner can archive a terminal image after its last reference is removed. In-use images return `MEDIA_IN_USE`. |
+
+The same attempt key can be reused if the PUT or confirm is uncertain. Retrying
+confirmation requeues eligible work. Processing status is polled separately.
+A different staff member can choose a READY library image but only its owner can
+confirm, poll or archive that upload. Catalog media permissions stay independent.
+
+The dedicated `BLOG` scope shares the existing quarantine, queue, scanning and
+rendition pipeline. It cannot be selected by the storefront asset endpoints.
+A forward migration records body references from the previous writer’s canonical
+HTML. Saves update these rows in the same transaction as the article and its
+revision. Blog writes, product and blog image archives, and blog orphan cleanup use
+Serializable transactions. PostgreSQL rejects a concurrent attach/archive
+combination that would leave a reference to an archived image. Draft, scheduled, published and
+archived articles retain their current images, including when an archived article
+returns to publication. Historical revision snapshots keep their HTML, while
+only the current article protects its media. Unreferenced READY/FAILED blog assets
+become eligible for archival after 90 days from upload, and the existing worker
+removes archived renditions after 30 days.
+
+## Home discovery
+
+The root layout and homepage share the first public blog-list request during
+server rendering. The homepage displays up to three due published articles in
+publication order, using the CARD WebP rendition when present. The fetch uses
+60-second revalidation and a 1.5-second deadline. The next request after cache
+expiry can trigger background refresh. An empty or unavailable list hides the
+section and the navigation link without blocking the storefront.
 
 ## SEO surface
 
@@ -96,3 +139,29 @@ A browser that retains the previous shared layout may need a full page reload af
 publication or archive to receive the updated server-resolved state.
 An API failure hides these links. Homepage content is included in initial server HTML
 with an h2 and a normal blog link; no article count, summary or article body is invented.
+
+
+### Deploying the media extension and rolling back
+
+Verify fresh database and media backups and record the current release SHA before
+entering the maintenance window. Keep the web, PostgreSQL and object-store
+services running. In the production Compose project, using the same environment
+and Compose files as the deploy script, stop the old API and media worker with
+`docker compose … stop --timeout 30 api media-worker`. Verify both are stopped.
+Run the official `scripts/deploy/deploy.sh` with the reviewed merged SHA checked out.
+It takes its pre-migration backup, applies `20261204120000_blog_media` and starts
+the new services. Keep the old API and media worker stopped until the new
+release is ready so no old writer can change article references after backfill.
+Expect a brief API interruption during this window.
+
+The migration adds a relationship table, indexes and the new permitted media
+scope. The existing `blog.write` permission is sufficient for the extension.
+
+For a UI rollback, use the previous web and Admin builds with the new API and
+worker. If the API must also roll back, temporarily freeze article writes and
+product/blog media archives and pause media cleanup until the forward-compatible
+API and worker are restored. The previous writer cannot maintain the relationship
+table for new saves. Keep the applied migration, media rows and object keys.
+Before re-enabling writes, verify the stored references and READY renditions
+against current article HTML. Do not reverse the scope constraint or remove the
+relationship table while blog assets are in use.

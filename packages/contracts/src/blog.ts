@@ -1,3 +1,4 @@
+import type { AdminProductMedia } from './media';
 import type { ApiSuccess } from './api';
 
 export const BLOG_PAGE_SIZE = 12;
@@ -43,6 +44,7 @@ export type BlogTransitionRequest = { action: BlogTransitionAction; expectedVers
 
 export type BlogPublicSummary = {
   slug: string; title: string; excerpt: string; cover: BlogImage | null; tags: string[];
+  cardCover?: BlogImage;
   publishedAt: string; updatedAt: string; readingMinutes: number;
 };
 export type BlogPublicPost = BlogPublicSummary & {
@@ -58,3 +60,6 @@ export type BlogAdminListResponse = ApiSuccess<{ items: BlogPostAdminSummary[]; 
 export type BlogAdminPostResponse = ApiSuccess<{ post: BlogPostAdmin }>;
 export type BlogRevisionsResponse = ApiSuccess<{ items: BlogRevisionSummary[] }>;
 export type BlogMediaOptionsResponse = ApiSuccess<{ items: BlogMediaOption[] }>;
+
+export type BlogMediaUploadRequest = { originalFilename: string; declaredMime: 'image/jpeg' | 'image/png' | 'image/webp'; bytes: number; altText: string };
+export type BlogMediaStatusResponse = ApiSuccess<{ state: AdminProductMedia['state']; version: number; failureCode: string | null; image: BlogMediaOption | null }>;

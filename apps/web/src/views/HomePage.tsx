@@ -1,5 +1,6 @@
 'use client'
 
+import type { BlogPublicSummary } from '@iranyaragh/contracts'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CategoryGrid } from '../components/catalog/CategoryGrid'
@@ -24,7 +25,7 @@ export type HomeCatalog = {
 const fixtureCatalogEnabled = process.env.NEXT_PUBLIC_FIXTURE_CATALOG === 'true'
 const HOME_PRODUCT_LIMIT = 8
 
-export function HomePage({ initialCatalog }: { initialCatalog?: HomeCatalog } = {}) {
+export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatalog?: HomeCatalog; latestArticles?: BlogPublicSummary[] } = {}) {
   const api = useCatalogApi()
   const navigate = useNavigate()
   const location = useLocation()
@@ -174,7 +175,7 @@ export function HomePage({ initialCatalog }: { initialCatalog?: HomeCatalog } = 
           </div>
         </>
       )}
-      <HomeBlogSection />
+      <HomeBlogSection posts={latestArticles} />
       <NewsletterStatus />
     </div>
   )

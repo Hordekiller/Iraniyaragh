@@ -3,6 +3,7 @@ import { cache } from 'react'
 import { notFound, permanentRedirect } from 'next/navigation'
 import type { BlogPublicList, BlogPublicListResponse, BlogPublicPost, BlogPublicPostResponse } from '@iranyaragh/contracts'
 import { apiOrigin, publicJson } from './catalog'
+import { fetchLiveBlogPage } from './blog-discovery'
 import { fixtureBlogList, fixtureBlogPost } from './blog-fixture'
 import { decodedRouteSlug } from './policy'
 
@@ -21,15 +22,12 @@ export const blogPost = cache(async (slug: string): Promise<BlogPublicPost> => {
   if (!result.post) notFound()
   return result.post
 })
-/**
- * Whether navigation should link to the blog. Best-effort: an API hiccup hides the link
- * instead of failing every page, and the short revalidation keeps it off the hot path.
- */
+// React shares this result across the root layout and homepage during server rendering.
+export const firstLiveBlogPage = cache(async (): Promise<BlogPublicList | null> => {
+  if (isolatedFixture()) return fixtureBlogList(1)
+  try { return await fetchLiveBlogPage(apiOrigin()) } catch { return null }
+})
+
 export async function hasLiveBlog(): Promise<boolean> {
-  if (isolatedFixture()) return true
-  try {
-    const response = await fetch(`${apiOrigin()}/api/v1/blog/posts?page=1`, { credentials: 'omit', signal: AbortSignal.timeout(1_500), next: { revalidate: 60 } })
-    if (!response.ok) return false
-    return ((await response.json()) as BlogPublicListResponse).data.meta.total > 0
-  } catch { return false }
+  return ((await firstLiveBlogPage())?.meta.total ?? 0) > 0
 }

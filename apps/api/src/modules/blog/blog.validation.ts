@@ -40,7 +40,9 @@ function isHttpsUrl(value: string): boolean {
 export type ValidatedBlogInput = Omit<BlogPostInput, 'bodyHtml'> & { bodyHtml: string };
 export type ValidatedBlogDraft = ValidatedBlogInput & { /** Media referenced from the body, in document order. */ imageIds: string[] };
 
-export type BlogBodyImage = { id: string; url: string; width: number; height: number; altText: string | null };
+export const hasPersianImageAlt = (value: string) => /(?=\p{Script=Arabic})\p{Letter}/u.test(value);
+
+export type BlogBodyImage = { id: string; url: string; width: number; height: number; altText: string | null; requiresPersianAlt?: boolean };
 const escapeAttr = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 /**
@@ -57,6 +59,7 @@ export function rewriteBlogImages(html: string, images: readonly BlogBodyImage[]
     if (!image) throw invalid('An image in the article is not an available, processed image.');
     const text = alt || image.altText?.trim() || '';
     if (!text) throw invalid('Every image in the article needs alt text.');
+    if (image.requiresPersianAlt && !hasPersianImageAlt(text)) throw invalid('متن جایگزین تصویر مقاله را به فارسی وارد کنید.');
     return `<img data-media-id="${escapeAttr(image.id)}" src="${escapeAttr(image.url)}" width="${image.width}" height="${image.height}" alt="${escapeAttr(text.slice(0, 200))}" loading="lazy" decoding="async">`;
   });
 }

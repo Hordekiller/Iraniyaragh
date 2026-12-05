@@ -28,6 +28,13 @@ afterAll(() => {
 
 const header = <SiteHeader searchQuery="" onSearchChange={() => {}} showSearch={false} onToggleSearch={() => {}} onOpenLogin={() => {}} />
 
+const samplePost = {
+  slug: 'راهنمای-لولا', title: 'راهنمای انتخاب لولا', excerpt: 'نکات انتخاب لولای کابینت',
+  cover: { url: '/large.webp', alt: 'لولا', width: 1200, height: 800 },
+  cardCover: { url: '/card.webp', alt: 'لولا', width: 480, height: 320 },
+  tags: [], publishedAt: '2026-11-01T08:00:00.000Z', updatedAt: '2026-11-01T08:00:00.000Z', readingMinutes: 2,
+}
+
 describe('published blog discovery', () => {
   it.each([false, true])('uses the shared publication state in the header: %s', hasBlog => {
     render(<MemoryRouter initialEntries={['/blog/guide']}><BlogNavProvider hasBlog={hasBlog}>{header}</BlogNavProvider></MemoryRouter>)
@@ -50,19 +57,23 @@ describe('published blog discovery', () => {
     } else expect(link).not.toBeInTheDocument()
   })
 
-  it.each([false, true])('shows the homepage content section only for a live blog: %s', hasBlog => {
-    render(<MemoryRouter><BlogNavProvider hasBlog={hasBlog}><HomeBlogSection /></BlogNavProvider></MemoryRouter>)
-    const section = screen.queryByRole('region', { name: 'محتوا و راهنماها' })
-    if (hasBlog) {
-      expect(section).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'مشاهدهٔ مقالات و راهنماها' })).toHaveAttribute('href', '/blog')
-    } else expect(section).not.toBeInTheDocument()
-  })
-
-  it('renders the homepage link in initial server HTML', () => {
-    const html = renderToStaticMarkup(<MemoryRouter><BlogNavProvider hasBlog><HomeBlogSection /></BlogNavProvider></MemoryRouter>)
+  it.each([0, 1, 3, 4])('renders up to three linked articles in initial HTML (%i supplied)', count => {
+    const posts = Array.from({ length: count }, (_, index) => index === 0 ? samplePost : {
+      ...samplePost, slug: `guide-${index}`, cover: null, cardCover: undefined,
+    })
+    const html = renderToStaticMarkup(<MemoryRouter><HomeBlogSection posts={posts} /></MemoryRouter>)
+    expect(html.match(/<article/gu) ?? []).toHaveLength(Math.min(count, 3))
+    if (count === 0) {
+      expect(html).toBe('')
+      return
+    }
     expect(html).toContain('href="/blog"')
-    expect(html).toContain('<h2')
-    expect(html).not.toContain('<h1')
+    expect(html).toContain(`href="/blog/${encodeURIComponent(samplePost.slug)}"`)
+    expect(html).toContain('src="/card.webp"')
+    expect(html).toContain('width="480"')
+    expect(html).toContain('height="320"')
+    expect(html).toContain('alt="لولا"')
+    expect(html).toContain('loading="lazy"')
+    expect(html).not.toContain('/large.webp')
   })
 })
