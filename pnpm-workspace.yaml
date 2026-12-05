@@ -38,8 +38,8 @@ overrides:
   # GHSA-g3hv-75wg-m249: upgrade glob together with its matcher API.
   # Keep ExcelJS's archive major: newer stream normalization breaks StreamBuf.
   'archiver-utils>glob': 14.0.6
-  'readdir-glob@1>minimatch': 11.0.8
-  'minimatch@11': 11.0.8
+  'readdir-glob@1>minimatch': 11.0.10
+  'minimatch@11': 11.0.10
   'cross-spawn@7': 7.1.2
   'terser@5': 5.51.3
   'exceljs>unzipper': 0.12.5

@@ -226,11 +226,12 @@ export class BlogService {
   }
 
   async transition(actorId: string, permissions: ReadonlySet<string>, requestId: string, id: string, request: BlogTransitionRequest, key: string): Promise<BlogPostAdmin> {
-    const edge = TRANSITIONS[request.action];
+    const edge = Object.hasOwn(TRANSITIONS, request.action) ? TRANSITIONS[request.action] : undefined;
     if (!edge || !Number.isSafeInteger(request.expectedVersion) || request.expectedVersion < 1) throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Unknown action or version.' });
     if (!permissions.has(edge.permission)) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot perform this step.' });
+    const publishes = edge.to === 'PUBLISHED';
     let publishAt: Date | null = null;
-    if (request.action === 'publish' && request.publishAt) {
+    if (publishes && request.publishAt) {
       publishAt = new Date(request.publishAt);
       if (Number.isNaN(publishAt.getTime())) throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Publish time is invalid.' });
     }
@@ -240,7 +241,7 @@ export class BlogService {
       if (current.version !== request.expectedVersion) throw new ConflictException({ code: 'STALE_VERSION', message: 'The article changed; reload first.' });
       if (!edge.from.includes(current.status)) throw new ConflictException({ code: 'INVALID_TRANSITION', message: `An article in ${current.status} cannot ${request.action}.` });
       const data: Prisma.BlogPostUncheckedUpdateInput = { status: edge.to, version: { increment: 1 } };
-      if (request.action === 'publish') {
+      if (publishes) {
         const blockers = publishBlockers(current);
         if (blockers.length) throw new BadRequestException({ code: 'PUBLISH_BLOCKED', message: blockers.join(' ') });
         await this.withBodyImages(tx, validateBlogInput({ ...current, sources: this.source(current) }));
@@ -255,7 +256,7 @@ export class BlogService {
       else if (request.action === 'unpublish') data.publishedAt = null;
       const row = await tx.blogPost.update({ where: { id }, data, include });
       await tx.blogPostRevision.create({ data: { postId: id, version: row.version, snapshot: this.snapshot(row), actorId } });
-      await this.audit.record({ actorId, requestId, action: `blog.post.${request.action.replaceAll('-', '_')}`, entityType: 'blog_post', entityId: id, before: { status: current.status, version: current.version }, after: { status: row.status, version: row.version, selfReviewed: row.reviewerId === row.authorId && request.action === 'publish' } }, tx);
+      await this.audit.record({ actorId, requestId, action: `blog.post.${request.action.replaceAll('-', '_')}`, entityType: 'blog_post', entityId: id, before: { status: current.status, version: current.version }, after: { status: row.status, version: row.version, selfReviewed: row.reviewerId === row.authorId && publishes } }, tx);
       return this.admin(row);
     });
   }
