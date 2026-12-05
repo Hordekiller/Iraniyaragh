@@ -16,6 +16,12 @@ import { AuditLogService } from '../audit/audit-log.service';
 import { assertIsolatedTestDatabase } from '../../test/database-url.guard';
 import { BlogService } from './blog.service';
 
+function transactionSignal() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
 describe.sequential('Blog workflow on real PostgreSQL', () => {
   const prisma = new PrismaService();
   const audit = new AuditLogService(prisma);
@@ -231,8 +237,8 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
       createdById: author, uploadExpiresAt: new Date(),
       renditions: { create: { purpose: 'CARD', format: 'webp', width: 1, height: 1, bytes: 1n, checksumSha256: 'a'.repeat(64), objectKey: `blog-${run}/${suffix}.webp` } },
     } });
-    const read = Promise.withResolvers<void>();
-    const resume = Promise.withResolvers<void>();
+    const read = transactionSignal();
+    const resume = transactionSignal();
     const pauseAfterRead = async () => { read.resolve(); await resume.promise; };
     const delayed = prisma.$extends({ query: { productMedia: {
       async findMany({ args, query }) {
