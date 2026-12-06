@@ -135,6 +135,19 @@ describe('staff review entry and evidence', () => {
     await waitFor(() => expect(editReview).toHaveBeenCalledWith('r1', expect.objectContaining({ expectedVersion: 1, body: 'متن تازه و معتبر نظر مشتری' }), expect.any(String)));
   });
 
+  it('recovers from an unsuccessful product lookup and filters with the returned id', async () => {
+    vi.mocked(reviewProducts).mockRejectedValueOnce(new ApiNetworkError('lookup failed'))
+      .mockResolvedValueOnce([{ id: 'p1', name: 'لولا', sku: 'HINGE' }]);
+    render(<ReviewsView />);
+    const picker = await screen.findByRole('combobox', { name: 'کالا' });
+    fireEvent.change(picker, { target: { value: 'unavailable' } });
+    expect(await screen.findByText('جستجوی کالا ناموفق بود.')).toBeInTheDocument();
+    fireEvent.change(picker, { target: { value: 'HINGE' } });
+    fireEvent.click(await screen.findByRole('option', { name: /HINGE/u }));
+    await waitFor(() => expect(listReviews).toHaveBeenLastCalledWith(expect.objectContaining({ productId: 'p1', page: 1 }), expect.any(AbortSignal)));
+    expect(screen.queryByText('جستجوی کالا ناموفق بود.')).not.toBeInTheDocument();
+  });
+
   it('loads the audit history and requests the next page', async () => {
     vi.mocked(reviewHistory).mockResolvedValueOnce({ items: [{ id: 'event', action: 'review.admin_created', actorName: 'همکار آزمون', createdAt: '2026-12-01T09:00:00Z' }], hasMore: true })
       .mockResolvedValueOnce({ items: [], hasMore: false });
