@@ -1,18 +1,18 @@
 import { expect, test, type Response } from '@playwright/test';
 import { adminSidebar, isMobile, signInDiAsAdmin, tap } from './helpers';
+import { reviewProductFixture } from './review-product-fixture';
 
 type PublicReview = { id: string; rating: number; verifiedPurchase: boolean };
 type ReviewListResponse = { data: { items: PublicReview[]; summary: { count: number; average: number | null } } };
 type CreatedReviewResponse = { data: { review: { id: string; rating: number; status: string; verifiedPurchase: boolean; orderId: string | null } } };
 
-const slug = 'demo-screwdriver-12v';
-const sku = 'DEMO-SCR-12V-S1';
 const realStorefront = process.env.WEB_E2E_REAL_URL ?? 'http://127.0.0.1:4174';
 const api = process.env.API_E2E_URL ?? 'http://127.0.0.1:4000';
 const command = (response: Response, path: string) => response.request().method() === 'POST'
   && new URL(response.url()).pathname === `/api/v1/reviews/admin${path}`;
 
 test('staff publishes and hides decimal feedback consistently across the product page, API and JSON-LD', async ({ page, context, request }) => {
+  const { slug, sku } = await reviewProductFixture();
   await signInDiAsAdmin(page);
   if (isMobile(page)) await tap(page.getByRole('button', { name: 'باز کردن منو' }));
   await tap(adminSidebar(page).getByRole('link', { name: 'نظرات مشتریان' }));
