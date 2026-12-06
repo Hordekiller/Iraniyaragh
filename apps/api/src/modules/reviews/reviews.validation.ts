@@ -27,15 +27,23 @@ export function cleanText(value: string): string {
   return kept.replace(/\r\n?/gu, '\n').replace(/[ \t]+/gu, ' ').replace(/ ?\n ?/gu, '\n').replace(/\n{3,}/gu, '\n\n').trim();
 }
 
+function containsContactOrLink(text: string): boolean {
+  return LINK.test(text) || EMAIL.test(text) || PHONE.test(digitsOnly(text).replace(/[\s-]/gu, ''));
+}
+
 export function assertNoContactOrLink(text: string, field: string): void {
-  if (LINK.test(text) || EMAIL.test(text) || PHONE.test(digitsOnly(text).replace(/[\s-]/gu, ''))) {
+  if (containsContactOrLink(text)) {
     throw invalid(`${field} نباید شامل لینک، ایمیل یا شماره تماس باشد.`);
   }
 }
 
-export function validateReviewInput(raw: ReviewInput): ReviewInput {
+export function isReviewRating(value: unknown): value is number {
+  return typeof value === 'number' && value >= 1 && value <= 5 && Number.isInteger(value * 10);
+}
+
+export function validateReviewInput(raw: ReviewInput, preserveWording = false): ReviewInput {
   if (!raw || typeof raw !== 'object') throw invalid('Review body is required.');
-  if (!Number.isInteger(raw.rating) || raw.rating < 1 || raw.rating > 5) throw invalid('امتیاز باید عددی صحیح بین ۱ تا ۵ باشد.');
+  if (!isReviewRating(raw.rating)) throw invalid('امتیاز باید عددی بین ۱ تا ۵ با حداکثر یک رقم اعشار باشد.');
   if (raw.title !== null && raw.title !== undefined && typeof raw.title !== 'string') throw invalid('عنوان نامعتبر است.');
   if (typeof raw.body !== 'string') throw invalid('متن نظر الزامی است.');
   const title = raw.title ? cleanText(raw.title).replace(/\n+/gu, ' ') : null;
@@ -47,6 +55,12 @@ export function validateReviewInput(raw: ReviewInput): ReviewInput {
   if (/[<>]/u.test(body) || (title && /[<>]/u.test(title))) throw invalid('استفاده از نشانه‌گذاری HTML مجاز نیست.');
   assertNoContactOrLink(body, 'متن نظر');
   if (title) assertNoContactOrLink(title, 'عنوان');
+  if (preserveWording) {
+    for (const [value, maximum] of [[raw.title ?? '', REVIEW_TITLE_MAX], [raw.body, REVIEW_BODY_MAX]] as const) {
+      if (value.length > maximum || hasUnsafeCharacters(value)) throw invalid('متن شامل نویسهٔ نامعتبر است یا از حد مجاز طولانی‌تر است.');
+    }
+    return { rating: raw.rating, title: title ? raw.title : null, body: raw.body };
+  }
   return { rating: raw.rating, title: title || null, body };
 }
 
@@ -61,13 +75,40 @@ export function validateReply(reply: string | null | undefined): string | null {
   const text = reply ? cleanText(reply) : '';
   if (text.length > REVIEW_REPLY_MAX) throw invalid(`پاسخ حداکثر ${REVIEW_REPLY_MAX} نویسه است.`);
   if (/[<>]/u.test(text)) throw invalid('استفاده از نشانه‌گذاری HTML مجاز نیست.');
+  if (text) assertNoContactOrLink(text, 'پاسخ');
   return text || null;
 }
 
 /** Public display name: first name and last initial. Falls back to a neutral label; never the mobile. */
 export function publicAuthorName(first: string | null, last: string | null): string {
-  const f = first?.trim();
-  const l = last?.trim();
+  const safe = (value: string | null) => {
+    const text = value ? cleanText(value) : '';
+    return /[<>]/u.test(text) || containsContactOrLink(text) ? '' : text;
+  };
+  const f = safe(first);
+  const l = safe(last);
   if (f && l) return `${f} ${[...l][0]}.`;
   return f || (l ? `${[...l][0]}.` : 'خریدار فروشگاه');
+}
+
+function hasUnsafeCharacters(value: string): boolean {
+  return [...value].some(character => {
+    const code = character.codePointAt(0)!;
+    return isControl(code) || (isInvisible(code) && code !== 0x200c && code !== 0x200d) || (code >= 0x2066 && code <= 0x2069);
+  });
+}
+
+export function validateDisplayName(value: string): string {
+  if (typeof value !== 'string') throw invalid('نام نمایشی نامعتبر است.');
+  const name = value;
+  if (!name.trim() || hasUnsafeCharacters(name) || name.length > 99 || /[<>\n\r]/u.test(name)) throw invalid('نام نمایشی نامعتبر است.');
+  assertNoContactOrLink(cleanText(name), 'نام نمایشی');
+  return name;
+}
+
+export function validateOfflineReference(reference: string | null): string | null {
+  if (reference === null) return null;
+  const value = cleanText(reference);
+  if (!value || value.length > 200 || /[<>\n]/u.test(value)) throw invalid('ارجاع مدرک خرید باید یک سطر و حداکثر ۲۰۰ نویسه باشد.');
+  return value;
 }

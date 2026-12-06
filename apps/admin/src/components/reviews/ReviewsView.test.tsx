@@ -15,7 +15,7 @@ vi.mock('@/lib/reviews/review-api', async importOriginal => ({
 const review = (over: Partial<AdminReviewSummary> = {}): AdminReviewSummary => ({
   id: 'r1', productId: 'p', productName: 'لولا', productSlug: 'hinge', customerName: 'احمد', rating: 4, title: null, body: 'کیفیت خوب بود',
   status: 'PENDING', version: 1, moderationNote: null, moderatedByName: null, moderatedAt: null, staffReply: null, staffRepliedByName: null, staffRepliedAt: null,
-  orderId: 'o', publishedAt: null, createdAt: '2026-11-01T08:00:00.000Z', updatedAt: '2026-11-01T08:00:00.000Z', ...over,
+  orderId: 'o', source: 'CUSTOMER_ONLINE', verifiedPurchase: true, offlineReference: null, createdByName: null, publishedAt: null, createdAt: '2026-11-01T08:00:00.000Z', updatedAt: '2026-11-01T08:00:00.000Z', ...over,
 });
 const list = (items: AdminReviewSummary[]) => ({ items, pending: items.length, meta: { page: 1, pages: 1, total: items.length, perPage: 10 } });
 const keyOf = (mock: typeof moderateReview, call: number) => vi.mocked(mock).mock.calls[call]![2];

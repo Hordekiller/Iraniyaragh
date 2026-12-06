@@ -23,6 +23,7 @@ function setup() {
   const db = {
     product: { findFirst: vi.fn(async (): Promise<Row | null> => ({ id: 'p1' })) },
     customer: { findUnique: vi.fn(async (): Promise<Row | null> => ({ id: 'c1', status: 'ACTIVE' })) },
+    $queryRaw: vi.fn(async () => [{ id: 'r1' }]),
     order: { findFirst: vi.fn(async (): Promise<Row | null> => ({ id: 'o1' })) },
     user: { findMany: vi.fn(async () => [{ id: 'mod1' }, { id: 'mod2' }]) },
     inAppNotification: { createMany: vi.fn(async () => ({ count: 1 })) },
@@ -42,11 +43,12 @@ describe('summarize', () => {
   it('builds the distribution, rounds the average to one decimal and ignores out-of-range ratings', () => {
     expect(summarize([[5, 2], [4, 1], [1, 1]])).toEqual({ count: 4, average: 3.8, counts: [1, 0, 0, 1, 2] });
     expect(summarize([[9, 3], [0, 1]])).toEqual({ count: 0, average: null, counts: [0, 0, 0, 0, 0] });
+    expect(summarize([[4.5, 1], [4.8, 1], [5, 1]])).toEqual({ count: 3, average: 4.8, counts: [0, 0, 0, 0, 3] });
     expect(summarize([])).toMatchObject({ count: 0, average: null });
   });
   it('allows only the documented moderation edges', () => {
-    expect(MODERATION.approve.from).toEqual(['PENDING', 'REJECTED', 'HIDDEN']);
-    expect(MODERATION.reject.from).toEqual(['PENDING']);
+    expect(MODERATION.approve.from).toEqual(['DRAFT', 'PENDING', 'REJECTED', 'HIDDEN']);
+    expect(MODERATION.reject.from).toEqual(['DRAFT', 'PENDING']);
     expect(MODERATION.hide.from).toEqual(['APPROVED']);
   });
 });
@@ -70,7 +72,7 @@ describe('public reads', () => {
     expect(result.meta).toEqual({ page: 2, pages: 2, total: 11, perPage: 10 });
     expect(result.summary).toMatchObject({ count: 11, average: 5 });
     expect(result.items[0]).toEqual({ id: 'r1', rating: 5, title: 'عالی', body: input.body, authorName: 'احمد ر.', verifiedPurchase: true, publishedAt: NOW.toISOString(), staffReply: 'ممنون', staffRepliedAt: NOW.toISOString() });
-    expect(t.db.productReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 10, take: 10, where: { productId: 'p1', status: 'APPROVED' }, orderBy: [{ rating: 'desc' }, { publishedAt: 'desc' }, { id: 'desc' }] }));
+    expect(t.db.productReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 10, take: 10, where: { productId: 'p1', status: 'APPROVED', product: { status: 'ACTIVE' } }, orderBy: [{ rating: 'desc' }, { publishedAt: 'desc' }, { id: 'desc' }] }));
     await t.service.listPublic('hinge', 1, 'lowest');
     expect(t.db.productReview.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ orderBy: [{ rating: 'asc' }, { publishedAt: 'desc' }, { id: 'desc' }] }));
     await t.service.listPublic('hinge', 1, 'newest');
@@ -119,7 +121,7 @@ describe('create', () => {
   it('stores a PENDING review tied to the delivered order, alerts moderators once and audits without review text', async () => {
     const own = await t.service.create('u1', 'req', 'hinge', { ...input, body: `  ${input.body}  ` }, 'key-1');
     expect(own).toMatchObject({ status: 'PENDING', version: 1, rating: 5, moderationNote: null });
-    expect(t.db.productReview.create).toHaveBeenCalledWith({ data: { productId: 'p1', customerId: 'c1', orderId: 'o1', rating: 5, title: 'عالی', body: input.body } });
+    expect(t.db.productReview.create).toHaveBeenCalledWith({ data: { productId: 'p1', customerId: 'c1', orderId: 'o1', rating: 5, title: 'عالی', body: input.body, source: 'CUSTOMER_ONLINE', createdById: 'u1' } });
     expect(t.db.inAppNotification.createMany).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true, data: [expect.objectContaining({ userId: 'mod1', audience: 'STAFF', dedupKey: 'review:r1:1:staff' }), expect.objectContaining({ userId: 'mod2' })] }));
     expect(t.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'review.created', actorId: 'u1', after: { productId: 'p1', rating: 5, status: 'PENDING' } }), expect.anything());
     expect(JSON.stringify(t.audit.record.mock.calls)).not.toContain('کیفیت');
@@ -197,7 +199,7 @@ describe('author edits', () => {
     t.db.productReview.update.mockResolvedValue(reviewRow({ ...edit, status: 'PENDING', version: 5 }));
     const own = await t.service.updateOwn('u1', 'req', 'r1', 4, edit, 'k');
     expect(own).toMatchObject({ status: 'PENDING', version: 5 });
-    expect(t.db.productReview.findFirst).toHaveBeenCalledWith({ where: { id: 'r1', customerId: 'c1' } });
+    expect(t.db.productReview.findFirst).toHaveBeenCalledWith({ where: { id: 'r1', customerId: 'c1', source: { not: 'ADMIN_ENTERED_OFFLINE' } } });
     expect(t.db.productReview.update).toHaveBeenCalledWith({ where: { id: 'r1' }, data: expect.objectContaining({ status: 'PENDING', version: { increment: 1 }, staffReply: null, staffRepliedById: null, moderationNote: null, moderatedById: null }) });
     expect(t.db.inAppNotification.createMany).toHaveBeenCalled();
     expect(t.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'review.edited', before: { status: 'APPROVED', rating: 5, version: 4 } }), expect.anything());
@@ -219,12 +221,12 @@ describe('staff reads', () => {
 
   it('projects admin rows with names, falling back to the mobile only for staff', async () => {
     t.db.productReview.findMany.mockResolvedValue([adminRow({ status: 'APPROVED', publishedAt: NOW, moderatedAt: NOW, moderatedBy: { firstName: 'مدیر', lastName: 'نظرات' }, customer: { firstName: null, lastName: null, mobile: '+989120000000', userId: 'u1' } })]);
-    t.db.productReview.count.mockResolvedValueOnce(12).mockResolvedValueOnce(3);
+    t.db.productReview.count.mockResolvedValueOnce(3).mockResolvedValueOnce(12);
     const list = await t.service.listAdmin({ page: 2, status: 'APPROVED', q: 'لولا', productId: 'p1', rating: 5 });
     expect(list).toMatchObject({ pending: 3, meta: { page: 2, pages: 2, total: 12, perPage: 10 } });
     expect(list.items[0]).toMatchObject({ customerName: '+989120000000', moderatedByName: 'مدیر نظرات', publishedAt: NOW.toISOString(), productSlug: 'hinge' });
     expect(t.db.productReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 10, where: expect.objectContaining({ status: 'APPROVED', productId: 'p1', rating: 5, OR: expect.any(Array) }) }));
-    expect(t.db.productReview.count).toHaveBeenNthCalledWith(2, { where: { status: 'PENDING' } });
+    expect(t.db.productReview.count).toHaveBeenNthCalledWith(1, { where: { status: 'PENDING' } });
   });
 
   it('reads one review or answers 404', async () => {

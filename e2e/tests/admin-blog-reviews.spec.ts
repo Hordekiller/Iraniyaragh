@@ -63,7 +63,7 @@ test('staff opens the review list, writes an article in the real editor, saves i
   // A supplied rating filter still reaches the API as a number and is accepted.
   const rated = page.waitForResponse(response => isApi(response, '/reviews/admin?') && response.url().includes('rating=5'));
   await tap(page.getByRole('combobox', { name: 'امتیاز' }));
-  await tap(page.getByRole('option', { name: /۵/u }));
+  await tap(page.getByRole('option', { name: '۵', exact: true }));
   expect((await rated).status()).toBe(200);
   await expect(page.getByText(LIST_FAILED)).toHaveCount(0);
 

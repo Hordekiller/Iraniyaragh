@@ -4,7 +4,6 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
-  Star,
   Truck,
   ShoppingBag,
   ShoppingCart,
@@ -26,6 +25,7 @@ import type { CatalogProduct } from '../services/catalog/types'
 import { commerceErrorMessage } from '../services/commerce/errors'
 import { HelpHint } from '../components/help/HelpHint'
 import { QuantityStepper } from '../components/cart/QuantityStepper'
+import { RatingStars } from '../components/product/RatingStars'
 import { ProductReviews } from '../components/product/ProductReviews'
 import { MAX_CART_LINE_QUANTITY, type PublicReviewList } from '@iranyaragh/contracts'
 import { recordRecentProduct } from '../lib/recent-products'
@@ -234,11 +234,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
 
           {initialReviews && initialReviews.summary.count > 0 && initialReviews.summary.average !== null && (
             <a href="#reviews" className="mt-2 flex items-center gap-1.5 text-sm">
-              <div role="img" aria-label={`${initialReviews.summary.average} از ۵ ستاره`} className="flex">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Star key={n} size={14} aria-hidden="true" className={n <= Math.round(initialReviews.summary.average!) ? 'fill-amber-400 text-amber-400' : 'fill-slate-200 text-slate-200'} />
-                ))}
-              </div>
+              <RatingStars value={initialReviews.summary.average} size={14} />
               <span className="font-bold text-slate-900">{toPersianDigits(initialReviews.summary.average)}</span>
               <span className="text-slate-600">({toPersianDigits(initialReviews.summary.count)} نظر)</span>
             </a>

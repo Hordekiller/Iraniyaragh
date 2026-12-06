@@ -9028,206 +9028,6 @@
         ]
       }
     },
-    "/reviews/summaries": {
-      "get": {
-        "operationId": "ReviewsController_summaries",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Rating aggregates for up to 100 products (listing cards)",
-        "tags": [
-          "Reviews"
-        ]
-      }
-    },
-    "/reviews/products/{slug}": {
-      "get": {
-        "operationId": "ReviewsController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Approved reviews and rating summary of one product",
-        "tags": [
-          "Reviews"
-        ]
-      },
-      "post": {
-        "operationId": "ReviewsController_create",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Submit a verified-purchase review; it stays private until a moderator approves it",
-        "tags": [
-          "Reviews"
-        ]
-      }
-    },
-    "/reviews/products/{slug}/me": {
-      "get": {
-        "operationId": "ReviewsController_eligibility",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Whether the signed-in customer may review this product, and their own review",
-        "tags": [
-          "Reviews"
-        ]
-      }
-    },
-    "/reviews/mine/{id}": {
-      "put": {
-        "operationId": "ReviewsController_update",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Edit own review; it returns to moderation",
-        "tags": [
-          "Reviews"
-        ]
-      }
-    },
-    "/reviews/admin": {
-      "get": {
-        "operationId": "ReviewsController_adminList",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "tags": [
-          "Reviews"
-        ]
-      }
-    },
-    "/reviews/admin/{id}": {
-      "get": {
-        "operationId": "ReviewsController_adminRead",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "tags": [
-          "Reviews"
-        ]
-      }
-    },
-    "/reviews/admin/{id}/moderate": {
-      "post": {
-        "operationId": "ReviewsController_moderate",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "tags": [
-          "Reviews"
-        ]
-      }
-    },
-    "/reviews/admin/{id}/reply": {
-      "post": {
-        "operationId": "ReviewsController_reply",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "tags": [
-          "Reviews"
-        ]
-      }
-    },
     "/catalog/admin/products/{productId}/media": {
       "get": {
         "operationId": "MediaController_list",
@@ -9638,6 +9438,703 @@
         },
         "tags": [
           "StorefrontAssets"
+        ]
+      }
+    },
+    "/reviews/summaries": {
+      "get": {
+        "operationId": "ReviewsController_summaries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Rating aggregates for up to 100 products (listing cards)",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/reviews/products/{slug}": {
+      "get": {
+        "operationId": "ReviewsController_list",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "summary",
+                        "items",
+                        "meta"
+                      ],
+                      "properties": {
+                        "summary": {
+                          "type": "object",
+                          "required": [
+                            "average",
+                            "count",
+                            "counts"
+                          ],
+                          "properties": {
+                            "average": {
+                              "type": "number",
+                              "minimum": 1,
+                              "maximum": 5,
+                              "multipleOf": 0.1,
+                              "example": 4.8,
+                              "nullable": true
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "counts": {
+                              "type": "array",
+                              "minItems": 5,
+                              "maxItems": 5,
+                              "items": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "description": "Ratings bucketed to the nearest star, from one to five."
+                            }
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "id",
+                              "rating",
+                              "title",
+                              "body",
+                              "authorName",
+                              "verifiedPurchase",
+                              "publishedAt",
+                              "staffReply",
+                              "staffRepliedAt"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "rating": {
+                                "type": "number",
+                                "minimum": 1,
+                                "maximum": 5,
+                                "multipleOf": 0.1,
+                                "example": 4.8
+                              },
+                              "title": {
+                                "type": "string",
+                                "nullable": true,
+                                "maxLength": 100
+                              },
+                              "body": {
+                                "type": "string",
+                                "minLength": 10,
+                                "maxLength": 2000
+                              },
+                              "authorName": {
+                                "type": "string"
+                              },
+                              "verifiedPurchase": {
+                                "type": "boolean"
+                              },
+                              "publishedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "staffReply": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "staffRepliedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                              }
+                            }
+                          }
+                        },
+                        "meta": {
+                          "type": "object",
+                          "required": [
+                            "page",
+                            "pages",
+                            "total",
+                            "perPage"
+                          ],
+                          "properties": {
+                            "page": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "pages": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "perPage": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Approved reviews and rating summary of one product",
+        "tags": [
+          "Reviews"
+        ]
+      },
+      "post": {
+        "operationId": "ReviewsController_create",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {}
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rating",
+                  "body"
+                ],
+                "properties": {
+                  "rating": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "multipleOf": 0.1,
+                    "example": 4.8
+                  },
+                  "title": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 100
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Submit a verified-purchase review; it stays private until a moderator approves it",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/reviews/products/{slug}/me": {
+      "get": {
+        "operationId": "ReviewsController_eligibility",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Whether the signed-in customer may review this product, and their own review",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/reviews/mine/{id}": {
+      "put": {
+        "operationId": "ReviewsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {}
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rating",
+                  "body",
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "rating": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "multipleOf": 0.1,
+                    "example": 4.8
+                  },
+                  "title": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 100
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 2000
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Edit own review; it returns to moderation",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/reviews/admin": {
+      "get": {
+        "operationId": "ReviewsController_adminList",
+        "parameters": [
+          {
+            "name": "rating",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 5,
+              "multipleOf": 0.1,
+              "example": 4.8
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "Reviews"
+        ]
+      },
+      "post": {
+        "operationId": "ReviewsController_createAdmin",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rating",
+                  "body",
+                  "displayName",
+                  "productId"
+                ],
+                "properties": {
+                  "rating": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "multipleOf": 0.1,
+                    "example": 4.8
+                  },
+                  "title": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 100
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 2000
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 99
+                  },
+                  "productId": {
+                    "type": "string"
+                  },
+                  "draft": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/reviews/admin/products": {
+      "get": {
+        "operationId": "ReviewsController_productOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/reviews/admin/{id}/history": {
+      "get": {
+        "operationId": "ReviewsController_history",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/reviews/admin/{id}": {
+      "put": {
+        "operationId": "ReviewsController_editAdmin",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {}
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rating",
+                  "body",
+                  "displayName",
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "rating": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "multipleOf": 0.1,
+                    "example": 4.8
+                  },
+                  "title": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 100
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 2000
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 99
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "Reviews"
+        ]
+      },
+      "get": {
+        "operationId": "ReviewsController_adminRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/reviews/admin/{id}/purchase-verification": {
+      "put": {
+        "operationId": "ReviewsController_verifyAdmin",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {}
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "verified",
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "verified": {
+                    "type": "boolean"
+                  },
+                  "offlineReference": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/reviews/admin/{id}/moderate": {
+      "post": {
+        "operationId": "ReviewsController_moderate",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/reviews/admin/{id}/reply": {
+      "post": {
+        "operationId": "ReviewsController_reply",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "Reviews"
         ]
       }
     },

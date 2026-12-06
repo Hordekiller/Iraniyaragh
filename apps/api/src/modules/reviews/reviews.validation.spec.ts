@@ -8,7 +8,8 @@ describe('review validation', () => {
   it('accepts a normal review and normalises whitespace', () => {
     expect(validateReviewInput({ ...ok, body: '  درب بسیار   محکم است \n\n\n\n و تمیز  ' })).toEqual({ rating: 4, title: 'کیفیت عالی', body: 'درب بسیار محکم است\n\nو تمیز' });
   });
-  it.each([0, 6, 3.5, NaN])('rejects rating %s', rating => { expect(() => validateReviewInput({ ...ok, rating })).toThrow(); });
+  it.each([1, 1.5, 2.3, 3.9, 4, 4.5, 4.8, 4.9, 5])("accepts rating %s", rating => { expect(validateReviewInput({ ...ok, rating }).rating).toBe(rating); });
+  it.each([0, -1, 5.1, 6, 4.55, 0.00000001, NaN, Infinity, null])('rejects rating %s', rating => { expect(() => validateReviewInput({ ...ok, rating: rating as number })).toThrow(); });
   it('rejects too-short and too-long bodies', () => {
     expect(() => validateReviewInput({ ...ok, body: 'خوب' })).toThrow();
     expect(() => validateReviewInput({ ...ok, body: 'ا'.repeat(2001) })).toThrow();
@@ -41,7 +42,7 @@ describe('review aggregates and moderation graph', () => {
   });
   it('only approves non-live reviews, rejects pending ones and hides live ones', () => {
     expect(MODERATION.approve.from).not.toContain('APPROVED');
-    expect(MODERATION.reject.from).toEqual(['PENDING']);
+    expect(MODERATION.reject.from).toEqual(['DRAFT', 'PENDING']);
     expect(MODERATION.hide.from).toEqual(['APPROVED']);
   });
 });

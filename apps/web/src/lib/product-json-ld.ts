@@ -40,7 +40,7 @@ export function productStructuredData(product: CatalogProduct, url: string, desc
   let availability: string | undefined
   if (variant.stockStatus === 'OUT_OF_STOCK') availability = 'https://schema.org/OutOfStock'
   else if (variant.stockStatus === 'IN_STOCK' || variant.stockStatus === 'LOW_STOCK') availability = 'https://schema.org/InStock'
-  // Only real, moderated, verified-purchase reviews are described; with none, no rating markup exists.
+  // Use the same moderated review data that is visible in the product page.
   const rated = reviews && Number.isSafeInteger(reviews.summary.count) && reviews.summary.count > 0 && reviews.summary.average !== null && Number.isFinite(reviews.summary.average) && reviews.summary.average >= 1 && reviews.summary.average <= 5 ? reviews : null
   const summary = boundedDescription(description, 1500, 1000)
   return {
@@ -54,8 +54,8 @@ export function productStructuredData(product: CatalogProduct, url: string, desc
     ...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {}),
     ...(variant.sku ? { sku: variant.sku } : {}),
     ...(rated ? {
-      aggregateRating: { '@type': 'AggregateRating', ratingValue: rated.summary.average, reviewCount: rated.summary.count, bestRating: 5, worstRating: 1 },
-      review: rated.items.filter(item => item.verifiedPurchase && Number.isInteger(item.rating) && item.rating >= 1 && item.rating <= 5 && item.authorName.trim() && item.body.trim() && Number.isFinite(Date.parse(item.publishedAt))).slice(0, 5).map(item => ({
+      aggregateRating: { '@type': 'AggregateRating', ratingValue: rated.summary.average, ratingCount: rated.summary.count, reviewCount: rated.summary.count, bestRating: 5, worstRating: 1 },
+      review: rated.items.filter(item => Number.isInteger(item.rating * 10) && item.rating >= 1 && item.rating <= 5 && item.authorName.trim() && item.authorName.length < 100 && item.authorName !== 'خریدار فروشگاه' && item.body.trim() && Number.isFinite(Date.parse(item.publishedAt))).slice(0, 5).map(item => ({
         '@type': 'Review', author: { '@type': 'Person', name: item.authorName }, datePublished: item.publishedAt.slice(0, 10),
         reviewRating: { '@type': 'Rating', ratingValue: item.rating, bestRating: 5, worstRating: 1 },
         ...(item.title ? { name: item.title } : {}), reviewBody: item.body,

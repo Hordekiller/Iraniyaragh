@@ -3,23 +3,22 @@ import { Star } from 'lucide-react'
 import type { OwnReview, PublicReviewList, ReviewEligibility, ReviewSort } from '@iranyaragh/contracts'
 import { useAuth } from '../../state/auth-context'
 import { AuthApiError } from '../../lib/auth/errors'
-import { toPersianDigits } from '../../lib/format'
+import { toLatinDigits, toPersianDigits } from '../../lib/format'
+
+import { RatingStars } from './RatingStars'
 
 const BODY_MIN = 10
 const BODY_MAX = 2000
 const TITLE_MAX = 100
 const SORTS: Array<{ value: ReviewSort; label: string }> = [{ value: 'newest', label: 'جدیدترین' }, { value: 'highest', label: 'بیشترین امتیاز' }, { value: 'lowest', label: 'کمترین امتیاز' }]
 const STATUS_TEXT: Record<OwnReview['status'], string> = {
+  DRAFT: 'پیش‌نویس',
   PENDING: 'نظر شما ثبت شد و پس از بررسی تیم فروشگاه نمایش داده می‌شود.',
   APPROVED: 'نظر شما منتشر شده است. با ویرایش، دوباره برای بررسی ارسال می‌شود.',
   REJECTED: 'نظر شما منتشر نشد.',
   HIDDEN: 'نظر شما توسط تیم فروشگاه از نمایش خارج شده است.',
 }
 const date = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeZone: 'Asia/Tehran' })
-
-function Stars({ value, size = 16 }: { value: number; size?: number }) {
-  return <span className="inline-flex" aria-hidden="true">{[1, 2, 3, 4, 5].map(n => <Star key={n} size={size} className={n <= Math.round(value) ? 'fill-amber-400 text-amber-400' : 'fill-slate-200 text-slate-200'} />)}</span>
-}
 
 function errorText(error: unknown): string {
   if (error instanceof AuthApiError) {
@@ -71,12 +70,12 @@ export function ProductReviews({ slug, initial }: { slug: string; initial: Publi
   const summary = list?.summary
   return (
     <section aria-labelledby="product-reviews-heading" id="reviews" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 lg:p-8">
-      <h2 id="product-reviews-heading" className="text-lg font-black text-slate-900">نظر خریداران</h2>
+      <h2 id="product-reviews-heading" className="text-lg font-black text-slate-900">نظرات مشتریان</h2>
       {summary && summary.count > 0 && summary.average !== null ? (
         <div className="mt-4 grid gap-6 sm:grid-cols-[auto_1fr] sm:items-center">
           <div className="text-center">
             <p className="text-4xl font-black text-slate-900">{toPersianDigits(summary.average)}</p>
-            <Stars value={summary.average} size={18} />
+            <RatingStars value={summary.average} size={18} />
             <p className="mt-1 text-xs text-slate-600">از {toPersianDigits(summary.count)} نظر</p>
           </div>
           <ul className="space-y-1.5" aria-label="توزیع امتیازها">
@@ -113,10 +112,10 @@ export function ProductReviews({ slug, initial }: { slug: string; initial: Publi
             {list.items.map(review => (
               <li key={review.id} className="py-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span role="img" aria-label={`${toPersianDigits(review.rating)} از ۵ ستاره`}><Stars value={review.rating} /></span>
+                  <RatingStars value={review.rating} /><span className="text-sm font-bold text-slate-700">{toPersianDigits(review.rating)} از ۵</span>
                   {review.title && <strong className="text-sm text-slate-900">{review.title}</strong>}
                 </div>
-                <p className="mt-1 text-xs text-slate-600">{review.authorName} · <span className="font-bold text-emerald-800">خریدار این کالا</span> · <time dateTime={review.publishedAt}>{date.format(new Date(review.publishedAt))}</time></p>
+                <p className="mt-1 text-xs text-slate-600">{review.authorName}{review.verifiedPurchase && <> · <span className="font-bold text-emerald-800">خریدار این کالا</span></>} · انتشار <time dateTime={review.publishedAt}>{date.format(new Date(review.publishedAt))}</time></p>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-800">{review.body}</p>
                 {review.staffReply && <div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm leading-7 text-slate-800"><p className="text-xs font-black text-slate-700">پاسخ فروشگاه</p><p className="mt-1 whitespace-pre-wrap">{review.staffReply}</p></div>}
               </li>
@@ -134,7 +133,8 @@ function ReviewComposer({ slug }: { slug: string }) {
   const [eligibility, setEligibility] = useState<ReviewEligibility | null>(null)
   const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [rating, setRating] = useState(0)
+  const [ratingText, setRating] = useState('')
+  const rating = Number(ratingText)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
@@ -150,7 +150,7 @@ function ReviewComposer({ slug }: { slug: string }) {
   }, [request, slug])
 
   function edit(review: OwnReview | null) {
-    setRating(review?.rating ?? 0); setTitle(review?.title ?? ''); setBody(review?.body ?? ''); setError(null); setEditing(true)
+    setRating(review ? String(review.rating) : ''); setTitle(review?.title ?? ''); setBody(review?.body ?? ''); setError(null); setEditing(true)
     setKey(`review-${globalThis.crypto.randomUUID()}`)
   }
   const dirty = (apply: () => void) => { apply(); setKey(`review-${globalThis.crypto.randomUUID()}`) }
@@ -158,7 +158,7 @@ function ReviewComposer({ slug }: { slug: string }) {
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (!eligibility) return
-    if (rating < 1) return setError('امتیاز خود را انتخاب کنید.')
+    if (!/^[1-5](?:\.\d)?$/u.test(ratingText) || rating > 5) return setError('امتیاز ۱ تا ۵ با حداکثر یک رقم اعشار وارد کنید.')
     if (body.trim().length < BODY_MIN) return setError(`متن نظر دست‌کم ${toPersianDigits(BODY_MIN)} نویسه باشد.`)
     setBusy(true); setError(null)
     const scoped = request.forCurrentPrincipal()
@@ -190,8 +190,14 @@ function ReviewComposer({ slug }: { slug: string }) {
       <fieldset>
         <legend className="text-sm font-black text-slate-900">امتیاز شما</legend>
         <div className="mt-1 flex gap-1" role="radiogroup" aria-label="امتیاز از ۱ تا ۵">
-          {[1, 2, 3, 4, 5].map(n => <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${toPersianDigits(n)} ستاره`} onClick={() => dirty(() => setRating(n))} className="rounded p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"><Star size={26} className={n <= rating ? 'fill-amber-400 text-amber-400' : 'fill-slate-200 text-slate-300'} /></button>)}
+          {[1, 2, 3, 4, 5].map(n => <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${toPersianDigits(n)} ستاره`} onClick={() => dirty(() => setRating(String(n)))} className="rounded p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"><Star size={26} className={n <= rating ? 'fill-amber-400 text-amber-400' : 'fill-slate-200 text-slate-300'} /></button>)}
         </div>
+        <label className="mt-2 block text-sm text-slate-700">امتیاز عددی از ۱ تا ۵
+          <input inputMode="decimal" dir="ltr" value={ratingText} onChange={event => {
+            const normalized = toLatinDigits(event.target.value).replace(/[٫,]/gu, '.')
+            if (/^\d?(?:\.\d*)?$/u.test(normalized)) dirty(() => setRating(normalized))
+          }} className="ms-2 w-20 rounded-lg border border-slate-300 px-2 py-1 text-right" />
+        </label>
       </fieldset>
       <label className="block text-sm font-bold text-slate-900">عنوان (اختیاری)
         <input value={title} maxLength={TITLE_MAX} onChange={event => dirty(() => setTitle(event.target.value))} className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />

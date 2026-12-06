@@ -322,6 +322,7 @@ model User {
   blogRevisions               BlogPostRevision[]
   reviewCommands              ProductReviewCommand[]
   reviewsModerated            ProductReview[]               @relation("ReviewModerator")
+  reviewsEntered              ProductReview[]               @relation("ReviewCreator")
   reviewsReplied              ProductReview[]               @relation("ReviewReplier")
   blogCommands                BlogCommand[]
   inAppNotifications          InAppNotification[]
@@ -3063,23 +3064,35 @@ model BlogCommand {
 }
 
 enum ProductReviewStatus {
+  DRAFT
   PENDING
   APPROVED
   REJECTED
   HIDDEN
 }
 
-/// Customer product review. Only a customer with a DELIVERED order containing the product can write
-/// one (`orderId` is that proof). Public only while APPROVED; any customer edit returns it to PENDING.
+enum ProductReviewSource {
+  CUSTOMER_ONLINE
+  ADMIN_ENTERED_OFFLINE
+  LEGACY_UNKNOWN
+}
+
+/// Public only while APPROVED. An order reference is evidence, which is checked against fulfillment.
 model ProductReview {
   id               String              @id @default(cuid())
   productId        String
   product          Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
-  customerId       String
-  customer         Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customerId       String?
+  customer         Customer?            @relation(fields: [customerId], references: [id], onDelete: Restrict)
   /// Delivered order that proves purchase; kept as evidence, not a foreign key to a mutable row.
-  orderId          String
-  rating           Int
+  orderId          String?
+  source           ProductReviewSource @default(LEGACY_UNKNOWN)
+  displayName      String?             @db.VarChar(99)
+  createdById      String?
+  createdBy        User?               @relation("ReviewCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  offlineReference String?             @db.VarChar(200)
+  offlineVerifiedAt DateTime?
+  rating           Decimal             @db.Decimal
   title            String?             @db.VarChar(100)
   body             String              @db.VarChar(2000)
   status           ProductReviewStatus @default(PENDING)

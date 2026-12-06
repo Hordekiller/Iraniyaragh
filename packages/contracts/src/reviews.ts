@@ -7,13 +7,14 @@ export const REVIEW_TITLE_MAX = 100;
 export const REVIEW_REPLY_MAX = 1000;
 export const REVIEW_NOTE_MAX = 300;
 
-export type ProductReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'HIDDEN';
+export type ProductReviewStatus = 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'HIDDEN';
+export type ProductReviewSource = 'CUSTOMER_ONLINE' | 'ADMIN_ENTERED_OFFLINE' | 'LEGACY_UNKNOWN';
 export type ReviewSort = 'newest' | 'highest' | 'lowest';
 
 /** Customer-authored fields. Ownership, product eligibility and status are never client-supplied. */
 export type ReviewInput = { rating: number; title: string | null; body: string };
 
-/** Distribution of approved ratings; `counts[0]` is one star, `counts[4]` is five. */
+/** Distribution of approved ratings; `counts[0]` is one star, `counts[4]` is five. Fractional ratings are bucketed to the nearest star. */
 export type ReviewSummary = { count: number; average: number | null; counts: [number, number, number, number, number] };
 
 export type PublicReview = {
@@ -23,7 +24,7 @@ export type PublicReview = {
   body: string;
   /** First name plus last initial; never a mobile number. */
   authorName: string;
-  verifiedPurchase: true;
+  verifiedPurchase: boolean;
   publishedAt: string;
   staffReply: string | null;
   staffRepliedAt: string | null;
@@ -52,7 +53,8 @@ export type AdminReviewSummary = {
   rating: number; title: string | null; body: string; status: ProductReviewStatus; version: number;
   moderationNote: string | null; moderatedByName: string | null; moderatedAt: string | null;
   staffReply: string | null; staffRepliedByName: string | null; staffRepliedAt: string | null;
-  orderId: string; publishedAt: string | null; createdAt: string; updatedAt: string;
+  orderId: string | null; source: ProductReviewSource; verifiedPurchase: boolean;
+  offlineReference: string | null; createdByName: string | null; publishedAt: string | null; createdAt: string; updatedAt: string;
 };
 export type AdminReviewList = {
   items: AdminReviewSummary[];
@@ -75,3 +77,12 @@ export type AdminReviewResponse = ApiSuccess<{ review: AdminReviewSummary }>;
 export type ReviewSummaryItem = { productId: string; average: number; count: number };
 export type ReviewSummariesResponse = ApiSuccess<{ items: ReviewSummaryItem[] }>;
 export const REVIEW_SUMMARY_MAX_IDS = 100;
+
+export type AdminReviewInput = ReviewInput & { displayName: string };
+export type AdminReviewCreate = AdminReviewInput & { productId: string; draft?: boolean };
+export type AdminReviewEdit = AdminReviewInput & { expectedVersion: number };
+export type AdminReviewVerification = { expectedVersion: number; offlineReference: string | null; verified: boolean };
+export type ReviewProductOption = { id: string; name: string; sku: string };
+export type ReviewHistoryItem = { id: string; action: string; actorName: string | null; createdAt: string };
+export type ReviewProductOptionsResponse = ApiSuccess<{ items: ReviewProductOption[] }>;
+export type ReviewHistoryResponse = ApiSuccess<{ items: ReviewHistoryItem[]; hasMore: boolean }>;

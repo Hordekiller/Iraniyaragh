@@ -1,12 +1,13 @@
-import type { ProductReviewStatus } from '@iranyaragh/contracts';
+import type { ProductReviewSource, ProductReviewStatus } from '@iranyaragh/contracts';
 import { ApiClientError } from '@/lib/api/client';
 
-export const REVIEW_STATUS_LABEL: Record<ProductReviewStatus, string> = { PENDING: 'در انتظار بررسی', APPROVED: 'منتشرشده', REJECTED: 'ردشده', HIDDEN: 'پنهان' };
-export const REVIEW_STATUS_TONE: Record<ProductReviewStatus, 'neutral' | 'warning' | 'success' | 'info' | 'error'> = { PENDING: 'warning', APPROVED: 'success', REJECTED: 'error', HIDDEN: 'neutral' };
+export const REVIEW_STATUS_LABEL: Record<ProductReviewStatus, string> = { DRAFT: 'پیش‌نویس', PENDING: 'در انتظار بررسی', APPROVED: 'منتشرشده', REJECTED: 'ردشده', HIDDEN: 'پنهان' };
+export const REVIEW_STATUS_TONE: Record<ProductReviewStatus, 'neutral' | 'warning' | 'success' | 'info' | 'error'> = { DRAFT: 'neutral', PENDING: 'warning', APPROVED: 'success', REJECTED: 'error', HIDDEN: 'neutral' };
 
 export function reviewErrorText(error: unknown): string {
   if (error instanceof ApiClientError) {
     switch (error.code) {
+      case 'ALREADY_REVIEWED': return 'این بازخورد برای همین کالا ثبت شده است.';
       case 'STALE_VERSION': return 'نظر در این فاصله تغییر کرده است (مثلاً مشتری آن را ویرایش کرد)؛ فهرست را دوباره بارگذاری کنید.';
       case 'CONCURRENT_UPDATE': return 'نظر هم‌زمان تغییر کرد؛ دوباره تلاش کنید.';
       case 'INVALID_TRANSITION': return 'این گام در وضعیت فعلی نظر مجاز نیست.';
@@ -18,3 +19,9 @@ export function reviewErrorText(error: unknown): string {
   }
   return 'نتیجهٔ درخواست تأیید نشد و ممکن است ثبت شده باشد. همین درخواست را دوباره بفرستید؛ تکراری ثبت نمی‌شود. تا زمان تأیید، تغییری اعمال‌شده فرض نشود.';
 }
+
+export const REVIEW_SOURCE_LABEL: Record<ProductReviewSource, string> = {
+  CUSTOMER_ONLINE: 'حساب مشتری',
+  ADMIN_ENTERED_OFFLINE: 'ثبت مدیریت',
+  LEGACY_UNKNOWN: 'منشأ ثبت‌نشده',
+};
