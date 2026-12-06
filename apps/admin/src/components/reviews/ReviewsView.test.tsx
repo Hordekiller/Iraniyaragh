@@ -125,13 +125,13 @@ describe('staff review entry and evidence', () => {
     const evidence = within(await screen.findByRole('dialog'));
     fireEvent.change(evidence.getByLabelText('ارجاع داخلی مدرک خرید'), { target: { value: 'new-test-reference' } });
     fireEvent.click(evidence.getByRole('checkbox'));
-    fireEvent.click(evidence.getByRole('button', { name: 'ذخیره', exact: true }));
+    fireEvent.click(evidence.getByRole('button', { name: /^ذخیره$/u }));
     await waitFor(() => expect(verifyReview).toHaveBeenCalledWith('r1', { expectedVersion: 1, offlineReference: 'new-test-reference', verified: true }, expect.any(String)));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'ویرایش نظر' }));
     const entry = within(await screen.findByRole('dialog'));
     fireEvent.change(entry.getByLabelText('متن نظر'), { target: { value: 'متن تازه و معتبر نظر مشتری' } });
-    fireEvent.click(entry.getByRole('button', { name: 'ذخیره', exact: true }));
+    fireEvent.click(entry.getByRole('button', { name: /^ذخیره$/u }));
     await waitFor(() => expect(editReview).toHaveBeenCalledWith('r1', expect.objectContaining({ expectedVersion: 1, body: 'متن تازه و معتبر نظر مشتری' }), expect.any(String)));
   });
 

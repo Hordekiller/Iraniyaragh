@@ -60,7 +60,7 @@ describe('public reads', () => {
   it('aggregates approved reviews of active products only and omits products without reviews', async () => {
     t.db.productReview.groupBy.mockResolvedValue([{ productId: 'a', rating: 5, _count: { _all: 2 } }, { productId: 'a', rating: 3, _count: { _all: 1 } }, { productId: 'b', rating: 4, _count: { _all: 1 } }]);
     expect(await t.service.summaryItems(['a', 'b', 'c'])).toEqual([{ productId: 'a', average: 4.3, count: 3 }, { productId: 'b', average: 4, count: 1 }]);
-    expect(t.db.productReview.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { productId: { in: ['a', 'b', 'c'] }, status: 'APPROVED', product: { status: 'ACTIVE' } } }));
+    expect(t.db.productReview.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { productId: { in: ['a', 'b', 'c'] }, status: 'APPROVED', product: expect.objectContaining({ status: 'ACTIVE', NOT: expect.any(Array) }) } }));
     expect(await t.service.summaryItems([])).toEqual([]);
     expect(t.db.productReview.groupBy).toHaveBeenCalledTimes(1);
   });
@@ -72,7 +72,7 @@ describe('public reads', () => {
     expect(result.meta).toEqual({ page: 2, pages: 2, total: 11, perPage: 10 });
     expect(result.summary).toMatchObject({ count: 11, average: 5 });
     expect(result.items[0]).toEqual({ id: 'r1', rating: 5, title: 'عالی', body: input.body, authorName: 'احمد ر.', verifiedPurchase: true, publishedAt: NOW.toISOString(), staffReply: 'ممنون', staffRepliedAt: NOW.toISOString() });
-    expect(t.db.productReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 10, take: 10, where: { productId: 'p1', status: 'APPROVED', product: { status: 'ACTIVE' } }, orderBy: [{ rating: 'desc' }, { publishedAt: 'desc' }, { id: 'desc' }] }));
+    expect(t.db.productReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 10, take: 10, where: { productId: 'p1', status: 'APPROVED', product: expect.objectContaining({ status: 'ACTIVE', NOT: expect.any(Array) }) }, orderBy: [{ rating: 'desc' }, { publishedAt: 'desc' }, { id: 'desc' }] }));
     await t.service.listPublic('hinge', 1, 'lowest');
     expect(t.db.productReview.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ orderBy: [{ rating: 'asc' }, { publishedAt: 'desc' }, { id: 'desc' }] }));
     await t.service.listPublic('hinge', 1, 'newest');
@@ -83,7 +83,7 @@ describe('public reads', () => {
     t.db.product.findFirst.mockResolvedValueOnce(null);
     await expect(t.service.listPublic('gone', 1, 'newest')).rejects.toMatchObject({ status: 404 });
     expect((await t.service.listPublic('hinge', 1, 'newest')).meta).toMatchObject({ pages: 1, total: 0 });
-    expect(t.db.product.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { slug: 'gone', status: 'ACTIVE' } }));
+    expect(t.db.product.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ slug: 'gone', status: 'ACTIVE' }) }));
   });
 });
 

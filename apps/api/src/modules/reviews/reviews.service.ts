@@ -7,12 +7,14 @@ import type {
 } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
+import { publicProductWhere } from '../catalog/public-catalog-policy';
 import { publicAuthorName, REVIEW_PAGE_SIZE, validateDisplayName, validateNote, validateOfflineReference, validateReply, validateReviewInput } from './reviews.validation';
 
 import { verifiedPurchase, verifiedReviewIds } from './review-purchase-proof';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 type Tx = Prisma.TransactionClient;
+const PUBLIC_PRODUCT = { ...publicProductWhere, status: 'ACTIVE' } satisfies Prisma.ProductWhereInput;
 const SERIALIZABLE = { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 8000, maxWait: 3000 } as const;
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 const fullName = (u: { firstName: string | null; lastName: string | null } | null) => (u ? [u.firstName, u.lastName].filter(Boolean).join(' ') || null : null);
@@ -52,20 +54,20 @@ export class ReviewsService {
   // ── Public ────────────────────────────────────────────────────────────────
 
   private async productIdBySlug(slug: string): Promise<string> {
-    const product = await this.prisma.product.findFirst({ where: { slug, status: 'ACTIVE' }, select: { id: true } });
+    const product = await this.prisma.product.findFirst({ where: { slug, ...PUBLIC_PRODUCT }, select: { id: true } });
     if (!product) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Unknown product.' });
     return product.id;
   }
 
   async summary(productId: string, db: Pick<Tx, 'productReview'> = this.prisma): Promise<ReviewSummary> {
-    const groups = await db.productReview.groupBy({ by: ['rating'], where: { productId, status: 'APPROVED', product: { status: 'ACTIVE' } }, _count: { _all: true } });
+    const groups = await db.productReview.groupBy({ by: ['rating'], where: { productId, status: 'APPROVED', product: PUBLIC_PRODUCT }, _count: { _all: true } });
     return summarize(groups.map(g => [Number(g.rating), g._count._all]));
   }
 
   /** Aggregates for many products at once (listing cards, discovery); products without reviews are absent. */
   async summaries(productIds: string[]): Promise<Map<string, ReviewSummary>> {
     if (!productIds.length) return new Map();
-    const groups = await this.prisma.productReview.groupBy({ by: ['productId', 'rating'], where: { productId: { in: productIds }, status: 'APPROVED', product: { status: 'ACTIVE' } }, _count: { _all: true } });
+    const groups = await this.prisma.productReview.groupBy({ by: ['productId', 'rating'], where: { productId: { in: productIds }, status: 'APPROVED', product: PUBLIC_PRODUCT }, _count: { _all: true } });
     const byProduct = new Map<string, Array<[number, number]>>();
     for (const g of groups) {
       const rows = byProduct.get(g.productId) ?? [];
@@ -89,7 +91,7 @@ export class ReviewsService {
     return this.prisma.$transaction(async tx => {
       const [summary, rows] = await Promise.all([
         this.summary(productId, tx),
-        tx.productReview.findMany({ where: { ...where, product: { status: 'ACTIVE' } }, orderBy, skip: (page - 1) * REVIEW_PAGE_SIZE, take: REVIEW_PAGE_SIZE, include: { customer: { select: { firstName: true, lastName: true } } } }),
+        tx.productReview.findMany({ where: { ...where, product: PUBLIC_PRODUCT }, orderBy, skip: (page - 1) * REVIEW_PAGE_SIZE, take: REVIEW_PAGE_SIZE, include: { customer: { select: { firstName: true, lastName: true } } } }),
       ]);
       const verified = await verifiedReviewIds(tx, rows);
       return { summary, items: rows.map(row => this.publicReview(row, verified.has(row.id))), meta: { page, pages: Math.max(1, Math.ceil(summary.count / REVIEW_PAGE_SIZE)), total: summary.count, perPage: REVIEW_PAGE_SIZE } };
@@ -195,7 +197,7 @@ export class ReviewsService {
     const input = validateReviewInput(raw);
     const customerId = await this.activeCustomer(userId);
     return this.command(userId, key, { op: 'create', slug, input }, async tx => {
-      const product = await tx.product.findFirst({ where: { slug, status: 'ACTIVE' }, select: { id: true } });
+      const product = await tx.product.findFirst({ where: { slug, ...PUBLIC_PRODUCT }, select: { id: true } });
       if (!product) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Unknown product.' });
       if (await tx.productReview.findUnique({ where: { productId_customerId: { productId: product.id, customerId } }, select: { id: true } })) {
         throw new ConflictException({ code: 'ALREADY_REVIEWED', message: 'You have already reviewed this product.' });
