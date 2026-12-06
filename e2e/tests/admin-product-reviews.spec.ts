@@ -61,9 +61,10 @@ test('staff publishes and hides decimal feedback consistently across the product
     expect(await productDocument?.text()).toContain(body);
     const publicReview = storefront.locator('#reviews li').filter({ hasText: body });
     await expect(publicReview).toContainText('۴.۸ از ۵');
+    await expect(publicReview.locator('svg[style]').last()).toHaveAttribute('style', /20%/u);
     await expect(publicReview).not.toContainText(/خریدار این کالا|حضوری|ثبت مدیریت/u);
     const readProductSchema = () => storefront.locator('script[type="application/ld+json"]').evaluateAll(scripts =>
-      scripts.map(script => JSON.parse(script.textContent ?? '{}')).find(schema => schema['@type'] === 'Product'));
+      scripts.flatMap(script => JSON.parse(script.textContent ?? '{}')).find(schema => schema['@type'] === 'Product'));
     expect(await readProductSchema()).toMatchObject({
       aggregateRating: { ratingValue: 4.8, ratingCount: 1, reviewCount: 1 },
       review: [{ reviewBody: body, reviewRating: { ratingValue: 4.8 } }],
@@ -77,6 +78,8 @@ test('staff publishes and hides decimal feedback consistently across the product
     expect((await readPublic()).summary.count).toBe(0);
     await storefront.reload();
     await expect(storefront.getByText(body, { exact: true })).toHaveCount(0);
-    expect(await readProductSchema()).not.toHaveProperty('aggregateRating');
+    const hiddenSchema = await readProductSchema();
+    expect(hiddenSchema).toMatchObject({ '@type': 'Product' });
+    expect(hiddenSchema).not.toHaveProperty('aggregateRating');
   });
 });
