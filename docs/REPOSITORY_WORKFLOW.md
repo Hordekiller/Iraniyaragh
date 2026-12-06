@@ -1,30 +1,29 @@
 # Canonical PR, Review and Merge Workflow
 
-Protection read back: **2026-10-29**. Applies to contributors and agents.
-Current source/runtime and release gates: [V1 reconciliation](V1_RECONCILIATION.md).
+Applies to contributors and agents.
+Current source/runtime and release gates are documented in [V1 reconciliation](V1_RECONCILIATION.md).
 
-## Current main protection
+## Required merge checks
 
-The owner explicitly changed account-approval policy on 2026-10-17. Only these
-settings changed: required approving reviews **1 → 0**; last-push approval
-**enabled → disabled**. The prior independent-account merge blocker is superseded.
-This does not establish an independent approval of an author's work.
+GitHub branch protection on `main` may be disabled by the repository owner.
+Before merging, read back the active settings and record the result. When
+GitHub does not enforce the checks, the person merging the PR must verify
+and record each requirement below for the current PR head. Leave repository
+settings as configured by the owner.
 
-These controls remain active and were read back:
-
-- Strict up-to-date required checks: `quality`, `database`, `e2e`, `sonar`,
+- Confirm the PR head is up to date with `main` and that all required checks
+  succeeded on that exact SHA. Verify `quality`, `database`, `e2e`, `sonar`,
   `dependency-review`, `production-audit`, `Analyze (actions)` and
-  `Analyze (javascript-typescript)` bound to GitHub Actions app 15368;
-  `CodeQL` bound to GitHub Advanced Security app 57789.
-- Administrator enforcement, stale-review dismissal, resolved conversations and
-  linear history required. Force pushes to main and branch deletion disabled.
-- Every required context must succeed on the final exact PR head. Missing,
-  skipped, neutral, pending or failing checks do not authorize a merge.
-- Record engineering review of the complete final diff. Use independent review
-  when available; do not call self-review independent or fabricate approval.
-  Resolve actual review blockers and semantic conflicts before normal squash merge.
-- No administrator/check bypass or weakening of security tests. A future policy
-  change needs its own explicit operator decision; routine work follows this policy.
+  `Analyze (javascript-typescript)` from GitHub Actions app 15368, and
+  `CodeQL` from GitHub Advanced Security app 57789. Missing, skipped,
+  neutral, pending and failing checks must be resolved before merging.
+- Record an engineering review of the complete final diff and resolve
+  blocking comments and merge conflicts. Use independent review when
+  available and identify self-review accurately.
+- Merge using GitHub's normal squash action. Keep linear history and respect
+  any active repository rules. Force pushes to `main` and deleting `main`
+  are outside this release workflow. Keep the required checks and security
+  test thresholds intact.
 
 ## Delivery and review sequence
 
@@ -72,15 +71,16 @@ triage stays tracked under #77 without suppressing security controls.
 - Full diff reviewed; migration/contract/OpenAPI drift checked where applicable.
 - Required exact-head checks all successful; no unresolved review blocker.
 - No secret, customer data, fixture or fabricated provider evidence in artifacts.
-- Protection readback accepts the head; merge with the current squash convention.
+- Record active protection settings and exact-head verification. Squash merge once every required check and review condition is met.
 - After merge: combined CI and official exact-SHA publication/deployment as authorized.
 
 ## Historical policy
 
 The owner authorized solo delivery on 2026-09-25. Protection subsequently required
 one independent account approval and last-push separation at the Oct 15 checkpoint.
-The explicit Oct 17 owner decision supersedes those two settings; other safeguards
-remain enforced. Older review requirements in dated plans are historical, not a
-reason to demand another account under today's policy. Historical documentation
+The Oct 17 owner decision removed those two approval requirements. On
+2026-12-06 the owner directed contributors to keep the current GitHub branch
+settings and enforce the merge checklist above even when protection is disabled.
+Older review requirements in dated plans remain historical. Historical documentation
 synchronization #12 was delivered through #443; current
 source/deployment/issue evidence is recorded in V1_RECONCILIATION.md.
