@@ -21,9 +21,14 @@ const known = (code: string, target?: string[]) => new Prisma.PrismaClientKnownR
 
 function setup() {
   const db = {
-    product: { findFirst: vi.fn(async (): Promise<Row | null> => ({ id: 'p1' })) },
+    product: {
+      findFirst: vi.fn(async (): Promise<Row | null> => ({ id: 'p1' })),
+      findUnique: vi.fn(async (): Promise<Row | null> => ({ id: 'p1' })),
+      findMany: vi.fn(async (): Promise<Row[]> => []),
+    },
+    auditLog: { findMany: vi.fn(async (): Promise<Row[]> => []) },
     customer: { findUnique: vi.fn(async (): Promise<Row | null> => ({ id: 'c1', status: 'ACTIVE' })) },
-    $queryRaw: vi.fn(async () => [{ id: 'r1' }]),
+    $queryRaw: vi.fn(async (): Promise<Row[]> => [{ id: 'r1' }]),
     order: { findFirst: vi.fn(async (): Promise<Row | null> => ({ id: 'o1' })) },
     user: { findMany: vi.fn(async () => [{ id: 'mod1' }, { id: 'mod2' }]) },
     inAppNotification: { createMany: vi.fn(async () => ({ count: 1 })) },
@@ -309,5 +314,133 @@ describe('moderation and replies', () => {
     expect(t.db.productReview.update.mock.calls[1]![0].data).toMatchObject({ staffReply: null, staffRepliedById: null, staffRepliedAt: null });
     expect(t.db.inAppNotification.createMany).toHaveBeenCalledTimes(1);
     expect(t.audit.record).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'review.reply_removed', before: { version: 3, hadReply: true } }), expect.anything());
+  });
+});
+
+
+describe('staff-entered review management', () => {
+  let t: ReturnType<typeof setup>;
+  const entry = { ...input, productId: 'p1', rating: 4.8, displayName: 'مشتری آزمون', body: '  بسته‌بندی کالا خوب بود.\nنصب آسان بود.  ' };
+  const recorded = (over: Row = {}) => adminRow({
+    customerId: null, customer: null, orderId: null, source: 'ADMIN_ENTERED_OFFLINE',
+    displayName: entry.displayName, rating: new Prisma.Decimal('4.8'), createdBy: { firstName: 'مدیر', lastName: null },
+    offlineReference: null, offlineVerifiedAt: null, ...over,
+  });
+
+  beforeEach(() => { t = setup(); });
+
+  it('writes the original feedback as a draft and audits system fields only', async () => {
+    t.db.productReview.create.mockResolvedValueOnce(recorded({ status: 'DRAFT' }));
+    const result = await t.service.createAdmin('staff', 'req', { ...entry, draft: true }, 'draft-key');
+    expect(result).toMatchObject({ status: 'DRAFT', rating: 4.8, customerName: entry.displayName, createdByName: 'مدیر', orderId: null, verifiedPurchase: false });
+    expect(t.db.productReview.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ body: entry.body, displayName: entry.displayName, status: 'DRAFT', source: 'ADMIN_ENTERED_OFFLINE', createdById: 'staff' }),
+    }));
+    expect(JSON.stringify(t.audit.record.mock.calls)).not.toContain('بسته‌بندی');
+    t.db.productReview.create.mockResolvedValueOnce(recorded());
+    await t.service.createAdmin('staff', 'req', entry, 'pending-key');
+    expect(t.db.productReview.create).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'PENDING' }) }));
+  });
+
+  it('rejects duplicates and missing products and never writes invalid author details', async () => {
+    await expect(t.service.createAdmin('staff', 'req', { ...entry, displayName: '۰۹۱۲۳۴۵۶۷۸۹' }, 'invalid')).rejects.toMatchObject({ status: 400 });
+    t.db.product.findUnique.mockResolvedValueOnce(null);
+    await expect(t.service.createAdmin('staff', 'req', entry, 'missing')).rejects.toMatchObject({ status: 404 });
+    t.db.productReview.findFirst.mockResolvedValueOnce({ id: 'duplicate' });
+    await expect(t.service.createAdmin('staff', 'req', entry, 'duplicate')).rejects.toMatchObject({ response: { code: 'ALREADY_REVIEWED' } });
+    expect(t.db.productReview.create).not.toHaveBeenCalled();
+    expect(t.audit.record).not.toHaveBeenCalled();
+  });
+
+  it('requires proof to attest purchase and records verification and revocation without exposing the reference in audit', async () => {
+    const verify = (key: string, verified: boolean, offlineReference: string | null) =>
+      t.service.verifyAdmin('staff', 'req', 'r1', { expectedVersion: 1, verified, offlineReference }, key);
+    await expect(verify('empty', true, null)).rejects.toMatchObject({ status: 400 });
+    t.db.productReview.findUnique.mockResolvedValue(recorded());
+    t.db.productReview.update.mockResolvedValueOnce(recorded({ offlineVerifiedAt: NOW, offlineReference: 'TEST-REF', version: 2 }));
+    expect(await verify('verify', true, ' TEST-REF ')).toMatchObject({ verifiedPurchase: true, offlineReference: 'TEST-REF' });
+    expect(t.db.productReview.update).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ offlineVerifiedAt: expect.any(Date), offlineReference: 'TEST-REF', version: { increment: 1 } }),
+    }));
+    expect(t.audit.record).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'review.purchase_verification_changed', before: expect.objectContaining({ verifiedPurchase: false }),
+      after: expect.objectContaining({ verifiedPurchase: true, version: 2 }),
+    }), expect.anything());
+    expect(JSON.stringify(t.audit.record.mock.calls)).not.toContain('TEST-REF');
+    t.db.productReview.update.mockResolvedValueOnce(recorded({ version: 2 }));
+    expect(await verify('revoke', false, null)).toMatchObject({ verifiedPurchase: false });
+    expect(t.db.productReview.update).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ offlineVerifiedAt: null, offlineReference: null }),
+    }));
+  });
+
+  it('resets moderation when editing a public entry and clears evidence when its author changes', async () => {
+    const edit = { ...entry, displayName: 'نمایش تازه', expectedVersion: 2 };
+    t.db.productReview.findUnique.mockResolvedValueOnce(recorded({ status: 'APPROVED', version: 2, offlineVerifiedAt: NOW }));
+    t.db.productReview.update.mockResolvedValueOnce(recorded({ status: 'PENDING', version: 3, displayName: edit.displayName }));
+    expect(await t.service.editAdmin('staff', 'req', 'r1', edit, 'edit')).toMatchObject({ status: 'PENDING', version: 3, verifiedPurchase: false });
+    expect(t.db.productReview.update).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'PENDING', staffReply: null, moderatedAt: null, offlineVerifiedAt: null, offlineReference: null }),
+    }));
+    t.db.productReview.findUnique.mockResolvedValueOnce(recorded({ status: 'DRAFT', version: 2, offlineVerifiedAt: NOW }));
+    t.db.productReview.update.mockResolvedValueOnce(recorded({ status: 'DRAFT', version: 3, offlineVerifiedAt: NOW }));
+    expect(await t.service.editAdmin('staff', 'req', 'r1', { ...entry, expectedVersion: 2 }, 'edit-draft')).toMatchObject({ status: 'DRAFT', verifiedPurchase: true });
+    expect(t.db.productReview.update.mock.lastCall?.[0].data).not.toHaveProperty('offlineVerifiedAt');
+  });
+
+  it('refuses to edit unknown, stale and customer-authored reviews from the staff entry route', async () => {
+    const edit = (key: string) => t.service.editAdmin('staff', 'req', 'r1', { ...entry, expectedVersion: 2 }, key);
+    await expect(edit('missing')).rejects.toMatchObject({ status: 404 });
+    t.db.productReview.findUnique.mockResolvedValueOnce(recorded({ version: 1 }));
+    await expect(edit('stale')).rejects.toMatchObject({ response: { code: 'STALE_VERSION' } });
+    t.db.productReview.findUnique.mockResolvedValueOnce(recorded({ version: 2, source: 'CUSTOMER_ONLINE' }));
+    await expect(edit('owned')).rejects.toMatchObject({ status: 403 });
+    expect(t.db.productReview.update).not.toHaveBeenCalled();
+  });
+
+  it('filters by current purchase proof with server-side paging and parameterized filters', async () => {
+    t.db.$queryRaw.mockResolvedValueOnce([{ total: 12n }]).mockResolvedValueOnce([{ id: 'r1' }]).mockResolvedValueOnce([{ id: 'r1' }]);
+    t.db.productReview.findMany.mockResolvedValueOnce([recorded({ offlineVerifiedAt: NOW, offlineReference: 'TEST-REF' })]);
+    const result = await t.service.listAdmin({
+      page: 2, verified: true, productId: 'p1', customerId: 'c1', status: 'APPROVED',
+      rating: 4.8, source: 'ADMIN_ENTERED_OFFLINE', from: NOW, to: new Date('2026-12-01'), q: 'لولا',
+    });
+    expect(result).toMatchObject({ meta: { page: 2, pages: 2, total: 12 }, items: [{ id: 'r1', verifiedPurchase: true }] });
+    expect(t.db.productReview.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: { in: ['r1'] } } }));
+    t.db.$queryRaw.mockResolvedValueOnce([{ total: 0n }]).mockResolvedValueOnce([]);
+    expect(await t.service.listAdmin({ page: 1, verified: false })).toMatchObject({ items: [], meta: { total: 0 } });
+  });
+
+  it('looks up products by SKU, name or id and returns at most twenty choices', async () => {
+    expect(await t.service.productOptions('')).toEqual([]);
+    expect(t.db.product.findMany).not.toHaveBeenCalled();
+    t.db.product.findMany.mockResolvedValueOnce([{ id: 'p1', name: 'لولا', variants: [{ sku: 'HINGE' }] }, { id: 'p2', name: 'دستگیره', variants: [] }]);
+    expect(await t.service.productOptions('HINGE')).toEqual([{ id: 'p1', name: 'لولا', sku: 'HINGE' }, { id: 'p2', name: 'دستگیره', sku: '' }]);
+    expect(t.db.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      take: 20, where: { OR: [{ id: 'HINGE' }, { name: { contains: 'HINGE', mode: 'insensitive' } }, { variants: { some: { sku: { contains: 'HINGE', mode: 'insensitive' } } } }] },
+    }));
+  });
+
+  it('reads bounded, redacted history and indicates whether more events exist', async () => {
+    await expect(t.service.history('gone', 1)).rejects.toMatchObject({ status: 404 });
+    t.db.productReview.findUnique.mockResolvedValue({ id: 'r1' });
+    const event = { id: 'event', action: 'review.admin_created', createdAt: NOW, actor: null, metadata: { privateReference: 'TEST-REF' } };
+    t.db.auditLog.findMany.mockResolvedValueOnce(Array.from({ length: 11 }, (_, i) => ({ ...event, id: `event-${i}` })));
+    const list = await t.service.history('r1', 2);
+    expect(list.hasMore).toBe(true);
+    expect(list.items).toHaveLength(10);
+    expect(list.items[0]).toEqual({ id: 'event-0', action: 'review.admin_created', createdAt: NOW.toISOString(), actorName: null });
+    expect(t.db.auditLog.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 10, take: 11, where: { entityType: 'product_review', entityId: 'r1' } }));
+    expect(await t.service.history('r1', 3)).toEqual({ items: [], hasMore: false });
+  });
+
+  it('renders the same public shape for a fractional unverified entry and keeps the internal fields private', async () => {
+    t.db.productReview.findMany.mockResolvedValueOnce([recorded({ status: 'APPROVED', publishedAt: NOW, offlineReference: 'TEST-REF' })]);
+    const result = await t.service.listPublic('hinge', 1, 'newest');
+    expect(result.items).toEqual([{
+      id: 'r1', rating: 4.8, authorName: entry.displayName, title: input.title, body: input.body,
+      verifiedPurchase: false, publishedAt: NOW.toISOString(), staffReply: null, staffRepliedAt: null,
+    }]);
+    expect(t.db.$queryRaw).not.toHaveBeenCalled();
   });
 });
