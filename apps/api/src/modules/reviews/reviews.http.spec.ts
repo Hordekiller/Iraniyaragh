@@ -33,6 +33,8 @@ const own = { id: 'r1', version: 1 };
 const service = {
   summaryItems: vi.fn(async () => []), listPublic: vi.fn(async () => ({ items: [] })), eligibility: vi.fn(async () => ({ canReview: false })),
   create: vi.fn(async () => own), updateOwn: vi.fn(async () => own),
+  createAdmin: vi.fn(async () => own), editAdmin: vi.fn(async () => own), verifyAdmin: vi.fn(async () => own),
+  productOptions: vi.fn(async () => []), history: vi.fn(async () => ({ items: [], hasMore: false })),
   listAdmin: vi.fn(async () => ({ items: [] })), getAdmin: vi.fn(async () => own), moderate: vi.fn(async () => own), reply: vi.fn(async () => own),
 };
 const limiter = { enforceWrite: vi.fn(async () => undefined) };
@@ -57,7 +59,9 @@ describe('reviews HTTP security and contract', () => {
   afterAll(async () => app.close());
 
   it('serves approved-only public reads anonymously and bounds ids and paging', async () => {
-    expect((await call('GET', '/products/drill')).status).toBe(200);
+    const publicList = await call('GET', '/products/drill');
+    expect(publicList.status).toBe(200);
+    expect(publicList.headers.get('cache-control')).toBe('no-store');
     expect((await call('GET', '/summaries?ids=a,b')).status).toBe(200);
     expect(service.summaryItems).toHaveBeenCalledWith(['a', 'b']);
     for (const bad of ['', '?ids=', `?ids=${Array.from({ length: 101 }, (_, i) => `p${i}`).join(',')}`, '?ids=bad id']) expect((await call('GET', `/summaries${bad}`)).status, bad).toBe(400);
@@ -78,7 +82,7 @@ describe('reviews HTTP security and contract', () => {
     expect((await call('POST', '/products/drill', 'customer', input)).status).toBe(201);
     expect(service.create).toHaveBeenCalledWith('customer-user', expect.any(String), 'drill', expect.objectContaining({ rating: 5 }), 'review-key');
     expect(limiter.enforceWrite).toHaveBeenCalledWith('customer-user');
-    for (const extra of [{ customerId: 'other' }, { status: 'APPROVED' }, { orderId: 'o1' }, { productId: 'p' }]) {
+    for (const extra of [{ customerId: 'other' }, { status: 'APPROVED' }, { verifiedPurchase: true }, { source: 'ADMIN_ENTERED_OFFLINE' }, { orderId: 'o1' }, { productId: 'p' }]) {
       expect((await call('POST', '/products/drill', 'customer', { ...input, ...extra })).status).toBe(400);
     }
     expect((await call('POST', '/products/drill', 'customer', { ...input, rating: 6 })).status).toBe(400);
@@ -121,4 +125,35 @@ describe('reviews HTTP security and contract', () => {
     expect(service.moderate).toHaveBeenCalledTimes(1);
     expect((await call('GET', '/admin/bad%20id', 'reader')).status).toBe(400);
   });
+
+  it('accepts fractional ratings but refuses extra precision, numeric strings, and scientific outliers', async () => {
+    expect((await call('POST', '/products/drill', 'customer', { ...input, rating: 4.8 })).status).toBe(201);
+    for (const rating of [4.55, '4.8', 1e-8, null]) {
+      expect((await call('POST', '/products/drill', 'customer', { ...input, rating })).status).toBe(400);
+    }
+    expect(service.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires a live staff session, moderation grant and fresh MFA for staff-entered review mutations', async () => {
+    const entry = { ...input, displayName: 'آزمون فروشگاه', rating: 4.5 };
+    const commands = [
+      ['POST', '/admin', { ...entry, productId: 'p1', draft: true }, 201],
+      ['PUT', '/admin/r1', { ...entry, expectedVersion: 2 }, 200],
+      ['PUT', '/admin/r1/purchase-verification', { expectedVersion: 2, verified: true, offlineReference: 'TEST-REF' }, 200],
+    ] as const;
+    for (const [method, path, body, success] of commands) {
+      expect((await call(method, path, undefined, body)).status).toBe(401);
+      expect((await call(method, path, 'customerWithStaffPerms', body)).status).toBe(403);
+      expect((await call(method, path, 'reader', body)).status).toBe(403);
+      expect((await call(method, path, 'stale', body)).status).toBe(401);
+      expect((await call(method, path, 'moderator', body, null)).status).toBe(400);
+      expect((await call(method, path, 'moderator', { ...body, source: 'CUSTOMER_ONLINE' })).status).toBe(400);
+      expect((await call(method, path, 'moderator', body)).status).toBe(success);
+    }
+    expect(service.createAdmin).toHaveBeenCalledWith('moderator', expect.any(String), expect.objectContaining({ rating: 4.5 }), 'review-key');
+    expect((await call('GET', '/admin/products?q=hinge', 'reader')).status).toBe(200);
+    expect((await call('GET', '/admin/r1/history', 'reader')).status).toBe(200);
+    expect((await call('GET', '/admin/r1/history', 'customer')).status).toBe(403);
+  });
+
 });

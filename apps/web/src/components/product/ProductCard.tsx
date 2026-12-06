@@ -2,7 +2,8 @@
 
 import { useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Heart, Star, Store } from 'lucide-react'
+import { Heart, Store } from 'lucide-react'
+import { RatingStars } from './RatingStars'
 import type { CatalogProduct } from '../../services/catalog/types'
 import { formatToman, toPersianDigits } from '../../lib/format'
 import { ROUTES } from '../../lib/routes'
@@ -102,7 +103,7 @@ export function ProductCard({ product, variant = 'default' }: { product: Catalog
         <h3 className={`line-clamp-2 min-h-10 text-[13px] font-bold leading-5 text-slate-900 ${shop ? 'text-start' : 'text-center'} lg:text-start`}>
           <Link to={href} className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">{product.name}</Link>
         </h3>
-        {product.rating != null && product.reviews > 0 && <div className="mt-1.5 hidden items-center gap-1 text-xs lg:flex"><Star size={12} aria-hidden="true" className="fill-amber-400 text-amber-400" /><span className="font-bold text-slate-900">{toPersianDigits(product.rating)}</span><span className="text-slate-600">({toPersianDigits(product.reviews)})</span></div>}
+        {product.rating != null && product.reviews > 0 && <div className="mt-1.5 flex flex-wrap items-center gap-1 text-xs"><RatingStars value={product.rating} size={11} /><span className="relative font-bold text-slate-900">{toPersianDigits(product.rating)}<span className="sr-only"> از ۵ ستاره</span></span><span className="text-slate-600">({toPersianDigits(product.reviews)})</span></div>}
 
         {shop ? (
           <div className="mt-auto flex min-h-12 items-center justify-between gap-1 rounded-xl bg-orange-50 p-1.5 lg:hidden">

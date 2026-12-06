@@ -142,7 +142,56 @@ describe.sequential('Product reviews on real PostgreSQL', () => {
   it('enforces database invariants even against direct writes', async () => {
     const stray = { productId: ids.otherProduct, customerId: ids.buyer, orderId: 'x', body: 'متن آزمایشی کافی' };
     await expect(prisma.productReview.create({ data: { ...stray, rating: 6 } })).rejects.toThrow();
+    await expect(prisma.productReview.create({ data: { ...stray, rating: 4.55 } })).rejects.toThrow();
     await expect(prisma.productReview.create({ data: { ...stray, rating: 4, status: 'APPROVED' } })).rejects.toThrow();
+  });
+
+  it('publishes, verifies, edits, and hides fractional staff feedback without an account or order', async () => {
+    const productSlug = `rev-${run}-b`;
+    const input = { productId: ids.otherProduct, draft: true, displayName: 'مشتری آزمون', rating: 4.5, title: null, body: 'نظر آزمایشی برای بررسیِ نصب و بسته‌بندی کالا.' };
+    const createKey = key();
+    const draft = await service.createAdmin(ids.staff, 'req', input, createKey);
+    expect(await service.createAdmin(ids.staff, 'req', input, createKey)).toEqual(draft);
+    await expect(service.createAdmin(ids.staff, 'req', input, key())).rejects.toMatchObject({ response: { code: 'ALREADY_REVIEWED' } });
+    const stored = await prisma.productReview.findUniqueOrThrow({ where: { id: draft.id } });
+    expect(stored).toMatchObject({ customerId: null, orderId: null, status: 'DRAFT', source: 'ADMIN_ENTERED_OFFLINE', createdById: ids.staff, body: input.body });
+    expect(stored.rating.toFixed(1)).toBe('4.5');
+    expect((await service.listPublic(productSlug, 1, 'newest')).summary.count).toBe(0);
+
+    const approve = (version: number) => service.moderate(ids.staff, 'req', draft.id, { action: 'approve', expectedVersion: version, note: null }, key());
+    const approved = await approve(draft.version);
+    const published = await service.listPublic(productSlug, 1, 'newest');
+    expect(published.items).toEqual([{
+      id: draft.id, rating: 4.5, title: null, body: input.body, authorName: input.displayName, verifiedPurchase: false,
+      publishedAt: approved.publishedAt, staffReply: null, staffRepliedAt: null,
+    }]);
+    await expect(service.verifyAdmin(ids.staff, 'req', draft.id, { expectedVersion: approved.version, offlineReference: null, verified: true }, key())).rejects.toMatchObject({ status: 400 });
+    const documented = await service.verifyAdmin(ids.staff, 'req', draft.id, { expectedVersion: approved.version, offlineReference: 'TEST-INVOICE', verified: false }, key());
+    expect(documented.verifiedPurchase).toBe(false);
+    const verified = await service.verifyAdmin(ids.staff, 'req', draft.id, { expectedVersion: documented.version, offlineReference: 'TEST-INVOICE', verified: true }, key());
+    expect((await service.listPublic(productSlug, 1, 'newest')).items[0]).toMatchObject({ verifiedPurchase: true });
+    expect((await service.listAdmin({ page: 1, source: 'ADMIN_ENTERED_OFFLINE', verified: true, productId: ids.otherProduct })).items.map(row => row.id)).toEqual([draft.id]);
+
+    const edited = await service.editAdmin(ids.staff, 'req', draft.id, { ...input, rating: 4.8, expectedVersion: verified.version }, key());
+    expect(edited).toMatchObject({ rating: 4.8, status: 'PENDING' });
+    expect((await prisma.productReview.findUniqueOrThrow({ where: { id: draft.id } })).rating.toFixed(1)).toBe('4.8');
+    expect((await service.summaryItems([ids.otherProduct]))).toEqual([]);
+    const republished = await approve(edited.version);
+    expect(await service.summaryItems([ids.otherProduct])).toEqual([{ productId: ids.otherProduct, average: 4.8, count: 1 }]);
+    await service.moderate(ids.staff, 'req', draft.id, { action: 'hide', expectedVersion: republished.version, note: 'دلیل آزمایشی' }, key());
+    expect((await service.listPublic(productSlug, 1, 'newest')).items).toEqual([]);
+    expect((await service.history(draft.id, 1)).items.map(row => row.action)).toContain('review.purchase_verification_changed');
+    const verificationAudit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'review.purchase_verification_changed', entityId: draft.id } });
+    expect(JSON.stringify(verificationAudit)).not.toContain('TEST-INVOICE');
+  });
+
+  it('rejects an unrelated legacy purchase reference even when that order was delivered', async () => {
+    const delivered = await order(ids.other, ids.otherVariant, true);
+    const row = await prisma.productReview.create({ data: {
+      productId: ids.otherProduct, customerId: ids.buyer, orderId: delivered.id, rating: 2.3,
+      body: 'متن نظر قدیمی برای بررسی خرید.', status: 'APPROVED', publishedAt: new Date(),
+    } });
+    expect((await service.listPublic(`rev-${run}-b`, 1, 'newest')).items).toMatchObject([{ id: row.id, verifiedPurchase: false }]);
   });
 
   it('never exposes aggregates of inactive products and resolves racing identical retries without a false conflict', async () => {

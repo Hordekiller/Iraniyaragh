@@ -28,8 +28,8 @@ describe('review list query validation through the production pipe chain', () =>
   });
 
   it('still parses and bounds a supplied rating and page', async () => {
-    await expect(through(AdminQuery, { page: '2', rating: '5' })).resolves.toMatchObject({ page: 2, rating: 5 });
-    for (const bad of [{ rating: '0' }, { rating: '6' }, { rating: 'abc' }, { rating: '3.5' }, { rating: '' }, { page: '0' }, { page: 'abc' }, { status: 'NOPE' }, { extra: '1' }]) {
+    await expect(through(AdminQuery, { page: '2', rating: '4.8' })).resolves.toMatchObject({ page: 2, rating: 4.8 });
+    for (const bad of [{ rating: '0' }, { rating: '6' }, { rating: 'abc' }, { rating: '4.55' }, { rating: ['4.5'] }, { rating: '' }, { page: '0' }, { page: 'abc' }, { status: 'NOPE' }, { extra: '1' }]) {
       await expect(through(AdminQuery, bad), JSON.stringify(bad)).rejects.toBeInstanceOf(BadRequestException);
     }
     await expect(through(PublicQuery, {})).resolves.toMatchObject({ page: 1, sort: 'newest' });

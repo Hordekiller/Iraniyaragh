@@ -14,7 +14,7 @@ const reviews: PublicReviewList = {
 describe('product rating structured data', () => {
   it('emits aggregateRating and reviews only from real approved data', () => {
     const data = productStructuredData(product, 'https://x/products/p', '', undefined, undefined, reviews) as Record<string, unknown>
-    expect(data.aggregateRating).toEqual({ '@type': 'AggregateRating', ratingValue: 4.5, reviewCount: 2, bestRating: 5, worstRating: 1 })
+    expect(data.aggregateRating).toEqual({ '@type': 'AggregateRating', ratingValue: 4.5, ratingCount: 2, reviewCount: 2, bestRating: 5, worstRating: 1 })
     expect((data.review as unknown[]).length).toBe(1)
   })
   it('emits no rating markup without reviews', () => {
@@ -24,11 +24,11 @@ describe('product rating structured data', () => {
       expect(data).not.toHaveProperty('review')
     }
   })
-  it('omits invalid summary ratings and unverified individual reviews', () => {
+  it('omits invalid summaries and includes genuine published reviews independently of purchase verification', () => {
     const invalid = { ...reviews, summary: { ...reviews.summary, average: 6 } }
     expect(productStructuredData(product, 'https://x/products/p', '', undefined, undefined, invalid)).not.toHaveProperty('aggregateRating')
-    const unverified = { ...reviews, items: [{ ...reviews.items[0], verifiedPurchase: false }] }
-    expect(productStructuredData(product, 'https://x/products/p', '', undefined, undefined, unverified as unknown as PublicReviewList)?.review).toEqual([])
+    const unverified = { ...reviews, items: [{ ...reviews.items[0], verifiedPurchase: false, rating: 4.8 }] }
+    expect(productStructuredData(product, 'https://x/products/p', '', undefined, undefined, unverified)?.review).toMatchObject([{ reviewRating: { ratingValue: 4.8 } }])
   })
 
 })
