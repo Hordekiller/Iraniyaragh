@@ -4903,9 +4903,31 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Existing product identifier.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductSlugUpdateDto"
+              }
+            }
+          }
+        },
         "responses": {
+          "200": {
+            "description": "The admin product detail with the saved slug and version. A replay returns the original response."
+          },
           "400": {
             "description": "Request body failed schema validation, or the Idempotency-Key header is missing or malformed.",
             "content": {
@@ -62003,6 +62025,25 @@
       }
     },
     "schemas": {
+      "ProductSlugUpdateDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "maxLength": 250,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "example": "gray-duct-tape"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "slug",
+          "expectedVersion"
+        ]
+      },
       "VariantAttributeValueDto": {
         "type": "object",
         "properties": {

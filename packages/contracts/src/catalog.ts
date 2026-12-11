@@ -203,8 +203,6 @@ export type ProductDescriptionUpdateRequest = {
   expectedVersion: number;
 };
 
-export const PRODUCT_SLUG_MAX_LENGTH = 250;
-export const PRODUCT_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/u;
 export type ProductSlugUpdateRequest = { slug: string; expectedVersion: number };
 
 export type ProductSeoUpdateRequest = SeoMetadataFields & { expectedVersion: number };

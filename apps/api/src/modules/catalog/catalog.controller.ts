@@ -124,6 +124,9 @@ export class CatalogController {
   async description(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') idempotencyKey: string, @Param('id') id: string, @Body() input: ProductDescriptionDto): Promise<ProductDetailResponse> { return this.catalog.updateProductDescription(principal.userId, idempotencyKey, id, input); }
 
   @Patch('admin/products/:id/slug')
+  @ApiParam({ name: 'id', type: String, description: 'Existing product identifier.' })
+  @ApiBody({ type: ProductSlugUpdateDto })
+  @ApiOkResponse({ description: 'The admin product detail with the saved slug and version. A replay returns the original response.' })
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })
   @RequireAuthentication('STAFF_MFA')
   @RequirePermission('catalog.write')

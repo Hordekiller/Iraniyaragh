@@ -5,9 +5,12 @@ import {
   Alert, Button, Card, CardContent, Dialog, DialogActions, DialogContent,
   DialogContentText, DialogTitle, Stack, TextField, Typography,
 } from '@mui/material';
-import { PRODUCT_SLUG_MAX_LENGTH, PRODUCT_SLUG_PATTERN, type ProductDetail, type ProductSlugUpdateRequest } from '@iranyaragh/contracts';
+import type { ProductDetail, ProductSlugUpdateRequest } from '@iranyaragh/contracts';
 import { ApiClientError } from '@/lib/api/client';
 import { createIdempotencyKey, getProduct, updateProductSlug } from '@/lib/catalog/catalog-api';
+
+const PRODUCT_SLUG_MAX_LENGTH = 250;
+const PRODUCT_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 type Command = { input: ProductSlugUpdateRequest; key: string };
 
