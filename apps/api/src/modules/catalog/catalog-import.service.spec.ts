@@ -70,6 +70,7 @@ function fakePrisma() {
       findFirst: vi.fn(async ({ where }: { where: { id: string } }) => ({ ...record, id: where.id })),
       update: vi.fn(async () => record),
     },
+    productUrlKey: { findMany: vi.fn().mockResolvedValue([]) },
     product: { findMany: vi.fn(async () => []), upsert: vi.fn(async () => ({ id: 'product-1', slug: 'shirt' })) },
     productVariant: {
       findMany: vi.fn(async () => []),

@@ -53,10 +53,16 @@ function classifyOptions(sk: Sink, summary: CatalogImportSummary, rows: ParsedCa
   }
 }
 
-function classifyProducts(sk: Sink, summary: CatalogImportSummary, rows: ParsedCatalogWorkbook['products'], index: Map<string, DbProduct>, knownBrands: Set<string>, knownCategories: Set<string>): void {
+function classifyProducts(sk: Sink, summary: CatalogImportSummary, rows: ParsedCatalogWorkbook['products'], index: Map<string, DbProduct>, knownBrands: Set<string>, knownCategories: Set<string>, reservedUrls: Set<string>): void {
   for (const [rowNumber, row] of rows.entries()) {
     if (row.brandSlug && !knownBrands.has(row.brandSlug)) sk.issue('Products', rowNumber + 2, row.slug, 'IMPORT_VALIDATION', 'Product references an unknown brand.');
     if (row.categorySlug && !knownCategories.has(row.categorySlug)) sk.issue('Products', rowNumber + 2, row.slug, 'IMPORT_VALIDATION', 'Product references an unknown category.');
+    if (reservedUrls.has(row.slug)) {
+      sk.issue('Products', rowNumber + 2, row.slug, 'IMPORT_VALIDATION', 'This URL is reserved for an existing product. Use its current slug.');
+      summary.products.error++;
+      sk.addItem('Products', row.slug, 'error');
+      continue;
+    }
     const current = index.get(row.slug);
     const action: 'create' | 'update' | 'unchanged' = current ? (
       current.name === row.name
@@ -175,7 +181,12 @@ export async function buildCatalogImportReport(client: DbClient, importId: strin
   const knownBrands = new Set(brands.map(row => row.slug));
   const knownCategories = new Set(categories.map(row => row.slug));
 
-  classifyProducts(sk, summary, workbook.products, productBySlug, knownBrands, knownCategories);
+  const candidateUrls = workbook.products.filter(row => !productBySlug.has(row.slug)).map(row => row.slug);
+  const reservedUrls = candidateUrls.length ? await client.productUrlKey.findMany({
+    where: { key: { in: candidateUrls } },
+    select: { key: true },
+  }) : [];
+  classifyProducts(sk, summary, workbook.products, productBySlug, knownBrands, knownCategories, new Set(reservedUrls.map(row => row.key)));
   classifyVariants(sk, summary, workbook.variants, productBySlug, variantBySku, variants, workbook);
   classifyValues(sk, workbook.values, variantBySku, attributeByCode, optionByKey, workbook);
   detectDuplicateCombinations(sk, workbook);

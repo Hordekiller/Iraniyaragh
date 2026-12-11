@@ -203,6 +203,8 @@ export type ProductDescriptionUpdateRequest = {
   expectedVersion: number;
 };
 
+export type ProductSlugUpdateRequest = { slug: string; expectedVersion: number };
+
 export type ProductSeoUpdateRequest = SeoMetadataFields & { expectedVersion: number };
 
 export type ProductListItem = {
