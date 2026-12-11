@@ -198,11 +198,18 @@ test('web: historical product URLs follow the latest staff-selected canonical', 
     expect(html).toContain('"@type":"Product"');
     expect(html).toContain('"@type":"BreadcrumbList"');
     expect(html).toContain(`"url":"${canonical}${target}`);
-    const sitemap = await api.get('/api/v1/discovery/sitemaps/products-0.xml.gz');
-    expect(sitemap.status()).toBe(200);
+    const index = await api.get('/api/v1/discovery/sitemap.xml');
+    expect(index.status()).toBe(200);
+    const shards = Array.from((await index.text()).matchAll(/<loc>[^<]+\/sitemaps\/(products-[A-Za-z0-9_-]+\.xml\.gz)<\/loc>/gu), match => match[1]);
+    expect(shards.length).toBeGreaterThan(0);
     const { gunzipSync } = await import('node:zlib');
-    const body = await sitemap.body();
-    const xml = (body[0] === 0x1f && body[1] === 0x8b ? gunzipSync(body) : body).toString();
+    const documents = await Promise.all(shards.map(async filename => {
+      const shard = await api.get(`/api/v1/discovery/sitemaps/${filename}`);
+      expect(shard.status()).toBe(200);
+      const body = await shard.body();
+      return (body[0] === 0x1f && body[1] === 0x8b ? gunzipSync(body) : body).toString();
+    }));
+    const xml = documents.join('');
     expect(xml).toContain(`<loc>${canonical}${target}</loc>`);
     expect(xml).not.toContain(`<loc>${canonical}/products/${slug}</loc>`);
   } finally {
