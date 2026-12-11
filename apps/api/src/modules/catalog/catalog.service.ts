@@ -12,7 +12,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { ContentTooLargeError, rewriteDescriptionImages, sanitizeDescriptionFragment, type ResolvedContentImage } from '../content/content-sanitizer';
 import { widestRenditionProjection } from '../media/media-url';
 import { AuditLogService } from '../audit/audit-log.service';
-import type { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import type { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { SearchEngine } from '../search/search-engine.service';
 import { filteredCatalogSql } from './public-catalog-query';
 import { publicBrandWhere, publicCategoryWhere, publicCatalogProductSql, publicProductWhere } from './public-catalog-policy';
@@ -20,6 +20,10 @@ import { publicProductStockStatus } from './public-product-stock';
 import { CatalogIdempotencyService, lockCategorySlugs } from './catalog-idempotency.service';
 import { EMPTY_AXIS_SIGNATURE, canonicalizeSku, combinationSignature, legacyCombinationSignature, pendingCombinationSignature } from './variant-identifiers';
 import { isCanonicalSlug } from '../discovery/discovery.policy';
+
+function duplicateProductSlug() {
+  return new ConflictException({ code: 'DUPLICATE_SLUG', message: 'This product URL is already reserved.' });
+}
 
 const VARIANT_COMBINATION_LIMIT = 2_000;
 
@@ -276,7 +280,7 @@ export class CatalogService {
   }
 
   async getPublicProduct(idOrSlug: string): Promise<ProductDetailPublicResponse> {
-    const product = await this.prisma.product.findFirst({ where: { status: ProductStatus.ACTIVE, ...publicProductWhere, OR: [{ id: idOrSlug }, { slug: idOrSlug }] }, include: this.publicProductInclude() });
+    const product = await this.prisma.product.findFirst({ where: { status: ProductStatus.ACTIVE, ...publicProductWhere, urlKeys: { some: { key: idOrSlug } } }, include: this.publicProductInclude() });
     if (!product) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Product not found.' });
     return { data: { product: this.productDetailPublic(product) } };
   }
@@ -312,6 +316,7 @@ export class CatalogService {
     return this.idempotency.run({
       actorId, scope: 'catalog.product.create', key: idempotencyKey, payload: idempotencyPayload,
       execute: async tx => {
+        if (await tx.productUrlKey.findUnique({ where: { key: normalized.slug }, select: { key: true } })) throw duplicateProductSlug();
         const singleVariant = normalized.variants?.length === 1;
         const created = await this.mapPrismaError(tx.product.create({
           data: {
@@ -368,6 +373,33 @@ export class CatalogService {
         if (changed.count !== 1) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict', details: { expected: input.expectedVersion, actual: current.version } });
         const updated = await tx.product.findUniqueOrThrow({ where: { id }, include: this.adminProductInclude() });
         await this.audit.record({ actorId, action: 'catalog.product.description_updated', entityType: 'Product', entityId: id, requestId: getRequestId(), before: { version: current.version }, after: { version: updated.version, length: stored?.length ?? 0, sha256: stored ? createHash('sha256').update(stored, 'utf8').digest('hex') : null, mediaCount } }, tx);
+        return { response: { data: { product: this.productDetail(updated) } }, resourceType: 'Product', resourceId: id };
+      },
+    });
+  }
+
+  async updateProductSlug(actorId: string, key: string, id: string, input: ProductSlugUpdateDto): Promise<ProductDetailResponse> {
+    return this.idempotency.run({
+      actorId, scope: `catalog.product.slug:${id}`, key, payload: input,
+      execute: async tx => {
+        const current = await tx.product.findUnique({ where: { id }, select: { slug: true, version: true } });
+        if (!current) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Product not found.' });
+        if (current.version !== input.expectedVersion) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict', details: { expected: input.expectedVersion, actual: current.version } });
+        if (current.slug !== input.slug) {
+          const owner = await tx.productUrlKey.findUnique({ where: { key: input.slug }, select: { productId: true } });
+          if (owner && owner.productId !== id) throw duplicateProductSlug();
+          const changed = await this.mapPrismaError(tx.product.updateMany({
+            where: { id, version: input.expectedVersion },
+            data: { slug: input.slug, version: { increment: 1 } },
+          }), 'Product');
+          if (changed.count !== 1) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict' });
+          await this.audit.record({
+            actorId, action: 'catalog.product.slug_updated', entityType: 'Product', entityId: id, requestId: getRequestId(),
+            before: { slug: current.slug, version: current.version },
+            after: { slug: input.slug, version: current.version + 1 },
+          }, tx);
+        }
+        const updated = await tx.product.findUniqueOrThrow({ where: { id }, include: this.adminProductInclude() });
         return { response: { data: { product: this.productDetail(updated) } }, resourceType: 'Product', resourceId: id };
       },
     });
@@ -1001,6 +1033,7 @@ export class CatalogService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const fields = Array.isArray(error.meta?.target) ? (error.meta.target as string[]).join(', ') : 'unique value';
+        if (resource === 'Product' && (fields === 'slug' || error.meta?.target === 'ProductUrlKey_pkey')) throw duplicateProductSlug();
         const article = resource === 'Attribute' || resource === 'Option' ? 'An' : 'A';
         throw new ConflictException({ code: 'CONFLICT', message: `${article} ${resource.toLowerCase()} with that ${fields} already exists.` });
       }

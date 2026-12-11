@@ -40,6 +40,7 @@ import { AttributeConfigEditor } from './AttributeConfigEditor';
 import { ProductDescriptionEditor, ProductDescriptionPreview } from './ProductDescriptionEditor';
 import { ProductStatusActions } from './ProductStatusActions';
 import { ProductSeoCard } from '@/components/seo/ProductSeoCard';
+import { ProductSlugCard } from './ProductSlugCard';
 import { VariantGenerateDialog } from './VariantGenerateDialog';
 import { VariantRowActions } from './VariantRowActions';
 
@@ -176,6 +177,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
             </CardContent>
           </Card>
 
+          <ProductSlugCard key={product.id} product={product} canWrite={canWrite} onServerProduct={setProduct} />
           <ProductSeoCard product={product} canWrite={canWrite} onServerProduct={setProduct} />
 
           <Card variant="outlined">

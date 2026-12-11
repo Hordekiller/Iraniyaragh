@@ -7,7 +7,8 @@ import { fixtureAllProducts } from '../services/catalog/fixture-data'
 import type { CatalogApi } from '../services/catalog/types'
 import { CatalogHttpClient } from '../services/catalog/http'
 import { CatalogError } from '../services/catalog/errors'
-import { decodedRouteSlug, entityPath, validSlug } from './policy'
+import { requestedCatalogVariant, variantUrl } from '../services/catalog/variants'
+import { decodedRouteSlug, entityPath, validSlug, type SearchParams } from './policy'
 
 export function apiOrigin() {
   const url = new URL(process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000')
@@ -41,19 +42,27 @@ export const categoryEditorial = cache(async (slug: string): Promise<{ seoBodyHt
 })
 export const brands = cache(async (): Promise<BrandSummary[]> => isolatedFixture() ? [...new Set(fixtureAllProducts.map(item => item.brand).filter((name): name is string => !!name))].map(name => ({ id: name, name, slug: name.toLowerCase(), productCount: 0 })) : (await publicJson<BrandListResponse>('/api/v1/catalog/brands')).data.items)
 export const products = cache(async (query: Parameters<ReturnType<typeof catalogApi>['listProducts']>[0]) => catalogApi().listProducts(query))
-export const product = cache(async (slug: string) => {
+const resolveProduct = cache(async (slug: string) => {
   const decodedSlug = decodedRouteSlug(slug)
   if (decodedSlug === null) notFound()
   try {
     const value = await catalogApi().getProductBySlug(decodedSlug)
     if (!validSlug(value.slug)) notFound()
-    if (value.slug !== decodedSlug) permanentRedirect(entityPath('products', value.slug))
-    return value
+    return { item: value, requestedSlug: decodedSlug }
   } catch (error) {
     if (error instanceof CatalogError && error.statusCode === 404) notFound()
     throw error
   }
 })
+export async function productForRoute(slug: string, query: SearchParams, legacy = false) {
+  const { item, requestedSlug } = await resolveProduct(slug)
+  if (legacy || item.slug !== requestedSlug) {
+    const path = entityPath('products', item.slug)
+    const selected = requestedCatalogVariant(item.variants, query.variant)
+    permanentRedirect(selected ? variantUrl(path, selected.id) : path)
+  }
+  return item
+}
 export async function publicJson<T>(path: string): Promise<T> {
   const response = await publicFetch(`${apiOrigin()}${path}`, { headers: { Accept: 'application/json' } })
   if (response.status === 404) notFound()

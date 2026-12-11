@@ -1,5 +1,5 @@
 import { ProductIsland } from '../../../components/next/Storefront'
-import { product, eligibility } from '../../../server/catalog'
+import { productForRoute, eligibility } from '../../../server/catalog'
 import { productReviews } from '../../../server/reviews'
 import { entityPath, metadataFor, type SearchParams } from '../../../server/policy'
 import { JsonLd, breadcrumb, productJsonLd, metadataParagraph } from '../../../server/structured-data'
@@ -10,8 +10,9 @@ import { productMetaDescription } from '@iranyaragh/seo-metadata'
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<SearchParams> }
 export async function generateMetadata({ params, searchParams }: Props) {
   const { slug } = await params
-  const item = await product(slug)
-  const [indexable, query] = await Promise.all([eligibility('products', item.slug), searchParams])
+  const query = await searchParams
+  const item = await productForRoute(slug, query)
+  const indexable = await eligibility('products', item.slug)
   const cover = item.media.find(media => media.kind === 'IMAGE')
   // Share previews use the widest rendition, with its real dimensions and the image's own alt text.
   const widest = cover?.sources.reduce<(typeof cover.sources)[number] | undefined>((best, source) => (!best || source.width > best.width ? source : best), undefined)
@@ -20,8 +21,9 @@ export async function generateMetadata({ params, searchParams }: Props) {
 }
 export default async function Page({ params, searchParams }: Props) {
   const { slug } = await params
-  const item = await product(slug)
-  const [indexable, query, reviews] = await Promise.all([eligibility('products', item.slug), searchParams, productReviews(item.slug)])
+  const query = await searchParams
+  const item = await productForRoute(slug, query)
+  const [indexable, reviews] = await Promise.all([eligibility('products', item.slug), productReviews(item.slug)])
   const crumbs = [{ name: 'خانه', path: '/' }, ...(item.category ? [{ name: item.category.name, path: entityPath('categories', item.category.slug) }] : []), { name: item.name, path: entityPath('products', item.slug) }]
   const selected = requestedCatalogVariant(item.variants, query.variant)
   const schema = productJsonLd(item, reviews, selected?.id)

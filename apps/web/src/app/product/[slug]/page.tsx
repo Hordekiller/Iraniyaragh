@@ -1,9 +1,10 @@
-import { permanentRedirect } from 'next/navigation'
-import { product } from '../../../server/catalog'
-import { entityPath } from '../../../server/policy'
+import { productForRoute } from '../../../server/catalog'
+import type { SearchParams } from '../../../server/policy'
+
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<SearchParams> }
 
 /** Resolve legacy IDs and slugs before redirecting, avoiding an ID-to-slug chain. */
-export default async function LegacyProduct({ params }: { params: Promise<{ slug: string }> }) {
-  const item = await product((await params).slug)
-  permanentRedirect(entityPath('products', item.slug))
+export default async function LegacyProduct({ params, searchParams }: Props) {
+  await productForRoute((await params).slug, await searchParams, true)
+  return null
 }

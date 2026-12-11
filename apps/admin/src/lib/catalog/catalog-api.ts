@@ -18,6 +18,7 @@ import type {
   ProductStatusResponse,
   ProductDescriptionUpdateRequest,
   ProductSeoUpdateRequest,
+  ProductSlugUpdateRequest,
   AttributeDefinitionCreateRequest,
   AttributeDefinitionResponse,
   AttributeDefinitionUpdateRequest,
@@ -123,6 +124,13 @@ export async function updateProductDescription(
     body: input,
     token: authToken(),
     ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+  });
+  return response.data;
+}
+
+export async function updateProductSlug(id: string, input: ProductSlugUpdateRequest, idempotencyKey: string): Promise<ProductDetailResponse['data']> {
+  const response = await apiFetch<ProductDetailResponse['data']>(`/catalog/admin/products/${id}/slug`, {
+    method: 'PATCH', body: input, token: authToken(), headers: { 'Idempotency-Key': idempotencyKey },
   });
   return response.data;
 }
