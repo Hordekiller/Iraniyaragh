@@ -1,0 +1,50 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { CollectionPage } from './CollectionPage'
+import { eligibility } from './catalog'
+
+const categories = ['concealed-cabinet-hinges', 'drawer-slides', 'cabinet-handles'].map(slug => ({ id: slug, slug, name: slug, parentId: null }))
+const brand = { id: 'brand', slug: 'brand', name: 'Brand' }
+
+vi.mock('./catalog', () => ({
+  categories: async () => categories,
+  resolveCategory: async (slug: string) => ({ item: categories.find(item => item.slug === slug) }),
+  categoryEditorial: async () => ({ seoBodyHtml: '<p>Category editorial</p>', seoFaq: [{ question: 'Question', answer: 'Answer' }] }),
+  categoryFilters: async () => [],
+  brands: async () => [brand],
+  products: async () => ({ items: [{}], meta: { total: 30, pages: 2 } }),
+  eligibility: vi.fn(async () => true),
+}))
+vi.mock('./seo-pages', () => ({ pageSeo: vi.fn() }))
+vi.mock('./structured-data', () => ({ JsonLd: () => null, collectionJsonLd: vi.fn(), breadcrumb: vi.fn(), faqPageJsonLd: vi.fn() }))
+vi.mock('../components/product/ProductGrid', () => ({ ProductGrid: () => <div>Product grid</div> }))
+vi.mock('../components/catalog/CategoryChips', () => ({ CategoryChips: () => null }))
+vi.mock('../components/catalog/CategoryGrid', () => ({ CategoryGrid: () => null }))
+
+async function render(slug: string, query = {}, kind: 'categories' | 'brands' = 'categories') {
+  return renderToStaticMarkup(await CollectionPage({ kind, slug, query }))
+}
+
+describe('category guide links', () => {
+  it.each([
+    ['concealed-cabinet-hinges', ['/blog/cabinet-hinge-buying-guide', '/blog/overlay-vs-inset-cabinet-hinge', '/blog/how-to-install-concealed-cabinet-hinge', '/blog/how-to-adjust-cabinet-hinges', '/blog/cabinet-hinge-door-troubleshooting']],
+    ['drawer-slides', ['/blog/drawer-slide-measuring-guide', '/blog/ball-bearing-vs-tandem-drawer-slides', '/blog/drawer-sticking-opening-troubleshooting']],
+  ] as const)('renders crawlable links for %s between pagination and editorial', async (slug, hrefs) => {
+    const html = await render(slug)
+    const document = new DOMParser().parseFromString(html, 'text/html')
+    const section = document.querySelector('section[aria-labelledby="category-guides-title"]')!
+    expect(section.previousElementSibling?.getAttribute('aria-label')).toBe('صفحه‌بندی کالاها')
+    expect(section.nextElementSibling?.textContent).toBe('Category editorial')
+    expect(Array.from(section.querySelectorAll('a')).map(link => link.getAttribute('href'))).toEqual(hrefs)
+    expect(section.querySelector('a[rel~="nofollow"]')).toBeNull()
+  })
+
+  it('omits guide links on filtered, paginated, unrelated, brand and non-indexable pages', async () => {
+    const slug = 'drawer-slides'
+    for (const html of [await render(slug, { brand: 'brand' }), await render(slug, { page: '2' }), await render('cabinet-handles'), await render('brand', {}, 'brands')]) {
+      expect(html).not.toContain('category-guides-title')
+    }
+    vi.mocked(eligibility).mockResolvedValueOnce(false)
+    expect(await render(slug)).not.toContain('category-guides-title')
+  })
+})
