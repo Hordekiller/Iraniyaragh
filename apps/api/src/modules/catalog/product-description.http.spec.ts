@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { Module, ValidationPipe, VersioningType } from '@nestjs/common';
+import { BadRequestException, ConflictException, Module, ValidationPipe, VersioningType } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,10 +12,15 @@ import { AuthSessionException } from '../auth/auth-session.service';
 import { CatalogController } from './catalog.controller';
 import { CatalogImportService } from './catalog-import.service';
 import { CatalogService } from './catalog.service';
-import { ProductCreateDto, ProductDescriptionDto } from './catalog.dto';
+import { ProductCreateDto, ProductDescriptionDto, ProductSlugUpdateDto } from './catalog.dto';
 
 const domain = {
   createProduct: vi.fn(async (_actor: string, _key: string, body: ProductCreateDto) => ({ data: { product: { id: 'test-product', ...body, version: 1 } } })),
+  updateProductSlug: vi.fn(async (_actor: string, key: string, id: string, body: ProductSlugUpdateDto) => {
+    if (!key) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Idempotency-Key is required.' });
+    if (body.expectedVersion !== 3) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict' });
+    return { data: { product: { id, slug: body.slug, version: 4 } } };
+  }),
   updateProductDescription: vi.fn(async (_actor: string, _key: string, id: string, body: ProductDescriptionDto) => ({ data: { product: { id, description: body.description, version: body.expectedVersion + 1 } } })),
 };
 const resolver = { resolveBearerToken: vi.fn(async (header?: string) => {
@@ -26,6 +31,7 @@ const resolver = { resolveBearerToken: vi.fn(async (header?: string) => {
 Reflect.defineMetadata('design:paramtypes', [CatalogService, CatalogImportService], CatalogController);
 Reflect.defineMetadata('design:paramtypes', [Object, String, ProductCreateDto], CatalogController.prototype, 'createProduct');
 Reflect.defineMetadata('design:paramtypes', [Object, String, String, ProductDescriptionDto], CatalogController.prototype, 'description');
+Reflect.defineMetadata('design:paramtypes', [Object, String, String, ProductSlugUpdateDto], CatalogController.prototype, 'productSlug');
 @Module({ imports: [ApiFoundationModule], controllers: [CatalogController], providers: [
   { provide: CatalogService, useValue: domain }, { provide: CatalogImportService, useValue: {} },
   { provide: APP_GUARD, useValue: new AuthGuard(resolver as unknown as AuthPrincipalService, { record: vi.fn() } as unknown as AuditLogService) },
@@ -69,6 +75,25 @@ describe('Persian product description HTTP transport', () => {
     expect((await request(body, '')).status).toBe(401);
     for (const token of ['reader', 'customer']) expect((await request(body, token)).status).toBe(403);
     expect(domain.updateProductDescription).not.toHaveBeenCalled();
+  });
+  it('protects slug changes with staff MFA, current permission, validation and idempotency', async () => {
+    const rename = (token: string, body: unknown, key = 'slug-http-command') => fetch(`${origin}/api/v1/catalog/admin/products/test-product/slug`, {
+      method: 'PATCH', headers: {
+        'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(key ? { 'Idempotency-Key': key } : {}),
+      }, body: JSON.stringify(body),
+    });
+    const input = { slug: 'new-address', expectedVersion: 3 };
+    expect((await rename('', input)).status).toBe(401);
+    for (const token of ['reader', 'customer']) expect((await rename(token, input)).status).toBe(403);
+    expect((await rename('staff', { ...input, slug: '../invalid' })).status).toBe(400);
+    expect(domain.updateProductSlug).not.toHaveBeenCalled();
+    expect((await rename('staff', input, '')).status).toBe(400);
+    expect((await rename('staff', { ...input, expectedVersion: 2 })).status).toBe(409);
+    const response = await rename('staff', input);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { product: { id: 'test-product', slug: input.slug, version: 4 } } });
+    expect(domain.updateProductSlug).toHaveBeenLastCalledWith('test-actor', 'slug-http-command', 'test-product', input);
   });
   it('returns a bounded definitive 413 envelope for oversized JSON without exposing content', async () => {
     const response = await request({ description: 'x'.repeat(JSON_BODY_LIMIT_BYTES + 1), expectedVersion: 1 });

@@ -5,7 +5,7 @@ import type { AttributeDefinitionResponse, AttributeListResponse, AttributeOptio
 import { CurrentPrincipal, RequireAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { CatalogService } from './catalog.service';
-import { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { PublicCatalogCache } from './public-catalog-cache.interceptor';
 import { CatalogImportService } from './catalog-import.service';
 import { openApiCatalogFailures, openApiCategoryAliases, openApiPublicCatalog } from './catalog.openapi';
@@ -122,6 +122,22 @@ export class CatalogController {
   @ApiResponse({ status: 409, schema: catalogFailure.descriptionConflict, description: catalogFailure.descriptionConflict.description })
   @ApiResponse({ status: 422, schema: catalogFailure.descriptionInvalid, description: catalogFailure.descriptionInvalid.description })
   async description(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') idempotencyKey: string, @Param('id') id: string, @Body() input: ProductDescriptionDto): Promise<ProductDetailResponse> { return this.catalog.updateProductDescription(principal.userId, idempotencyKey, id, input); }
+
+  @Patch('admin/products/:id/slug')
+  @ApiParam({ name: 'id', type: String, description: 'Existing product identifier.' })
+  @ApiBody({ type: ProductSlugUpdateDto })
+  @ApiOkResponse({ description: 'The admin product detail with the saved slug and version. A replay returns the original response.' })
+  @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.write')
+  @ApiResponse({ status: 400, schema: catalogFailure.validation, description: catalogFailure.validation.description })
+  @ApiResponse({ status: 401, schema: catalogFailure.unauthorized, description: catalogFailure.unauthorized.description })
+  @ApiResponse({ status: 403, schema: catalogFailure.forbidden, description: catalogFailure.forbidden.description })
+  @ApiResponse({ status: 404, schema: catalogFailure.descriptionNotFound, description: 'Product not found.' })
+  @ApiResponse({ status: 409, schema: catalogFailure.productSlugConflict, description: catalogFailure.productSlugConflict.description })
+  async productSlug(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') idempotencyKey: string, @Param('id') id: string, @Body() input: ProductSlugUpdateDto): Promise<ProductDetailResponse> {
+    return this.catalog.updateProductSlug(principal.userId, idempotencyKey, id, input);
+  }
 
   @Patch('admin/products/:id/seo')
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })

@@ -3,6 +3,8 @@ import { Type } from 'class-transformer';
 import { CONTENT_HTML_LIMIT_UTF16 } from '../content/content-sanitizer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsDefined, IsEnum, IsIn, IsInt, IsNotIn, IsObject, IsOptional, IsString, Matches, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
+import type { ProductSlugUpdateRequest } from '@iranyaragh/contracts';
+
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const AMOUNT = /^\d{1,15}$/u;
 const ATTRIBUTE_CODE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -90,6 +92,14 @@ export class ProductCreateDto extends SeoMetadataDto {
   @IsOptional() @IsString() @MaxLength(128) categoryId?: string;
   @IsOptional() @IsEnum(['DRAFT']) status?: 'DRAFT';
   @IsOptional() @ValidateNested({ each: true }) @Type(() => ProductVariantDto) variants?: ProductVariantDto[];
+}
+
+export class ProductSlugUpdateDto implements ProductSlugUpdateRequest {
+  @ApiProperty({ type: String, maxLength: 250, pattern: SLUG.source, example: 'gray-duct-tape' })
+  @IsString() @Matches(SLUG) @MaxLength(250) slug!: string;
+
+  @ApiProperty({ type: Number, minimum: 1 })
+  @IsInt() @Min(1) expectedVersion!: number;
 }
 
 export class ProductSeoUpdateDto extends SeoMetadataDto {

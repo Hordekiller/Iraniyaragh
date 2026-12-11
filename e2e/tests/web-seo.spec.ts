@@ -162,6 +162,62 @@ test('web: legacy URLs redirect once and unknown or unpublished products return 
   expect(await response.text()).toContain(`href="${canonical}/products/${slug}"`);
 });
 
+test('web: historical product URLs follow the latest staff-selected canonical', async ({ playwright, request }) => {
+  const api = await playwright.request.newContext({ baseURL: process.env.API_E2E_URL ?? 'http://127.0.0.1:4000' });
+  const path = `/api/v1/catalog/admin/products/${productId}`;
+  const next = `${slug}-new`, final = `${slug}-final`;
+  try {
+    expect((await api.patch(`${path}/slug`, { data: { slug: next, expectedVersion: 1 } })).status()).toBe(401);
+    const { accessToken } = await signInStaff(api);
+    const authorization = `Bearer ${accessToken}`;
+    const original = (await (await api.get(path, { headers: { authorization } })).json()).data.product;
+    const rename = (target: string, expectedVersion: number, key: string) => api.patch(`${path}/slug`, {
+      headers: { authorization, 'Idempotency-Key': `seo-rename-${key}-${run}` },
+      data: { slug: target, expectedVersion },
+    });
+    const first = await rename(next, original.version, 'first');
+    expect(first.status()).toBe(200);
+    const changed = (await first.json()).data.product;
+    expect(changed).toMatchObject({ id: original.id, variants: original.variants, status: original.status, slug: next });
+    expect((await rename(final, original.version, 'stale')).status()).toBe(409);
+    expect((await rename(final, changed.version, 'final')).status()).toBe(200);
+    expect((await (await rename(next, original.version, 'first')).json()).data.product.slug).toBe(next);
+    const variant = original.variants[0].id;
+    const target = `/products/${final}`;
+    for (const old of [`/products/${slug}`, `/products/${next}`, `/product/${slug}`, `/product/${productId}`, `/products/${productId}`]) {
+      const response = await request.get(`${realWeb}${old}?variant=${variant}`, { maxRedirects: 0 });
+      expect(response.status()).toBe(308);
+      expect(response.headers().location).toBe(`${target}?variant=${variant}`);
+      expect(response.headers()['cache-control']).toMatch(/no-store/i);
+    }
+    const destination = await request.get(`${realWeb}${target}?variant=${variant}`, { maxRedirects: 0 });
+    expect(destination.status()).toBe(200);
+    const html = await destination.text();
+    expect(html).toContain(`rel="canonical" href="${canonical}${target}"`);
+    expect(html).toContain(`property="og:url" content="${canonical}${target}"`);
+    expect(html).toContain('"@type":"Product"');
+    expect(html).toContain('"@type":"BreadcrumbList"');
+    expect(html).toContain(`"url":"${canonical}${target}`);
+    const index = await api.get('/api/v1/discovery/sitemap.xml');
+    expect(index.status()).toBe(200);
+    const shards = Array.from((await index.text()).matchAll(/<loc>[^<]+\/sitemaps\/(products-[A-Za-z0-9_-]+\.xml\.gz)<\/loc>/gu), match => match[1]);
+    expect(shards.length).toBeGreaterThan(0);
+    const { gunzipSync } = await import('node:zlib');
+    const documents = await Promise.all(shards.map(async filename => {
+      const shard = await api.get(`/api/v1/discovery/sitemaps/${filename}`);
+      expect(shard.status()).toBe(200);
+      const body = await shard.body();
+      return (body[0] === 0x1f && body[1] === 0x8b ? gunzipSync(body) : body).toString();
+    }));
+    const xml = documents.join('');
+    expect(xml).toContain(`<loc>${canonical}${target}</loc>`);
+    expect(xml).not.toContain(`<loc>${canonical}/products/${slug}</loc>`);
+  } finally {
+    await prisma.product.update({ where: { id: productId }, data: { slug } });
+    await api.dispose();
+  }
+});
+
 test('web: product mobile dock defaults to purchase and switches one surface without overlap', async ({ page }) => {
   const hydrated = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/guest-cart' && response.request().method() === 'GET' && response.ok());
   await page.goto(`${realWeb}/products/${slug}`, { waitUntil: 'domcontentloaded' });

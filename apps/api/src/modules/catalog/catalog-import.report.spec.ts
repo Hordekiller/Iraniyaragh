@@ -17,6 +17,7 @@ function workbook(overrides: Partial<ParsedCatalogWorkbook> = {}): ParsedCatalog
 
 function client(options: { products?: unknown[]; variants?: unknown[] } = {}) {
   return {
+    productUrlKey: { findMany: vi.fn().mockResolvedValue([]) },
     product: { findMany: vi.fn(async () => options.products ?? []) },
     productVariant: { findMany: vi.fn(async () => options.variants ?? []) },
     attributeDefinition: { findMany: vi.fn(async () => [{ id: 'a-finish', code: 'finish', name: 'Finish', description: null, status: 'ACTIVE' }]) },
