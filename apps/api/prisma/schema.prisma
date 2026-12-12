@@ -1238,6 +1238,10 @@ model StocktakeCommandRecord {
 }
 
 model Customer {
+  loyaltyInvite LoyaltyInvite?
+  loyaltyReferral LoyaltyReferral?
+  loyaltyPurchases LoyaltyPurchase[]
+  loyaltyEntries LoyaltyEntry[]
   invoiceDocuments           InvoiceDocument[]
   id                         String                      @id @default(cuid())
   userId                     String?                     @unique
@@ -1662,6 +1666,7 @@ model OrderCommandIdempotencyRecord {
 }
 
 model OutboxEvent {
+  loyaltyEntries LoyaltyEntry[]
   id                       String        @id @default(cuid())
   topic                    String        @db.VarChar(100)
   aggregateType            String        @db.VarChar(100)
@@ -1722,6 +1727,7 @@ model OutboxEffect {
 }
 
 model Payment {
+  loyaltyPurchase LoyaltyPurchase?
   doorAllocation         DoorPaymentAllocation?
   id                     String                 @id @default(cuid())
   orderId                String
@@ -3280,4 +3286,63 @@ model SearchDailyMetric {
   zeroResults Int @default(0)
   clicks Int @default(0)
   @@id([day, query])
+}
+
+model LoyaltyPolicy {
+  version          Int      @id
+  purchaseUnitIrr  BigInt?
+  referralBonus    Int?
+  referralFloorIrr BigInt?
+  effectiveAt      DateTime @default(now())
+  referrals        LoyaltyReferral[]
+  @@index([effectiveAt, version])
+}
+
+model LoyaltyInvite {
+  customerId String @id
+  code       String @unique @db.Char(32)
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  referrals  LoyaltyReferral[]
+}
+
+model LoyaltyReferral {
+  customerId     String   @id
+  inviterId      String
+  policyVersion  Int
+  attributedAt   DateTime @default(now())
+  creditedPoints Int      @default(0)
+  referred       Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  inviter        LoyaltyInvite @relation(fields: [inviterId], references: [customerId], onDelete: Restrict)
+  policy         LoyaltyPolicy @relation(fields: [policyVersion], references: [version], onDelete: Restrict)
+}
+
+model LoyaltyPurchase {
+  paymentId  String @id
+  customerId String
+  paidAt     DateTime
+  netPaid    BigInt
+  points     BigInt
+  payment    Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  @@index([customerId, netPaid])
+}
+
+enum LoyaltyEntryKind {
+  PURCHASE
+  PURCHASE_REVERSAL
+  REFERRAL
+  REFERRAL_REVERSAL
+}
+
+model LoyaltyEntry {
+  id           String @id @default(cuid())
+  customerId   String
+  eventId      String
+  kind         LoyaltyEntryKind
+  points       BigInt
+  createdAt    DateTime @default(now())
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  event        OutboxEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  @@unique([eventId, kind])
+  @@index([customerId, createdAt, id])
 }

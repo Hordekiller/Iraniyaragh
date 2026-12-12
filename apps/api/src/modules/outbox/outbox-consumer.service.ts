@@ -3,6 +3,8 @@ import { OutboxEffectKind, OutboxEffectStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { InAppNotificationProjector } from '../notifications/in-app-notification.projector';
 
+import { LoyaltyProjector } from '../loyalty/loyalty-projector';
+
 const TOPIC_KIND: Readonly<Record<string, OutboxEffectKind>> = {
   DOOR_QUOTE_APPROVED: OutboxEffectKind.CUSTOMER_DOOR_QUOTE_APPROVED,
   DOOR_PAYMENT_VERIFIED: OutboxEffectKind.PAYMENT_RECONCILIATION,
@@ -35,6 +37,7 @@ class OutboxSubjectNotFoundError extends Error {}
 
 @Injectable()
 export class OutboxConsumerService {
+  private readonly loyalty = new LoyaltyProjector();
   private readonly notifications = new InAppNotificationProjector();
 
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
@@ -85,6 +88,7 @@ export class OutboxConsumerService {
       });
 
       await this.notifications.project(tx, event, orderId);
+      await this.loyalty.project(tx, event);
 
       // ReadCommitted does not hold one snapshot across the transaction, so an
       // ambiguous payment resolved by a concurrent settlement transaction would
