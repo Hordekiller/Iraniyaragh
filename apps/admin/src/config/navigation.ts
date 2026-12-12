@@ -154,6 +154,7 @@ export const navigation: NavigationGroup[] = [
       { label: 'مهلت مرجوعی و تعطیلات', href: '/settings/returns', icon: CalendarX2, permission: 'settings.manage' },
       { label: 'تنظیمات فاکتور', href: '/settings/invoices', icon: ReceiptText, permission: 'settings.manage' },
       { label: 'روش هزینهٔ انبار', href: '/settings/inventory-cost', icon: Warehouse, permission: 'settings.manage' },
+      { label: 'باشگاه مشتریان', href: '/settings/loyalty', icon: ReceiptText, permission: 'settings.manage' },
       { label: 'مدیریت فروشگاه', href: '/settings/shop', icon: ShoppingBag, permission: 'settings.manage' },
       { label: 'اعلان‌های فروشگاه', href: '/settings/commerce-alerts', icon: ShoppingBag, permission: 'settings.manage' },
       { label: 'کمپین‌های صندوق اعلان', href: '/settings/inbox-campaigns', icon: ReceiptText, permission: 'settings.manage' },

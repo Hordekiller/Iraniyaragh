@@ -1,0 +1,29 @@
+import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
+
+const money = { type: 'string', pattern: '^[1-9][0-9]{0,18}$', nullable: true } as const;
+const rules = {
+  purchaseUnitIrr: money,
+  referralBonus: { type: 'integer', minimum: 1, nullable: true },
+  referralFloorIrr: money,
+} satisfies Record<string, SchemaObject>;
+
+const object = (properties: Record<string, SchemaObject>): SchemaObject => ({
+  type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
+});
+const success = (properties: Record<string, SchemaObject>): SchemaObject => object({ data: object(properties) });
+const code: SchemaObject = { type: 'string', pattern: '^[a-f0-9]{32}$' };
+
+export const loyaltyOpenApi = {
+  policy: success({ policy: object({ version: { type: 'integer', minimum: 0 }, ...rules }) }),
+  update: object({ expectedVersion: { type: 'integer', minimum: 0 }, ...rules }),
+  account: success({
+    rules: object(rules), balance: { type: 'string', pattern: '^-?[0-9]+$' }, inviteCode: { ...code, nullable: true },
+    referralRegistered: { type: 'boolean' },
+    recent: { type: 'array', items: object({
+      id: { type: 'string' }, kind: { type: 'string', enum: ['PURCHASE', 'PURCHASE_REVERSAL', 'REFERRAL', 'REFERRAL_REVERSAL'] },
+      points: { type: 'string', pattern: '^-?[0-9]+$' }, createdAt: { type: 'string', format: 'date-time' },
+    }) },
+  }),
+  invite: success({ code }),
+  attach: success({ registered: { type: 'boolean' } }),
+};

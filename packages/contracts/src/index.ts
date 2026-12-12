@@ -61,3 +61,4 @@ export type { ShopSectionKind, ShopSection, ShopContent, ShopAdminConfig, ShopPu
 export * from './search';
 
 export * from './customer-projects';
+export * from './loyalty';
