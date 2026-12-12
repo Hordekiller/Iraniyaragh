@@ -1,3 +1,5 @@
+import type { SalesSource } from '@iranyaragh/contracts'
+import { readSalesSource } from '../lib/sales-source'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Check, MapPin, RefreshCw, ShieldCheck, Truck } from 'lucide-react'
@@ -63,7 +65,7 @@ function CheckoutContents() {
   const [savedAddressesUnavailable, setSavedAddressesUnavailable] = useState(false)
   const [addressReload, setAddressReload] = useState(0)
   const [addressesLoading, setAddressesLoading] = useState(true)
-  const checkoutKey = useRef<string | null>(null)
+  const checkoutKey = useRef<{ key: string; salesSource?: SalesSource } | null>(null)
   const submitting = useRef(false)
   const [unconfirmed, setUnconfirmed] = useState(false)
   const active = useRef(true)
@@ -227,11 +229,12 @@ function CheckoutContents() {
     setBusy('create')
     setError(null)
     try {
-      checkoutKey.current ??= createCheckoutIdempotencyKey()
+      checkoutKey.current ??= { key: createCheckoutIdempotencyKey(), salesSource: readSalesSource() }
       const order = await api.createCheckout(
         address(),
         quote.quoteId,
-        checkoutKey.current,
+        checkoutKey.current.key,
+        ...(checkoutKey.current.salesSource ? [checkoutKey.current.salesSource] as const : []),
       )
       setUnconfirmed(false)
       await reload().catch(() => undefined)

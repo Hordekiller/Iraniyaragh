@@ -8,6 +8,7 @@ import type {
   CheckoutAddress,
   CheckoutOrderLineSnapshot,
   CheckoutResponse,
+  SalesSource,
 } from "@iranyaragh/contracts";
 import { Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
@@ -52,7 +53,7 @@ export class CheckoutService {
 
   async createForUser(
     userId: string,
-    input: { address: CheckoutAddress; shippingQuoteId: string },
+    input: { address: CheckoutAddress; shippingQuoteId: string; salesSource?: SalesSource },
     idempotencyKey: string,
     requestId: string,
   ): Promise<CheckoutResponse> {
@@ -69,7 +70,7 @@ export class CheckoutService {
 
     const keyHash = hash(idempotencyKey);
     const fingerprint = hash(
-      JSON.stringify({ address, shippingQuoteId: input.shippingQuoteId }),
+      JSON.stringify({ address, shippingQuoteId: input.shippingQuoteId, ...(input.salesSource && { salesSource: input.salesSource }) }),
     );
 
     return withSerializableRetry({
@@ -218,6 +219,7 @@ export class CheckoutService {
                 number: orderNumber(now),
                 customerId: customer.id,
                 status: "DRAFT",
+                salesSource: input.salesSource ?? null,
                 subtotal,
                 discount,
                 shipping: shippingQuote.amount,

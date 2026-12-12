@@ -72,6 +72,13 @@ const debtor = object({
   refundObligation: money,
 });
 export const operationalOpenApi = {
+  salesSources: envelope(object({
+    items: array(object({
+      source: { type: 'string', enum: ['TOROB', 'EMALLS', 'ANDROID_APP'], nullable: true },
+      orderCount: { type: 'integer', minimum: 0 },
+      providerSettled: money,
+    }), 4),
+  })),
   options: envelope(
     object({ items: array(object({ id: text, label: text }), 25) }),
   ),

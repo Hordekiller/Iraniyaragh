@@ -14,6 +14,7 @@ import type {
   ReportGrain,
   OrderStatus,
   PaymentStatus,
+  SalesSourceReportRow,
 } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
 import { RedactedLogger } from '../../common/redacted-logger';
@@ -54,7 +55,7 @@ export function orderScope(query: {
   const product = query.productId
     ? Prisma.sql`AND EXISTS(SELECT 1 FROM "OrderItem" i JOIN "ProductVariant" v ON v.id=i."variantId" WHERE i."orderId"=o.id AND v."productId"=${query.productId})`
     : Prisma.empty;
-  return Prisma.sql`SELECT o.id,o.number,o."customerId",o.status,o."createdAt",o."grandTotal" FROM "Order" o WHERE true ${customer} ${status} ${product}`;
+  return Prisma.sql`SELECT o.id,o.number,o."customerId",o.status,o."createdAt",o."grandTotal",o."salesSource" FROM "Order" o WHERE true ${customer} ${status} ${product}`;
 }
 export function settlementCte() {
   return Prisma.sql`SELECT p.id,p."orderId",p.amount,p."gatewayEnvironment",MIN(t."createdAt") AS at FROM "Payment" p JOIN scope o ON o.id=p."orderId" JOIN "PaymentTransition" t ON t."paymentId"=p.id AND t."to"::text='PAID' WHERE p."referenceId" IS NOT NULL GROUP BY p.id`;
@@ -297,6 +298,22 @@ export class OperationalReportService {
       };
     });
   }
+  async salesSources(raw: Record<string, unknown>): Promise<SalesSourceReportRow[]> {
+    const query = reportRange(raw);
+    return this.snapshot(async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ source: SalesSourceReportRow['source']; orders: string; settled: string }>>(Prisma.sql`
+        WITH scope AS NOT MATERIALIZED (${orderScope(query.filters)}), settled AS (${settlementCte()})
+        SELECT o."salesSource"::text AS source, COUNT(DISTINCT o.id)::text AS orders,
+          SUM(s.amount)::text AS settled
+        FROM settled s JOIN scope o ON o.id = s."orderId"
+        WHERE s."gatewayEnvironment" = 'live' AND s.at >= ${query.from} AND s.at < ${query.toExclusive}
+        GROUP BY o."salesSource"
+        ORDER BY o."salesSource" NULLS LAST
+      `);
+      return rows.map(row => ({ source: row.source, orderCount: count(row.orders), providerSettled: money(row.settled) }));
+    });
+  }
+
   async orders(raw: Record<string, unknown>) {
     const query = reportRange(raw, true),
       generatedAt = new Date().toISOString();
