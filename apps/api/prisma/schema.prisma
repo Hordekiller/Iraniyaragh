@@ -2855,6 +2855,8 @@ enum PromotionKind {
   FIXED_CART
   FIXED_ITEM
   FREE_SHIPPING
+  TIERED_UNIT_PRICE
+  FIXED_BUNDLE_PRICE
 }
 
 enum PromotionMode {
@@ -2880,6 +2882,9 @@ enum PromotionRedemptionStatus {
 }
 
 model Promotion {
+  tradeOnly         Boolean               @default(false)
+  quantityTiers     Json                  @default("[]")
+  bundleComponents  Json                  @default("[]")
   id                String                @id @default(cuid())
   name              String                @db.VarChar(160)
   description       String?               @db.VarChar(500)

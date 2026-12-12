@@ -87,3 +87,38 @@ describe('promotion engine', () => {
     expect(normalizeCouponCode('SAVE-10')).toBe('SAVE10');
   });
 });
+
+describe('configured sales engine rules', () => {
+  it('applies the highest reached quantity tier to the entire matching SKU line', () => {
+    const tiered = promo({
+      kind: 'TIERED_UNIT_PRICE', percentBp: null,
+      targets: [{ type: 'VARIANT', targetId: 'v1', exclude: false }],
+      quantityTiers: [{ minimumQuantity: 2, unitPrice: '800' }, { minimumQuantity: 4, unitPrice: '600' }],
+    });
+    expect(evaluatePromotions({ lines: [line('v1', 1000, 1)], shipping: 0n, candidates: [tiered] }).itemDiscount).toBe(0n);
+    expect(evaluatePromotions({ lines: [line('v1', 1000, 3)], shipping: 0n, candidates: [tiered] }).itemDiscount).toBe(600n);
+    const result = evaluatePromotions({ lines: [line('v1', 1000, 5), line('v2', 1500, 5)], shipping: 0n, candidates: [tiered] });
+    expect(result.applied[0]?.allocations).toEqual([{ variantId: 'v1', amount: 2000n }]);
+    expect(evaluatePromotions({ lines: [line('v1', 500, 5)], shipping: 0n, candidates: [tiered] }).itemDiscount).toBe(0n);
+  });
+
+  it('charges the configured price for complete sets and excludes surplus quantities', () => {
+    const bundle = promo({
+      kind: 'FIXED_BUNDLE_PRICE', percentBp: null, amount: 1900n,
+      bundleComponents: [{ variantId: 'v1', quantity: 2 }, { variantId: 'v2', quantity: 1 }],
+    });
+    expect(evaluatePromotions({ lines: [line('v1', 1000, 5)], shipping: 0n, candidates: [bundle] }).itemDiscount).toBe(0n);
+    const basket = [line('v1', 1000, 5), line('v2', 500, 2), line('v3', 1000, 1)];
+    const result = evaluatePromotions({ lines: basket, shipping: 0n, candidates: [bundle] });
+    expect(result.applied[0]?.allocations).toEqual([{ variantId: 'v1', amount: 960n }, { variantId: 'v2', amount: 240n }]);
+    expect(evaluatePromotions({ lines: basket, shipping: 0n, candidates: [{ ...bundle, maxDiscount: 800n }] }).itemDiscount).toBe(800n);
+    expect(evaluatePromotions({ lines: basket, shipping: 0n, candidates: [{ ...bundle, amount: 2600n }] }).itemDiscount).toBe(0n);
+  });
+
+  it('waives shipping only when both the minimum and an included target match', () => {
+    const free = promo({ kind: 'FREE_SHIPPING', minOrder: 2000n, targets: [{ type: 'VARIANT', targetId: 'v2', exclude: false }] });
+    expect(evaluatePromotions({ lines: [line('v1', 1000, 5)], shipping: 700n, candidates: [free] }).totalDiscount).toBe(0n);
+    expect(evaluatePromotions({ lines: [line('v2', 500, 3)], shipping: 700n, candidates: [free] }).totalDiscount).toBe(0n);
+    expect(evaluatePromotions({ lines: [line('v2', 500, 4)], shipping: 700n, candidates: [free] }).shippingDiscount).toBe(700n);
+  });
+});

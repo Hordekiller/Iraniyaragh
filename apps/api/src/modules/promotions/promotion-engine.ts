@@ -3,7 +3,9 @@
  * percentages round half-up exactly once per promotion. No I/O: eligibility that
  * needs the database (dates, usage, customer) is resolved by the caller.
  */
-export type EngineKind = 'PERCENTAGE' | 'FIXED_CART' | 'FIXED_ITEM' | 'FREE_SHIPPING';
+import type { PromotionBundleComponent, PromotionKind, PromotionQuantityTier } from '@iranyaragh/contracts';
+
+export type EngineKind = PromotionKind;
 export type EngineTarget = { type: 'PRODUCT' | 'VARIANT' | 'CATEGORY' | 'BRAND'; targetId: string; exclude: boolean };
 
 export type EngineLine = {
@@ -29,6 +31,8 @@ export type EnginePromotion = {
   stackable: boolean;
   priority: number;
   targets: EngineTarget[];
+  quantityTiers?: PromotionQuantityTier[];
+  bundleComponents?: PromotionBundleComponent[];
 };
 
 export type LineAllocation = { variantId: string; amount: bigint };
@@ -90,6 +94,32 @@ function distribute(total: bigint, remaining: bigint[], eligible: number[]): big
 
 type State = { remaining: bigint[]; shipping: bigint };
 
+function bundleBase(promo: EnginePromotion, lines: EngineLine[], remaining: bigint[]) {
+  const components = promo.bundleComponents ?? [];
+  if (components.length < 2 || promo.amount === null) return { amount: 0n, portions: [] };
+  const byVariant = new Map(lines.map((line, index) => [line.variantId, index]));
+  const parts = components.map(component => ({ ...component, index: byVariant.get(component.variantId) }));
+  if (parts.some(part => part.index === undefined)) return { amount: 0n, portions: [] };
+
+  const bundles = Math.min(...parts.map(part => Math.floor(lines[part.index!]!.quantity / part.quantity)));
+  if (bundles === 0) return { amount: 0n, portions: [] };
+  const portions = remaining.map(() => 0n);
+  for (const part of parts) {
+    const index = part.index!;
+    portions[index] = remaining[index]! * BigInt(bundles * part.quantity) / BigInt(lines[index]!.quantity);
+  }
+  const total = portions.reduce((sum, value) => sum + value, 0n);
+  const target = promo.amount * BigInt(bundles);
+  return { amount: total > target ? total - target : 0n, portions };
+}
+
+function tierDiscount(promo: EnginePromotion, line: EngineLine, remaining: bigint): bigint {
+  const tier = promo.quantityTiers?.findLast(item => line.quantity >= item.minimumQuantity);
+  if (!tier) return 0n;
+  const tierTotal = BigInt(tier.unitPrice) * BigInt(line.quantity);
+  return remaining > tierTotal ? remaining - tierTotal : 0n;
+}
+
 function applyOne(
   promo: EnginePromotion,
   lines: EngineLine[],
@@ -99,6 +129,7 @@ function applyOne(
   if (promo.minOrder !== null && orderValue < promo.minOrder) return null;
   if (promo.maxOrder !== null && orderValue > promo.maxOrder) return null;
   const eligible = lines.map((l, i) => (lineEligible(l, promo.targets) ? i : -1)).filter((i) => i >= 0);
+  if (eligible.length === 0) return null;
   const alloc = lines.map(() => 0n);
   let item = 0n;
   let ship = 0n;
@@ -106,10 +137,17 @@ function applyOne(
   if (promo.kind === 'FREE_SHIPPING') {
     ship = state.shipping;
     if (promo.maxDiscount !== null) ship = min(ship, promo.maxDiscount);
-  } else if (promo.kind === 'FIXED_ITEM') {
+  } else if (promo.kind === 'FIXED_BUNDLE_PRICE') {
+    const bundle = bundleBase(promo, lines, state.remaining);
+    item = promo.maxDiscount === null ? bundle.amount : min(bundle.amount, promo.maxDiscount);
+    if (item > 0n) distribute(item, bundle.portions, eligible).forEach((value, index) => (alloc[index] = value));
+  } else if (promo.kind === 'FIXED_ITEM' || promo.kind === 'TIERED_UNIT_PRICE') {
     for (const i of eligible) {
-      let d = (promo.amount ?? 0n) * BigInt(lines[i]!.quantity);
-      d = min(d, state.remaining[i]!);
+      const line = lines[i]!;
+      const remainder = state.remaining[i]!;
+      const d = promo.kind === 'TIERED_UNIT_PRICE'
+        ? tierDiscount(promo, line, remainder)
+        : min((promo.amount ?? 0n) * BigInt(line.quantity), remainder);
       alloc[i] = d;
       item += d;
     }

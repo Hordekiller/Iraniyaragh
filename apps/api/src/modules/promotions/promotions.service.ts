@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import type { CartPromotionView, CouponErrorCode } from '@iranyaragh/contracts';
+import type { CartPromotionView, CouponErrorCode, PromotionBundleComponent, PromotionQuantityTier } from '@iranyaragh/contracts';
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
 import {
@@ -61,6 +61,8 @@ const toEngine = (p: PromotionRow, couponId: string | null): EnginePromotion => 
   maxOrder: p.maxOrder,
   stackable: p.stackable,
   priority: p.priority,
+  quantityTiers: p.quantityTiers as PromotionQuantityTier[],
+  bundleComponents: p.bundleComponents as PromotionBundleComponent[],
   targets: p.targets.map((t) => ({ type: t.type, targetId: t.targetId, exclude: t.exclude })),
 });
 
@@ -107,13 +109,23 @@ export class PromotionsService {
       include: promotionInclude,
     });
 
+    let approvedTrade: Promise<boolean> | undefined;
+    const tradeEligible = (promotion: PromotionRow) => {
+      if (!promotion.tradeOnly) return true;
+      approvedTrade ??= db.customerTradeAccount.findFirst({
+        where: { customerId: input.customerId, status: 'APPROVED', customer: { status: 'ACTIVE' } },
+        select: { customerId: true },
+      }).then(Boolean);
+      return approvedTrade;
+    };
     const candidates: EnginePromotion[] = [];
     for (const p of autos) {
-      if (await this.usable(db, p, input.customerId, input.excludeOrderId)) candidates.push(toEngine(p, null));
+      if (await tradeEligible(p) && await this.usable(db, p, input.customerId, input.excludeOrderId)) candidates.push(toEngine(p, null));
     }
 
     let couponCode: string | null = null;
     let couponError: PricingOutcome['couponError'] = null;
+    let deferredCoupon = false;
     if (input.couponCode) {
       const code = normalizeCouponCode(input.couponCode);
       couponCode = code;
@@ -129,7 +141,7 @@ export class PromotionsService {
         if (p.endsAt && p.endsAt <= input.now) throw new CouponRejection('COUPON_EXPIRED');
         if (
           (coupon.customerId && coupon.customerId !== input.customerId) ||
-          (p.customerId && p.customerId !== input.customerId)
+          (p.customerId && p.customerId !== input.customerId) || !(await tradeEligible(p))
         ) {
           throw new CouponRejection('COUPON_NOT_ELIGIBLE');
         }
@@ -146,10 +158,12 @@ export class PromotionsService {
         if (p.firstPurchaseOnly && !(await this.isFirstPurchase(db, input.customerId, input.excludeOrderId))) {
           throw new CouponRejection('COUPON_NOT_ELIGIBLE');
         }
-        const probe = evaluatePromotions({ lines, shipping: input.shipping, candidates: [toEngine(p, coupon.id)] });
-        const deferred = input.shippingKnown === false && p.kind === 'FREE_SHIPPING';
-        if (probe.totalDiscount === 0n && !deferred) throw new CouponRejection('COUPON_NOT_APPLICABLE');
-        candidates.push(toEngine(p, coupon.id));
+        const candidate = toEngine(p, coupon.id);
+        const mayDefer = input.shippingKnown === false && p.kind === 'FREE_SHIPPING';
+        const probe = evaluatePromotions({ lines, shipping: mayDefer ? 1n : input.shipping, candidates: [candidate] });
+        if (probe.totalDiscount === 0n) throw new CouponRejection('COUPON_NOT_APPLICABLE');
+        deferredCoupon = mayDefer;
+        candidates.push(candidate);
       } catch (error) {
         if (!(error instanceof CouponRejection)) throw error;
         couponError = { code: error.code, message: error.message };
@@ -158,7 +172,6 @@ export class PromotionsService {
 
     const result = evaluatePromotions({ lines, shipping: input.shipping, candidates });
     // A valid coupon that loses to a better exclusive promotion is not applied.
-    const deferredCoupon = input.shippingKnown === false && result.applied.length === 0 && candidates.some((c) => c.couponId && c.kind === 'FREE_SHIPPING');
     if (couponCode && !couponError && !deferredCoupon && !result.applied.some((a) => a.couponId)) {
       couponError = { code: 'COUPON_NOT_APPLICABLE', message: COUPON_MESSAGES.COUPON_NOT_APPLICABLE };
     }
@@ -221,6 +234,9 @@ export class PromotionsService {
             percentBp: promotion.percentBp,
             amount: promotion.amount?.toString() ?? null,
             maxDiscount: promotion.maxDiscount?.toString() ?? null,
+            tradeOnly: promotion.tradeOnly,
+            quantityTiers: promotion.quantityTiers,
+            bundleComponents: promotion.bundleComponents,
             promotionVersion: promotion.version,
             itemDiscount: a.itemDiscount.toString(),
             shippingDiscount: a.shippingDiscount.toString(),
