@@ -62,7 +62,8 @@ describe('GlobalSearch', () => {
     expect(screen.getByRole('button', { name: /تنظیمات فاکتور/ })).toBeEnabled();
 
     expect(screen.getByRole('button', { name: /پرداخت‌ها/ })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /مشتریان/ })).toBeEnabled();
+    expect(screen.getByText('مشتریان', { exact: true }).closest('[role="button"]')).toBeEnabled();
+    expect(screen.getByText('باشگاه مشتریان', { exact: true }).closest('[role="button"]')).toBeEnabled();
     // The protected operational reports page is now registered in navigation.
     expect(screen.getByRole('button', { name: /گزارش‌های عملیاتی/ })).toBeEnabled();
   });
