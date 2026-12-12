@@ -9,9 +9,7 @@ export function cartIdempotencyHeader() {
   } as const;
 }
 
-export function normalizeCartIdempotencyKey(
-  value: string | undefined,
-): string {
+export function normalizeCartIdempotencyKey(value: string | undefined): string {
   const key = value?.trim();
   if (!key || key.length > 128 || hasControlCharacter(key)) {
     throw new BadRequestException({
@@ -23,18 +21,25 @@ export function normalizeCartIdempotencyKey(
 }
 
 export function normalizeCartVariantId(value: string): string {
-  const variantId = value.trim();
-  if (
-    !variantId ||
-    variantId.length > 191 ||
-    hasControlCharacter(variantId)
-  ) {
+  return normalizeCartResourceId(value, 'variantId');
+}
+
+export function normalizeCartOrderId(value: string): string {
+  return normalizeCartResourceId(value, 'orderId');
+}
+
+function normalizeCartResourceId(
+  value: string,
+  name: 'variantId' | 'orderId',
+): string {
+  const id = value.trim();
+  if (!id || id.length > 191 || hasControlCharacter(id)) {
     throw new BadRequestException({
       code: 'INVALID_REQUEST',
-      message: 'A valid variantId is required.',
+      message: `A valid ${name} is required.`,
     });
   }
-  return variantId;
+  return id;
 }
 
 function hasControlCharacter(value: string): boolean {

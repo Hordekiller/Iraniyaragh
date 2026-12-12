@@ -3,7 +3,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 import { AuthProvider } from '../state/AuthProvider'
 import { OrderProvider } from '../state/OrderProvider'
-import { ORDER, commerceStub, signedInStore, testAuthProps, testAuthContext } from '../test/commerce'
+import { CartProvider } from '../state/CartProvider'
+import { CART, ORDER, commerceStub, signedInStore, testAuthProps, testAuthContext } from '../test/commerce'
 import { OrderDetailPage } from './OrderDetailPage'
 import { AuthContext, type AuthContextValue } from '../state/auth-context'
 import type { CommerceApi } from '../services/commerce/types'
@@ -145,4 +146,26 @@ it('links a paid order to its own published invoice and stays silent when there 
   await waitFor(() => expect(failing).toHaveBeenCalled())
   expect(screen.queryByRole('link', { name: 'مشاهده و دریافت فاکتور' })).not.toBeInTheDocument()
   expect(screen.queryByText('private transport')).not.toBeInTheDocument()
+})
+
+it('retries an uncertain reorder with the same key and links to the cart after confirmation', async () => {
+  const reorder = vi.fn().mockRejectedValueOnce(new Error('lost response')).mockResolvedValueOnce(CART)
+  const api = commerceStub({ getOrder: async () => ({ ...ORDER, status: 'PAID' }), reorder })
+  render(<MemoryRouter initialEntries={['/orders/order-1']}>
+    <AuthContext.Provider value={testAuthContext()}>
+      <CartProvider api={api}>
+        <OrderProvider api={api}>
+          <Routes><Route path="/orders/:id" element={<OrderDetailPage />} /></Routes>
+        </OrderProvider>
+      </CartProvider>
+    </AuthContext.Provider>
+  </MemoryRouter>)
+  const add = await screen.findByRole('button', { name: 'افزودن دوباره به سبد' })
+  await waitFor(() => expect(add).toBeEnabled())
+  fireEvent.click(add)
+  await screen.findByRole('alert')
+  expect(screen.queryByText('اقلام به سبد خرید اضافه شدند.')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'افزودن دوباره به سبد' }))
+  expect(await screen.findByRole('link', { name: 'مشاهده سبد خرید' })).toHaveAttribute('href', '/cart')
+  expect(reorder.mock.calls).toEqual([[ORDER.id, expect.stringMatching(/^cart-reorder-/)], reorder.mock.calls[0]])
 })

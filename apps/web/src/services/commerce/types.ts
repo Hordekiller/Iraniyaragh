@@ -35,6 +35,7 @@ export interface CommerceApi {
     variantId: string,
     idempotencyKey: string,
   ): Promise<CartView>
+  reorder(orderId: string, idempotencyKey: string): Promise<CartView>
   mergeGuestCart(idempotencyKey: string): Promise<CartMergeResult>
   /** Server validates eligibility; rejects with a precise COUPON_* error code. */
   applyCoupon(code: string): Promise<CartView>

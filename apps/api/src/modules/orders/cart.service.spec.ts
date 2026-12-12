@@ -34,6 +34,7 @@ const future = new Date('2099-01-01T00:00:00.000Z');
 
 function setup() {
   const tx = {
+    order: { findFirst: vi.fn() },
     cartMutation: {
       findMany: vi.fn().mockResolvedValue([]),
       findUnique: vi.fn().mockResolvedValue(null),
@@ -41,7 +42,7 @@ function setup() {
       delete: vi.fn(),
       deleteMany: vi.fn(),
     },
-    productVariant: { findFirst: vi.fn().mockResolvedValue(variant) },
+    productVariant: { findFirst: vi.fn().mockResolvedValue(variant), findMany: vi.fn() },
     cart: {
       upsert: vi.fn().mockResolvedValue({ id: persistedCart.id }),
       update: vi.fn(),
@@ -78,6 +79,37 @@ function fingerprint(scope: string, payload: Record<string, unknown>): string {
 }
 
 describe('CartService', () => {
+  it('reads only owned regular orders and rejects a missing or unfinished source', async () => {
+    const { service, tx } = setup();
+    tx.order.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      status: 'PENDING_PAYMENT', items: [{ variantId: variant.id, quantity: 2 }],
+    });
+    await expect(service.reorderForUser('user-1', 'order-1', 'reorder-key'))
+      .rejects.toMatchObject({ response: { code: 'ORDER_NOT_FOUND' } });
+    await expect(service.reorderForUser('user-1', 'order-1', 'reorder-key'))
+      .rejects.toMatchObject({ response: { code: 'ORDER_STATE_CONFLICT' } });
+    expect(tx.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'order-1', customerId: 'customer-1', customDoorOrder: null },
+    }));
+    expect(tx.cartItem.upsert).not.toHaveBeenCalled();
+  });
+
+  it('writes one combined line for historical quantities of the same live SKU', async () => {
+    const { service, tx } = setup();
+    tx.order.findFirst.mockResolvedValue({ status: 'PAID', items: [
+      { variantId: variant.id, quantity: 1 }, { variantId: variant.id, quantity: 2 },
+    ] });
+    tx.productVariant.findMany.mockResolvedValue([variant]);
+    tx.cart.upsert.mockResolvedValue({ id: persistedCart.id, items: [{ variantId: variant.id, quantity: 1 }] });
+    await service.reorderForUser('user-1', 'order-1', 'reorder-key');
+    expect(tx.cartItem.upsert).toHaveBeenCalledOnce();
+    expect(tx.cartItem.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { quantity: 4 } }));
+    tx.productVariant.findMany.mockResolvedValueOnce([]);
+    await expect(service.reorderForUser('user-1', 'order-1', 'updated-key'))
+      .rejects.toMatchObject({ response: { code: 'SKU_NOT_FOUND' } });
+    expect(tx.cartItem.upsert).toHaveBeenCalledOnce();
+  });
+
   it('returns a server-priced persisted cart without writing', async () => {
     const { service, prisma } = setup();
 

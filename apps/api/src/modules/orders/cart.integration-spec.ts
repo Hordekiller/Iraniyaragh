@@ -17,6 +17,9 @@ describe.sequential('CartService database integration', () => {
   const runId = randomUUID().replaceAll('-', '').slice(0, 20);
   const userId = `cart_user_${runId}`;
   const customerId = `cart_customer_${runId}`;
+  const reorderSourceId = `cart_reorder_source_${runId}`;
+  const warehouseId = `cart_reorder_warehouse_${runId}`;
+  const locationId = `cart_reorder_location_${runId}`;
   const productId = `cart_product_${runId}`;
   const variantIds = Array.from(
     { length: 102 },
@@ -93,6 +96,8 @@ describe.sequential('CartService database integration', () => {
   afterAll(async () => {
     if (!connected) return;
     await resetCartState();
+    await prisma.order.deleteMany({ where: { id: reorderSourceId } });
+    await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
     await prisma.productVariant.deleteMany({ where: { productId } });
     await prisma.product.deleteMany({ where: { id: productId } });
     await prisma.customer.deleteMany({ where: { id: customerId } });
@@ -136,6 +141,67 @@ describe.sequential('CartService database integration', () => {
       scope: 'cart.add:/api/v1/cart/lines',
     });
     expect(storedCart.mutations[0].keyHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('reorders owned lines once under concurrent retries and rolls back an unavailable order', async () => {
+    await prisma.warehouse.create({
+      data: {
+        id: warehouseId,
+        code: warehouseId,
+        name: 'Test reorder warehouse',
+        locations: { create: { id: locationId, code: 'REORDER', name: 'Test location' } },
+      },
+    });
+    await prisma.inventoryBalance.createMany({
+      data: variantIds.slice(0, 2).map(variantId => ({
+        warehouseId, locationId, variantId, onHand: 10, available: 10,
+      })),
+    });
+    await prisma.order.create({
+      data: {
+        id: reorderSourceId,
+        number: reorderSourceId,
+        customerId,
+        status: 'PAID',
+        subtotal: 400n,
+        grandTotal: 400n,
+        addressSnapshot: {},
+        shippingMethod: 'test',
+        shippingMethodTitle: 'Test shipping',
+        shippingPolicyRevision: 'test',
+        pricePolicyRevision: 'test',
+        reservationExpiresAt: new Date(),
+        items: { create: variantIds.slice(0, 2).map((variantId, ordinal) => ({
+          sku: `source-${ordinal}`, title: 'Test item', productTitle: 'Test product',
+          variantId, ordinal, quantity: 2, unitPrice: 100n, total: 200n,
+        })) },
+      },
+    });
+    await seedCart([{ variantId: variantIds[0], quantity: 1 }]);
+    const idempotencyKey = `reorder-${runId}`;
+    const [first, retry] = await Promise.all([
+      cart.reorderForUser(userId, reorderSourceId, idempotencyKey),
+      cart.reorderForUser(userId, reorderSourceId, idempotencyKey),
+    ]);
+    expect(retry).toEqual(first);
+    expect(first.data.cart.lines).toEqual(expect.arrayContaining([
+      expect.objectContaining({ variantId: variantIds[0], quantity: 3, unitPrice: { amount: '10000000', currency: 'IRR' } }),
+      expect.objectContaining({ variantId: variantIds[1], quantity: 2, unitPrice: { amount: '10000001', currency: 'IRR' } }),
+    ]));
+    await expect(cart.reorderForUser(userId, 'different-order', idempotencyKey))
+      .rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_CONFLICT' } });
+    await expect(cart.reorderForUser(userId, 'different-order', `missing-${runId}`))
+      .rejects.toMatchObject({ response: { code: 'ORDER_NOT_FOUND' } });
+    await prisma.inventoryBalance.updateMany({
+      where: { locationId, variantId: variantIds[1] }, data: { onHand: 3, available: 3 },
+    });
+    await expect(cart.reorderForUser(userId, reorderSourceId, `short-${runId}`))
+      .rejects.toMatchObject({ response: { code: 'INSUFFICIENT_STOCK' } });
+    const afterFailure = await cart.getForUser(userId);
+    expect(afterFailure.data.cart.version).toBe(first.data.cart.version);
+    expect(afterFailure.data.cart.lines.map(line => line.quantity)).toEqual([3, 2]);
+    await expect(prisma.order.findUniqueOrThrow({ where: { id: reorderSourceId }, select: { status: true, grandTotal: true } }))
+      .resolves.toEqual({ status: 'PAID', grandTotal: 400n });
   });
 
   it('does not lose concurrent additions with distinct keys', async () => {
