@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { CatalogModule } from '../catalog/catalog.module';
+import { CustomerProjectsController } from './customer-projects.controller';
+import { CustomerProjectsService } from './customer-projects.service';
 import { PromotionsModule } from '../promotions/promotions.module';
 import { CartCouponController } from './cart-coupon.controller';
 import { CartCouponService } from './cart-coupon.service';
@@ -35,7 +38,7 @@ import { ShippingSettingsController } from './shipping-settings.controller';
 import { ShippingSettingsService } from './shipping-settings.service';
 
 @Module({
-  imports: [AuditModule, AuthModule, InventoryModule, PromotionsModule],
+  imports: [AuditModule, AuthModule, CatalogModule, InventoryModule, PromotionsModule],
   controllers: [
     // Static staff sub-routes (`orders/admin/options`) must be registered before
     // the parametric `orders/admin/:id` route in OrderReadController, otherwise
@@ -49,6 +52,7 @@ import { ShippingSettingsService } from './shipping-settings.service';
     ShipmentDeliveryController,
     ShipmentReadController,
     CartController,
+    CustomerProjectsController,
     CartCouponController,
     CartMergeController,
     GuestCartController,
@@ -57,6 +61,7 @@ import { ShippingSettingsService } from './shipping-settings.service';
   ],
   providers: [
     CartService,
+    CustomerProjectsService,
     CartCouponService,
     GuestCartService,
     GuestCartHttpService,

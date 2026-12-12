@@ -177,6 +177,12 @@ export const PAGE_GUIDES: readonly PageGuide[] = [
     ],
     next: { to: ROUTES.categories, label: 'دسته‌بندی کالاها' },
   },
+  {
+    id: 'project-lists', match: /^\/account\/projects$/u,
+    title: 'لیست خرید پروژه‌ها',
+    summary: 'اقلام سبد را با نام پروژه ذخیره کنید. بعداً می‌توانید تعدادها را ویرایش کنید یا اقلام را به سبد برگردانید.',
+    items: [cartItem, accountItem],
+  },
 ]
 
 const FALLBACK: PageGuide = { id: 'generic', match: /./u, title: 'این صفحه', summary: 'برای راهنمای کامل مراحل خرید، مرکز راهنما را ببینید.', items: [searchItem, cartItem, accountItem] }

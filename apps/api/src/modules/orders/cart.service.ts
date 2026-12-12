@@ -118,85 +118,115 @@ export class CartService {
         }
         if (order.items.length > MAX_CART_LINES) throw cartLineLimitExceeded();
 
-        const quantities = new Map<string, number>();
-        for (const item of order.items) {
-          quantities.set(
-            item.variantId,
-            (quantities.get(item.variantId) ?? 0) + item.quantity,
-          );
-        }
-        const variants = await tx.productVariant.findMany({
-          where: {
-            id: { in: [...quantities.keys()] },
-            isActive: true,
-            status: 'ACTIVE',
-            product: { status: 'ACTIVE' },
-          },
-          select: {
-            id: true,
-            inventory: {
-              where: {
-                warehouse: { isActive: true },
-                location: { isActive: true },
-              },
-              select: { available: true },
-            },
-          },
-        });
-        if (variants.length !== quantities.size) {
-          throw new NotFoundException({
-            code: 'SKU_NOT_FOUND',
-            message: 'An order item is no longer sold.',
-          });
-        }
-
-        const cart = await tx.cart.upsert({
-          where: { customerId: customer.id },
-          create: { customerId: customer.id },
-          update: {},
-          include: { items: { select: { variantId: true, quantity: true } } },
-        });
-        const current = new Map(
-          cart.items.map((item) => [item.variantId, item.quantity]),
-        );
-        if (
-          new Set([...current.keys(), ...quantities.keys()]).size >
-          MAX_CART_LINES
-        )
-          throw cartLineLimitExceeded();
-
-        const lines = variants.map((variant) => {
-          const quantity =
-            (quantities.get(variant.id) ?? 0) + (current.get(variant.id) ?? 0);
-          validateCartQuantity(quantity);
-          const available = variant.inventory.reduce(
-            (total, balance) => total + balance.available,
-            0,
-          );
-          if (quantity > available) {
-            throw new UnprocessableEntityException({
-              code: 'INSUFFICIENT_STOCK',
-              message:
-                'Current stock cannot cover the requested reorder quantity.',
-            });
-          }
-          return { variantId: variant.id, quantity };
-        });
-
-        for (const { variantId, quantity } of lines) {
-          await tx.cartItem.upsert({
-            where: { cartId_variantId: { cartId: cart.id, variantId } },
-            create: { cartId: cart.id, variantId, quantity },
-            update: { quantity },
-          });
-        }
-        await tx.cart.update({
-          where: { id: cart.id },
-          data: { version: { increment: 1 } },
-        });
-        return this.persistedCartResult(tx, cart.id, now);
+        return this.addSavedItems(tx, customer.id, order.items, now);
       },
     );
+  }
+
+  async addProjectForUser(userId: string, projectId: string, expectedVersion: number, key: string): Promise<CartResponse> {
+    const customer = await this.customer(userId);
+    return this.runMutation(
+      customer.id,
+      CUSTOMER_CART_SCOPES.addProject,
+      normalizeCartMutationKey(key),
+      { projectId, expectedVersion },
+      async (tx, now) => {
+        const project = await tx.customerProjectList.findFirst({
+          where: { id: projectId, customerId: customer.id, customer: { status: 'ACTIVE' } },
+          select: { version: true, items: { select: { variantId: true, quantity: true }, take: MAX_CART_LINES + 1 } },
+        });
+        if (!project) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project list not found.' });
+        if (project.version !== expectedVersion) throw new ConflictException({ code: 'STALE_VERSION', message: 'Refresh the updated project list.' });
+        if (!project.items.length) throw new UnprocessableEntityException({ code: 'CART_EMPTY', message: 'Project list is empty.' });
+        if (project.items.length > MAX_CART_LINES) throw cartLineLimitExceeded();
+        return this.addSavedItems(tx, customer.id, project.items, now);
+      },
+    );
+  }
+
+  private async addSavedItems(
+    tx: Prisma.TransactionClient,
+    customerId: string,
+    items: Array<{ variantId: string; quantity: number }>,
+    now: Date,
+  ): Promise<CartMutationResult> {
+    const quantities = new Map<string, number>();
+    for (const item of items) {
+      quantities.set(
+        item.variantId,
+        (quantities.get(item.variantId) ?? 0) + item.quantity,
+      );
+    }
+    const variants = await tx.productVariant.findMany({
+      where: {
+        id: { in: [...quantities.keys()] },
+        isActive: true,
+        status: 'ACTIVE',
+        product: { status: 'ACTIVE' },
+      },
+      select: {
+        id: true,
+        inventory: {
+          where: {
+            warehouse: { isActive: true },
+            location: { isActive: true },
+          },
+          select: { available: true },
+        },
+      },
+    });
+    if (variants.length !== quantities.size) {
+      throw new NotFoundException({
+        code: 'SKU_NOT_FOUND',
+        message: 'A saved item is no longer sold.',
+      });
+    }
+
+    const cart = await tx.cart.upsert({
+      where: { customerId },
+      create: { customerId },
+      update: {},
+      include: { items: { select: { variantId: true, quantity: true } } },
+    });
+    const current = new Map(
+      cart.items.map((item) => [item.variantId, item.quantity]),
+    );
+    if (
+      new Set([...current.keys(), ...quantities.keys()]).size >
+      MAX_CART_LINES
+    )
+      throw cartLineLimitExceeded();
+
+    const lines = variants.map((variant) => {
+      const quantity =
+        (quantities.get(variant.id) ?? 0) + (current.get(variant.id) ?? 0);
+      validateCartQuantity(quantity);
+      const available = variant.inventory.reduce(
+        (total, balance) => total + balance.available,
+        0,
+      );
+      if (quantity > available) {
+        throw new UnprocessableEntityException({
+          code: 'INSUFFICIENT_STOCK',
+          message:
+            'Current stock cannot cover the requested quantity.',
+        });
+      }
+      return { variantId: variant.id, quantity };
+    });
+
+    for (const { variantId, quantity } of lines) {
+      await tx.cartItem.upsert({
+        where: { cartId_variantId: { cartId: cart.id, variantId } },
+        create: { cartId: cart.id, variantId, quantity },
+        update: { quantity },
+      });
+    }
+    await tx.cart.update({
+      where: { id: cart.id },
+      data: { version: { increment: 1 } },
+    });
+    return this.persistedCartResult(tx, cart.id, now);
   }
 
   async removeForUser(
