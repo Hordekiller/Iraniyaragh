@@ -251,6 +251,36 @@ describe.sequential(
           .items[0].notDue.amount,
       ).toBe('9007199254740993');
     });
+    it('reports only live verification evidence by reported source, preserving unknowns', async () => {
+      const paymentIds: string[] = [];
+      const at = new Date(query.from);
+      async function settlement(channel: 'TOROB' | 'EMALLS' | null, environment: string, verified: boolean) {
+        const row = await order(500n, query.from);
+        await prisma.order.update({ where: { id: row.id }, data: { salesSource: channel } });
+        const payment = await prisma.payment.create({ data: {
+          orderId: row.id, provider: 'isolated-fixture', amount: 500n, status: verified ? 'PAID' : 'PENDING',
+          gatewayEnvironment: environment, idempotencyKey: `test-payment-${row.id}`, idempotencyFingerprint: 'a'.repeat(64),
+          referenceId: verified ? `test-reference-${row.id}` : null,
+        } });
+        paymentIds.push(payment.id);
+        if (verified) await prisma.paymentTransition.create({
+          data: { paymentId: payment.id, from: 'PENDING', to: 'PAID', createdAt: at },
+        });
+      }
+      try {
+        await settlement('TOROB', 'live', true);
+        await settlement('EMALLS', 'sandbox', true);
+        await settlement('EMALLS', 'live', false);
+        await settlement(null, 'live', true);
+        expect(await service.salesSources({ ...query, customerId })).toEqual([
+          { source: 'TOROB', orderCount: 1, providerSettled: { amount: '500', currency: 'IRR' } },
+          { source: null, orderCount: 1, providerSettled: { amount: '500', currency: 'IRR' } },
+        ]);
+      } finally {
+        await prisma.paymentTransition.deleteMany({ where: { paymentId: { in: paymentIds } } });
+        await prisma.payment.deleteMany({ where: { id: { in: paymentIds } } });
+      }
+    });
     it('uses the same original ledger after service restart and bounded customer-isolated pages', async () => {
       const original = await service.debtors({
         asOf: '2026-01-02T00:00:00Z',

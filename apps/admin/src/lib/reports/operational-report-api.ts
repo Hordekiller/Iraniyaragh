@@ -1,5 +1,6 @@
 import type {
   OperationalReportQuery,
+  SalesSourcesReportResponse,
   OperationalReportResponse,
   ReportOrdersResponse,
   DebtorsReportResponse,
@@ -61,4 +62,10 @@ export async function readReportOptions(
       { token: getAccessToken(), signal },
     )
   ).data.items;
+}
+
+export async function readSalesSources(query: OperationalReportQuery, signal: AbortSignal) {
+  return (await apiFetch<SalesSourcesReportResponse['data']>(
+    `${root}/sales-sources?${params(query)}`, { token: getAccessToken(), signal },
+  )).data.items;
 }

@@ -1381,7 +1381,14 @@ model GuestCartMutation {
   @@index([expiresAt])
 }
 
+enum SalesSource {
+  TOROB
+  EMALLS
+  ANDROID_APP
+}
+
 model Order {
+  salesSource                SalesSource?
   returns                    OrderReturn[]
   customDoorOrder            DoorOrder?
   promotionRedemptions       PromotionRedemption[]

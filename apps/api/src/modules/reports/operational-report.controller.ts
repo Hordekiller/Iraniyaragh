@@ -98,6 +98,15 @@ export class OperationalReportController {
       });
     return { data: await this.service.options(parsed.kind, parsed.search) };
   }
+  @Get('sales-sources')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ schema: operationalOpenApi.salesSources })
+  @rangeQueries()
+  @ApiOperation({ summary: 'Report verified live settlements by reported checkout source' })
+  async salesSources(@Query() query: Record<string, unknown>) {
+    reportRange(query);
+    return { data: { items: await this.service.salesSources(query) } };
+  }
   @Get('orders')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ schema: operationalOpenApi.orders })

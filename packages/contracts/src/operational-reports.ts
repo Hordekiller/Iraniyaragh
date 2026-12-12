@@ -100,3 +100,12 @@ export type DebtorsReportResponse = ApiSuccess<{
   offset: number;
   limit: number;
 }>;
+
+/** Optional client-reported acquisition source; never used as a payment or identity signal. */
+export type SalesSource = 'TOROB' | 'EMALLS' | 'ANDROID_APP';
+export type SalesSourceReportRow = {
+  source: SalesSource | null;
+  orderCount: number;
+  providerSettled: Money;
+};
+export type SalesSourcesReportResponse = ApiSuccess<{ items: SalesSourceReportRow[] }>;
