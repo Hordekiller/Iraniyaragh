@@ -51071,6 +51071,436 @@
         ]
       }
     },
+    "/notifications/commerce": {
+      "get": {
+        "operationId": "CommerceAlertsController_preferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "preferences"
+                      ],
+                      "properties": {
+                        "preferences": {
+                          "type": "object",
+                          "required": [
+                            "enabled",
+                            "cart",
+                            "watches"
+                          ],
+                          "properties": {
+                            "enabled": {
+                              "type": "object",
+                              "required": [
+                                "stock",
+                                "price",
+                                "cart"
+                              ],
+                              "properties": {
+                                "stock": {
+                                  "type": "boolean"
+                                },
+                                "price": {
+                                  "type": "boolean"
+                                },
+                                "cart": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "cart": {
+                              "type": "boolean"
+                            },
+                            "watches": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "variantId",
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "variantId": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "STOCK",
+                                      "PRICE"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "commerce-alerts"
+        ]
+      }
+    },
+    "/notifications/commerce/cart": {
+      "put": {
+        "operationId": "CommerceAlertsController_cart",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "preferences"
+                      ],
+                      "properties": {
+                        "preferences": {
+                          "type": "object",
+                          "required": [
+                            "enabled",
+                            "cart",
+                            "watches"
+                          ],
+                          "properties": {
+                            "enabled": {
+                              "type": "object",
+                              "required": [
+                                "stock",
+                                "price",
+                                "cart"
+                              ],
+                              "properties": {
+                                "stock": {
+                                  "type": "boolean"
+                                },
+                                "price": {
+                                  "type": "boolean"
+                                },
+                                "cart": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "cart": {
+                              "type": "boolean"
+                            },
+                            "watches": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "variantId",
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "variantId": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "STOCK",
+                                      "PRICE"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "commerce-alerts"
+        ]
+      }
+    },
+    "/notifications/commerce/watch/{variantId}": {
+      "put": {
+        "operationId": "CommerceAlertsController_watch",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "preferences"
+                      ],
+                      "properties": {
+                        "preferences": {
+                          "type": "object",
+                          "required": [
+                            "enabled",
+                            "cart",
+                            "watches"
+                          ],
+                          "properties": {
+                            "enabled": {
+                              "type": "object",
+                              "required": [
+                                "stock",
+                                "price",
+                                "cart"
+                              ],
+                              "properties": {
+                                "stock": {
+                                  "type": "boolean"
+                                },
+                                "price": {
+                                  "type": "boolean"
+                                },
+                                "cart": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "cart": {
+                              "type": "boolean"
+                            },
+                            "watches": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "variantId",
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "variantId": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "STOCK",
+                                      "PRICE"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "commerce-alerts"
+        ]
+      }
+    },
+    "/notifications/commerce/admin": {
+      "get": {
+        "operationId": "CommerceAlertsController_readSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "settings"
+                      ],
+                      "properties": {
+                        "settings": {
+                          "type": "object",
+                          "required": [
+                            "version",
+                            "stockEnabled",
+                            "priceEnabled",
+                            "cartDelayMinutes"
+                          ],
+                          "properties": {
+                            "version": {
+                              "type": "integer"
+                            },
+                            "stockEnabled": {
+                              "type": "boolean"
+                            },
+                            "priceEnabled": {
+                              "type": "boolean"
+                            },
+                            "cartDelayMinutes": {
+                              "type": "integer",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "commerce-alerts"
+        ]
+      },
+      "put": {
+        "operationId": "CommerceAlertsController_writeSettings",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "settings"
+                      ],
+                      "properties": {
+                        "settings": {
+                          "type": "object",
+                          "required": [
+                            "version",
+                            "stockEnabled",
+                            "priceEnabled",
+                            "cartDelayMinutes"
+                          ],
+                          "properties": {
+                            "version": {
+                              "type": "integer"
+                            },
+                            "stockEnabled": {
+                              "type": "boolean"
+                            },
+                            "priceEnabled": {
+                              "type": "boolean"
+                            },
+                            "cartDelayMinutes": {
+                              "type": "integer",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "commerce-alerts"
+        ]
+      }
+    },
     "/notifications/admin/sms-settings": {
       "get": {
         "operationId": "NotificationsAdminController_getSettings",
