@@ -237,6 +237,7 @@ enum StocktakeScopeType {
 }
 
 model User {
+  campaignConsent InboxCampaignConsent?
   commerceAlertPreference CommerceAlertPreference?
   commerceWatches CommerceWatch[]
   wishlist WishlistItem[]
@@ -3396,4 +3397,25 @@ model SearchDailyMetric {
   zeroResults Int @default(0)
   clicks Int @default(0)
   @@id([day, query])
+}
+
+model InboxCampaignConsent {
+  userId     String @id
+  optedInAt  DateTime?
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model InboxCampaign {
+  id              String @id @default(cuid())
+  title           String @db.VarChar(160)
+  body            String @db.VarChar(400)
+  startsAt        DateTime
+  endsAt          DateTime
+  createdAt       DateTime @default(now())
+  version         Int @default(1)
+  cancelledAt     DateTime?
+  completedAt     DateTime?
+  lastUserId      String?
+  delivered       Int @default(0)
+  @@index([cancelledAt, completedAt, startsAt, id])
 }
