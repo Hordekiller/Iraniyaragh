@@ -61957,6 +61957,440 @@
           "reports"
         ]
       }
+    },
+    "/settings/admin/loyalty": {
+      "get": {
+        "operationId": "LoyaltyAdminController_policy",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "policy": {
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "purchaseUnitIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]{0,18}$",
+                              "nullable": true
+                            },
+                            "referralBonus": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "nullable": true
+                            },
+                            "referralFloorIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]{0,18}$",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "purchaseUnitIrr",
+                            "referralBonus",
+                            "referralFloorIrr"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "policy"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "loyalty"
+        ]
+      },
+      "put": {
+        "operationId": "LoyaltyAdminController_update",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "purchaseUnitIrr": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,18}$",
+                    "nullable": true
+                  },
+                  "referralBonus": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "nullable": true
+                  },
+                  "referralFloorIrr": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,18}$",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "purchaseUnitIrr",
+                  "referralBonus",
+                  "referralFloorIrr"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "policy": {
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "purchaseUnitIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]{0,18}$",
+                              "nullable": true
+                            },
+                            "referralBonus": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "nullable": true
+                            },
+                            "referralFloorIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]{0,18}$",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "purchaseUnitIrr",
+                            "referralBonus",
+                            "referralFloorIrr"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "policy"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "loyalty"
+        ]
+      }
+    },
+    "/loyalty/me": {
+      "get": {
+        "operationId": "LoyaltyCustomerController_account",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "rules": {
+                          "type": "object",
+                          "properties": {
+                            "purchaseUnitIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]{0,18}$",
+                              "nullable": true
+                            },
+                            "referralBonus": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "nullable": true
+                            },
+                            "referralFloorIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]{0,18}$",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "purchaseUnitIrr",
+                            "referralBonus",
+                            "referralFloorIrr"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "balance": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+$"
+                        },
+                        "inviteCode": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{32}$",
+                          "nullable": true
+                        },
+                        "referralRegistered": {
+                          "type": "boolean"
+                        },
+                        "recent": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "PURCHASE",
+                                  "PURCHASE_REVERSAL",
+                                  "REFERRAL",
+                                  "REFERRAL_REVERSAL"
+                                ]
+                              },
+                              "points": {
+                                "type": "string",
+                                "pattern": "^-?[0-9]+$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "points",
+                              "createdAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "rules",
+                        "balance",
+                        "inviteCode",
+                        "referralRegistered",
+                        "recent"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Read current earning rules, referral status and durable point balance",
+        "tags": [
+          "loyalty"
+        ]
+      }
+    },
+    "/loyalty/me/invite": {
+      "post": {
+        "operationId": "LoyaltyCustomerController_invite",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{32}$"
+                        }
+                      },
+                      "required": [
+                        "code"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "loyalty"
+        ]
+      }
+    },
+    "/loyalty/me/referral": {
+      "post": {
+        "operationId": "LoyaltyCustomerController_referral",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{32}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "registered": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "registered"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "loyalty"
+        ]
+      }
     }
   },
   "info": {
