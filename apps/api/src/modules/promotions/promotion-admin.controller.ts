@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Headers, Inject, Param, Post, Put, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiHeader, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiHeader, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
   CouponGenerateRequest,
   CouponGenerateResponse,
@@ -15,6 +15,7 @@ import { getRequestId } from '../../common/request-context';
 import { CurrentPrincipal, RequireAuthentication, RequireFreshAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { PromotionAdminService } from './promotion-admin.service';
+import { promotionInputSchema } from './promotion-input.openapi';
 
 const page = (offset?: string, limit?: string) => ({
   offset: Math.max(0, Math.min(Number.parseInt(offset ?? '0', 10) || 0, 100_000)),
@@ -76,6 +77,7 @@ export class PromotionAdminController {
   @RequirePermission('promotions.manage')
   @RequireFreshAuthentication('STAFF_MFA')
   @idem()
+  @ApiBody({ schema: promotionInputSchema })
   @ApiOperation({ summary: 'Create a promotion (idempotent, audited)' })
   async create(@CurrentPrincipal() p: AuthPrincipalContext, @Headers('idempotency-key') key: string | undefined, @Body() body: PromotionInput): Promise<PromotionResponse> {
     return { data: { promotion: await this.promotions.create(p.userId, getRequestId(), body, normalizeIdempotencyKey(key)) } };
@@ -85,6 +87,9 @@ export class PromotionAdminController {
   @RequirePermission('promotions.manage')
   @RequireFreshAuthentication('STAFF_MFA')
   @idem()
+  @ApiBody({ schema: { type: 'object', required: ['promotion', 'expectedVersion'],
+    properties: { promotion: promotionInputSchema, expectedVersion: { type: 'integer', minimum: 1 } },
+  } })
   @ApiOperation({ summary: 'Update a promotion with optimistic versioning' })
   async update(@CurrentPrincipal() p: AuthPrincipalContext, @Param('id') id: string, @Headers('idempotency-key') key: string | undefined, @Body() body: { promotion: PromotionInput; expectedVersion: number }): Promise<PromotionResponse> {
     return { data: { promotion: await this.promotions.update(p.userId, getRequestId(), id, body?.promotion, body?.expectedVersion, normalizeIdempotencyKey(key)) } };

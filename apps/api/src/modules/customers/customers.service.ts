@@ -23,6 +23,9 @@ import type {
   AdminCustomerOrder,
   AdminCustomerSummary,
   CustomerAccount,
+  CustomerTradeAccount,
+  CustomerTradeApplication,
+  CustomerTradeReview,
   CustomerNoteVisibility,
 } from '@iranyaragh/contracts';
 import { advisoryLockIdKey } from '../../common/advisory-lock';
@@ -242,6 +245,16 @@ function publicSummary(row: {
   };
 }
 
+function projectTradeAccount(row: { businessName: string; status: CustomerTradeAccount['status']; version: number; submittedAt: Date; reviewedAt: Date | null }): CustomerTradeAccount {
+  return {
+    businessName: row.businessName,
+    status: row.status,
+    version: row.version,
+    submittedAt: row.submittedAt.toISOString(),
+    reviewedAt: row.reviewedAt?.toISOString() ?? null,
+  };
+}
+
 type CommandContext = { actorId: string; requestId: string | null; idempotencyKey: string };
 
 @Injectable()
@@ -254,6 +267,7 @@ export class CustomersService {
   async list(query: CustomerListQueryDto): Promise<{ items: AdminCustomerSummary[]; total: number }> {
     const where: Prisma.CustomerWhereInput = {};
     if (query.status) where.status = query.status;
+    if (query.tradeStatus) where.tradeAccount = { is: { status: query.tradeStatus } };
     if (query.hasUserAccount !== undefined) {
       where.userId = query.hasUserAccount ? { not: null } : null;
     }
@@ -328,6 +342,85 @@ export class CustomersService {
     const row = await this.prisma.customer.findUnique({ where: { userId }, select: accountSelect });
     if (!row || row.status !== 'ACTIVE') throw notFound();
     return publicAccount(row);
+  }
+
+  async readTradeForUser(userId: string): Promise<CustomerTradeAccount | null> {
+    const customer = await this.prisma.customer.findFirst({
+      where: { userId, status: 'ACTIVE' },
+      select: { tradeAccount: true },
+    });
+    if (!customer) throw notFound();
+    return customer.tradeAccount && projectTradeAccount(customer.tradeAccount);
+  }
+
+  async readTradeForAdmin(customerId: string): Promise<CustomerTradeAccount | null> {
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: customerId },
+      select: { tradeAccount: true },
+    });
+    if (!customer) throw notFound();
+    return customer.tradeAccount && projectTradeAccount(customer.tradeAccount);
+  }
+
+  async applyForTrade(input: CustomerTradeApplication, context: CommandContext): Promise<CustomerTradeAccount> {
+    const businessName = input.businessName.trim();
+    if (!businessName || businessName.length > 120 || /[\p{Cc}]/u.test(businessName)) {
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Enter a business name of up to 120 characters.' });
+    }
+    return this.command('trade.apply', { ...input, businessName }, context, async tx => {
+      const customer = await tx.customer.findFirst({
+        where: { userId: context.actorId, status: 'ACTIVE' },
+        select: { id: true, tradeAccount: true },
+      });
+      if (!customer) throw notFound();
+      const current = customer.tradeAccount;
+      if ((current?.version ?? 0) !== input.expectedVersion) throw stale();
+      if (current?.status === 'PENDING' || current?.status === 'APPROVED') {
+        throw new ConflictException({ code: 'CONFLICT', message: 'A submitted or approved trade account already exists.' });
+      }
+      const values = { businessName, status: 'PENDING' as const, submittedAt: new Date(), reviewedAt: null };
+      const changed = current
+        ? await tx.customerTradeAccount.updateMany({
+            where: { customerId: customer.id, version: current.version },
+            data: { ...values, version: { increment: 1 } },
+          })
+        : await tx.customerTradeAccount.createMany({ data: { customerId: customer.id, ...values }, skipDuplicates: true });
+      if (!changed.count) throw stale();
+      const row = await tx.customerTradeAccount.findUniqueOrThrow({ where: { customerId: customer.id } });
+      await this.audit.record({
+        actorId: context.actorId, requestId: context.requestId, action: 'customer.trade.applied',
+        entityType: 'Customer', entityId: customer.id,
+        before: { tradeStatus: current?.status ?? null }, after: { tradeStatus: row.status, version: row.version },
+      }, tx);
+      return projectTradeAccount(row);
+    });
+  }
+
+  async reviewTrade(customerId: string, input: CustomerTradeReview, context: CommandContext): Promise<CustomerTradeAccount> {
+    return this.command(`trade.review:${customerId}`, input, context, async tx => {
+      const current = await tx.customerTradeAccount.findUnique({
+        where: { customerId }, include: { customer: { select: { status: true } } },
+      });
+      if (!current) throw notFound();
+      if (current.version !== input.expectedVersion) throw stale();
+      const allowed = input.status === 'REVOKED'
+        ? current.status === 'APPROVED'
+        : current.status === 'PENDING' && (input.status !== 'APPROVED' || current.customer.status === 'ACTIVE');
+      if (!allowed) throw new ConflictException({ code: 'CONFLICT', message: 'Invalid trade account transition.' });
+      const changed = await tx.customerTradeAccount.updateMany({
+        where: { customerId, version: current.version, status: current.status },
+        data: { status: input.status, reviewedAt: new Date(), version: { increment: 1 } },
+      });
+      if (!changed.count) throw stale();
+      const row = await tx.customerTradeAccount.findUniqueOrThrow({ where: { customerId } });
+      await this.audit.record({
+        actorId: context.actorId, requestId: context.requestId, action: 'customer.trade.reviewed',
+        entityType: 'Customer', entityId: customerId,
+        before: { tradeStatus: current.status, version: current.version },
+        after: { tradeStatus: row.status, version: row.version },
+      }, tx);
+      return projectTradeAccount(row);
+    });
   }
 
   /** Explicit idempotent onboarding; never infer ownership of an existing profile from mobile. */

@@ -13,6 +13,7 @@ const CheckoutPage = lazy(() => import('../../views/CheckoutPage').then(module =
 const PaymentPage = lazy(() => import('../../views/PaymentPage').then(module => ({ default: module.PaymentPage })))
 const PaymentReturnPage = lazy(() => import('../../views/PaymentReturnPage').then(module => ({ default: module.PaymentReturnPage })))
 const ProjectListsPage = lazy(() => import('../../views/ProjectListsPage').then(module => ({ default: module.ProjectListsPage })))
+const TradeAccountPage = lazy(() => import('../../views/TradeAccountPage').then(module => ({ default: module.TradeAccountPage })))
 const AccountCreditPage = lazy(() => import('../../views/AccountCreditPage').then(module => ({ default: module.AccountCreditPage })))
 const AccountInvoicesPage = lazy(() => import('../../views/AccountInvoicesPage').then(module => ({ default: module.AccountInvoicesPage })))
 const AccountPage = lazy(() => import('../../views/AccountPage').then(module => ({ default: module.AccountPage })))
@@ -42,6 +43,7 @@ export default function PrivateRoutes() {
                       <Route path={ROUTE_PATHS.invoices} element={<AccountInvoicesPage />} />
                       <Route path={ROUTE_PATHS.invoice} element={<AccountInvoicesPage />} />
                       <Route path={ROUTE_PATHS.projects} element={<ProjectListsPage />} />
+                      <Route path={ROUTE_PATHS.trade} element={<TradeAccountPage />} />
                       <Route path={ROUTE_PATHS.account} element={<AccountPage />} />
                       <Route path={ROUTE_PATHS.addresses} element={<AccountAddressesPage />} />
                       <Route path={ROUTE_PATHS.sessions} element={<AccountSecurityPage />} />

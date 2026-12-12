@@ -121,10 +121,50 @@ describe.sequential('Promotions database integration', () => {
     await prisma.product.deleteMany({ where: { id: ids.product } });
     await prisma.category.deleteMany({ where: { id: ids.category } });
     await prisma.brand.deleteMany({ where: { id: ids.brand } });
+    await prisma.customerTradeAccount.deleteMany({ where: { customerId: { in: ids.customers } } });
     await prisma.customer.deleteMany({ where: { id: { in: ids.customers } } });
     await prisma.auditLog.deleteMany({ where: { actorId: { in: [...ids.users, ids.staff] } } });
     await prisma.user.deleteMany({ where: { id: { in: [...ids.users, ids.staff] } } });
     await prisma.$disconnect();
+  });
+
+  it('keeps approved trade tiers private and binds prices and bundle allocations to the order snapshot', async () => {
+    const account = ids.customers[0]!;
+    await prisma.customerTradeAccount.create({ data: { customerId: account, businessName: 'Test trade', status: 'APPROVED' } });
+    try {
+      const tierInput = base({
+        kind: 'TIERED_UNIT_PRICE', mode: 'AUTOMATIC', percentBp: null, tradeOnly: true,
+        targets: [{ type: 'VARIANT', targetId: ids.v1, exclude: false }],
+        quantityTiers: [{ minimumQuantity: 2, unitPrice: '75000' }],
+      });
+      const tier = await admin.create(ids.staff, 'req', tierInput, key());
+      expect(tier.isActive).toBe(false);
+      const retained = await admin.update(ids.staff, 'req', tier.id, { ...tierInput, tradeOnly: undefined }, tier.version, key());
+      expect(retained.tradeOnly).toBe(true);
+      await admin.setActive(ids.staff, 'req', tier.id, true, retained.version, key());
+      expect((await admin.publicCampaigns()).some(row => row.id === tier.id)).toBe(false);
+      const approved = await placeOrder(0);
+      const regular = await placeOrder(1);
+      expect(approved.data.order).toMatchObject({ discount: { amount: '50000' }, total: { amount: '400000' } });
+      expect(regular.data.order.discount.amount).toBe('0');
+      expect((await redemptions(approved.data.order.id))[0]?.snapshot).toMatchObject({
+        tradeOnly: true, quantityTiers: tierInput.quantityTiers, allocations: [{ variantId: ids.v1, amount: '50000' }],
+      });
+      const bundle = await admin.create(ids.staff, 'req', base({
+        kind: 'FIXED_BUNDLE_PRICE', mode: 'AUTOMATIC', percentBp: null, amount: '300000',
+        bundleComponents: [{ variantId: ids.v1, quantity: 2 }, { variantId: ids.v2, quantity: 1 }],
+      }), key());
+      expect(bundle.isActive).toBe(false);
+      await admin.setActive(ids.staff, 'req', bundle.id, true, bundle.version, key());
+      const bundled = await placeOrder(2);
+      expect(bundled.data.order).toMatchObject({ discount: { amount: '100000' }, total: { amount: '350000' } });
+      expect((await redemptions(bundled.data.order.id))[0]?.snapshot).toMatchObject({
+        bundleComponents: bundle.bundleComponents,
+        allocations: [{ variantId: ids.v1, amount: '50000' }, { variantId: ids.v2, amount: '50000' }],
+      });
+    } finally {
+      await prisma.customerTradeAccount.delete({ where: { customerId: account } });
+    }
   });
 
   it('percentage coupon: cart, quote, order and snapshot agree; ordinary orders stay undiscounted', async () => {

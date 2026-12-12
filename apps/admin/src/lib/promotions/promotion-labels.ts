@@ -6,6 +6,8 @@ export const KIND_LABELS: Record<PromotionKind, string> = {
   FIXED_CART: 'تخفیف مبلغ ثابت روی سبد',
   FIXED_ITEM: 'تخفیف مبلغ ثابت برای هر واحد کالا',
   FREE_SHIPPING: 'ارسال رایگان',
+  TIERED_UNIT_PRICE: 'قیمت پلکانی',
+  FIXED_BUNDLE_PRICE: 'قیمت بسته ترکیبی',
 };
 export const MODE_LABELS: Record<PromotionMode, string> = { COUPON: 'با کد تخفیف', AUTOMATIC: 'خودکار (بدون کد)' };
 export const STATE_LABELS: Record<PromotionState, string> = {

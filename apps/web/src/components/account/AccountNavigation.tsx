@@ -9,6 +9,7 @@ const groups = [
       [ROUTES.myCustomDoors, 'سفارش‌های ساخت درب من'],
       [ROUTES.invoices, 'فاکتورهای من'],
       [ROUTES.projects, 'لیست خرید پروژه‌ها'],
+      [ROUTES.trade, 'حساب همکاری'],
       [ROUTES.cart, 'سبد خرید'],
     ],
   },

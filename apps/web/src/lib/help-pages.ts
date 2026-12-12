@@ -183,6 +183,12 @@ export const PAGE_GUIDES: readonly PageGuide[] = [
     summary: 'اقلام سبد را با نام پروژه ذخیره کنید. بعداً می‌توانید تعدادها را ویرایش کنید یا اقلام را به سبد برگردانید.',
     items: [cartItem, accountItem],
   },
+  {
+    id: 'trade-account', match: /^\/account\/trade$/u,
+    title: 'حساب همکاری کابینت‌سازان',
+    summary: 'نام کارگاه یا کسب‌وکار را ثبت کنید. نتیجهٔ بررسی در همین صفحه نمایش داده می‌شود.',
+    items: [accountItem],
+  },
 ]
 
 const FALLBACK: PageGuide = { id: 'generic', match: /./u, title: 'این صفحه', summary: 'برای راهنمای کامل مراحل خرید، مرکز راهنما را ببینید.', items: [searchItem, cartItem, accountItem] }
