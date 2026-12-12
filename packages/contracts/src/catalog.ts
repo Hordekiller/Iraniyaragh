@@ -281,7 +281,10 @@ export type ProductDetailResponse = ApiSuccess<{ product: ProductDetail }>;
 export type ProductVariantPublic = Omit<
   ProductVariant,
   'barcode' | 'costPrice'
->;
+> & {
+  /** Prior retail price verified against this exact public SKU's history. */
+  previousPrice?: Money | null;
+};
 
 export type ProductDetailPublic = ProductListItem & SeoMetadataFields & {
   description: string | null;

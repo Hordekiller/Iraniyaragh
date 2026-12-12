@@ -47,6 +47,7 @@ function p(
         sku: `FIXTURE-${partial.id.toUpperCase()}`,
         title: null,
         price,
+        previousPrice: partial.oldToman !== undefined ? tomanToMoney(partial.oldToman) : null,
         attributes: [],
         stockStatus: partial.stockStatus,
       },

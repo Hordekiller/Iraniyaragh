@@ -44,7 +44,9 @@ const publicProductItem: SchemaObject = {
 
 export const openApiPublicCatalog: { products: SchemaObject; product: SchemaObject } = {
   products: { type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['items', 'meta'], properties: { items: { type: 'array', items: publicProductItem }, meta: { type: 'object' } } } } },
-  product: { type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['product'], properties: { product: { ...publicProductItem, required: [...(publicProductItem.required ?? []), 'description', 'brand', 'category', 'variants', 'media'], properties: { ...publicProductItem.properties, description: { type: 'string', nullable: true }, brand: { type: 'object', nullable: true }, category: { type: 'object', nullable: true }, variants: { type: 'array', items: { type: 'object' } }, media: { type: 'array', items: publicImage } } } } } } },
+  product: { type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['product'], properties: { product: { ...publicProductItem, required: [...(publicProductItem.required ?? []), 'description', 'brand', 'category', 'variants', 'media'], properties: { ...publicProductItem.properties, description: { type: 'string', nullable: true }, brand: { type: 'object', nullable: true }, category: { type: 'object', nullable: true }, variants: { type: 'array', items: { type: 'object', properties: {
+          previousPrice: { type: 'object', nullable: true, description: 'Verified prior public retail price for this SKU.', properties: { amount: { type: 'string' }, currency: { type: 'string', enum: ['IRR'] } } },
+        } } }, media: { type: 'array', items: publicImage } } } } } } },
 };
 
 const searchFacet: SchemaObject = { type: 'object', required: ['id', 'name', 'slug', 'count'], properties: { id: { type: 'string' }, name: { type: 'string' }, slug: { type: 'string' }, count: { type: 'integer', minimum: 0 } } };

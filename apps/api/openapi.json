@@ -3956,7 +3956,25 @@
                             "variants": {
                               "type": "array",
                               "items": {
-                                "type": "object"
+                                "type": "object",
+                                "properties": {
+                                  "previousPrice": {
+                                    "type": "object",
+                                    "nullable": true,
+                                    "description": "Verified prior public retail price for this SKU.",
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
                               }
                             },
                             "media": {

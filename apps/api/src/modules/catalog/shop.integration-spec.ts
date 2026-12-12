@@ -73,8 +73,11 @@ describe.sequential('Dedicated shop PostgreSQL invariants', () => {
     await prisma.variantPriceRecord.createMany({ data: [{ variantId: product.variant, salePrice: 200n, effectiveAt: new Date(Date.now() - 10000), actorUserId: actor, source: 'ADMIN' }, { variantId: product.variant, salePrice: 100n, effectiveAt: new Date(Date.now() - 1000), actorUserId: actor, source: 'ADMIN' }] });
     const result = await catalog.listPublicProducts({ ids: product.id, discounted: 'true' });
     expect(result.data.items[0]?.previousPrice?.amount).toBe('200');
+    const detail = (await catalog.getPublicProduct(product.slug)).data.product;
+    expect(detail.variants).toMatchObject([{ id: product.variant, salePrice: { amount: '100' }, previousPrice: { amount: '200', currency: 'IRR' } }]);
     await prisma.productVariant.update({ where: { id: product.variant }, data: { salePrice: 150n } });
     expect((await catalog.listPublicProducts({ ids: product.id, discounted: 'true' })).data.items).toHaveLength(0);
+    expect((await catalog.getPublicProduct(product.slug)).data.product.variants[0]?.previousPrice).toBeNull();
   });
   it('resolves bounded slug batches and rejects malformed filters', async () => {
     expect((await catalog.listPublicProducts({ slugs: products.slice(0, 4).map(p => p.slug).join(',') })).data.meta.total).toBe(4);
