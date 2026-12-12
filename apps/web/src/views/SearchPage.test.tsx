@@ -240,9 +240,9 @@ describe("SearchPage", () => {
     expect(screen.getByRole("heading", { name: "برای «دریل»" })).toBeInTheDocument();
     fireEvent.compositionEnd(input, { data: "لولا" });
     await screen.findByRole("heading", { name: "برای «لولا»" });
-    expect(listProducts).toHaveBeenLastCalledWith(
-      expect.objectContaining({ search: "لولا" }),
-    );
+    await waitFor(() => expect(listProducts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "لولا", page: 1, perPage: 24 }),
+    ));
   });
 
   it("sends server-side filters and pagination with the search term", async () => {
