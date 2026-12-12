@@ -2362,6 +2362,7 @@ model InvoiceDraft {
   shippingCode           String                 @db.VarChar(64)
   shippingTitle          String                 @db.VarChar(120)
   shippingAmount         BigInt
+  shippingDiscount       BigInt                 @default(0)
   shippingPolicyRevision String                 @db.VarChar(100)
   pricePolicyRevision    String                 @db.VarChar(100)
   quoteExpiresAt         DateTime?

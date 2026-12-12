@@ -133,6 +133,7 @@ function DraftWorkspace({ id, manage }: { id?: string; manage: boolean }) {
       <Typography>{quoteLabels[draft.quotationStatus]}</Typography>
       {draft.sourceOrderId && <Typography>سفارش مبنا: <Link href={`/orders/${encodeURIComponent(draft.sourceOrderId)}`}>{draft.sourceOrderId}</Link> — تطابق مالی: {draft.sourceTermsMatch ? 'بله' : 'خیر؛ نیازمند بررسی پیش از صدور'}</Typography>}
       {draft.quote ? <Box aria-label="مبالغ ثبت‌شدهٔ سرور"><Typography>جمع اقلام: {draft.quote.subtotal.amount} ریال</Typography><Typography>تخفیف: {draft.quote.discount.amount} ریال</Typography>
+        {draft.shipping.discount && <Typography>تعرفهٔ ارسال: {draft.shipping.amount.amount} ریال · تخفیف ارسال: {draft.shipping.discount.amount} ریال</Typography>}
         <Typography>ارسال: {draft.quote.shipping.amount} ریال</Typography><Typography>مالیات: {draft.quote.tax.amount} ریال</Typography><Typography>مبلغ نهایی: {draft.quote.total.amount} ریال</Typography></Box> :
         <Alert severity="warning">برای محاسبه و صدور، سیاست فروشنده و مالیات را در تنظیمات فاکتور تأیید کنید. این پیش‌نویس مبلغ نهایی ندارد.</Alert>}
       {draft.quoteExpiresAt && <Typography>انقضای قیمت‌گذاری: {new Date(draft.quoteExpiresAt).toLocaleString('fa-IR')}</Typography>}

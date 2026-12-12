@@ -269,6 +269,15 @@ describe("Private invoice PDF fixed template boundary", () => {
     expect(html).toContain('<th scope="col">تخفیف</th>');
     expect(html).toContain("<dt>تخفیف</dt>");
   });
+  it("prints the recorded subsidy separately from the final shipping amount", () => {
+    const input = invoice();
+    input.shippingDiscount = money("50000");
+    const html = buildInvoicePdfHtml(input, assets).html;
+    expect(html).toContain("<dt>تعرفهٔ ارسال</dt><dd><bdi dir=\"ltr\" class=\"amount\">50,000</bdi>");
+    expect(html).toContain("<dt>تخفیف ارسال</dt><dd><bdi dir=\"ltr\" class=\"amount\">50,000</bdi>");
+    expect(html).toContain("<dt>هزینهٔ ارسال</dt><dd><bdi dir=\"ltr\" class=\"amount\">0</bdi>");
+    expect(html).not.toContain('<th scope="col">تخفیف</th>');
+  });
   it("bounds rows, quantities, plain text and encoded input; never silently truncates an invoice", () => {
     const input = invoice();
     input.lines = Array.from({ length: INVOICE_PDF_LIMITS.lines }, (_, i) => ({

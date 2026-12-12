@@ -18,7 +18,7 @@ import { doorInvoiceState } from '../custom-door-orders/door-pricing';
 
 const include = { lines: { orderBy: { ordinal: 'asc' as const } }, policyRevision: true };
 type Row = Prisma.InvoiceDraftGetPayload<{ include: typeof include }>;
-const orderInclude = { customDoorOrder: { include: { quotes: true } }, payments: { select: { status: true, amount: true, refundedAmount: true } }, items: { orderBy: { ordinal: 'asc' as const } }, customer: true };
+const orderInclude = { promotionRedemptions: { select: { shippingDiscount: true } }, customDoorOrder: { include: { quotes: true } }, payments: { select: { status: true, amount: true, refundedAmount: true } }, items: { orderBy: { ordinal: 'asc' as const } }, customer: true };
 type SourceOrder = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex');
 const money = (amount: bigint) => ({ amount: invoiceAmount(amount.toString()).toString(), currency: 'IRR' as const });
@@ -31,6 +31,7 @@ const priceRevision = 'catalog-sale-price-v1';
 export function invoiceDraftStorage(row: Row) {
   return {
     ...(row.doorQuoteId ? { doorQuoteId: row.doorQuoteId } : {}),
+    ...(row.shippingDiscount > 0n ? { shippingDiscount: row.shippingDiscount.toString() } : {}),
     id: row.id, version: row.version, state: row.state, source: row.source, customerId: row.customerId, buyerLabel: row.buyerLabel,
     sourceOrderId: row.sourceOrderId, sourceOrderVersion: row.sourceOrderVersion, sourceOrderHash: row.sourceOrderHash,
     address: row.addressSnapshot, note: row.note, globalDiscount: row.globalDiscount.toString(),
@@ -51,6 +52,12 @@ function buyerLabel(customer: { firstName: string | null; lastName: string | nul
   const name = [customer.firstName, customer.lastName].filter(Boolean).join(' ').trim().normalize('NFC');
   return invoiceDraftText(name || 'مشتری', 250)!;
 }
+function sourceShippingDiscount(order: SourceOrder): bigint {
+  const amount = order.promotionRedemptions.reduce((total, redemption) => total + redemption.shippingDiscount, 0n);
+  if (amount < 0n || amount > order.shipping || amount > order.discount)
+    throw conflict('INVOICE_SOURCE_UNAVAILABLE', 'Recorded shipping discount does not reconcile with the source order.');
+  return amount;
+}
 function bounds(row: { lines: { quantity: number; unitPrice: bigint; discount: bigint }[]; globalDiscount: bigint; shippingAmount: bigint }) {
   let remaining = 0n;
   for (const line of row.lines) {
@@ -66,9 +73,10 @@ function validateAmounts(lines: { variantId: string | null; quantity: number; un
   if (policy) quoteInvoice(policy, { lines: lines.map(line => ({ id: line.variantId ?? 'door-production-service', quantity: line.quantity, unitPrice: line.unitPrice.toString(), discount: line.discount.toString() })), globalDiscount: globalDiscount.toString(), shipping: shippingAmount.toString() });
 }
 function quotation(row: Row) {
-  bounds(row);
+  const shippingAmount = row.shippingAmount - row.shippingDiscount;
+  bounds({ ...row, shippingAmount });
   return row.policyRevision ? quoteInvoice(row.policyRevision, { lines: row.lines.map(line => ({ id: line.variantId ?? 'door-production-service', quantity: line.quantity,
-    unitPrice: line.unitPrice.toString(), discount: line.discount.toString() })), globalDiscount: row.globalDiscount.toString(), shipping: row.shippingAmount.toString() }) : null;
+    unitPrice: line.unitPrice.toString(), discount: line.discount.toString() })), globalDiscount: row.globalDiscount.toString(), shipping: shippingAmount.toString() }) : null;
 }
 
 @Injectable()
@@ -164,11 +172,13 @@ export class InvoiceDraftService {
       if (existing) throw conflict('INVOICE_DRAFT_EXISTS', 'An active draft already exists for this order.');
       const policy = await this.activePolicy(tx);
       const address = normalizeCheckoutAddress(order.addressSnapshot as unknown as CheckoutAddress);
-      validateAmounts(order.items.map(line => ({ ...line, discount: 0n })), order.discount, order.shipping, policy);
+      const shippingDiscount = sourceShippingDiscount(order);
+      const itemDiscount = order.discount - shippingDiscount;
+      validateAmounts(order.items.map(line => ({ ...line, discount: 0n })), itemDiscount, order.shipping - shippingDiscount, policy);
       const row = await tx.invoiceDraft.create({ data: { source: 'ORDER', customerId: order.customerId, buyerLabel: buyerLabel(order.customer),
         sourceOrderId: orderId, sourceOrderVersion: order.version, sourceOrderHash: sourceHash(order),
-        addressSnapshot: address as unknown as Prisma.InputJsonObject, note: input.note, globalDiscount: order.discount,
-        shippingCode: order.shippingMethod, shippingTitle: order.shippingMethodTitle, shippingAmount: order.shipping, shippingPolicyRevision: order.shippingPolicyRevision,
+        addressSnapshot: address as unknown as Prisma.InputJsonObject, note: input.note, globalDiscount: itemDiscount,
+        shippingCode: order.shippingMethod, shippingTitle: order.shippingMethodTitle, shippingAmount: order.shipping, shippingDiscount, shippingPolicyRevision: order.shippingPolicyRevision,
         pricePolicyRevision: order.pricePolicyRevision, policyRevisionId: policy?.id ?? null,
         lines: { create: order.items.map((line, ordinal) => ({ variantId: line.variantId, sku: line.sku, title: line.title, ordinal,
           quantity: line.quantity, unitPrice: line.unitPrice, discount: 0n })) } }, include });
@@ -201,10 +211,12 @@ export class InvoiceDraftService {
         shipping = input.shippingMethodCode === current.shippingCode ? { code: current.shippingCode, title: current.shippingTitle, amount: current.shippingAmount, policyRevision: current.shippingPolicyRevision }
           : await this.shipping.quoteForDraft(tx, input.shippingMethodCode, input.address);
       }
-      validateAmounts(lines, BigInt(input.globalDiscount), shipping.amount, current.policyRevision);
+      const shippingDiscount = shipping.code === current.shippingCode && hash(input.address) === hash(normalizeCheckoutAddress(current.addressSnapshot as unknown as CheckoutAddress))
+        ? current.shippingDiscount : 0n;
+      validateAmounts(lines, BigInt(input.globalDiscount), shipping.amount - shippingDiscount, current.policyRevision);
       await tx.invoiceDraft.update({ where: { id }, data: { version: { increment: 1 }, addressSnapshot: input.address as unknown as Prisma.InputJsonObject,
         note: input.note, globalDiscount: BigInt(input.globalDiscount), shippingCode: shipping.code, shippingTitle: shipping.title,
-        shippingAmount: shipping.amount, shippingPolicyRevision: shipping.policyRevision } });
+        shippingAmount: shipping.amount, shippingDiscount, shippingPolicyRevision: shipping.policyRevision } });
       await tx.invoiceDraftLine.deleteMany({ where: { draftId: id } });
       await tx.invoiceDraftLine.createMany({ data: lines.map(line => ({ ...line, draftId: id })) });
       const row = await this.load(tx, id); quotation(row);
@@ -217,16 +229,25 @@ export class InvoiceDraftService {
       const current = await this.editable(tx, id, expectedVersion);
       const policy = await this.activePolicy(tx);
       let sourceOrderVersion = current.sourceOrderVersion;
+      let globalDiscount = current.globalDiscount;
+      let shippingDiscount = current.shippingDiscount;
       if (current.sourceOrderId) {
         const source = await tx.order.findUnique({ where: { id: current.sourceOrderId }, include: orderInclude });
         if (!source || sourceHash(source) !== current.sourceOrderHash || ['CANCELLED', 'REFUNDED', 'RETURNED'].includes(source.status))
           throw conflict('INVOICE_SOURCE_CHANGED', 'Source order terms changed; review a new draft from the authoritative order.');
         sourceOrderVersion = source.version;
+        const sourceDiscount = sourceShippingDiscount(source);
+        if (shippingDiscount === 0n && sourceDiscount > 0n && globalDiscount === source.discount && current.shippingAmount === source.shipping &&
+          current.shippingCode === source.shippingMethod && hash(normalizeCheckoutAddress(current.addressSnapshot as unknown as CheckoutAddress)) ===
+          hash(normalizeCheckoutAddress(source.addressSnapshot as unknown as CheckoutAddress))) {
+          shippingDiscount = sourceDiscount;
+          globalDiscount -= sourceDiscount;
+        }
       }
       const shipping = current.source === 'CATALOG' ? await this.shipping.quoteForDraft(tx, current.shippingCode, current.addressSnapshot as unknown as CheckoutAddress) : null;
       const lines = current.source === 'CATALOG' ? await this.catalogLines(tx, current.lines.map(line => ({ variantId: line.variantId ?? (() => { throw invoiceInvalid('Catalog draft requires a SKU.'); })(), quantity: line.quantity, discount: line.discount.toString() }))) : null;
-      validateAmounts(lines ?? current.lines, current.globalDiscount, shipping?.amount ?? current.shippingAmount, policy);
-      await tx.invoiceDraft.update({ where: { id }, data: { version: { increment: 1 }, policyRevisionId: policy?.id ?? null, sourceOrderVersion,
+      validateAmounts(lines ?? current.lines, globalDiscount, (shipping?.amount ?? current.shippingAmount) - shippingDiscount, policy);
+      await tx.invoiceDraft.update({ where: { id }, data: { version: { increment: 1 }, policyRevisionId: policy?.id ?? null, sourceOrderVersion, globalDiscount, shippingDiscount,
         ...(shipping ? { shippingTitle: shipping.title, shippingAmount: shipping.amount, shippingPolicyRevision: shipping.policyRevision } : {}),
         ...(lines ? { quoteExpiresAt: new Date(Date.now() + ttl), pricePolicyRevision: priceRevision } : {}) } });
       if (lines) { await tx.invoiceDraftLine.deleteMany({ where: { draftId: id } }); await tx.invoiceDraftLine.createMany({ data: lines.map(line => ({ ...line, draftId: id })) }); }
@@ -287,8 +308,12 @@ export class InvoiceDraftService {
     const policy = await this.activePolicy(tx); const quote = quotation(row);
     const source = row.sourceOrderId ? await tx.order.findUnique({ where: { id: row.sourceOrderId }, include: orderInclude }) : null;
     const sourceCurrent = source !== null && source.version === row.sourceOrderVersion && sourceHash(source) === row.sourceOrderHash && !['CANCELLED', 'REFUNDED', 'RETURNED'].includes(source.status);
+    const shippingDiscount = source && !row.doorQuoteId ? sourceShippingDiscount(source) : 0n;
     const sourceTermsMatch = row.source === 'ORDER' ? sourceCurrent && quote !== null && quote.total.amount === source!.grandTotal.toString() &&
-      row.globalDiscount === source!.discount && row.shippingAmount === source!.shipping && row.shippingCode === source!.shippingMethod &&
+      row.globalDiscount === source!.discount - shippingDiscount && row.shippingDiscount === shippingDiscount &&
+      row.shippingAmount === source!.shipping && row.shippingCode === source!.shippingMethod &&
+      (shippingDiscount === 0n || hash(normalizeCheckoutAddress(row.addressSnapshot as unknown as CheckoutAddress)) ===
+        hash(normalizeCheckoutAddress(source!.addressSnapshot as unknown as CheckoutAddress))) &&
       (row.doorQuoteId ? !!source!.customDoorOrder?.quotes.some(q => q.id === row.doorQuoteId && q.version === source!.customDoorOrder!.currentQuoteVersion && q.approved && q.total === source!.grandTotal) && source!.customDoorOrder.status !== 'CANCELLED' && row.lines.length === 1 && row.lines[0].variantId === null && row.lines[0].quantity === 1 && row.lines[0].unitPrice === source!.grandTotal : row.lines.length === source!.items.length && row.lines.every((line, index) => {
         const original = source!.items[index]; return line.variantId === original.variantId && line.quantity === original.quantity && line.unitPrice === original.unitPrice && line.discount === 0n;
       })) : null;
@@ -301,7 +326,7 @@ export class InvoiceDraftService {
       address: row.addressSnapshot as unknown as CheckoutAddress, note: row.note,
       lines: row.lines.map(line => ({ variantId: line.variantId, sku: line.sku, title: line.title, quantity: line.quantity,
         unitPrice: money(line.unitPrice), discount: money(line.discount), subtotal: money(line.unitPrice * BigInt(line.quantity)) })),
-      globalDiscount: money(row.globalDiscount), shipping: { code: row.shippingCode, title: row.shippingTitle, amount: money(row.shippingAmount), policyRevision: row.shippingPolicyRevision },
+      globalDiscount: money(row.globalDiscount), shipping: { code: row.shippingCode, title: row.shippingTitle, amount: money(row.shippingAmount), ...(row.shippingDiscount > 0n ? { discount: money(row.shippingDiscount) } : {}), policyRevision: row.shippingPolicyRevision },
       pricePolicyRevision: row.pricePolicyRevision, quoteExpiresAt: row.quoteExpiresAt?.toISOString() ?? null, policyVersion: row.policyRevision?.version ?? null,
       quote, quotationStatus, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
   }

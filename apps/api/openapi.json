@@ -32498,6 +32498,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -33737,6 +33757,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -34633,6 +34673,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -35903,6 +35963,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -36811,6 +36891,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -37719,6 +37819,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -38897,6 +39017,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -39772,6 +39912,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -40666,6 +40826,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -43572,6 +43752,26 @@
                                   "total"
                                 ]
                               }
+                            },
+                            "shippingDiscount": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "IRR"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "amount",
+                                "currency"
+                              ]
                             }
                           },
                           "required": [

@@ -38,6 +38,7 @@ export type CustomerInvoice = Pick<
   | 'taxPolicy'
 > & {
   shippingTitle: string;
+  shippingDiscount?: Money;
   quote: Pick<
     InvoiceDocument['quote'],
     'subtotal' | 'discount' | 'shipping' | 'netAmount' | 'tax' | 'total'
