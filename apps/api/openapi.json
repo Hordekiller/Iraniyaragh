@@ -27006,6 +27006,7 @@
                         "type": "object",
                         "required": [
                           "channel",
+                          "registrationUrl",
                           "version",
                           "onboarding",
                           "merchantReference",
@@ -27020,6 +27021,10 @@
                               "TOROB",
                               "EMALLS"
                             ]
+                          },
+                          "registrationUrl": {
+                            "type": "string",
+                            "format": "uri"
                           },
                           "version": {
                             "type": "integer"
@@ -27116,6 +27121,7 @@
                       "type": "object",
                       "required": [
                         "channel",
+                        "registrationUrl",
                         "version",
                         "onboarding",
                         "merchantReference",
@@ -27130,6 +27136,10 @@
                             "TOROB",
                             "EMALLS"
                           ]
+                        },
+                        "registrationUrl": {
+                          "type": "string",
+                          "format": "uri"
                         },
                         "version": {
                           "type": "integer"

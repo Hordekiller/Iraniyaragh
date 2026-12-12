@@ -18,8 +18,8 @@ class SettingsDto implements SalesChannelSettingsInput {
 }
 
 const string = { type: 'string' };
-const view = { type: 'object', required: ['channel', 'version', 'onboarding', 'merchantReference', 'trackingEnabled', 'sampleProductIds', 'samples'],
-  properties: { channel: { ...string, enum: ['TOROB', 'EMALLS'] }, version: { type: 'integer' }, onboarding: { ...string, enum: [...states] },
+const view = { type: 'object', required: ['channel', 'registrationUrl', 'version', 'onboarding', 'merchantReference', 'trackingEnabled', 'sampleProductIds', 'samples'],
+  properties: { channel: { ...string, enum: ['TOROB', 'EMALLS'] }, registrationUrl: { ...string, format: 'uri' }, version: { type: 'integer' }, onboarding: { ...string, enum: [...states] },
     merchantReference: { ...string, nullable: true }, trackingEnabled: { type: 'boolean' }, sampleProductIds: { type: 'array', items: string },
     samples: { type: 'array', items: { type: 'object', required: ['id', 'slug', 'name'], properties: { id: string, slug: string, name: string } } } } };
 

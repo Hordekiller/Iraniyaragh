@@ -9,9 +9,9 @@ vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => auth }));
 vi.mock('@/lib/api/client', async load => ({ ...await load<typeof import('@/lib/api/client')>(), apiFetch: vi.fn() }));
 const call = vi.mocked(apiFetch);
 const torob: SalesChannelSettingView = {
-  channel: 'TOROB', version: 0, onboarding: 'NOT_REGISTERED', merchantReference: null, trackingEnabled: false, sampleProductIds: [], samples: [],
+  channel: 'TOROB', registrationUrl: 'https://panel.torob.com/', version: 0, onboarding: 'NOT_REGISTERED', merchantReference: null, trackingEnabled: false, sampleProductIds: [], samples: [],
 };
-const emalls: SalesChannelSettingView = { ...torob, channel: 'EMALLS' };
+const emalls: SalesChannelSettingView = { ...torob, channel: 'EMALLS', registrationUrl: 'https://emalls.ir/ShopRequest/' };
 const response = { data: [torob, emalls] };
 const sample = { id: 'public-product', slug: 'public-hinge', name: 'لولای نمونهٔ آزمون' };
 const card = (name: string) => within(screen.getByRole('region', { name }));

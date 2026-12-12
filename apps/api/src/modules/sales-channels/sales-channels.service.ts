@@ -7,6 +7,10 @@ import { AuditLogService } from '../audit/audit-log.service';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
 import { publicProductWhere } from '../catalog/public-catalog-policy';
 
+const registration: Record<MarketplaceChannel, string> = {
+  TOROB: 'https://panel.torob.com/',
+  EMALLS: 'https://emalls.ir/ShopRequest/',
+};
 const channels: readonly MarketplaceChannel[] = ['TOROB', 'EMALLS'];
 const stale = () => new ConflictException({ code: 'STALE_VERSION', message: 'Reload the channel settings.' });
 
@@ -25,7 +29,7 @@ export class SalesChannelsService {
     const ids = row?.sampleProductIds ?? [];
     const byId = new Map(samples.map(sample => [sample.id, sample]));
     return {
-      channel, version: row?.version ?? 0, onboarding: row?.onboarding ?? 'NOT_REGISTERED',
+      channel, registrationUrl: registration[channel], version: row?.version ?? 0, onboarding: row?.onboarding ?? 'NOT_REGISTERED',
       merchantReference: row?.merchantReference ?? null, trackingEnabled: row?.trackingEnabled ?? false,
       sampleProductIds: ids, samples: ids.flatMap(id => byId.get(id) ?? []),
     };

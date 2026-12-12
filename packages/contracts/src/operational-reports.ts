@@ -121,6 +121,7 @@ export type SalesChannelSettingsInput = {
 };
 export type SalesChannelSettingView = Omit<SalesChannelSettingsInput, 'expectedVersion'> & {
   channel: MarketplaceChannel;
+  registrationUrl: string;
   version: number;
   samples: Array<{ id: string; slug: string; name: string }>;
 };

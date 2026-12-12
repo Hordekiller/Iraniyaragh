@@ -24,7 +24,7 @@ describe('marketplace settings', () => {
   it('initializes both channels disabled, then resolves current canonical samples in operator-selected order', async () => {
     const { db, service } = setup();
     await expect(service.list()).resolves.toEqual(['TOROB', 'EMALLS'].map(channel => ({
-      channel, version: 0, onboarding: 'NOT_REGISTERED', merchantReference: null, trackingEnabled: false, sampleProductIds: [], samples: [],
+      channel, registrationUrl: expect.stringMatching(/^https:/u), version: 0, onboarding: 'NOT_REGISTERED', merchantReference: null, trackingEnabled: false, sampleProductIds: [], samples: [],
     })));
     db.salesChannelSetting.findMany.mockResolvedValueOnce([configured]);
     await expect(service.list()).resolves.toMatchObject([{ channel: 'TOROB', samples: [sample, second] }, { channel: 'EMALLS', samples: [] }]);

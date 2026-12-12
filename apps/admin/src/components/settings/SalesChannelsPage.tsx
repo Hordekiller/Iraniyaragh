@@ -11,10 +11,7 @@ import { randomUuid } from '@/lib/crypto/random-uuid';
 import { canManageSettings } from '@/lib/settings/settings-permissions';
 
 const path = '/settings/admin/sales-channels';
-const marketplace: Record<MarketplaceChannel, { name: string; registration: string }> = {
-  TOROB: { name: 'ترب', registration: 'https://panel.torob.com/' },
-  EMALLS: { name: 'ایمالز', registration: 'https://emalls.ir/ShopRequest/' },
-};
+const marketplace: Record<MarketplaceChannel, string> = { TOROB: 'ترب', EMALLS: 'ایمالز' };
 const states: Record<SalesChannelOnboarding, string> = {
   NOT_REGISTERED: 'هنوز ثبت‌نام نشده', SUBMITTED: 'درخواست ارسال شده', APPROVED: 'فروشگاه در سرویس تأیید شده',
   LIVE: 'محصولات در سرویس نمایش داده می‌شوند', PAUSED: 'همکاری متوقف شده',
@@ -65,7 +62,7 @@ function ChannelCard({ initial, reload }: Readonly<{ initial: SalesChannelSettin
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const flight = useRef<AbortController | null>(null);
-  const name = marketplace[initial.channel].name;
+  const name = marketplace[initial.channel];
   const locked = busy || Boolean(pending) || stale;
 
   useEffect(() => {
@@ -121,7 +118,7 @@ function ChannelCard({ initial, reload }: Readonly<{ initial: SalesChannelSettin
   return <Paper variant="outlined" sx={{ p: 3 }}>
     <Stack spacing={2} component="section" aria-label={name}>
       <Typography component="h2" variant="h6">{name}</Typography>
-      <Button component="a" href={marketplace[initial.channel].registration} target="_blank" rel="noopener noreferrer">ثبت فروشگاه در {name}</Button>
+      <Button component="a" href={initial.registrationUrl} target="_blank" rel="noopener noreferrer">ثبت فروشگاه در {name}</Button>
       <TextField select label="وضعیت ثبت‌نام در سرویس" value={onboarding} disabled={locked}
         helperText="وضعیت را پس از مشاهده در سرویس ثبت کنید."
         onChange={event => { setOnboarding(event.target.value as SalesChannelOnboarding); setMessage(''); }}>
