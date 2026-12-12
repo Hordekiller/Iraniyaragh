@@ -12,6 +12,8 @@ import {
   combinationSignature,
 } from '../catalog/variant-identifiers';
 import { CartService } from './cart.service';
+import { CustomerProjectsService } from './customer-projects.service';
+import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
 
 describe.sequential('CartService database integration', () => {
   const runId = randomUUID().replaceAll('-', '').slice(0, 20);
@@ -27,6 +29,7 @@ describe.sequential('CartService database integration', () => {
   );
   const prisma = new PrismaService();
   const cart = new CartService(prisma);
+  const projects = new CustomerProjectsService(prisma, new CatalogIdempotencyService(prisma));
   let connected = false;
 
   beforeAll(async () => {
@@ -96,6 +99,7 @@ describe.sequential('CartService database integration', () => {
   afterAll(async () => {
     if (!connected) return;
     await resetCartState();
+    await prisma.customerProjectList.deleteMany({ where: { customerId } });
     await prisma.order.deleteMany({ where: { id: reorderSourceId } });
     await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
     await prisma.productVariant.deleteMany({ where: { productId } });
@@ -202,6 +206,47 @@ describe.sequential('CartService database integration', () => {
     expect(afterFailure.data.cart.lines.map(line => line.quantity)).toEqual([3, 2]);
     await expect(prisma.order.findUniqueOrThrow({ where: { id: reorderSourceId }, select: { status: true, grandTotal: true } }))
       .resolves.toEqual({ status: 'PAID', grandTotal: 400n });
+  });
+
+  it('creates, versions and atomically adds only an owned project list', async () => {
+    const warehouse = await prisma.warehouse.upsert({
+      where: { id: warehouseId },
+      create: { id: warehouseId, code: warehouseId, name: 'Test cart warehouse' },
+      update: {},
+    });
+    await prisma.warehouseLocation.upsert({
+      where: { id: locationId },
+      create: { id: locationId, warehouseId: warehouse.id, code: 'REORDER', name: 'Test location' },
+      update: {},
+    });
+    await prisma.inventoryBalance.upsert({
+      where: { warehouseId_locationId_variantId: { warehouseId, locationId, variantId: variantIds[0] } },
+      create: { warehouseId, locationId, variantId: variantIds[0], onHand: 10, available: 10 },
+      update: { onHand: 10, available: 10 },
+    });
+    await seedCart([{ variantId: variantIds[0], quantity: 1 }]);
+    const stored = await cart.getForUser(userId);
+    const input = { title: 'Test project', cartVersion: stored.data.cart.version };
+    const saveKey = `project-save-${runId}`;
+    const [saved, replay] = await Promise.all([projects.save(userId, saveKey, input), projects.save(userId, saveKey, input)]);
+    expect(replay).toEqual(saved);
+    expect(saved.items).toMatchObject([{ variantId: variantIds[0], quantity: 1 }]);
+    await expect(projects.list(userId)).resolves.toEqual([saved]);
+    await expect(projects.list('unknown-user')).rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+    const updated = await projects.update(userId, saved.id, `project-edit-${runId}`, {
+      expectedVersion: saved.version, title: 'Test project renamed', items: [{ variantId: variantIds[0], quantity: 2 }],
+    });
+    await expect(cart.addProjectForUser(userId, saved.id, saved.version, `project-stale-${runId}`))
+      .rejects.toMatchObject({ response: { code: 'STALE_VERSION' } });
+    const copyKey = `project-cart-${runId}`;
+    const [copied, repeated] = await Promise.all([
+      cart.addProjectForUser(userId, saved.id, updated.version, copyKey),
+      cart.addProjectForUser(userId, saved.id, updated.version, copyKey),
+    ]);
+    expect(copied.data.cart.lines).toMatchObject([{ variantId: variantIds[0], quantity: 3 }]);
+    expect(repeated).toEqual(copied);
+    await expect(projects.remove(userId, saved.id, `project-delete-${runId}`, updated.version)).resolves.toEqual({ id: saved.id });
+    await expect(projects.list(userId)).resolves.toEqual([]);
   });
 
   it('does not lose concurrent additions with distinct keys', async () => {

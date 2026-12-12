@@ -11,6 +11,7 @@ const SECTION_TITLES: Readonly<Record<string, string>> = Object.assign(Object.cr
 })
 const ACCOUNT_TITLES: Readonly<Record<string, string>> = Object.assign(Object.create(null) as Record<string, string>, {
   invoices: 'فاکتورهای من',
+  projects: 'لیست خرید پروژه‌ها',
   addresses: 'نشانی‌های من',
   notifications: 'اعلان‌ها',
   security: 'امنیت و نشست‌ها',
