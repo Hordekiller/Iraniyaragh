@@ -12,6 +12,7 @@ import {
 import { useCatalogApi } from '../state/catalog-context'
 import { useCart } from '../state/cart-context'
 import { useToast } from '../components/feedback/toast-context'
+import { ProductAlertControls } from '../components/notifications/CommerceAlertControls'
 import { formatToman, toPersianDigits } from '../lib/format'
 import { CompareProductButton } from '../components/product/CompareProducts'
 import { ROUTES } from '../lib/routes'
@@ -362,6 +363,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
               </button>
             </div>
           </ProductPurchaseDock>
+          {selectedVariant && <ProductAlertControls key={selectedVariant.id} variantId={selectedVariant.id} outOfStock={selectedVariant.stockStatus === 'OUT_OF_STOCK'} />}
 
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-slate-50 p-3 text-xs leading-6 text-slate-600">
             <span className="flex items-center gap-1.5">
