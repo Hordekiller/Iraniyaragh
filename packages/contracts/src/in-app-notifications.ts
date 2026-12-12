@@ -27,3 +27,19 @@ export type CommerceAlertPreferences = {
   cart: boolean;
   watches: Array<{ variantId: string; kind: CommerceWatchKind }>;
 };
+
+export type InboxCampaignView = {
+  id: string;
+  title: string;
+  body: string;
+  startsAt: string;
+  endsAt: string;
+  version: number;
+  cancelledAt: string | null;
+  completedAt: string | null;
+  delivered: number;
+};
+
+export type InboxCampaignInput = Pick<InboxCampaignView, 'title' | 'body' | 'startsAt' | 'endsAt'>;
+
+export type InboxCampaignConsent = { enabled: boolean };

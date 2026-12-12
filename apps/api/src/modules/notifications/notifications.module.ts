@@ -1,4 +1,6 @@
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
+import { InboxCampaignAdminController, InboxCampaignConsentController } from './inbox-campaigns.controller';
+import { InboxCampaignsService } from './inbox-campaigns.service';
 import { CommerceAlertsController } from './commerce-alerts.controller';
 import { CommerceAlertsService } from './commerce-alerts.service';
 import { Module } from '@nestjs/common';
@@ -18,8 +20,9 @@ import { InAppNotificationsService } from './in-app-notifications.service';
 
 @Module({
   imports: [AuditModule, ConfigModule, SmsTransportModule, DatabaseModule],
-  controllers: [CommerceAlertsController, NotificationsAdminController, CustomerNotificationsController, StaffNotificationsController],
+  controllers: [InboxCampaignAdminController, InboxCampaignConsentController, CommerceAlertsController, NotificationsAdminController, CustomerNotificationsController, StaffNotificationsController],
   providers: [
+    InboxCampaignsService,
     CatalogIdempotencyService,
     CommerceAlertsService,
     SmsSettingsService,
