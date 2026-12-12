@@ -33,6 +33,34 @@ describe('promotion input validation', () => {
     reject({ name: 'x'.repeat(161) });
     reject({ badgeText: 'x'.repeat(41) });
   });
+  it('requires eligible products and strictly ordered, nonincreasing tier prices', () => {
+    const target = { type: 'VARIANT', targetId: 'sku', exclude: false } as const;
+    const offer = { kind: 'TIERED_UNIT_PRICE', tradeOnly: true } as const;
+    const tier = { minimumQuantity: 4, unitPrice: '3000' };
+    const valid = { ...offer, targets: [target], quantityTiers: [tier, { minimumQuantity: 2, unitPrice: '4000' }] };
+    expect(validatePromotionInput(base(valid))).toMatchObject({
+      tradeOnly: true, quantityTiers: [...valid.quantityTiers].reverse(),
+    });
+    reject({ ...valid, tradeOnly: 'true' as never });
+    reject({ ...valid, targets: [{ ...target, exclude: true }] });
+    reject({ ...valid, targets: [target, { ...target, type: 'BRAND' }] });
+    reject({ ...valid, quantityTiers: [] });
+    reject({ ...valid, quantityTiers: [{ ...tier, minimumQuantity: undefined as never }] });
+    reject({ ...valid, quantityTiers: [{ ...tier, unitPrice: undefined as never }] });
+    reject({ ...valid, quantityTiers: [tier, tier] });
+    reject({ ...valid, quantityTiers: [tier, { minimumQuantity: 5, unitPrice: '3001' }] });
+  });
+  it('checks bundle SKU composition and disallows independent catalog targets', () => {
+    const first = { variantId: 'first', quantity: 2 };
+    const second = { variantId: 'second', quantity: 1 };
+    const bundle = { kind: 'FIXED_BUNDLE_PRICE' as const, amount: '5000', bundleComponents: [first, second] };
+    expect(validatePromotionInput(base(bundle))).toMatchObject({ amount: 5000n, bundleComponents: [first, second] });
+    reject({ ...bundle, amount: null });
+    reject({ ...bundle, targets: [{ type: 'VARIANT', targetId: 'first', exclude: false }] });
+    reject({ ...bundle, bundleComponents: [first] });
+    reject({ ...bundle, bundleComponents: [first, first] });
+    reject({ ...bundle, bundleComponents: [first, { ...second, quantity: undefined as never }] });
+  });
   it('validates dates, bounds, flags, customer and targets', () => {
     reject({ startsAt: 'not-a-date' });
     reject({ startsAt: 5 as never });
