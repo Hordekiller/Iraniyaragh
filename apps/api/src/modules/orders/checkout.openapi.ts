@@ -124,6 +124,7 @@ export const openApiCheckout = {
     properties: {
       address,
       shippingQuoteId: { type: "string", maxLength: 128 },
+      salesSource: { type: "string", enum: ["TOROB", "EMALLS", "ANDROID_APP"] },
     },
   } satisfies SchemaObject,
   previewResponse: {

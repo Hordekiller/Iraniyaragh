@@ -1,6 +1,9 @@
 import { Type } from 'class-transformer';
+import { SalesSource } from '@prisma/client';
 import {
+  IsEnum,
   IsNotEmpty,
+  IsOptional,
   IsString,
   MaxLength,
   ValidateNested,
@@ -22,5 +25,6 @@ export class CheckoutPreviewDto {
 }
 
 export class CheckoutCreateDto extends CheckoutPreviewDto {
+  @IsOptional() @IsEnum(SalesSource) salesSource?: SalesSource;
   @IsString() @IsNotEmpty() @MaxLength(128) shippingQuoteId!: string;
 }

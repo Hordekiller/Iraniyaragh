@@ -1,5 +1,6 @@
 import type {
   CartMergeResponse,
+  SalesSource,
   CartView,
   CheckoutAddress,
   CheckoutOrder,
@@ -46,6 +47,7 @@ export interface CommerceApi {
     address: CheckoutAddress,
     shippingQuoteId: string,
     idempotencyKey: string,
+    salesSource?: SalesSource,
   ): Promise<CheckoutOrder>
   listOrders(page?: number): Promise<CustomerOrderPage>
   getOrder(id: string): Promise<OrderDetail>

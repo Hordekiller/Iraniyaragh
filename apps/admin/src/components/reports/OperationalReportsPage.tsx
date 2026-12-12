@@ -40,6 +40,7 @@ import {
   readReportOptions,
 } from '@/lib/reports/operational-report-api';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { SalesSourcesReport } from './SalesSourcesReport';
 const metricLabels: Record<ReportMetric, string> = {
   createdOrderValue: 'ارزش سفارش‌های ایجادشده',
   providerSettlements: 'تسویه‌های تأییدشدهٔ درگاه (همهٔ محیط‌ها)',
@@ -616,7 +617,10 @@ function ReportResult({
           summary?.generatedAt ?? orders?.generatedAt ?? debtors!.generatedAt,
         )}
       </Typography>
-      {summary && <Summary report={summary} />}
+      {summary && <>
+        <Summary report={summary} />
+        <SalesSourcesReport query={query} />
+      </>}
       {orders && (
         <>
           {orders.items.length === 0 ? (
