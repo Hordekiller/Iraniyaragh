@@ -19699,6 +19699,180 @@
                                 }
                               }
                             },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
                             "quote": {
                               "type": "object",
                               "required": [
@@ -20049,6 +20223,180 @@
                                   "available": {
                                     "type": "integer",
                                     "minimum": 0
+                                  }
+                                }
+                              }
+                            },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
                                   }
                                 }
                               }
@@ -20531,6 +20879,180 @@
                                   "available": {
                                     "type": "integer",
                                     "minimum": 0
+                                  }
+                                }
+                              }
+                            },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
                                   }
                                 }
                               }
@@ -21024,6 +21546,180 @@
                                 }
                               }
                             },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
                             "quote": {
                               "type": "object",
                               "required": [
@@ -21481,6 +22177,180 @@
                                   "available": {
                                     "type": "integer",
                                     "minimum": 0
+                                  }
+                                }
+                              }
+                            },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
                                   }
                                 }
                               }
@@ -22228,6 +23098,180 @@
                                 }
                               }
                             },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
                             "quote": {
                               "type": "object",
                               "required": [
@@ -22531,6 +23575,180 @@
                                   "available": {
                                     "type": "integer",
                                     "minimum": 0
+                                  }
+                                }
+                              }
+                            },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
                                   }
                                 }
                               }
@@ -22927,6 +24145,180 @@
                                 }
                               }
                             },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
                             "quote": {
                               "type": "object",
                               "required": [
@@ -23309,6 +24701,180 @@
                                   "available": {
                                     "type": "integer",
                                     "minimum": 0
+                                  }
+                                }
+                              }
+                            },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
                                   }
                                 }
                               }
@@ -23842,6 +25408,180 @@
                                 }
                               }
                             },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
                             "quote": {
                               "type": "object",
                               "required": [
@@ -24343,6 +26083,180 @@
                                 }
                               }
                             },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
                             "quote": {
                               "type": "object",
                               "required": [
@@ -24796,6 +26710,180 @@
                                 }
                               }
                             },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
                             "quote": {
                               "type": "object",
                               "required": [
@@ -24911,6 +26999,44 @@
                                 "type": "string"
                               },
                               "amount": {
+                                "type": "object",
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                }
+                              },
+                              "promotionDiscount": {
+                                "type": "object",
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                }
+                              },
+                              "shippingDiscount": {
                                 "type": "object",
                                 "required": [
                                   "amount",
@@ -25488,6 +27614,44 @@
                                   "type": "string"
                                 },
                                 "amount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "promotionDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "shippingDiscount": {
                                   "type": "object",
                                   "required": [
                                     "amount",
@@ -32498,6 +34662,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -33737,6 +35921,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -34633,6 +36837,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -35903,6 +38127,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -36811,6 +39055,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -37719,6 +39983,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -38897,6 +41181,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -39772,6 +42076,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -40666,6 +42990,26 @@
                                 },
                                 "policyRevision": {
                                   "type": "string"
+                                },
+                                "discount": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
                                 }
                               },
                               "required": [
@@ -43572,6 +45916,26 @@
                                   "total"
                                 ]
                               }
+                            },
+                            "shippingDiscount": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9][0-9]{0,18})$"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "IRR"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "amount",
+                                "currency"
+                              ]
                             }
                           },
                           "required": [

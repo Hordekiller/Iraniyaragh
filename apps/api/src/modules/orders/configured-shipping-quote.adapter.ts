@@ -123,6 +123,7 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
             subtotal,
             amount: method.amount,
             promotionDiscount: priced.result.totalDiscount,
+            shippingDiscount: priced.result.shippingDiscount,
             pricePolicyRevision: cartView.quote.pricePolicyRevision,
             policyRevision: method.policyRevision,
             expiresAt,

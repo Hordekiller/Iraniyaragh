@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Headers,
   Param,
   Post,
@@ -41,6 +42,7 @@ export class CartController {
   constructor(private readonly cart: CartService) {}
 
   @Get()
+  @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'Read the authenticated customer cart' })
   @ApiOkResponse({
     description:

@@ -77,6 +77,8 @@ export type ShippingQuote = {
   amount: Money;
   /** Promotion discount (items + shipping) priced into this quote; <= subtotal + amount. */
   promotionDiscount?: Money;
+  /** Portion of promotionDiscount applied to the selected shipping method. */
+  shippingDiscount?: Money;
   policyRevision: string;
   pricePolicyRevision: string;
   cartVersion: number;

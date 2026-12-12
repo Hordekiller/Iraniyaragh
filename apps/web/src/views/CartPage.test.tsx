@@ -37,6 +37,24 @@ describe('CartPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows the net line and exact unit price with the saved tier allocation', async () => {
+    const discount = { amount: '17000000', currency: 'IRR' as const }
+    const zero = { amount: '0', currency: 'IRR' as const }
+    const getCart = vi.fn(async () => ({
+      ...CART,
+      promotion: {
+        couponCode: null, couponError: null, itemDiscount: discount, payable: { amount: '40000000', currency: 'IRR' as const },
+        applied: [{
+          promotionId: 'tier', name: 'خرید تعدادی', kind: 'TIERED_UNIT_PRICE' as const, discount, shippingDiscount: zero,
+          allocations: [{ variantId: CART.lines[0].variantId, discount }],
+        }],
+      },
+    }))
+    renderPage(commerceStub({ getCart }))
+    expect(await screen.findByText('تخفیف پلکانی ۱٬۷۰۰٬۰۰۰ تومان')).toBeInTheDocument()
+    expect(screen.getByText('قیمت هر عدد پس از تخفیف ۲٬۰۰۰٬۰۰۰ تومان')).toBeInTheDocument()
+  })
+
   it('renders the authoritative server cart and updates quantity through the API', async () => {
     const setLine = vi.fn(
       async (_owner: 'guest' | 'customer', _id: string, quantity: number) => ({

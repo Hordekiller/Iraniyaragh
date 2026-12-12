@@ -8,6 +8,7 @@ const quote: ShippingQuote = {
   quoteId: 'verified-quote', method: 'post', title: 'پست',
   amount: { amount: '700000', currency: 'IRR' },
   promotionDiscount: { amount: '1000000', currency: 'IRR' },
+  shippingDiscount: { amount: '700000', currency: 'IRR' },
   policyRevision: 'delivery-v1', pricePolicyRevision: CART.quote.pricePolicyRevision,
   cartVersion: CART.version, expiresAt: '2099-01-01T00:00:00Z',
 }
@@ -39,6 +40,8 @@ describe('PrintableProforma', () => {
     const dialog = within(screen.getByRole('dialog', { name: 'پیش‌فاکتور سبد خرید' }))
     expect(dialog.getByText('دریل رونیکس ۲۲۱۰')).toBeInTheDocument()
     expect(dialog.getByText('۵٬۶۷۰٬۰۰۰ تومان')).toBeInTheDocument()
+    expect(dialog.getByText('تخفیف ارسال').nextElementSibling).toHaveTextContent('۷۰٬۰۰۰ تومان')
+    expect(dialog.getByText('تخفیف کالا').nextElementSibling).toHaveTextContent('۳۰٬۰۰۰ تومان')
     fireEvent.click(dialog.getByRole('button', { name: 'چاپ یا ذخیرهٔ PDF' }))
     expect(print).toHaveBeenCalledOnce()
     fireEvent.click(dialog.getByRole('button', { name: 'بستن' }))

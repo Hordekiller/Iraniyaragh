@@ -21,7 +21,7 @@ import {
   normalizeIranPostalCode,
 } from '../lib/iran'
 import { PrintableProforma } from '../components/checkout/PrintableProforma'
-import { checkoutPreviewTotal } from '../lib/checkout-preview-total'
+import { checkoutPreviewTotal, checkoutQuoteBreakdown } from '../lib/checkout-preview-total'
 import { SessionRestoring } from '../components/account/AccountNavigation'
 import { getCustomerAccount } from '../services/customer-account'
 import { AuthApiError } from '../lib/auth/errors'
@@ -92,6 +92,7 @@ function CheckoutContents() {
     preview?.shipping.find((item) => item.quoteId === selectedQuoteId) ??
     preview?.shipping[0] ??
     null
+  const quoteBreakdown = quote ? checkoutQuoteBreakdown(quote) : null
 
   if (auth.state.phase !== 'authenticated') {
     return (
@@ -499,18 +500,24 @@ function CheckoutContents() {
                   )}
                 </dd>
               </div>
-              {quote?.promotionDiscount && BigInt(quote.promotionDiscount.amount) > 0n && (
-                <div className="flex justify-between text-emerald-300">
-                  <dt>تخفیف ({preview?.cart.promotion?.applied.map((a) => a.name).join('، ') || 'کمپین'})</dt>
-                  <dd className="font-bold">− {formatToman(quote.promotionDiscount.amount)}</dd>
-                </div>
-              )}
               <div className="flex justify-between text-slate-300">
-                <dt>ارسال انتخابی</dt>
+                <dt>تعرفهٔ ارسال</dt>
                 <dd className="font-bold text-white">
                   {quote ? formatToman(quote.amount.amount) : 'محاسبه نشده'}
                 </dd>
               </div>
+              {quoteBreakdown && quoteBreakdown.itemsDiscount > 0n && (
+                <div className="flex justify-between text-emerald-300">
+                  <dt>تخفیف کالا</dt>
+                  <dd className="font-bold">− {formatToman(quoteBreakdown.itemsDiscount.toString())}</dd>
+                </div>
+              )}
+              {quoteBreakdown && quoteBreakdown.shippingDiscount > 0n && (
+                <div className="flex justify-between text-emerald-300">
+                  <dt>تخفیف ارسال</dt>
+                  <dd className="font-bold">− {formatToman(quoteBreakdown.shippingDiscount.toString())}</dd>
+                </div>
+              )}
               {quote && (
                 <div className="flex justify-between border-t border-white/10 pt-3 text-slate-300">
                   <dt>مبلغ قابل پرداخت (پیش‌نمایش)</dt>
@@ -613,6 +620,7 @@ function ShippingOption({
   checked: boolean
   onChange: () => void
 }) {
+  const { netShipping, shippingDiscount } = checkoutQuoteBreakdown(item)
   return (
     <label
       className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-4 ${checked ? 'border-amber-500 bg-amber-50' : 'border-slate-200'}`}
@@ -634,8 +642,11 @@ function ShippingOption({
           })}
         </span>
       </span>
-      <span className="font-black text-amber-700">
-        {formatToman(item.amount.amount)}
+      <span className="shrink-0 text-end text-sm">
+        {shippingDiscount > 0n && <span className="block text-xs text-slate-600 line-through">{formatToman(item.amount.amount)}</span>}
+        <span className={netShipping === 0n ? 'font-black text-green-800' : 'font-black text-amber-800'}>
+          {netShipping === 0n ? 'ارسال رایگان' : formatToman(netShipping.toString())}
+        </span>
       </span>
     </label>
   )

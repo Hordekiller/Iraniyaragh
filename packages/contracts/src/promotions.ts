@@ -23,6 +23,7 @@ export type CartPromotionLine = {
   kind: PromotionKind;
   discount: Money;
   shippingDiscount: Money;
+  allocations?: { variantId: string; discount: Money }[];
 };
 
 /** Trusted, server-computed discount breakdown for the cart. */

@@ -1716,6 +1716,8 @@ model ShippingQuote {
   /// Server-computed promotion discount (items + shipping) this quote was
   /// priced with; checkout recomputes and rejects the quote when it differs.
   promotionDiscount   BigInt         @default(0)
+  /// Null for quotes created before the discount split was captured.
+  shippingDiscount    BigInt?
   expiresAt           DateTime
   consumedAt          DateTime?
   orderId             String?        @unique
@@ -2362,6 +2364,7 @@ model InvoiceDraft {
   shippingCode           String                 @db.VarChar(64)
   shippingTitle          String                 @db.VarChar(120)
   shippingAmount         BigInt
+  shippingDiscount       BigInt                 @default(0)
   shippingPolicyRevision String                 @db.VarChar(100)
   pricePolicyRevision    String                 @db.VarChar(100)
   quoteExpiresAt         DateTime?

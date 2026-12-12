@@ -143,6 +143,17 @@ describe.sequential('Promotions database integration', () => {
       expect(retained.tradeOnly).toBe(true);
       await admin.setActive(ids.staff, 'req', tier.id, true, retained.version, key());
       expect((await admin.publicCampaigns()).some(row => row.id === tier.id)).toBe(false);
+      await seedCart(account, [{ variantId: ids.v1, quantity: 1 }]);
+      expect((await cartService.getForUser(ids.users[0]!)).data.cart.promotion?.applied).toEqual([]);
+      await cartService.setForUser(ids.users[0]!, ids.v1, 2, key());
+      const reached = await cartService.getForUser(ids.users[0]!);
+      expect(reached.data.cart.promotion).toMatchObject({
+        itemDiscount: { amount: '50000' }, payable: { amount: '150000' },
+        applied: [{ kind: 'TIERED_UNIT_PRICE', allocations: [{ variantId: ids.v1, discount: { amount: '50000', currency: 'IRR' } }] }],
+      });
+      await cartService.setForUser(ids.users[0]!, ids.v1, 1, key());
+      const reduced = await cartService.getForUser(ids.users[0]!);
+      expect(reduced.data.cart.promotion).toMatchObject({ itemDiscount: { amount: '0' }, payable: { amount: '100000' }, applied: [] });
       const approved = await placeOrder(0);
       const regular = await placeOrder(1);
       expect(approved.data.order).toMatchObject({ discount: { amount: '50000' }, total: { amount: '400000' } });
@@ -302,10 +313,37 @@ describe.sequential('Promotions database integration', () => {
 
   it('free shipping discounts only the shipping line and keeps totals consistent', async () => {
     const { code } = await makePromo({ kind: 'FREE_SHIPPING', percentBp: null });
-    const order = await placeOrder(0, code);
+    await seedCart(ids.customers[0]!, [{ variantId: ids.v1, quantity: 2 }, { variantId: ids.v2, quantity: 1 }]);
+    const undiscounted = await checkout.previewForUser(ids.users[0]!, address);
+    expect(undiscounted.data.shipping.find(quote => quote.method === method)).toMatchObject({ shippingDiscount: { amount: '0', currency: 'IRR' } });
+    await coupons.apply(ids.users[0]!, code, 'req');
+    const preview = await checkout.previewForUser(ids.users[0]!, address);
+    const quote = preview.data.shipping.find(item => item.method === method)!;
+    expect(quote).toMatchObject({
+      amount: { amount: '50000' }, promotionDiscount: { amount: '50000' }, shippingDiscount: { amount: '50000', currency: 'IRR' },
+    });
+    const order = await checkout.createForUser(ids.users[0]!, { address, shippingQuoteId: quote.quoteId }, key(), 'req');
     expect(order.data.order).toMatchObject({ discount: { amount: '50000' }, shipping: { amount: '50000' }, total: { amount: '400000' } });
     const [r] = await redemptions(order.data.order.id);
     expect(r).toMatchObject({ discountAmount: 50000n, shippingDiscount: 50000n });
+  });
+
+  it('requires a new preview when the shipping discount moves to goods at the same payable total', async () => {
+    const { promotion } = await makePromo({ mode: 'AUTOMATIC', kind: 'FREE_SHIPPING', percentBp: null });
+    await seedCart(ids.customers[0]!, [{ variantId: ids.v1, quantity: 1 }]);
+    const before = await checkout.previewForUser(ids.users[0]!, address);
+    const previous = before.data.shipping.find(item => item.method === method)!;
+    expect(previous.shippingDiscount?.amount).toBe('50000');
+    await admin.setActive(ids.staff, 'req', promotion.id, false, promotion.version, key());
+    await makePromo({ mode: 'AUTOMATIC', kind: 'FIXED_CART', amount: '50000', percentBp: null });
+    await expect(checkout.createForUser(ids.users[0]!, { address, shippingQuoteId: previous.quoteId }, key(), 'req'))
+      .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+    const after = await checkout.previewForUser(ids.users[0]!, address);
+    const current = after.data.shipping.find(item => item.method === method)!;
+    expect(current.promotionDiscount).toEqual(previous.promotionDiscount);
+    expect(current.shippingDiscount?.amount).toBe('0');
+    await expect(checkout.createForUser(ids.users[0]!, { address, shippingQuoteId: current.quoteId }, key(), 'req'))
+      .resolves.toMatchObject({ data: { order: { total: { amount: '100000' } } } });
   });
 
   it('automatic campaigns apply without a code, category/brand targeted, and respect stacking', async () => {

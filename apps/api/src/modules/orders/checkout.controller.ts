@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Header,
   Headers,
   HttpCode,
   Post,
@@ -35,6 +36,7 @@ export class CheckoutController {
   constructor(private readonly checkout: CheckoutService) {}
 
   @Post('preview')
+  @Header('Cache-Control', 'private, no-store')
   @HttpCode(200)
   @ApiOperation({
     summary: 'Reprice the authenticated cart and create shipping quotes',

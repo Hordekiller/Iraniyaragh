@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CartView, ShippingQuote } from '@iranyaragh/contracts'
-import { checkoutPreviewTotal } from '../../lib/checkout-preview-total'
+import { checkoutPreviewTotal, checkoutQuoteBreakdown } from '../../lib/checkout-preview-total'
 import { formatTimestamp, formatToman, toPersianDigits } from '../../lib/format'
 
 const button = 'min-h-11 rounded-xl border border-slate-300 px-4 font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700'
@@ -19,7 +19,7 @@ export function PrintableProforma({ cart, quote, currentCart }: Readonly<{ cart:
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const subtotal = cart.quote.subtotal.amount
-  const discount = quote.promotionDiscount?.amount ?? '0'
+  const { itemsDiscount, shippingDiscount } = checkoutQuoteBreakdown(quote)
 
   useEffect(() => {
     if (open && dialog.current && !dialog.current.open) dialog.current.showModal()
@@ -66,7 +66,8 @@ export function PrintableProforma({ cart, quote, currentCart }: Readonly<{ cart:
       <dl className="mt-4 space-y-2 text-sm">
         <div className="flex justify-between gap-4"><dt>جمع کالاها</dt><dd>{formatToman(subtotal)}</dd></div>
         <div className="flex justify-between gap-4"><dt>هزینهٔ ارسال</dt><dd>{formatToman(quote.amount.amount)}</dd></div>
-        {BigInt(discount) > 0n && <div className="flex justify-between gap-4"><dt>تخفیف</dt><dd>− {formatToman(discount)}</dd></div>}
+        {itemsDiscount > 0n && <div className="flex justify-between gap-4"><dt>تخفیف کالا</dt><dd>− {formatToman(itemsDiscount.toString())}</dd></div>}
+        {shippingDiscount > 0n && <div className="flex justify-between gap-4"><dt>تخفیف ارسال</dt><dd>− {formatToman(shippingDiscount.toString())}</dd></div>}
         <div className="flex justify-between gap-4 border-t border-slate-300 pt-2 font-black"><dt>برآورد مبلغ قابل پرداخت</dt><dd>{formatToman(checkoutPreviewTotal(cart, quote))}</dd></div>
       </dl>
       <p className="mt-4 text-xs leading-6 text-slate-700">ثبت و پرداخت سفارش در فرایند تکمیل خرید انجام می‌شود.</p>

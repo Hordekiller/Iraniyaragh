@@ -8,6 +8,8 @@ const nullableText: SchemaObject = { ...text, nullable: true };
 const integer: SchemaObject = { type: 'integer', minimum: 0 };
 const date: SchemaObject = { type: 'string', format: 'date-time' };
 const money = object({ amount: { type: 'string', pattern: '^(0|[1-9][0-9]{0,18})$' }, currency: { type: 'string', enum: ['IRR'] } });
+const shipping = object({ code: text, title: text, amount: money, policyRevision: text });
+shipping.properties!.discount = money;
 const components = { subtotal: money, discount: money, netAmount: money, tax: money, total: money };
 const quote = object({ ...components, shipping: money, lines: { type: 'array', items: object({ id: text, ...components }) } });
 const summary = { id: text, version: integer, state: { type: 'string', enum: ['DRAFT', 'CANCELLED', 'ISSUED'] } as SchemaObject,
@@ -15,7 +17,7 @@ const summary = { id: text, version: integer, state: { type: 'string', enum: ['D
 const address = object({ provinceCode: text, city: text, address: text, postalCode: text, recipient: text, mobile: text });
 const draft = object({ ...summary, sourceOrderVersion: { ...integer, nullable: true }, sourceTermsMatch: { type: 'boolean', nullable: true }, address, note: nullableText,
   lines: { type: 'array', minItems: 1, maxItems: 50, items: object({ variantId: { ...text, nullable: true }, sku: text, title: text, quantity: { type: 'integer', minimum: 1, maximum: 1000 }, unitPrice: money, discount: money, subtotal: money }) },
-  globalDiscount: money, shipping: object({ code: text, title: text, amount: money, policyRevision: text }), pricePolicyRevision: text,
+  globalDiscount: money, shipping, pricePolicyRevision: text,
   quoteExpiresAt: { ...date, nullable: true }, policyVersion: { type: 'integer', minimum: 1, nullable: true }, quote: { ...quote, nullable: true },
   quotationStatus: { type: 'string', enum: ['CURRENT', 'POLICY_REQUIRED', 'POLICY_CHANGED', 'PRICE_EXPIRED', 'SOURCE_CHANGED'] } });
 Object.assign(draft.properties!, { doorQuoteId: nullableText, doorPayment: object({ status: { type: 'string', enum: ['UNPAID', 'PARTIALLY_PAID', 'FULLY_PAID', 'OVERPAID'] }, customerAccepted: { type: 'boolean' }, finalInvoiceAllowed: { type: 'boolean' } }) });

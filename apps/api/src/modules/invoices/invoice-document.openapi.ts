@@ -3,6 +3,8 @@ const object = (properties: Record<string, SchemaObject>): SchemaObject => ({ ty
 const text: SchemaObject = { type: 'string' }; const integer: SchemaObject = { type: 'integer', minimum: 0 };
 const date: SchemaObject = { type: 'string', format: 'date-time' }; const nullableText: SchemaObject = { ...text, nullable: true };
 const money = object({ amount: { type: 'string', pattern: '^(0|[1-9][0-9]{0,18})$' }, currency: { type: 'string', enum: ['IRR'] } });
+const shipping = object({ code: text, title: text, amount: money, policyRevision: text });
+shipping.properties!.discount = money;
 const components = { subtotal: money, discount: money, netAmount: money, tax: money, total: money };
 const quote = object({ ...components, shipping: money, lines: { type: 'array', minItems: 1, maxItems: 50, items: object({ id: text, ...components }) } });
 const summary = { id: text, number: text, orderId: text, customerId: text, buyerLabel: text, issuedAt: date };
@@ -11,7 +13,7 @@ const document = object({ ...summary, draftId: text, draftVersion: integer, orde
   seller: object({ name: text, address: text, contact: text }), taxPolicy: object({ treatment: { type: 'string', enum: ['EXCLUSIVE','INCLUSIVE','EXEMPT'] },
     rateBps: { type: 'integer', minimum: 0, maximum: 10000 }, exemptionReason: nullableText, shippingTaxable: { type: 'boolean' } }),
   address: object({ provinceCode: text, city: text, address: text, postalCode: text, recipient: text, mobile: text }), note: nullableText,
-  shipping: object({ code: text, title: text, amount: money, policyRevision: text }), pricePolicyRevision: text, quote,
+  shipping, pricePolicyRevision: text, quote,
   lines: { type: 'array', minItems: 1, maxItems: 50, items: object({ orderItemId: text, variantId: text, sku: text, title: text,
     quantity: { type: 'integer', minimum: 1, maximum: 1000 }, unitPrice: money, discount: money, netAmount: money, tax: money, total: money }) } });
 export const invoiceDocumentOpenApi = {

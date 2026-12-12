@@ -204,7 +204,9 @@ export class CheckoutService {
               now,
             });
             const discount = priced.result.totalDiscount;
-            if (discount !== shippingQuote.promotionDiscount) {
+            const sameShippingDiscount = shippingQuote.shippingDiscount === priced.result.shippingDiscount ||
+              (shippingQuote.shippingDiscount === null && discount === 0n);
+            if (discount !== shippingQuote.promotionDiscount || !sameShippingDiscount) {
               throw new ConflictException({
                 code: "QUOTE_CHANGED",
                 message: "Promotions changed and the cart must be reviewed.",

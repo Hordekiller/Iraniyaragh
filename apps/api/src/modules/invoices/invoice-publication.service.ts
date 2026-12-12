@@ -87,6 +87,7 @@ export function customerInvoice(snapshot: InvoiceDocument): CustomerInvoice {
       shippingTaxable: snapshot.taxPolicy.shippingTaxable,
     },
     shippingTitle: snapshot.shipping.title,
+    ...(snapshot.shipping.discount ? { shippingDiscount: money(snapshot.shipping.discount) } : {}),
     quote: {
       subtotal: money(subtotal),
       discount: money(discount),
