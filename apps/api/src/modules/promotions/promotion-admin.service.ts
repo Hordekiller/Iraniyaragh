@@ -92,7 +92,8 @@ export class PromotionAdminService {
     const horizon = new Date(now.getTime() + 14 * 24 * 3_600_000);
     const rows = (await this.prisma.promotion.findMany({
       where: {
-        isActive: true, mode: 'AUTOMATIC', customerId: null, firstPurchaseOnly: false,
+        isActive: true, mode: 'AUTOMATIC', customerId: null, firstPurchaseOnly: false, tradeOnly: false,
+        kind: { notIn: ['TIERED_UNIT_PRICE', 'FIXED_BUNDLE_PRICE'] },
         AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }, { OR: [{ startsAt: null }, { startsAt: { lte: horizon } }] }],
       },
       include: { targets: true }, orderBy: [{ priority: 'asc' }, { id: 'asc' }], take: 50,
@@ -136,7 +137,11 @@ export class PromotionAdminService {
     return this.command(actorId, 'create', key, JSON.stringify(input), async (tx) => {
       await this.assertReferences(tx, valid);
       const row = await tx.promotion.create({
-        data: this.data(valid, actorId), include,
+        data: {
+          ...this.data(valid, actorId),
+          ...(valid.tradeOnly || valid.kind === 'TIERED_UNIT_PRICE' || valid.kind === 'FIXED_BUNDLE_PRICE' ? { isActive: false } : {}),
+        },
+        include,
       });
       await this.audit.record({ action: 'promotion.created', entityType: 'promotion', entityId: row.id, after: this.snapshot(row), actorId, requestId }, tx);
       return this.view(row, undefined, new Date());
@@ -144,11 +149,17 @@ export class PromotionAdminService {
   }
 
   async update(actorId: string, requestId: string, id: string, input: PromotionInput, expectedVersion: number, key: string): Promise<PromotionAdmin> {
-    const valid = validatePromotionInput(input);
     if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'expectedVersion is required.' });
     return this.command(actorId, `update:${id}`, key, JSON.stringify([input, expectedVersion]), async (tx) => {
       const current = await this.lock(tx, id);
       if (current.version !== expectedVersion) throw new ConflictException({ code: 'STALE_VERSION', message: 'Reload the promotion before editing.' });
+      if (!input || typeof input !== 'object') throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Promotion body is required.' });
+      const valid = validatePromotionInput({
+        ...input,
+        tradeOnly: input.tradeOnly === undefined ? current.tradeOnly : input.tradeOnly,
+        quantityTiers: input.quantityTiers ?? (current.quantityTiers as PromotionInput['quantityTiers']),
+        bundleComponents: input.bundleComponents ?? (current.bundleComponents as PromotionInput['bundleComponents']),
+      });
       if (current.mode !== valid.mode) throw new ConflictException({ code: 'PROMOTION_MODE_IMMUTABLE', message: 'Mode cannot change after creation.' });
       if (valid.maxRedemptions !== null && valid.maxRedemptions < current.usedCount) {
         throw new ConflictException({ code: 'LIMIT_BELOW_USAGE', message: 'Redemption limit cannot be below current usage.' });
@@ -280,6 +291,9 @@ export class PromotionAdminService {
       minOrder: row.minOrder?.toString() ?? null, maxOrder: row.maxOrder?.toString() ?? null,
       startsAt: row.startsAt?.toISOString() ?? null, endsAt: row.endsAt?.toISOString() ?? null,
       maxRedemptions: row.maxRedemptions, perCustomerLimit: row.perCustomerLimit, firstPurchaseOnly: row.firstPurchaseOnly,
+      tradeOnly: row.tradeOnly,
+      quantityTiers: row.quantityTiers as PromotionAdmin['quantityTiers'],
+      bundleComponents: row.bundleComponents as PromotionAdmin['bundleComponents'],
       customerId: row.customerId, stackable: row.stackable, priority: row.priority,
       targets: row.targets.map((t) => ({ type: t.type, targetId: t.targetId, exclude: t.exclude })),
       isActive: row.isActive, state: promotionState(row, now), usedCount: row.usedCount, couponCount: row._count.coupons,
@@ -308,6 +322,12 @@ export class PromotionAdminService {
   private async assertReferences(tx: Prisma.TransactionClient, v: ValidPromotion) {
     if (v.customerId && !(await tx.customer.findUnique({ where: { id: v.customerId }, select: { id: true } }))) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Customer not found.' });
+    }
+    const bundleIds = v.bundleComponents.map(component => component.variantId);
+    if (bundleIds.length && await tx.productVariant.count({
+      where: { id: { in: bundleIds }, status: 'ACTIVE', isActive: true, product: { status: 'ACTIVE' } },
+    }) !== bundleIds.length) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'A bundle SKU is unavailable.' });
     }
     const by = (type: string) => [...new Set(v.targets.filter((t) => t.type === type).map((t) => t.targetId))];
     const checks: [string, string[], Promise<number>][] = [

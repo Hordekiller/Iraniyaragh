@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert, Autocomplete, Box, Button, Chip, FormControlLabel, MenuItem, Stack, Switch, TextField, Typography,
 } from '@mui/material';
@@ -9,6 +9,9 @@ import { getProduct, listBrands, listCategories, listProducts } from '@/lib/cata
 import { KIND_LABELS, MODE_LABELS, toLatinDigits } from '@/lib/promotions/promotion-labels';
 
 type Option = { id: string; label: string };
+type TierDraft = { key: number; minimumQuantity: string; unitPrice: string };
+type BundleDraft = { variantId: string; quantity: string; label?: string };
+const MAX_CONDITIONS = 12;
 const TYPE_LABELS: Record<PromotionTargetType, string> = { PRODUCT: 'کالا', VARIANT: 'SKU', CATEGORY: 'دسته‌بندی', BRAND: 'برند' };
 
 const toLocalInput = (iso: string | null) => {
@@ -54,6 +57,14 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
   const [customerId, setCustomerId] = useState(initial?.customerId ?? '');
   const [stackable, setStackable] = useState(initial?.stackable ?? false);
   const [priority, setPriority] = useState(String(initial?.priority ?? 100));
+  const [tradeOnly, setTradeOnly] = useState(initial?.tradeOnly ?? false);
+  const [tiers, setTiers] = useState<TierDraft[]>(() => (initial?.quantityTiers ?? []).map((tier, key) => ({
+    key, minimumQuantity: String(tier.minimumQuantity), unitPrice: tier.unitPrice,
+  })));
+  const nextTierKey = useRef(tiers.length);
+  const [bundle, setBundle] = useState<BundleDraft[]>(() => (initial?.bundleComponents ?? []).map(component => ({
+    variantId: component.variantId, quantity: String(component.quantity),
+  })));
   const [targets, setTargets] = useState<PromotionTarget[]>(initial?.targets ?? []);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -62,6 +73,9 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
   const [products, setProducts] = useState<Option[]>([]);
   const [variants, setVariants] = useState<Option[]>([]);
   const [targetType, setTargetType] = useState<PromotionTargetType>('CATEGORY');
+  const bundleKind = kind === 'FIXED_BUNDLE_PRICE';
+  const tieredKind = kind === 'TIERED_UNIT_PRICE';
+  const pickerType = bundleKind ? 'VARIANT' : targetType;
   const [exclude, setExclude] = useState(false);
   const [productQuery, setProductQuery] = useState('');
   const [skuProduct, setSkuProduct] = useState<Option | null>(null);
@@ -73,7 +87,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
     return () => abort.abort();
   }, []);
   useEffect(() => {
-    if (!['PRODUCT', 'VARIANT'].includes(targetType) || productQuery.trim().length < 2) return;
+    if (!['PRODUCT', 'VARIANT'].includes(pickerType) || productQuery.trim().length < 2) return;
     const abort = new AbortController();
     const timer = setTimeout(() => {
       void listProducts({ search: productQuery.trim(), perPage: 20 }, abort.signal)
@@ -81,22 +95,28 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
         .catch(() => undefined);
     }, 300);
     return () => { clearTimeout(timer); abort.abort(); };
-  }, [productQuery, targetType]);
+  }, [productQuery, pickerType]);
   useEffect(() => {
-    if (targetType !== 'VARIANT' || !skuProduct) { setVariants([]); return; }
+    if (pickerType !== 'VARIANT' || !skuProduct) { setVariants([]); return; }
     const abort = new AbortController();
     void getProduct(skuProduct.id, abort.signal)
       .then((r) => setVariants(r.product.variants.map((v) => ({ id: v.id, label: `${v.sku}${v.title ? ` — ${v.title}` : ''}` }))))
       .catch(() => undefined);
     return () => abort.abort();
-  }, [skuProduct, targetType]);
+  }, [skuProduct, pickerType]);
 
   const labels = new Map<string, string>();
   for (const o of [...brands, ...categories, ...products, ...variants]) labels.set(o.id, o.label);
-  const options = targetType === 'BRAND' ? brands : targetType === 'CATEGORY' ? categories : targetType === 'PRODUCT' ? products : variants;
+  const options = pickerType === 'BRAND' ? brands : pickerType === 'CATEGORY' ? categories : pickerType === 'PRODUCT' ? products : variants;
 
   function addTarget(option: Option | null) {
     if (!option) return;
+    if (bundleKind) {
+      if (bundle.length < MAX_CONDITIONS && !bundle.some(item => item.variantId === option.id)) {
+        setBundle([...bundle, { variantId: option.id, quantity: '', label: option.label }]);
+      }
+      return;
+    }
     if (targets.some((t) => t.type === targetType && t.targetId === option.id && t.exclude === exclude)) return;
     setTargets([...targets, { type: targetType, targetId: option.id, exclude, label: option.label }]);
   }
@@ -111,16 +131,25 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
       if (!Number.isFinite(p) || p <= 0 || p > 100 || Math.round(p * 100) !== p * 100) { setLocalError('درصد تخفیف باید بین ۰٫۰۱ تا ۱۰۰ باشد.'); return; }
       percentBp = Math.round(p * 100);
     }
-    if ((kind === 'FIXED_CART' || kind === 'FIXED_ITEM') && !money(amount)) { setLocalError('مبلغ تخفیف (ریال) را وارد کنید.'); return; }
+    if ((kind === 'FIXED_CART' || kind === 'FIXED_ITEM' || bundleKind) && !money(amount)) { setLocalError('مبلغ ریالی را وارد کنید.'); return; }
+    if (tieredKind && (!tiers.length || tiers.some(tier => !intOrNull(tier.minimumQuantity) || !money(tier.unitPrice)))) {
+      setLocalError('حداقل تعداد و قیمت واحد را برای هر پله وارد کنید.'); return;
+    }
+    if (bundleKind && (bundle.length < 2 || bundle.some(item => !intOrNull(item.quantity)))) {
+      setLocalError('دست‌کم دو SKU و تعداد هرکدام را وارد کنید.'); return;
+    }
     if (startsAt && endsAt && new Date(startsAt) >= new Date(endsAt)) { setLocalError('پایان کمپین باید بعد از شروع آن باشد.'); return; }
     onSubmit({
       name: name.trim(), description: description.trim() || null, badgeText: badgeText.trim() || null, kind, mode,
-      percentBp, amount: kind === 'FIXED_CART' || kind === 'FIXED_ITEM' ? money(amount) : null,
+      percentBp, amount: kind === 'FIXED_CART' || kind === 'FIXED_ITEM' || bundleKind ? money(amount) : null,
+      tradeOnly,
+      quantityTiers: tieredKind ? tiers.map(tier => ({ minimumQuantity: intOrNull(tier.minimumQuantity)!, unitPrice: money(tier.unitPrice)! })) : [],
+      bundleComponents: bundleKind ? bundle.map(item => ({ variantId: item.variantId, quantity: intOrNull(item.quantity)! })) : [],
       maxDiscount: money(maxDiscount), minOrder: money(minOrder), maxOrder: money(maxOrder),
       startsAt: fromLocalInput(startsAt), endsAt: fromLocalInput(endsAt),
       maxRedemptions: intOrNull(maxRedemptions), perCustomerLimit: intOrNull(perCustomer),
       firstPurchaseOnly, customerId: customerId.trim() || null, stackable, priority: intOrNull(priority) ?? 100,
-      targets: targets.map(({ type, targetId, exclude: ex }) => ({ type, targetId, exclude: ex })),
+      targets: (bundleKind ? [] : targets).map(({ type, targetId, exclude: ex }) => ({ type, targetId, exclude: ex })),
     });
   }
 
@@ -141,6 +170,19 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
             </TextField>
           </Stack>
           {kind === 'PERCENTAGE' && <TextField label="درصد تخفیف" value={percent} onChange={(e) => setPercent(e.target.value)} inputProps={{ inputMode: 'decimal' }} required />}
+          {bundleKind && <TextField label="قیمت هر بسته (ریال)" value={amount} onChange={e => setAmount(e.target.value)} inputProps={{ inputMode: 'numeric' }} required />}
+          {tieredKind && <Stack gap={1}>
+            <Typography variant="subtitle2">قیمت واحد بر اساس تعداد همان SKU</Typography>
+            {tiers.map(tier => <Stack key={tier.key} direction={{ xs: 'column', sm: 'row' }} gap={1}>
+              <TextField label="حداقل تعداد" value={tier.minimumQuantity} onChange={event => setTiers(tiers.map(item => item.key === tier.key ? { ...item, minimumQuantity: event.target.value } : item))} inputProps={{ inputMode: 'numeric' }} />
+              <TextField label="قیمت واحد (ریال)" value={tier.unitPrice} onChange={event => setTiers(tiers.map(item => item.key === tier.key ? { ...item, unitPrice: event.target.value } : item))} inputProps={{ inputMode: 'numeric' }} />
+              <Button color="error" onClick={() => setTiers(tiers.filter(item => item.key !== tier.key))}>حذف پله</Button>
+            </Stack>)}
+            <Button disabled={tiers.length >= MAX_CONDITIONS} onClick={() => {
+              const key = nextTierKey.current++;
+              setTiers([...tiers, { key, minimumQuantity: '', unitPrice: '' }]);
+            }}>افزودن پله</Button>
+          </Stack>}
           {(kind === 'FIXED_CART' || kind === 'FIXED_ITEM') && <TextField label="مبلغ تخفیف (ریال)" value={amount} onChange={(e) => setAmount(e.target.value)} inputProps={{ inputMode: 'numeric' }} required helperText="عدد صحیح ریالی." />}
           <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
             <TextField fullWidth label="سقف مبلغ تخفیف (ریال)" value={maxDiscount} onChange={(e) => setMaxDiscount(e.target.value)} inputProps={{ inputMode: 'numeric' }} />
@@ -157,28 +199,36 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
             <TextField fullWidth label="اولویت (کمتر = زودتر)" value={priority} onChange={(e) => setPriority(e.target.value)} inputProps={{ inputMode: 'numeric' }} />
           </Stack>
           <TextField label="شناسهٔ مشتری مجاز (اختیاری)" value={customerId} onChange={(e) => setCustomerId(e.target.value)} helperText="فقط همین مشتری می‌تواند از کمپین استفاده کند." />
+          <FormControlLabel control={<Switch checked={tradeOnly} onChange={(_, checked) => setTradeOnly(checked)} />} label="فقط برای همکاران تأییدشده" />
           <FormControlLabel control={<Switch checked={firstPurchaseOnly} onChange={(_, c) => setFirstPurchaseOnly(c)} />} label="فقط برای اولین خرید مشتری" />
           <FormControlLabel control={<Switch checked={stackable} onChange={(_, c) => setStackable(c)} />} label="قابل ترکیب با کمپین‌های ترکیب‌پذیر دیگر (در غیر این صورت انحصاری است و بهترین تخفیف اعمال می‌شود)" />
 
           <Box>
-            <Typography variant="subtitle2" gutterBottom>دامنهٔ شمول (خالی = کل فروشگاه)</Typography>
+            <Typography variant="subtitle2" gutterBottom>{bundleKind ? 'اقلام لازم برای تشکیل هر بسته' : tieredKind ? 'کالا یا SKU مشمول قیمت پلکانی' : 'دامنهٔ شمول (خالی = کل فروشگاه)'}</Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}>
-              <TextField select size="small" label="نوع" value={targetType} onChange={(e) => { setTargetType(e.target.value as PromotionTargetType); setSkuProduct(null); }} sx={{ minWidth: 140 }}>
+              {!bundleKind && <TextField select size="small" label="نوع" value={targetType} onChange={(e) => { setTargetType(e.target.value as PromotionTargetType); setSkuProduct(null); }} sx={{ minWidth: 140 }}>
                 {(Object.keys(TYPE_LABELS) as PromotionTargetType[]).map((t) => <MenuItem key={t} value={t}>{TYPE_LABELS[t]}</MenuItem>)}
-              </TextField>
-              <TextField select size="small" label="حالت" value={exclude ? 'x' : 'i'} onChange={(e) => setExclude(e.target.value === 'x')} sx={{ minWidth: 140 }}>
+              </TextField>}
+              {!bundleKind && <TextField select size="small" label="حالت" value={exclude ? 'x' : 'i'} onChange={(e) => setExclude(e.target.value === 'x')} sx={{ minWidth: 140 }}>
                 <MenuItem value="i">شامل</MenuItem><MenuItem value="x">مستثنی</MenuItem>
-              </TextField>
-              {targetType === 'VARIANT' && (
+              </TextField>}
+              {pickerType === 'VARIANT' && (
                 <Autocomplete size="small" sx={{ minWidth: 220 }} options={products} value={skuProduct} getOptionLabel={(o) => o.label} isOptionEqualToValue={(a, b) => a.id === b.id}
                   onInputChange={(_, v) => setProductQuery(v)} onChange={(_, v) => setSkuProduct(v)} noOptionsText="کالا را جستجو کنید" renderInput={(p) => <TextField {...p} label="ابتدا کالا" />} />
               )}
               <Autocomplete size="small" sx={{ flex: 1, minWidth: 220 }} options={options} value={null} getOptionLabel={(o) => o.label} isOptionEqualToValue={(a, b) => a.id === b.id}
                 onInputChange={(_, v) => { if (targetType === 'PRODUCT') setProductQuery(v); }} onChange={(_, v) => addTarget(v)} noOptionsText="موردی یافت نشد"
-                renderInput={(p) => <TextField {...p} label={`افزودن ${TYPE_LABELS[targetType]}`} />} />
+                renderInput={(p) => <TextField {...p} label={`افزودن ${TYPE_LABELS[pickerType]}`} />} />
             </Stack>
             <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}>
-              {targets.map((t) => (
+              {bundleKind && bundle.map(item => <Stack key={item.variantId} direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}>
+                <Typography variant="body2">{item.label ?? labels.get(item.variantId) ?? item.variantId}</Typography>
+                <TextField size="small" label="تعداد در هر بسته" value={item.quantity}
+                  onChange={event => setBundle(bundle.map(component => component.variantId === item.variantId ? { ...component, quantity: event.target.value } : component))}
+                  inputProps={{ inputMode: 'numeric' }} />
+                <Button color="error" onClick={() => setBundle(bundle.filter(component => component.variantId !== item.variantId))}>حذف کالا</Button>
+              </Stack>)}
+              {!bundleKind && targets.map((t) => (
                 <Chip key={`${t.type}:${t.targetId}:${t.exclude}`} color={t.exclude ? 'warning' : 'default'}
                   label={`${t.exclude ? 'مستثنی' : 'شامل'} ${TYPE_LABELS[t.type]}: ${t.label ?? labels.get(t.targetId) ?? t.targetId}`}
                   onDelete={() => setTargets(targets.filter((x) => x !== t))} />

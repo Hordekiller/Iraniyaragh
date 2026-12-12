@@ -1,7 +1,7 @@
 import type { ApiSuccess } from './api';
 import type { Money } from './index';
 
-export type PromotionKind = 'PERCENTAGE' | 'FIXED_CART' | 'FIXED_ITEM' | 'FREE_SHIPPING';
+export type PromotionKind = 'PERCENTAGE' | 'FIXED_CART' | 'FIXED_ITEM' | 'FREE_SHIPPING' | 'TIERED_UNIT_PRICE' | 'FIXED_BUNDLE_PRICE';
 export type PromotionMode = 'COUPON' | 'AUTOMATIC';
 export type PromotionTargetType = 'PRODUCT' | 'VARIANT' | 'CATEGORY' | 'BRAND';
 export type PromotionState = 'ACTIVE' | 'INACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'EXHAUSTED';
@@ -39,7 +39,13 @@ export type ApplyCouponRequest = { code: string };
 
 export type PromotionTarget = { type: PromotionTargetType; targetId: string; exclude: boolean; label?: string | null };
 
+export type PromotionQuantityTier = { minimumQuantity: number; unitPrice: string };
+export type PromotionBundleComponent = { variantId: string; quantity: number };
+
 export type PromotionInput = {
+  tradeOnly?: boolean;
+  quantityTiers?: PromotionQuantityTier[];
+  bundleComponents?: PromotionBundleComponent[];
   name: string;
   description: string | null;
   badgeText: string | null;

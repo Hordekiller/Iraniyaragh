@@ -23,6 +23,7 @@ import { CurrentPrincipal, RequireAuthentication, RequirePermission } from '../a
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { customersOpenApi } from './customers.openapi';
 import {
+  CUSTOMER_TRADE_STATUS_VALUES,
   CustomerAddressesDto,
   CustomerCreateDto,
   CustomerListQueryDto,
@@ -41,6 +42,7 @@ export class CustomersController {
   @ApiOperation({ summary: 'List staff-managed customers' })
   @ApiQuery({ name: 'search', required: false, type: String })
   @ApiQuery({ name: 'status', required: false, enum: ['ACTIVE', 'INACTIVE'] })
+  @ApiQuery({ name: 'tradeStatus', required: false, enum: CUSTOMER_TRADE_STATUS_VALUES })
   @ApiQuery({ name: 'hasUserAccount', required: false, type: Boolean })
   @ApiQuery({ name: 'sortBy', required: false, enum: ['createdAt', 'updatedAt', 'mobile', 'firstName', 'lastName', 'orderCount'] })
   @ApiQuery({ name: 'sortDir', required: false, enum: ['ASC', 'DESC'] })

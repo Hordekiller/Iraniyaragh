@@ -16,6 +16,7 @@ export default async function CustomersPage({
     perPage: first(params.perPage),
     search: first(params.search),
     status: first(params.status),
+    tradeStatus: first(params.tradeStatus),
     hasUserAccount: first(params.hasUserAccount),
     sortBy: first(params.sortBy),
     sortDir: first(params.sortDir),

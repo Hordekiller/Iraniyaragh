@@ -14,13 +14,14 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { CustomerNoteVisibility, CustomerStatus } from '@prisma/client';
+import { CustomerNoteVisibility, CustomerStatus, CustomerTradeStatus } from '@prisma/client';
 import type { CustomerNoteVisibility as ContractNoteVisibility, CustomerStatus as ContractCustomerStatus } from '@iranyaragh/contracts';
 
 // Derived from the Prisma enum rather than the contracts package. The API must
 // never `require()` `@iranyaragh/contracts` at runtime: that package is
 // TypeScript source only and is not resolvable by Node's ESM loader, so a value
 // import there crashes the process on boot. Keep contracts imports type-only.
+export const CUSTOMER_TRADE_STATUS_VALUES = Object.values(CustomerTradeStatus);
 export const CUSTOMER_STATUS_VALUES = Object.values(CustomerStatus);
 export const CUSTOMER_NOTE_VISIBILITY_VALUES = Object.values(CustomerNoteVisibility);
 
@@ -55,6 +56,10 @@ export class CustomerListQueryDto {
   @IsOptional()
   @IsIn(CUSTOMER_STATUS_VALUES)
   status?: CustomerStatusValue;
+
+  @IsOptional()
+  @IsIn(CUSTOMER_TRADE_STATUS_VALUES)
+  tradeStatus?: CustomerTradeStatus;
 
   @IsOptional()
   @Transform(optionalBoolean)

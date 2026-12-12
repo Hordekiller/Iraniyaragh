@@ -33,12 +33,14 @@ import { DataTable } from '@/components/ui/DataTable';
 import { StatusChip } from '@/components/ui/StatusChip';
 import { canManageCustomers } from '@/lib/customers/customers-permissions';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { CustomerTradePanel } from './CustomerTradePanel';
 
 const faDateTime = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short' });
 
 type Props = {
   id: string | null;
   onClose: () => void;
+  onTradeChanged?: () => void;
   onEdit: (customer: AdminCustomerDetail) => void;
   onManageAddresses: (customer: AdminCustomerDetail) => void;
   onAddNote: (customer: AdminCustomerDetail) => void;
@@ -53,6 +55,7 @@ type DetailState = {
 export function CustomerDetailDialog({
   id,
   onClose,
+  onTradeChanged,
   onEdit,
   onManageAddresses,
   onAddNote,
@@ -104,6 +107,7 @@ export function CustomerDetailDialog({
         ) : null}
         {detail ? (
           <Stack spacing={2}>
+            {detail.hasUserAccount && <CustomerTradePanel key={detail.id} id={detail.id} canReview={canManage} onChanged={() => onTradeChanged?.()} />}
             {user?.permissions.includes('credit.read') ? <Button component={Link} href={`/customers/${encodeURIComponent(detail.id)}/credit`}>اعتبار و دفترکل مشتری</Button> : null}
             <Stack spacing={0.5}>
               <Typography variant="h6">{customerDisplayName(detail)}</Typography>

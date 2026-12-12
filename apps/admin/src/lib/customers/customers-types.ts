@@ -6,6 +6,7 @@ import type {
   AdminCustomerListResponse,
   AdminCustomerNoteRequest,
   AdminCustomerUpdateRequest,
+  CustomerTradeStatus,
 } from '@iranyaragh/contracts';
 
 export type AdminCustomerQuery = {
@@ -13,6 +14,7 @@ export type AdminCustomerQuery = {
   perPage?: number;
   search?: string;
   status?: 'ACTIVE' | 'INACTIVE';
+  tradeStatus?: CustomerTradeStatus;
   hasUserAccount?: boolean;
   sortBy?: 'createdAt' | 'mobile' | 'lastName' | 'orderCount';
   sortDir?: 'asc' | 'desc';

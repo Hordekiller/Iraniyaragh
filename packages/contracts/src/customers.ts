@@ -18,6 +18,18 @@ export type CustomerAccount = {
   addresses: AdminCustomerAddress[];
 };
 
+export type CustomerTradeStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVOKED';
+export type CustomerTradeAccount = {
+  businessName: string;
+  status: CustomerTradeStatus;
+  version: number;
+  submittedAt: string;
+  reviewedAt: string | null;
+};
+export type CustomerTradeAccountResponse = ApiSuccess<{ trade: CustomerTradeAccount | null }>;
+export type CustomerTradeApplication = { businessName: string; expectedVersion: number };
+export type CustomerTradeReview = { status: Exclude<CustomerTradeStatus, 'PENDING'>; expectedVersion: number };
+
 export type CustomerAccountResponse = ApiSuccess<{ account: CustomerAccount }>;
 
 export type CustomerAccountUpdateRequest = {
