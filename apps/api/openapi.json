@@ -26985,6 +26985,218 @@
         ]
       }
     },
+    "/settings/admin/sales-channels": {
+      "get": {
+        "operationId": "SalesChannelsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "channel",
+                          "version",
+                          "onboarding",
+                          "merchantReference",
+                          "trackingEnabled",
+                          "sampleProductIds",
+                          "samples"
+                        ],
+                        "properties": {
+                          "channel": {
+                            "type": "string",
+                            "enum": [
+                              "TOROB",
+                              "EMALLS"
+                            ]
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "onboarding": {
+                            "type": "string",
+                            "enum": [
+                              "NOT_REGISTERED",
+                              "SUBMITTED",
+                              "APPROVED",
+                              "LIVE",
+                              "PAUSED"
+                            ]
+                          },
+                          "merchantReference": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "trackingEnabled": {
+                            "type": "boolean"
+                          },
+                          "sampleProductIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "samples": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "slug",
+                                "name"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "slug": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "sales-channel-settings"
+        ]
+      }
+    },
+    "/settings/admin/sales-channels/{channel}": {
+      "put": {
+        "operationId": "SalesChannelsController_update",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "channel",
+                        "version",
+                        "onboarding",
+                        "merchantReference",
+                        "trackingEnabled",
+                        "sampleProductIds",
+                        "samples"
+                      ],
+                      "properties": {
+                        "channel": {
+                          "type": "string",
+                          "enum": [
+                            "TOROB",
+                            "EMALLS"
+                          ]
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "onboarding": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_REGISTERED",
+                            "SUBMITTED",
+                            "APPROVED",
+                            "LIVE",
+                            "PAUSED"
+                          ]
+                        },
+                        "merchantReference": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "trackingEnabled": {
+                          "type": "boolean"
+                        },
+                        "sampleProductIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "samples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "slug",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "sales-channel-settings"
+        ]
+      }
+    },
     "/custom-doors/visibility": {
       "get": {
         "operationId": "DoorPublicController_visibility",

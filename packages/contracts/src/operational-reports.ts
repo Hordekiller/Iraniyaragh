@@ -109,3 +109,18 @@ export type SalesSourceReportRow = {
   providerSettled: Money;
 };
 export type SalesSourcesReportResponse = ApiSuccess<{ items: SalesSourceReportRow[] }>;
+
+export type MarketplaceChannel = Extract<SalesSource, 'TOROB' | 'EMALLS'>;
+export type SalesChannelOnboarding = 'NOT_REGISTERED' | 'SUBMITTED' | 'APPROVED' | 'LIVE' | 'PAUSED';
+export type SalesChannelSettingsInput = {
+  expectedVersion: number;
+  onboarding: SalesChannelOnboarding;
+  merchantReference: string | null;
+  trackingEnabled: boolean;
+  sampleProductIds: string[];
+};
+export type SalesChannelSettingView = Omit<SalesChannelSettingsInput, 'expectedVersion'> & {
+  channel: MarketplaceChannel;
+  version: number;
+  samples: Array<{ id: string; slug: string; name: string }>;
+};

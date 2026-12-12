@@ -3484,3 +3484,20 @@ model LoyaltyEntry {
   @@unique([eventId, kind])
   @@index([customerId, createdAt, id])
 }
+
+enum SalesChannelOnboarding {
+  NOT_REGISTERED
+  SUBMITTED
+  APPROVED
+  LIVE
+  PAUSED
+}
+
+model SalesChannelSetting {
+  channel          SalesSource @id
+  version          Int @default(1)
+  onboarding       SalesChannelOnboarding @default(NOT_REGISTERED)
+  merchantReference String? @db.VarChar(120)
+  trackingEnabled  Boolean @default(false)
+  sampleProductIds String[] @default([])
+}

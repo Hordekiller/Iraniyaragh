@@ -16,6 +16,7 @@ import { CustomersModule } from './modules/customers/customers.module';
 import { HealthModule } from './modules/health/health.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { OrdersModule } from './modules/orders/orders.module';
+import { SalesChannelsModule } from "./modules/sales-channels/sales-channels.module";
 import { PaymentsModule } from './modules/payments/payments.module';
 import { ReturnsModule } from './modules/returns/returns.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -51,6 +52,7 @@ import { LoyaltyModule } from './modules/loyalty/loyalty.module';
     MediaModule,
     InventoryModule,
     OrdersModule,
+    SalesChannelsModule,
     PromotionsModule,
     CustomDoorOrdersModule,
     PaymentsModule,

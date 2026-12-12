@@ -358,6 +358,24 @@ describe.sequential('Promotions x payment, cancellation and refund lifecycle', (
     expect((await promoOf(promotion.id)).usedCount).toBe(1);
   });
 
+  it('records a marketplace source only when its saved channel settings allow tracking', async () => {
+    const channel = 'TOROB' as const;
+    const create = async () => {
+      await seedCart(0, 1, ids.v1);
+      const shippingQuoteId = await preview(0);
+      return (await checkout.createForUser(ids.users[0]!, { address, shippingQuoteId, salesSource: channel }, key(), `source-${seq++}`)).data.order;
+    };
+    try {
+      const first = await create();
+      await expect(prisma.order.findUnique({ where: { id: first.id }, select: { salesSource: true } })).resolves.toEqual({ salesSource: null });
+      await prisma.salesChannelSetting.create({ data: { channel, trackingEnabled: true } });
+      const second = await create();
+      await expect(prisma.order.findUnique({ where: { id: second.id }, select: { salesSource: true } })).resolves.toEqual({ salesSource: channel });
+    } finally {
+      await prisma.salesChannelSetting.deleteMany({ where: { channel } });
+    }
+  });
+
   it('E: order, payment and issued invoice totals reconcile; an unrepresentable free-shipping invoice fails closed', async () => {
     const previous = await policies.current();
     await policies.update(ids.staff, 'req', { expectedVersion: previous?.version ?? null, sellerName: 'Isolated seller', sellerAddress: 'Isolated seller address', sellerContact: 'Public test contact',

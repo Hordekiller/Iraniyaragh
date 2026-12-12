@@ -25,6 +25,7 @@ import {
   conflictFromRejection,
   promotionsService,
 } from "../promotions/promotions.service";
+import { trackedSalesSource } from "../sales-channels/track-sales-source";
 import { normalizeCheckoutAddress } from "./checkout-address";
 import {
   SHIPPING_QUOTE_PORT,
@@ -219,7 +220,7 @@ export class CheckoutService {
                 number: orderNumber(now),
                 customerId: customer.id,
                 status: "DRAFT",
-                salesSource: input.salesSource ?? null,
+                salesSource: await trackedSalesSource(tx, input.salesSource),
                 subtotal,
                 discount,
                 shipping: shippingQuote.amount,
