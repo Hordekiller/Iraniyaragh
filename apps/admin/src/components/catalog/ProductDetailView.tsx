@@ -41,6 +41,7 @@ import { ProductDescriptionEditor, ProductDescriptionPreview } from './ProductDe
 import { ProductStatusActions } from './ProductStatusActions';
 import { ProductSeoCard } from '@/components/seo/ProductSeoCard';
 import { ProductSlugCard } from './ProductSlugCard';
+import { ProductComplementsCard } from './ProductComplementsCard';
 import { VariantGenerateDialog } from './VariantGenerateDialog';
 import { VariantRowActions } from './VariantRowActions';
 
@@ -177,6 +178,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
             </CardContent>
           </Card>
 
+          <ProductComplementsCard key={product.id} productId={product.id} canWrite={canWrite && product.status !== 'ARCHIVED'} />
           <ProductSlugCard key={product.id} product={product} canWrite={canWrite} onServerProduct={setProduct} />
           <ProductSeoCard product={product} canWrite={canWrite} onServerProduct={setProduct} />
 

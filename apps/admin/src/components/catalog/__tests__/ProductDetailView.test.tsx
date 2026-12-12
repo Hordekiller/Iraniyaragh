@@ -27,6 +27,7 @@ vi.mock('@/lib/auth/AuthProvider', () => ({
 vi.mock('@/lib/catalog/catalog-api', () => ({
   getProduct: mocks.getProduct,
   listAttributes: mocks.listAttributes,
+  getProductComplements: vi.fn(async () => ({ version: 0, items: [] })),
   configureProductAttributes: mocks.configureProductAttributes,
   changeProductStatus: mocks.changeProductStatus,
   changeVariantStatus: mocks.changeVariantStatus,
