@@ -302,7 +302,16 @@ describe.sequential('Promotions database integration', () => {
 
   it('free shipping discounts only the shipping line and keeps totals consistent', async () => {
     const { code } = await makePromo({ kind: 'FREE_SHIPPING', percentBp: null });
-    const order = await placeOrder(0, code);
+    await seedCart(ids.customers[0]!, [{ variantId: ids.v1, quantity: 2 }, { variantId: ids.v2, quantity: 1 }]);
+    const undiscounted = await checkout.previewForUser(ids.users[0]!, address);
+    expect(undiscounted.data.shipping.find(quote => quote.method === method)).toMatchObject({ shippingDiscount: { amount: '0', currency: 'IRR' } });
+    await coupons.apply(ids.users[0]!, code, 'req');
+    const preview = await checkout.previewForUser(ids.users[0]!, address);
+    const quote = preview.data.shipping.find(item => item.method === method)!;
+    expect(quote).toMatchObject({
+      amount: { amount: '50000' }, promotionDiscount: { amount: '50000' }, shippingDiscount: { amount: '50000', currency: 'IRR' },
+    });
+    const order = await checkout.createForUser(ids.users[0]!, { address, shippingQuoteId: quote.quoteId }, key(), 'req');
     expect(order.data.order).toMatchObject({ discount: { amount: '50000' }, shipping: { amount: '50000' }, total: { amount: '400000' } });
     const [r] = await redemptions(order.data.order.id);
     expect(r).toMatchObject({ discountAmount: 50000n, shippingDiscount: 50000n });

@@ -105,6 +105,8 @@ const shippingQuote: SchemaObject = {
     method: { type: "string" },
     title: { type: "string" },
     amount: money,
+    promotionDiscount: money,
+    shippingDiscount: money,
     policyRevision: { type: "string" },
     pricePolicyRevision: { type: "string" },
     cartVersion: { type: "integer", minimum: 1 },

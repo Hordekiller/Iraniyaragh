@@ -128,7 +128,10 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
             expiresAt,
           },
         });
-        shipping.push(shippingQuoteContract(quote));
+        shipping.push({
+          ...shippingQuoteContract(quote),
+          shippingDiscount: { amount: priced.result.shippingDiscount.toString(), currency: 'IRR' as const },
+        });
       }
 
       return { data: { cart: { ...cartView, ...(promotion ? { promotion } : {}) }, shipping } };
