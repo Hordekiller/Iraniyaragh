@@ -7,6 +7,7 @@ export const ROUTES = {
   shop: '/shop',
   catalog: '/catalog',
   wishlist: '/wishlist',
+  compare: '/compare',
   contact: '/contact',
   about: '/about',
   customDoors: '/custom-doors',

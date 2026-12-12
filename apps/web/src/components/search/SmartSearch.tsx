@@ -63,9 +63,11 @@ export function SmartSearch({ inputId, value, onChange, onCompositionChange, lab
   }, [api, open])
   function clickProduct(productId: string) { void api.recordSearchClick?.(query, productId).catch(() => undefined); finish(query) }
 
-  function resultsUrl(term: string) {
+  function resultsUrl(term: string, facet?: { key: 'brand' | 'category'; value: string }) {
     const next = new URLSearchParams(params)
-    next.set('q', term); next.delete('page')
+    next.set('q', term)
+    next.delete('page')
+    if (facet) next.set(facet.key, facet.value)
     return `${ROUTES.search}?${next}`
   }
   function finish(term: string) { remember(term); setOpen(false); onNavigate?.() }
@@ -113,8 +115,8 @@ export function SmartSearch({ inputId, value, onChange, onCompositionChange, lab
       {!ready && popular.length > 0 && <div className="mt-3 border-t border-slate-100 pt-3"><p className="mb-2 text-xs text-slate-500">جستجوهای پرطرفدار</p><div className="flex flex-wrap gap-2">{popular.map(term => <button key={term} type="button" className="min-h-11 rounded-full bg-orange-50 px-3 text-xs" onClick={() => onChange(term)}>{term}</button>)}</div></div>}
       {current?.data?.correctedQuery && <button type="button" className="min-h-11 px-2 text-sm text-orange-800" onClick={() => onChange(current.data!.correctedQuery!)}>پیشنهاد: {current.data.correctedQuery}</button>}
       {ready && !loading && !current?.error && options.length === 0 && <p className="px-2 py-4 text-sm leading-7 text-slate-600">کالایی پیدا نشد. نام کوتاه‌تر، مدل کالا یا دسته‌بندی آن را امتحان کنید.</p>}
-      {current?.data?.facets.categories.length ? <div className="mt-2 flex flex-wrap gap-2 border-t border-slate-100 pt-3">{current.data.facets.categories.slice(0, 3).map(category => <Link key={category.id} to={ROUTES.category(category.slug)} onClick={() => finish(query)} className="rounded-full bg-slate-100 px-3 py-2 text-xs">دستهٔ {category.name}</Link>)}</div> : null}
-      {current?.data?.facets.brands.length ? <div className="mt-2 flex flex-wrap gap-2">{current.data.facets.brands.slice(0, 3).map(brand => <Link key={brand.id} to={`${resultsUrl(query)}&brand=${encodeURIComponent(brand.id)}`} onClick={() => finish(query)} className="rounded-full bg-orange-50 px-3 py-2 text-xs">برند {brand.name}</Link>)}</div> : null}
+      {current?.data?.facets.categories.length ? <div className="mt-2 flex flex-wrap gap-2 border-t border-slate-100 pt-3">{current.data.facets.categories.slice(0, 3).map(category => <Link key={category.id} to={resultsUrl(query, { key: 'category', value: category.id })} onClick={() => finish(query)} className="rounded-full bg-slate-100 px-3 py-2 text-xs">دستهٔ {category.name}</Link>)}</div> : null}
+      {current?.data?.facets.brands.length ? <div className="mt-2 flex flex-wrap gap-2">{current.data.facets.brands.slice(0, 3).map(brand => <Link key={brand.id} to={resultsUrl(query, { key: 'brand', value: brand.slug })} onClick={() => finish(query)} className="rounded-full bg-orange-50 px-3 py-2 text-xs">برند {brand.name}</Link>)}</div> : null}
       {ready && <Link to={resultsUrl(query)} onClick={() => finish(query)} className="mt-3 flex min-h-11 items-center justify-between rounded-xl bg-slate-950 px-4 text-sm font-bold text-white">همهٔ نتایج «{query}»<ArrowLeft size={18} /></Link>}
     </div>}
   </div>

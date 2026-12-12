@@ -17,6 +17,7 @@ import { commerceErrorMessage } from '../../services/commerce/errors'
 import { VariantSelect } from './VariantSelect'
 import { setWishlisted, subscribeWishlist, wishlistSlugs } from '../../lib/wishlist'
 import { useShopNavigation } from '../../lib/shop-navigation'
+import { CompareProductButton } from './CompareProducts'
 
 const STOCK_LABEL: Record<CatalogProduct['stockStatus'], string> = {
   IN_STOCK: 'موجود',
@@ -119,6 +120,7 @@ export function ProductCard({ product, variant = 'default' }: { product: Catalog
         )}
 
         <div className="hidden lg:flex lg:flex-1 lg:flex-col"><div className="mt-3 mb-3 flex items-baseline gap-1.5"><span className="text-[15px] font-black text-slate-900">{shownPrice}</span></div>{oldToman != null && <div className="text-xs text-slate-600 line-through">{formatToman(oldToman)}</div>}<div className={`mt-auto inline-flex self-start rounded-full border px-2.5 py-1 text-[11px] font-bold ${STOCK_CLASS[product.stockStatus]}`}>{STOCK_LABEL[product.stockStatus]}</div></div>
+        <CompareProductButton slug={product.slug} name={product.name} />
       </div>
     </article>
   )
