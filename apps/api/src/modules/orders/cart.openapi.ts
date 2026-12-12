@@ -67,5 +67,20 @@ export const openApiCart = {
       409,
     ),
     unprocessable: failureError(["CART_QUANTITY_INVALID"], 422),
+    reorderNotFound: failureError(["ORDER_NOT_FOUND", "SKU_NOT_FOUND"], 404),
+    reorderConflict: failureError(
+      [
+        "CART_LINE_LIMIT_EXCEEDED",
+        "IDEMPOTENCY_CONFLICT",
+        "CONFLICT",
+        "CUSTOMER_ACCOUNT_REQUIRED",
+        "ORDER_STATE_CONFLICT",
+      ],
+      409,
+    ),
+    reorderUnprocessable: failureError(
+      ["CART_QUANTITY_INVALID", "INSUFFICIENT_STOCK"],
+      422,
+    ),
   },
 };

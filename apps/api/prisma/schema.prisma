@@ -237,6 +237,9 @@ enum StocktakeScopeType {
 }
 
 model User {
+  campaignConsent InboxCampaignConsent?
+  commerceAlertPreference CommerceAlertPreference?
+  commerceWatches CommerceWatch[]
   wishlist WishlistItem[]
   orderReturnsRecorded        OrderReturn[]                 @relation("OrderReturnActor")
   returnHolidaysCreated       ReturnHoliday[]               @relation("ReturnHolidayActor")
@@ -622,6 +625,8 @@ model CategoryManualAlias {
 }
 
 model Product {
+  complementConfig ProductComplementConfig?
+  complementOf     ProductComplement[]
   wishlistedBy WishlistItem[]
   id          String                          @id @default(cuid())
   name        String
@@ -647,6 +652,25 @@ model Product {
   updatedAt   DateTime                        @updatedAt
   @@index([status, categoryId, createdAt, id])
   @@index([status, brandId, createdAt, id])
+}
+
+model ProductComplementConfig {
+  productId String              @id
+  version   Int                 @default(1)
+  product   Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  items     ProductComplement[]
+}
+
+model ProductComplement {
+  sourceId String
+  targetId String
+  position Int
+  source   ProductComplementConfig @relation(fields: [sourceId], references: [productId], onDelete: Cascade)
+  target   Product                 @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@id([sourceId, targetId])
+  @@unique([sourceId, position])
+  @@index([targetId])
 }
 
 /// Shared namespace for product IDs, current and historical slugs.
@@ -745,6 +769,8 @@ model ProductMediaRendition {
 }
 
 model ProductVariant {
+  projectItems         CustomerProjectItem[]
+  commerceWatches      CommerceWatch[]
   inventoryUnit        String                         @default("PIECE") @db.VarChar(8)
   doorMaterials        DoorMaterial[]
   doorRequirements     DoorMaterialRequirement[]
@@ -1238,6 +1264,12 @@ model StocktakeCommandRecord {
 }
 
 model Customer {
+  projectLists                CustomerProjectList[]
+  tradeAccount               CustomerTradeAccount?
+  loyaltyInvite LoyaltyInvite?
+  loyaltyReferral LoyaltyReferral?
+  loyaltyPurchases LoyaltyPurchase[]
+  loyaltyEntries LoyaltyEntry[]
   invoiceDocuments           InvoiceDocument[]
   id                         String                      @id @default(cuid())
   userId                     String?                     @unique
@@ -1263,6 +1295,49 @@ model Customer {
   coupons                    Coupon[]
   promotionRedemptions       PromotionRedemption[]
   productReviews             ProductReview[]
+}
+
+model CustomerProjectList {
+  id         String                @id @default(cuid())
+  customerId String
+  title      String                @db.VarChar(100)
+  version    Int                   @default(1)
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+  customer   Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  items      CustomerProjectItem[]
+
+  @@index([customerId, updatedAt])
+}
+
+model CustomerProjectItem {
+  projectId String
+  variantId String
+  quantity  Int
+  project   CustomerProjectList @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  variant   ProductVariant      @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, variantId])
+  @@index([variantId])
+}
+
+enum CustomerTradeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
+model CustomerTradeAccount {
+  customerId   String              @id
+  businessName String              @db.VarChar(120)
+  status       CustomerTradeStatus @default(PENDING)
+  version      Int                 @default(1)
+  submittedAt  DateTime            @default(now())
+  reviewedAt   DateTime?
+  customer     Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([status, submittedAt])
 }
 
 /// A reusable staff-entered delivery address. Orders keep their own immutable
@@ -1381,7 +1456,14 @@ model GuestCartMutation {
   @@index([expiresAt])
 }
 
+enum SalesSource {
+  TOROB
+  EMALLS
+  ANDROID_APP
+}
+
 model Order {
+  salesSource                SalesSource?
   returns                    OrderReturn[]
   customDoorOrder            DoorOrder?
   promotionRedemptions       PromotionRedemption[]
@@ -1584,6 +1666,40 @@ model InAppNotification {
   @@index([userId, readAt])
 }
 
+enum CommerceWatchKind {
+  STOCK
+  PRICE
+}
+
+model CommerceAlertSettings {
+  id                   String @id @db.VarChar(24)
+  version              Int    @default(1)
+  stockEnabled         Boolean @default(false)
+  priceEnabled         Boolean @default(false)
+  cartDelayMinutes     Int?
+  updatedAt            DateTime @updatedAt
+}
+
+model CommerceAlertPreference {
+  userId  String @id
+  cart    Boolean @default(false)
+  user    User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model CommerceWatch {
+  id          String @id @default(cuid())
+  userId      String
+  variantId   String
+  kind        CommerceWatchKind
+  quotedPrice BigInt?
+  createdAt   DateTime @default(now())
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, variantId, kind])
+  @@index([kind, createdAt, id])
+}
+
 model ShippingQuote {
   id                  String         @id @default(cuid())
   customerId          String
@@ -1662,6 +1778,7 @@ model OrderCommandIdempotencyRecord {
 }
 
 model OutboxEvent {
+  loyaltyEntries LoyaltyEntry[]
   id                       String        @id @default(cuid())
   topic                    String        @db.VarChar(100)
   aggregateType            String        @db.VarChar(100)
@@ -1722,6 +1839,7 @@ model OutboxEffect {
 }
 
 model Payment {
+  loyaltyPurchase LoyaltyPurchase?
   doorAllocation         DoorPaymentAllocation?
   id                     String                 @id @default(cuid())
   orderId                String
@@ -2835,6 +2953,8 @@ enum PromotionKind {
   FIXED_CART
   FIXED_ITEM
   FREE_SHIPPING
+  TIERED_UNIT_PRICE
+  FIXED_BUNDLE_PRICE
 }
 
 enum PromotionMode {
@@ -2860,6 +2980,9 @@ enum PromotionRedemptionStatus {
 }
 
 model Promotion {
+  tradeOnly         Boolean               @default(false)
+  quantityTiers     Json                  @default("[]")
+  bundleComponents  Json                  @default("[]")
   id                String                @id @default(cuid())
   name              String                @db.VarChar(160)
   description       String?               @db.VarChar(500)
@@ -3280,4 +3403,101 @@ model SearchDailyMetric {
   zeroResults Int @default(0)
   clicks Int @default(0)
   @@id([day, query])
+}
+
+model InboxCampaignConsent {
+  userId     String @id
+  optedInAt  DateTime?
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model InboxCampaign {
+  id              String @id @default(cuid())
+  title           String @db.VarChar(160)
+  body            String @db.VarChar(400)
+  startsAt        DateTime
+  endsAt          DateTime
+  createdAt       DateTime @default(now())
+  version         Int @default(1)
+  cancelledAt     DateTime?
+  completedAt     DateTime?
+  lastUserId      String?
+  delivered       Int @default(0)
+  @@index([cancelledAt, completedAt, startsAt, id])
+}
+
+model LoyaltyPolicy {
+  version          Int      @id
+  purchaseUnitIrr  BigInt?
+  referralBonus    Int?
+  referralFloorIrr BigInt?
+  effectiveAt      DateTime @default(now())
+  referrals        LoyaltyReferral[]
+  @@index([effectiveAt, version])
+}
+
+model LoyaltyInvite {
+  customerId String @id
+  code       String @unique @db.Char(32)
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  referrals  LoyaltyReferral[]
+}
+
+model LoyaltyReferral {
+  customerId     String   @id
+  inviterId      String
+  policyVersion  Int
+  attributedAt   DateTime @default(now())
+  creditedPoints Int      @default(0)
+  referred       Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  inviter        LoyaltyInvite @relation(fields: [inviterId], references: [customerId], onDelete: Restrict)
+  policy         LoyaltyPolicy @relation(fields: [policyVersion], references: [version], onDelete: Restrict)
+}
+
+model LoyaltyPurchase {
+  paymentId  String @id
+  customerId String
+  paidAt     DateTime
+  netPaid    BigInt
+  points     BigInt
+  payment    Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  @@index([customerId, netPaid])
+}
+
+enum LoyaltyEntryKind {
+  PURCHASE
+  PURCHASE_REVERSAL
+  REFERRAL
+  REFERRAL_REVERSAL
+}
+
+model LoyaltyEntry {
+  id           String @id @default(cuid())
+  customerId   String
+  eventId      String
+  kind         LoyaltyEntryKind
+  points       BigInt
+  createdAt    DateTime @default(now())
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  event        OutboxEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  @@unique([eventId, kind])
+  @@index([customerId, createdAt, id])
+}
+
+enum SalesChannelOnboarding {
+  NOT_REGISTERED
+  SUBMITTED
+  APPROVED
+  LIVE
+  PAUSED
+}
+
+model SalesChannelSetting {
+  channel          SalesSource @id
+  version          Int @default(1)
+  onboarding       SalesChannelOnboarding @default(NOT_REGISTERED)
+  merchantReference String? @db.VarChar(120)
+  trackingEnabled  Boolean @default(false)
+  sampleProductIds String[] @default([])
 }

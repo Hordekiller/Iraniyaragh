@@ -6,6 +6,7 @@ export type CartContextValue = {
   api: CommerceApi
   reload: () => Promise<void>
   add: (variantId: string, quantity?: number) => Promise<boolean>
+  reorder: (orderId: string) => Promise<boolean>
   setQuantity: (variantId: string, quantity: number) => Promise<void>
   remove: (variantId: string) => Promise<void>
   clear: () => Promise<void>

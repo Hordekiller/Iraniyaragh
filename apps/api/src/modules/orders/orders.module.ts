@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
+import { CustomerProjectsController } from './customer-projects.controller';
+import { CustomerProjectsService } from './customer-projects.service';
 import { PromotionsModule } from '../promotions/promotions.module';
 import { CartCouponController } from './cart-coupon.controller';
 import { CartCouponService } from './cart-coupon.service';
@@ -49,6 +52,7 @@ import { ShippingSettingsService } from './shipping-settings.service';
     ShipmentDeliveryController,
     ShipmentReadController,
     CartController,
+    CustomerProjectsController,
     CartCouponController,
     CartMergeController,
     GuestCartController,
@@ -57,6 +61,8 @@ import { ShippingSettingsService } from './shipping-settings.service';
   ],
   providers: [
     CartService,
+    CustomerProjectsService,
+    CatalogIdempotencyService,
     CartCouponService,
     GuestCartService,
     GuestCartHttpService,

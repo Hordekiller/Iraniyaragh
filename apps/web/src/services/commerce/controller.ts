@@ -14,6 +14,7 @@ export class CommerceCartController {
   }
   private readonly listeners = new Set<() => void>()
   private readonly retryKeys = new Map<string, string>()
+  private readonly pendingReorders = new Set<string>()
   private readonly inflightMutations = new Set<Promise<unknown>>()
   /** Latest quantity typed while a write for the same line is still in flight. */
   private readonly queuedQuantities = new Map<string, number>()
@@ -43,6 +44,7 @@ export class CommerceCartController {
     this.authenticated = authenticated
     this.authEpoch += 1
     this.retryKeys.clear()
+    this.pendingReorders.clear()
     this.queuedQuantities.clear()
     this.lastAppliedRequest = 0
     this.patch({ cart: EMPTY_CART, owner: 'guest', error: null, pendingVariantIds: [], mergeWarnings: [] })
@@ -158,6 +160,28 @@ export class CommerceCartController {
           ),
         })
       }
+    }
+  }
+
+  async reorder(orderId: string): Promise<boolean> {
+    if (!this.authenticated || this.state.owner !== 'customer' || this.state.phase !== 'ready' || this.pendingReorders.has(orderId)) {
+      return false
+    }
+    const epoch = this.authEpoch
+    const requestId = ++this.requestSequence
+    const fingerprint = `reorder:${orderId}`
+    const key = this.retryKeys.get(fingerprint) ?? this.newKey('cart-reorder')
+    this.retryKeys.set(fingerprint, key)
+    this.pendingReorders.add(orderId)
+    try {
+      const cart = await this.trackMutation(this.api.reorder(orderId, key))
+      if (!this.isActive(epoch)) return false
+      this.retryKeys.delete(fingerprint)
+      this.applyCart(cart, requestId, epoch, 'customer')
+      await this.refreshPromotion(epoch)
+      return this.isActive(epoch)
+    } finally {
+      if (this.isActive(epoch)) this.pendingReorders.delete(orderId)
     }
   }
 

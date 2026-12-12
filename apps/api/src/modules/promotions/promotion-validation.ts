@@ -1,11 +1,16 @@
 import { BadRequestException } from '@nestjs/common';
-import type { PromotionInput, PromotionState } from '@iranyaragh/contracts';
+import type { PromotionBundleComponent, PromotionInput, PromotionQuantityTier, PromotionState } from '@iranyaragh/contracts';
 
 const MONEY = /^(0|[1-9][0-9]{0,17})$/u;
+const MAX_LINE_QUANTITY = 999_999;
+const MAX_CONDITIONS = 12;
 const MAX_INT = 2_147_483_647;
 const invalid = (message: string) => new BadRequestException({ code: 'INVALID_REQUEST', message });
 
 export type ValidPromotion = {
+  tradeOnly: boolean;
+  quantityTiers: PromotionQuantityTier[];
+  bundleComponents: PromotionBundleComponent[];
   name: string;
   description: string | null;
   badgeText: string | null;
@@ -59,15 +64,41 @@ const date = (value: unknown, label: string): Date | null => {
   return d;
 };
 
+function quantityTiers(value: unknown): PromotionQuantityTier[] {
+  if (!Array.isArray(value) || !value.length || value.length > MAX_CONDITIONS) throw invalid('Specify one to twelve quantity tiers.');
+  const tiers = value.map(entry => {
+    const minimumQuantity = int(entry?.minimumQuantity, 'minimumQuantity', 2, MAX_LINE_QUANTITY);
+    const unitPrice = money(entry?.unitPrice, 'unitPrice');
+    if (minimumQuantity === null || unitPrice === null) throw invalid('Each tier requires a quantity and a unit price.');
+    return { minimumQuantity, unitPrice: unitPrice.toString() };
+  }).sort((a, b) => a.minimumQuantity - b.minimumQuantity);
+  if (tiers.some((current, i) => i !== 0 && (current.minimumQuantity === tiers[i - 1]!.minimumQuantity || BigInt(current.unitPrice) > BigInt(tiers[i - 1]!.unitPrice)))) {
+    throw invalid('Thresholds must be unique and higher tiers cannot have a higher unit price.');
+  }
+  return tiers;
+}
+
+function bundleComponents(value: unknown): PromotionBundleComponent[] {
+  if (!Array.isArray(value) || value.length < 2 || value.length > MAX_CONDITIONS) throw invalid('A bundle needs two to twelve distinct SKUs.');
+  const components = value.map(entry => {
+    const variantId = text(entry?.variantId, 64, true, 'variantId')!;
+    const quantity = int(entry?.quantity, 'quantity', 1, MAX_LINE_QUANTITY);
+    if (quantity === null) throw invalid('Each bundle SKU requires a quantity.');
+    return { variantId, quantity };
+  });
+  if (new Set(components.map(component => component.variantId)).size !== components.length) throw invalid('A bundle cannot repeat a SKU.');
+  return components;
+}
+
 export function validatePromotionInput(input: PromotionInput): ValidPromotion {
   if (typeof input !== 'object' || input === null) throw invalid('Body is required.');
   const kind = input.kind;
-  if (!['PERCENTAGE', 'FIXED_CART', 'FIXED_ITEM', 'FREE_SHIPPING'].includes(kind)) throw invalid('Unknown kind.');
+  if (!['PERCENTAGE', 'FIXED_CART', 'FIXED_ITEM', 'FREE_SHIPPING', 'TIERED_UNIT_PRICE', 'FIXED_BUNDLE_PRICE'].includes(kind)) throw invalid('Unknown kind.');
   if (!['COUPON', 'AUTOMATIC'].includes(input.mode)) throw invalid('Unknown mode.');
   const percentBp = int(input.percentBp, 'percentBp', 1, 10000);
   const amount = money(input.amount, 'amount');
   if (kind === 'PERCENTAGE' && percentBp === null) throw invalid('percentBp is required for percentage promotions.');
-  if ((kind === 'FIXED_CART' || kind === 'FIXED_ITEM') && amount === null) throw invalid('amount is required for fixed promotions.');
+  if ((kind === 'FIXED_CART' || kind === 'FIXED_ITEM' || kind === 'FIXED_BUNDLE_PRICE') && amount === null) throw invalid('amount is required for fixed promotions.');
   const startsAt = date(input.startsAt, 'startsAt');
   const endsAt = date(input.endsAt, 'endsAt');
   if (startsAt && endsAt && startsAt >= endsAt) throw invalid('endsAt must be after startsAt.');
@@ -85,6 +116,14 @@ export function validatePromotionInput(input: PromotionInput): ValidPromotion {
     seen.add(key);
     return { type: t.type, targetId: t.targetId, exclude: t.exclude };
   });
+  if (input.tradeOnly !== undefined && typeof input.tradeOnly !== 'boolean') throw invalid('Invalid cooperation eligibility.');
+  if (kind === 'TIERED_UNIT_PRICE' && !targets.some(target => !target.exclude && (target.type === 'PRODUCT' || target.type === 'VARIANT'))) {
+    throw invalid('Quantity pricing requires an included product or SKU.');
+  }
+  if (kind === 'TIERED_UNIT_PRICE' && targets.some(target => !target.exclude && target.type !== 'PRODUCT' && target.type !== 'VARIANT')) {
+    throw invalid('Price tiers may include only products or SKUs.');
+  }
+  if (kind === 'FIXED_BUNDLE_PRICE' && targets.length) throw invalid('Bundle eligibility comes from the component SKUs.');
   if (typeof input.firstPurchaseOnly !== 'boolean' || typeof input.stackable !== 'boolean') throw invalid('Boolean flags are required.');
   if (input.customerId !== null && (typeof input.customerId !== 'string' || input.customerId.length > 64)) throw invalid('Invalid customer.');
   return {
@@ -94,7 +133,10 @@ export function validatePromotionInput(input: PromotionInput): ValidPromotion {
     kind,
     mode: input.mode,
     percentBp: kind === 'PERCENTAGE' ? percentBp : null,
-    amount: kind === 'FIXED_CART' || kind === 'FIXED_ITEM' ? amount : null,
+    amount: kind === 'FIXED_CART' || kind === 'FIXED_ITEM' || kind === 'FIXED_BUNDLE_PRICE' ? amount : null,
+    tradeOnly: input.tradeOnly ?? false,
+    quantityTiers: kind === 'TIERED_UNIT_PRICE' ? quantityTiers(input.quantityTiers) : [],
+    bundleComponents: kind === 'FIXED_BUNDLE_PRICE' ? bundleComponents(input.bundleComponents) : [],
     maxDiscount: money(input.maxDiscount, 'maxDiscount'),
     minOrder,
     maxOrder,

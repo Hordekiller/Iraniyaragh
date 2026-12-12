@@ -10,6 +10,7 @@ import type { AuthenticatedJsonRequest } from '../state/auth-context'
 import { useCustomerAccountEditor } from '../services/use-customer-account-editor'
 import { AccountNavigation, SessionRestoring } from '../components/account/AccountNavigation'
 import { AccountEditorFeedback } from '../components/account/AccountEditorFeedback'
+import { LoyaltyPanel } from '../components/account/LoyaltyPanel'
 
 type ProfileDraft = { firstName: string; lastName: string }
 const profileDraft = (account: CustomerAccount): ProfileDraft => ({ firstName: account.firstName ?? '', lastName: account.lastName ?? '' })
@@ -69,6 +70,7 @@ function ProfileEditor() {
       </header>
 
       <AccountNavigation />
+      <LoyaltyPanel />
       <AccountEditorFeedback loading={loading} error={error} conflict={conflict} message={message && 'اطلاعات پروفایل ذخیره شد.'} hasDraft={editor.draft !== null} onRefresh={editor.refresh} />
 
       {account && draft && <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">

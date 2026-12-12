@@ -16,6 +16,7 @@ import { CustomersModule } from './modules/customers/customers.module';
 import { HealthModule } from './modules/health/health.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { OrdersModule } from './modules/orders/orders.module';
+import { SalesChannelsModule } from "./modules/sales-channels/sales-channels.module";
 import { PaymentsModule } from './modules/payments/payments.module';
 import { ReturnsModule } from './modules/returns/returns.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -28,6 +29,7 @@ import { MediaModule } from './modules/media/media.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { PromotionsModule } from './modules/promotions/promotions.module';
 import { OutboxModule } from './modules/outbox/outbox.module';
+import { LoyaltyModule } from './modules/loyalty/loyalty.module';
 
 @Module({
   imports: [
@@ -50,6 +52,7 @@ import { OutboxModule } from './modules/outbox/outbox.module';
     MediaModule,
     InventoryModule,
     OrdersModule,
+    SalesChannelsModule,
     PromotionsModule,
     CustomDoorOrdersModule,
     PaymentsModule,
@@ -63,6 +66,7 @@ import { OutboxModule } from './modules/outbox/outbox.module';
     StocktakeModule,
     ReportsModule,
     OutboxModule,
+    LoyaltyModule,
     AuditModule,
   ],
 })

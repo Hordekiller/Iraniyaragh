@@ -1,3 +1,5 @@
+import type { SalesSource } from '@iranyaragh/contracts'
+import { readSalesSource } from '../lib/sales-source'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Check, MapPin, RefreshCw, ShieldCheck, Truck } from 'lucide-react'
@@ -18,6 +20,8 @@ import {
   normalizeIranMobile,
   normalizeIranPostalCode,
 } from '../lib/iran'
+import { PrintableProforma } from '../components/checkout/PrintableProforma'
+import { checkoutPreviewTotal } from '../lib/checkout-preview-total'
 import { SessionRestoring } from '../components/account/AccountNavigation'
 import { getCustomerAccount } from '../services/customer-account'
 import { AuthApiError } from '../lib/auth/errors'
@@ -63,7 +67,7 @@ function CheckoutContents() {
   const [savedAddressesUnavailable, setSavedAddressesUnavailable] = useState(false)
   const [addressReload, setAddressReload] = useState(0)
   const [addressesLoading, setAddressesLoading] = useState(true)
-  const checkoutKey = useRef<string | null>(null)
+  const checkoutKey = useRef<{ key: string; salesSource?: SalesSource } | null>(null)
   const submitting = useRef(false)
   const [unconfirmed, setUnconfirmed] = useState(false)
   const active = useRef(true)
@@ -227,11 +231,12 @@ function CheckoutContents() {
     setBusy('create')
     setError(null)
     try {
-      checkoutKey.current ??= createCheckoutIdempotencyKey()
+      checkoutKey.current ??= { key: createCheckoutIdempotencyKey(), salesSource: readSalesSource() }
       const order = await api.createCheckout(
         address(),
         quote.quoteId,
-        checkoutKey.current,
+        checkoutKey.current.key,
+        ...(checkoutKey.current.salesSource ? [checkoutKey.current.salesSource] as const : []),
       )
       setUnconfirmed(false)
       await reload().catch(() => undefined)
@@ -511,11 +516,7 @@ function CheckoutContents() {
                   <dt>مبلغ قابل پرداخت (پیش‌نمایش)</dt>
                   <dd className="font-black text-white">
                     {formatToman(
-                      (
-                        BigInt((preview?.cart ?? state.cart).quote.subtotal.amount) +
-                        BigInt(quote.amount.amount) -
-                        BigInt(quote.promotionDiscount?.amount ?? '0')
-                      ).toString(),
+                      checkoutPreviewTotal(preview?.cart ?? state.cart, quote),
                     )}
                   </dd>
                 </div>
@@ -534,6 +535,7 @@ function CheckoutContents() {
               سرور ثبت می‌شود.
             </div>
             <p className="mt-4 text-xs leading-7 text-slate-300">پیش از ثبت سفارش، <Link to={ROUTES.terms} className="font-bold text-white underline">قوانین و شرایط فروش</Link> و <Link to={ROUTES.privacy} className="font-bold text-white underline">حریم خصوصی</Link> را بررسی کنید.</p>
+            {preview && quote && !unconfirmed && <PrintableProforma key={quote.quoteId} cart={preview.cart} quote={quote} currentCart={state.cart} />}
             <button
               type="button"
               data-help="checkout-place-order"

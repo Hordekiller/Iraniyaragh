@@ -100,3 +100,28 @@ export type DebtorsReportResponse = ApiSuccess<{
   offset: number;
   limit: number;
 }>;
+
+/** Optional client-reported acquisition source; never used as a payment or identity signal. */
+export type SalesSource = 'TOROB' | 'EMALLS' | 'ANDROID_APP';
+export type SalesSourceReportRow = {
+  source: SalesSource | null;
+  orderCount: number;
+  providerSettled: Money;
+};
+export type SalesSourcesReportResponse = ApiSuccess<{ items: SalesSourceReportRow[] }>;
+
+export type MarketplaceChannel = Extract<SalesSource, 'TOROB' | 'EMALLS'>;
+export type SalesChannelOnboarding = 'NOT_REGISTERED' | 'SUBMITTED' | 'APPROVED' | 'LIVE' | 'PAUSED';
+export type SalesChannelSettingsInput = {
+  expectedVersion: number;
+  onboarding: SalesChannelOnboarding;
+  merchantReference: string | null;
+  trackingEnabled: boolean;
+  sampleProductIds: string[];
+};
+export type SalesChannelSettingView = Omit<SalesChannelSettingsInput, 'expectedVersion'> & {
+  channel: MarketplaceChannel;
+  registrationUrl: string;
+  version: number;
+  samples: Array<{ id: string; slug: string; name: string }>;
+};

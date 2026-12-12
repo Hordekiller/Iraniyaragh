@@ -16,6 +16,8 @@ export const CUSTOMER_CART_SCOPES = {
   set: 'cart.set:/api/v1/cart/lines/:variantId',
   remove: 'cart.remove:/api/v1/cart/lines/:variantId',
   mergeGuest: 'cart.merge:/api/v1/cart/merge-guest',
+  reorder: 'cart.reorder:/api/v1/cart/reorder/:orderId',
+  addProject: 'cart.project:/api/v1/customers/me/projects/:id/cart',
 } as const;
 
 export const GUEST_CART_SCOPES = {

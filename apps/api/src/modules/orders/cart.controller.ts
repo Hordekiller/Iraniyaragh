@@ -27,6 +27,7 @@ import { CartLineDto } from './cart.dto';
 import {
   cartIdempotencyHeader,
   normalizeCartIdempotencyKey,
+  normalizeCartOrderId,
   normalizeCartVariantId,
 } from './cart-http';
 import { openApiCart } from './cart.openapi';
@@ -53,6 +54,38 @@ export class CartController {
     @CurrentPrincipal() principal: AuthPrincipalContext,
   ): Promise<CartResponse> {
     return this.cart.getForUser(principal.userId);
+  }
+
+  @Post('reorder/:orderId')
+  @ApiOperation({
+    summary:
+      'Add items from an owned prior purchase to the current cart atomically',
+  })
+  @ApiHeader(cartIdempotencyHeader())
+  @ApiParam({
+    name: 'orderId',
+    schema: { type: 'string', minLength: 1, maxLength: 191 },
+  })
+  @ApiCreatedResponse({ schema: openApiCart.response })
+  @ApiResponse({ status: 400, schema: openApiCart.failures.validation })
+  @ApiResponse({ status: 401, schema: openApiCart.failures.unauthorized })
+  @ApiResponse({ status: 403, schema: openApiCart.failures.forbidden })
+  @ApiResponse({ status: 404, schema: openApiCart.failures.reorderNotFound })
+  @ApiResponse({ status: 409, schema: openApiCart.failures.reorderConflict })
+  @ApiResponse({
+    status: 422,
+    schema: openApiCart.failures.reorderUnprocessable,
+  })
+  reorder(
+    @CurrentPrincipal() principal: AuthPrincipalContext,
+    @Headers('idempotency-key') key: string | undefined,
+    @Param('orderId') orderId: string,
+  ): Promise<CartResponse> {
+    return this.cart.reorderForUser(
+      principal.userId,
+      normalizeCartOrderId(orderId),
+      normalizeCartIdempotencyKey(key),
+    );
   }
 
   @Post('lines')

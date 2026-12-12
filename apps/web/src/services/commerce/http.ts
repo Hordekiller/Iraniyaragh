@@ -1,5 +1,6 @@
 import type {
   OrderCancelResponse,
+  SalesSource,
   CartMergeResponse,
   CartResponse,
   CheckoutAddress,
@@ -97,6 +98,14 @@ export class CommerceHttpClient implements CommerceApi {
     return response.data.cart
   }
 
+  async reorder(orderId: string, idempotencyKey: string) {
+    const response = await this.cartMutation('customer', `/api/v1/cart/reorder/${encodeURIComponent(orderId)}`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+    })
+    return response.data.cart
+  }
+
   async mergeGuestCart(idempotencyKey: string) {
     const csrfToken = this.readGuestCsrf()
     const response = await this.customerRequest<CartMergeResponse['data']>(
@@ -152,6 +161,7 @@ export class CommerceHttpClient implements CommerceApi {
     address: CheckoutAddress,
     shippingQuoteId: string,
     idempotencyKey: string,
+    salesSource?: SalesSource,
   ) {
     const response = await this.request<CheckoutResponse['data']>(
       '/api/v1/checkout',
@@ -160,7 +170,7 @@ export class CommerceHttpClient implements CommerceApi {
         method: 'POST',
         credentials: 'include',
         headers: { 'Idempotency-Key': idempotencyKey },
-        json: { address, shippingQuoteId },
+        json: { address, shippingQuoteId, ...(salesSource && { salesSource }) },
       },
     )
     return response.data.order

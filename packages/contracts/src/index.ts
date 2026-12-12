@@ -59,3 +59,6 @@ export * from './reviews';
 export type { ShopSectionKind, ShopSection, ShopContent, ShopAdminConfig, ShopPublicConfig, ShopUpdate, ShopAdminResponse, ShopPublicResponse, StorefrontAsset, StorefrontAssetListResponse, WishlistResponse } from './shop';
 
 export * from './search';
+
+export * from './customer-projects';
+export * from './loyalty';

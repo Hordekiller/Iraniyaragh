@@ -1,7 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import { notFound, permanentRedirect } from 'next/navigation'
-import type { BrandListResponse, BrandSummary, ShopPublicConfig, ShopPublicResponse } from '@iranyaragh/contracts'
+import type { BrandListResponse, BrandSummary, ProductComplementsResponse, ShopPublicConfig, ShopPublicResponse } from '@iranyaragh/contracts'
 import { CatalogFixtureClient } from '../services/catalog/fixtures'
 import { fixtureAllProducts } from '../services/catalog/fixture-data'
 import type { CatalogApi } from '../services/catalog/types'
@@ -96,3 +96,22 @@ export const shopConfig = cache(async (): Promise<ShopPublicConfig> => {
 })
 
 export const categoryFilters = cache(async (categoryId: string): Promise<Array<{code: string; name: string; options: Array<{code: string; label: string}>}>> => isolatedFixture() ? [] : (await publicJson<{data: {attributes: Array<{code: string; name: string; options: Array<{code: string; label: string}>}>}}>(`/api/v1/catalog/categories/${encodeURIComponent(categoryId)}/filters`)).data.attributes)
+
+// Optional merchandising should never make the main product unavailable.
+export const complementaryProducts = cache(async (slug: string) => {
+  if (isolatedFixture()) return [];
+  try {
+    const { data: { items } } = await publicJson<ProductComplementsResponse>(
+      `/api/v1/catalog/products/${encodeURIComponent(slug)}/complements`,
+    );
+    if (!items.length) return [];
+    const result = await products({ ids: items.map(item => item.id), perPage: items.length });
+    const byId = new Map(result.items.map(item => [item.id, item]));
+    return items.flatMap(item => {
+      const product = byId.get(item.id);
+      return product ? [product] : [];
+    });
+  } catch {
+    return [];
+  }
+});
