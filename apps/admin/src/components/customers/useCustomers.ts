@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { AdminCustomerSummary, OrderListMeta } from '@iranyaragh/contracts';
+import type { AdminCustomerSummary, CustomerTradeStatus, OrderListMeta } from '@iranyaragh/contracts';
 import { ApiAbortError } from '@/lib/api/client';
 import { customersApi } from '@/lib/customers/customers-api';
 import type { AdminCustomerQuery } from '@/lib/customers/customers-types';
@@ -11,6 +11,7 @@ export type AdminCustomersQuery = {
   perPage: number;
   search?: string;
   status?: 'ACTIVE' | 'INACTIVE';
+  tradeStatus?: CustomerTradeStatus;
   hasUserAccount?: boolean;
   sortBy: 'createdAt' | 'mobile' | 'lastName' | 'orderCount';
   sortDir: 'asc' | 'desc';
@@ -29,6 +30,7 @@ const QUERY_KEYS: (keyof AdminCustomersQuery)[] = [
   'perPage',
   'search',
   'status',
+  'tradeStatus',
   'hasUserAccount',
   'sortBy',
   'sortDir',
@@ -40,6 +42,7 @@ export function toPortQuery(query: AdminCustomersQuery): AdminCustomerQuery {
     perPage: query.perPage,
     search: query.search || undefined,
     status: query.status,
+    ...(query.tradeStatus ? { tradeStatus: query.tradeStatus } : {}),
     hasUserAccount: query.hasUserAccount,
     sortBy: query.sortBy,
     sortDir: query.sortDir,

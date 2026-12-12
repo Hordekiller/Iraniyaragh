@@ -45177,6 +45177,20 @@
             }
           },
           {
+            "name": "tradeStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED",
+                "REVOKED"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -47297,6 +47311,324 @@
         "summary": "Replace the authenticated customer address book",
         "tags": [
           "CustomerSelf"
+        ]
+      }
+    },
+    "/customers/me/trade": {
+      "get": {
+        "operationId": "CustomerTradeController_self",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "trade"
+                      ],
+                      "properties": {
+                        "trade": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "businessName",
+                            "status",
+                            "version",
+                            "submittedAt",
+                            "reviewedAt"
+                          ],
+                          "properties": {
+                            "businessName": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "PENDING",
+                                "APPROVED",
+                                "REJECTED",
+                                "REVOKED"
+                              ]
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "submittedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "reviewedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "customers"
+        ]
+      },
+      "put": {
+        "operationId": "CustomerTradeController_apply",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "trade"
+                      ],
+                      "properties": {
+                        "trade": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "businessName",
+                            "status",
+                            "version",
+                            "submittedAt",
+                            "reviewedAt"
+                          ],
+                          "properties": {
+                            "businessName": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "PENDING",
+                                "APPROVED",
+                                "REJECTED",
+                                "REVOKED"
+                              ]
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "submittedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "reviewedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "customers"
+        ]
+      }
+    },
+    "/customers/admin/{id}/trade": {
+      "get": {
+        "operationId": "CustomerTradeController_getAdmin",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "trade"
+                      ],
+                      "properties": {
+                        "trade": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "businessName",
+                            "status",
+                            "version",
+                            "submittedAt",
+                            "reviewedAt"
+                          ],
+                          "properties": {
+                            "businessName": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "PENDING",
+                                "APPROVED",
+                                "REJECTED",
+                                "REVOKED"
+                              ]
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "submittedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "reviewedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "customers"
+        ]
+      },
+      "put": {
+        "operationId": "CustomerTradeController_review",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "trade"
+                      ],
+                      "properties": {
+                        "trade": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "businessName",
+                            "status",
+                            "version",
+                            "submittedAt",
+                            "reviewedAt"
+                          ],
+                          "properties": {
+                            "businessName": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "PENDING",
+                                "APPROVED",
+                                "REJECTED",
+                                "REVOKED"
+                              ]
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "submittedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "reviewedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "customers"
         ]
       }
     },

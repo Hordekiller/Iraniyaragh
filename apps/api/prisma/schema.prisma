@@ -1238,6 +1238,7 @@ model StocktakeCommandRecord {
 }
 
 model Customer {
+  tradeAccount               CustomerTradeAccount?
   invoiceDocuments           InvoiceDocument[]
   id                         String                      @id @default(cuid())
   userId                     String?                     @unique
@@ -1263,6 +1264,25 @@ model Customer {
   coupons                    Coupon[]
   promotionRedemptions       PromotionRedemption[]
   productReviews             ProductReview[]
+}
+
+enum CustomerTradeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
+model CustomerTradeAccount {
+  customerId   String              @id
+  businessName String              @db.VarChar(120)
+  status       CustomerTradeStatus @default(PENDING)
+  version      Int                 @default(1)
+  submittedAt  DateTime            @default(now())
+  reviewedAt   DateTime?
+  customer     Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([status, submittedAt])
 }
 
 /// A reusable staff-entered delivery address. Orders keep their own immutable

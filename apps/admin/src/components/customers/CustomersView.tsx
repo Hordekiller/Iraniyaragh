@@ -37,10 +37,18 @@ export type CustomersUrlQuery = {
   perPage?: string;
   search?: string;
   status?: string;
+  tradeStatus?: string;
   hasUserAccount?: string;
   sortBy?: string;
   sortDir?: string;
 };
+
+const TRADE_FILTERS = [
+  ['PENDING', 'درخواست‌های همکاری در انتظار بررسی'],
+  ['APPROVED', 'همکاران تأییدشده'],
+  ['REJECTED', 'درخواست‌های همکاری ردشده'],
+  ['REVOKED', 'دسترسی‌های همکاری لغوشده'],
+] as const;
 
 const PER_PAGE_OPTIONS = [5, 10, 25, 50] as const;
 
@@ -67,6 +75,7 @@ export function normalizeCustomersQuery(raw: CustomersUrlQuery): AdminCustomersQ
     perPage,
     search: raw.search?.trim() ? raw.search.trim() : undefined,
     status,
+    tradeStatus: TRADE_FILTERS.find(([value]) => value === raw.tradeStatus)?.[0],
     hasUserAccount,
     sortBy,
     sortDir,
@@ -79,6 +88,7 @@ function toUrl(query: AdminCustomersQuery): string {
   if (query.perPage !== 10) params.set('perPage', String(query.perPage));
   if (query.search) params.set('search', query.search);
   if (query.status) params.set('status', query.status);
+  if (query.tradeStatus) params.set('tradeStatus', query.tradeStatus);
   if (query.hasUserAccount !== undefined) {
     params.set('hasUserAccount', String(query.hasUserAccount));
   }
@@ -229,7 +239,7 @@ export function CustomersView({ initialQuery: raw }: { initialQuery: CustomersUr
         error={error ?? undefined}
         emptyTitle="مشتری یافت نشد"
         emptyDescription={
-          query.search || query.status || query.hasUserAccount !== undefined
+          query.search || query.status || query.tradeStatus || query.hasUserAccount !== undefined
             ? 'با فیلترهای فعلی مشتری وجود ندارد؛ فیلترها را تغییر دهید.'
             : 'هنوز مشتری‌ای ثبت نشده است.'
         }
@@ -278,6 +288,17 @@ export function CustomersView({ initialQuery: raw }: { initialQuery: CustomersUr
             </Select>
             <Select
               size="small"
+              value={query.tradeStatus ?? ''}
+              displayEmpty
+              inputProps={{ 'aria-label': 'فیلتر وضعیت همکاری' }}
+              sx={{ minWidth: 200 }}
+              onChange={event => apply({ tradeStatus: TRADE_FILTERS.find(([value]) => value === event.target.value)?.[0] })}
+            >
+              <MenuItem value="">همهٔ وضعیت‌های همکاری</MenuItem>
+              {TRADE_FILTERS.map(([status, label]) => <MenuItem key={status} value={status}>{label}</MenuItem>)}
+            </Select>
+            <Select
+              size="small"
               value={query.hasUserAccount === undefined ? '' : String(query.hasUserAccount)}
               displayEmpty
               inputProps={{ 'aria-label': 'فیلتر حساب کاربری' }}
@@ -299,6 +320,7 @@ export function CustomersView({ initialQuery: raw }: { initialQuery: CustomersUr
 
       <CustomerDetailDialog
         id={dialog.kind === 'detail' ? dialog.id : null}
+        onTradeChanged={refresh}
         onClose={close}
         onEdit={(detail) => {
           close();

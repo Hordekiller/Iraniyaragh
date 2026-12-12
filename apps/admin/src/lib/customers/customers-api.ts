@@ -18,6 +18,7 @@ function toQuery(query: AdminCustomerQuery): string {
     perPage: query.perPage,
     search: query.search,
     status: query.status,
+    tradeStatus: query.tradeStatus,
     hasUserAccount: query.hasUserAccount,
     sortBy: query.sortBy,
     sortDir: query.sortDir,
