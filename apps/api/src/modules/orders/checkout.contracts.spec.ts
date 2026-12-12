@@ -17,7 +17,7 @@ describe('checkout public contract', () => {
 
   it('accepts intent only and never client-owned prices', () => {
     const properties = openApiCheckout.createBody.properties ?? {};
-    expect(Object.keys(properties)).toEqual(['address', 'shippingQuoteId']);
+    expect(Object.keys(properties)).toEqual(['address', 'shippingQuoteId', 'salesSource']);
     expect(properties).not.toHaveProperty('subtotal');
     expect(properties).not.toHaveProperty('shipping');
     expect(properties).not.toHaveProperty('total');
