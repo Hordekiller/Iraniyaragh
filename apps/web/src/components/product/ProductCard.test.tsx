@@ -1,13 +1,15 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { CatalogProvider } from '../../state/CatalogProvider'
+import { CatalogFixtureClient } from '../../services/catalog/fixtures'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import type { CatalogProduct } from '../../services/catalog/types'
 import { ProductCard } from './ProductCard'
-import { useCart } from '../../state/cart-context'
-import { useToast } from '../feedback/toast-context'
+import { CartContext, useCart } from '../../state/cart-context'
+import { ToastContext, useToast } from '../feedback/toast-context'
 
 vi.mock('../../state/cart-context', async importOriginal => ({ ...(await importOriginal<typeof import('../../state/cart-context')>()), useCart: vi.fn() }))
-vi.mock('../feedback/toast-context', () => ({ useToast: vi.fn() }))
+vi.mock('../feedback/toast-context', async importOriginal => ({ ...(await importOriginal<typeof import('../feedback/toast-context')>()), useToast: vi.fn() }))
 
 function LocationProbe() {
   const { pathname } = useLocation()
@@ -72,4 +74,58 @@ describe('ProductCard', () => {
     expect(screen.getByRole('link', { name: `مشاهده ${product.name}` })).toHaveAttribute('href', '/products/no-price')
     expect(screen.queryByRole('link', { name: 'خرید سریع' })).not.toBeInTheDocument()
   })
+  it('loads an eligible markup-only card on demand and adds a single confirmed SKU', async () => {
+    const add = vi.fn(async () => true)
+    const cart = { state: { phase: 'ready', pendingVariantIds: [] }, add } as unknown as ReturnType<typeof useCart>
+    const toast = { show: vi.fn() }
+    vi.mocked(useCart).mockReturnValue(cart)
+    vi.mocked(useToast).mockReturnValue(toast)
+    const summary = { ...product, priceAvailable: true, stockStatus: 'IN_STOCK' as const }
+    const api = new CatalogFixtureClient({ delayMs: 0 })
+    const details = vi.spyOn(api, 'getProductBySlug').mockResolvedValue({
+      ...summary, variants: [{ id: 'single', title: null, sku: 'SKU', attributes: [], stockStatus: 'IN_STOCK', price: { amount: '1000', currency: 'IRR' } }],
+    })
+    render(<CatalogProvider api={api}><CartContext.Provider value={cart}><ToastContext.Provider value={toast}>
+      <MemoryRouter><ProductCard product={summary} variant="shop" /></MemoryRouter>
+    </ToastContext.Provider></CartContext.Provider></CatalogProvider>)
+    expect(details).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: `خرید سریع ${product.name}` }))
+    await waitFor(() => expect(add).toHaveBeenCalledExactlyOnceWith('single', 1))
+    expect(details).toHaveBeenCalledExactlyOnceWith(product.slug)
+  })
+
+  it('requires explicit variant selection before adding a variable item', async () => {
+    const add = vi.fn(async () => true)
+    const cart = { state: { phase: 'ready', pendingVariantIds: [] }, add } as unknown as ReturnType<typeof useCart>
+    const toast = { show: vi.fn() }
+    vi.mocked(useCart).mockReturnValue(cart)
+    vi.mocked(useToast).mockReturnValue(toast)
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal')
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value(this: HTMLDialogElement) { this.open = true } })
+    try {
+      const summary = { ...product, priceAvailable: true, stockStatus: 'IN_STOCK' as const }
+      const api = new CatalogFixtureClient({ delayMs: 0 })
+      vi.spyOn(api, 'getProductBySlug').mockResolvedValue({
+        ...summary, variants: [
+          { id: 'first', title: 'مدل یک', sku: 'FIRST', attributes: [], stockStatus: 'OUT_OF_STOCK', price: { amount: '1000', currency: 'IRR' } },
+          { id: 'second', title: 'مدل دو', sku: 'SECOND', attributes: [], stockStatus: 'IN_STOCK', price: { amount: '2000', currency: 'IRR' } },
+        ],
+      })
+      render(<CatalogProvider api={api}><CartContext.Provider value={cart}><ToastContext.Provider value={toast}>
+      <MemoryRouter><ProductCard product={summary} variant="shop" /></MemoryRouter>
+    </ToastContext.Provider></CartContext.Provider></CatalogProvider>)
+      fireEvent.click(screen.getByRole('button', { name: `خرید سریع ${product.name}` }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.getByRole('option', { name: 'مدل یک' })).toBeDisabled()
+      expect(dialog.getByRole('button', { name: 'افزودن به سبد' })).toBeDisabled()
+      fireEvent.change(dialog.getByRole('combobox'), { target: { value: 'second' } })
+      expect(dialog.getByText('۲۰۰ تومان')).toBeVisible()
+      expect(dialog.getByRole('button', { name: 'افزودن به سبد' })).toBeEnabled()
+      expect(add).not.toHaveBeenCalled()
+    } finally {
+      if (descriptor) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', descriptor)
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
+    }
+  })
+
 })

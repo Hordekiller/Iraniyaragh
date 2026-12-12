@@ -1,18 +1,19 @@
 'use client'
 
-import { useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Heart, Store } from 'lucide-react'
 import { RatingStars } from './RatingStars'
-import type { CatalogProduct } from '../../services/catalog/types'
+import type { CatalogProduct, CatalogVariant } from '../../services/catalog/types'
 import { formatToman, toPersianDigits } from '../../lib/format'
 import { ROUTES } from '../../lib/routes'
 import { verifiedDiscountPercent } from '../../lib/discount'
 import { campaignBadgeFor } from '../../lib/campaign'
 import { useCampaigns } from '../../state/use-campaigns'
-import { useCart } from '../../state/cart-context'
+import { CatalogContext } from '../../state/catalog-context'
+import { CartContext, useCart, type CartContextValue } from '../../state/cart-context'
 import { shopEvent } from '../analytics/shop-events'
-import { useToast } from '../feedback/toast-context'
+import { ToastContext, useToast, type ToastContextValue } from '../feedback/toast-context'
 import { commerceErrorMessage } from '../../services/commerce/errors'
 import { VariantSelect } from './VariantSelect'
 import { setWishlisted, subscribeWishlist, wishlistSlugs } from '../../lib/wishlist'
@@ -35,42 +36,124 @@ const STOCK_CLASS: Record<CatalogProduct['stockStatus'], string> = {
 
 type CardVariant = 'default' | 'offer' | 'shop'
 
-export function PurchaseButtons({ product, showQuickBuy = true }: { product: CatalogProduct; showQuickBuy?: boolean }) {
-  const { state, add } = useCart()
-  const { show } = useToast()
-  const navigate = useNavigate()
-  const [selectedId, setSelectedId] = useState(product.variants[0]?.id ?? '')
-  const [busy, setBusy] = useState(false)
-  const selected = product.variants.find(variant => variant.id === selectedId)
-  const sellable = selected && (selected.stockStatus === 'IN_STOCK' || selected.stockStatus === 'LOW_STOCK')
-  const cartBusy = busy || state.phase === 'idle' || state.phase === 'loading' || state.phase === 'merging' || (selected ? state.pendingVariantIds.includes(selected.id) : false)
+function isSellable(variant: CatalogVariant) {
+  return variant.stockStatus === 'IN_STOCK' || variant.stockStatus === 'LOW_STOCK'
+}
 
-  async function purchase(quick: boolean) {
-    if (!sellable || cartBusy) return
+function useCardPurchase(productId: string, cart: CartContextValue | null, toast: ToastContextValue | null) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const available = !busy && (cart?.state.phase === 'ready' || cart?.state.phase === 'error')
+
+  async function purchase(variant: CatalogVariant, goToCart: boolean) {
+    if (!available || !cart || !toast || !isSellable(variant) || cart.state.pendingVariantIds.includes(variant.id)) return false
     setBusy(true)
     try {
-      const added = await add(selected.id, 1)
-      if (added) {
-        show('به سبد خرید افزوده شد')
-        shopEvent('add_to_cart', { items: [{ item_id: product.id, quantity: 1 }] })
-        if (quick) void navigate(ROUTES.cart)
-      }
+      if (!await cart.add(variant.id, 1)) return false
+      toast.show('به سبد خرید افزوده شد')
+      shopEvent('add_to_cart', { items: [{ item_id: productId, quantity: 1 }] })
+      if (goToCart) void navigate(ROUTES.cart)
+      return true
     } catch (error) {
-      show(commerceErrorMessage(error))
+      toast.show(commerceErrorMessage(error))
+      return false
     } finally {
       setBusy(false)
     }
   }
 
+  return { available, purchase, pending: cart?.state.pendingVariantIds ?? [] }
+}
+
+export function PurchaseButtons({ product, showQuickBuy = true, onAdded }: { product: CatalogProduct; showQuickBuy?: boolean; onAdded?: () => void }) {
+  const { available, purchase, pending } = useCardPurchase(product.id, useCart(), useToast())
+  const [selectedId, setSelectedId] = useState(product.variants.length === 1 ? product.variants[0].id : '')
+  const selected = product.variants.find(variant => variant.id === selectedId)
+  const canPurchase = available && selected && isSellable(selected) && !pending.includes(selected.id)
+
+  async function submit(goToCart: boolean) {
+    if (canPurchase && await purchase(selected, goToCart)) onAdded?.()
+  }
+
   return (
     <div className="mt-auto space-y-2">
       <VariantSelect variants={product.variants} value={selectedId} onChange={setSelectedId} />
+      {selected && product.variants.length > 1 && <p className="text-sm font-bold text-slate-800">{formatToman(selected.price.amount)}</p>}
       <div className="flex gap-2">
-        <button type="button" onClick={() => void purchase(false)} disabled={!sellable || cartBusy} className="min-h-11 min-w-0 flex-[3] rounded-xl bg-[#FF4D00] px-1 text-[11px] font-black text-white hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">افزودن به سبد</button>
-        {showQuickBuy && <button type="button" onClick={() => void purchase(true)} disabled={!sellable || cartBusy} className="min-h-11 min-w-0 flex-[2] rounded-xl bg-orange-50 px-1 text-[11px] font-black text-[#9A3412] hover:bg-orange-100 disabled:cursor-not-allowed disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">خرید سریع</button>}
+        <button type="button" onClick={() => void submit(false)} disabled={!canPurchase} className="min-h-11 min-w-0 flex-[3] rounded-xl bg-[#FF4D00] px-1 text-[11px] font-black text-white hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">افزودن به سبد</button>
+        {showQuickBuy && <button type="button" onClick={() => void submit(true)} disabled={!canPurchase} className="min-h-11 min-w-0 flex-[2] rounded-xl bg-orange-50 px-1 text-[11px] font-black text-[#9A3412] hover:bg-orange-100 disabled:cursor-not-allowed disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">خرید سریع</button>}
       </div>
     </div>
   )
+}
+
+function QuickCatalogPurchase({ product }: { product: CatalogProduct }) {
+  const catalog = useContext(CatalogContext)
+  const cart = useContext(CartContext)
+  const toast = useContext(ToastContext)
+  const { available, purchase } = useCardPurchase(product.id, cart, toast)
+  const [loading, setLoading] = useState(false)
+  const [choice, setChoice] = useState<CatalogProduct | null>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const title = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const current = useRef(true)
+
+  useEffect(() => {
+    current.current = true
+    return () => { current.current = false }
+  }, [])
+
+  useEffect(() => {
+    const element = dialog.current
+    if (!choice || !element) return
+    const opener = trigger.current
+    const overflow = document.body.style.overflow
+    element.showModal()
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = overflow
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [choice])
+
+  if (!catalog || !cart || !toast) return null
+
+  const { api } = catalog
+  const { show } = toast
+  async function start() {
+    if (loading || !available) return
+    setLoading(true)
+    try {
+      const detail = product.variants.length ? product : await api.getProductBySlug(product.slug)
+      if (!current.current) return
+      if (detail.id !== product.id || !detail.variants.some(isSellable)) {
+        show('موجودی قابل خرید این محصول تأیید نشد.')
+      } else if (detail.variants.length === 1) {
+        await purchase(detail.variants[0], false)
+      } else {
+        setChoice(detail)
+      }
+    } catch {
+      if (current.current) show('دریافت قیمت و موجودی انجام نشد. دوباره تلاش کنید.')
+    } finally {
+      if (current.current) setLoading(false)
+    }
+  }
+
+  return <>
+    <button ref={trigger} type="button" aria-label={`خرید سریع ${product.name}`} disabled={loading || !available}
+      onClick={() => void start()} className="mt-2 min-h-11 w-full rounded-lg border border-orange-200 bg-orange-50 px-2 text-sm font-bold text-orange-950 hover:bg-orange-100 focus-visible:outline-2 focus-visible:outline-orange-700 disabled:opacity-60">
+      {loading ? 'در حال بررسی…' : 'خرید سریع'}
+    </button>
+    {choice && <dialog ref={dialog} aria-labelledby={title} onClose={() => setChoice(null)}
+      className="fixed inset-x-0 top-auto bottom-0 mx-auto max-h-[90dvh] w-full max-w-lg overflow-auto rounded-t-2xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-slate-950 backdrop:bg-slate-950/60 sm:inset-y-0 sm:my-auto sm:h-fit sm:w-[calc(100%_-_2rem)] sm:rounded-2xl">
+      <h2 id={title} className="text-lg font-black">{choice.name}</h2>
+      <p className="mb-4 mt-1 text-sm text-slate-700">مدل موردنظر را انتخاب کنید.</p>
+      <PurchaseButtons product={choice} showQuickBuy={false} onAdded={() => dialog.current?.close()} />
+      <button type="button" onClick={() => dialog.current?.close()} className="mt-3 min-h-11 rounded-lg px-3 text-sm font-bold text-slate-800 underline focus-visible:outline-2 focus-visible:outline-orange-700">بستن</button>
+    </dialog>}
+  </>
 }
 
 export function ProductCard({ product, variant = 'default' }: { product: CatalogProduct; variant?: CardVariant }) {
@@ -120,6 +203,7 @@ export function ProductCard({ product, variant = 'default' }: { product: Catalog
         )}
 
         <div className="hidden lg:flex lg:flex-1 lg:flex-col"><div className="mt-3 mb-3 flex items-baseline gap-1.5"><span className="text-[15px] font-black text-slate-900">{shownPrice}</span></div>{oldToman != null && <div className="text-xs text-slate-600 line-through">{formatToman(oldToman)}</div>}<div className={`mt-auto inline-flex self-start rounded-full border px-2.5 py-1 text-[11px] font-bold ${STOCK_CLASS[product.stockStatus]}`}>{STOCK_LABEL[product.stockStatus]}</div></div>
+        {shop && product.priceAvailable !== false && (product.stockStatus === 'IN_STOCK' || product.stockStatus === 'LOW_STOCK') && <QuickCatalogPurchase product={product} />}
         <CompareProductButton slug={product.slug} name={product.name} image={product.image} />
       </div>
     </article>

@@ -12,8 +12,12 @@ function useComparison() {
 }
 
 export function CompareProductButton(product: ComparedProduct) {
-  const products = useComparison()
-  const selected = products.some(item => item.slug === product.slug)
+  const selection = useSyncExternalStore(subscribeComparison, () => {
+    const products = comparedProducts(comparisonSnapshot())
+    if (products.some(item => item.slug === product.slug)) return 'selected'
+    return products.length >= COMPARISON_LIMIT ? 'full' : 'available'
+  }, () => null)
+  const selected = selection === 'selected'
   const [limitReached, setLimitReached] = useState(false)
   const label = selected ? 'حذف از مقایسه' : 'افزودن به مقایسه'
 
@@ -22,13 +26,14 @@ export function CompareProductButton(product: ComparedProduct) {
       type="button"
       aria-label={`${label}، ${product.name}`}
       aria-pressed={selected}
+      disabled={selection === null}
       onClick={() => setLimitReached(!setCompared(product, !selected))}
       className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-bold text-orange-900 hover:bg-orange-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700"
     >
       <Scale size={16} aria-hidden="true" />
       {label}
     </button>
-    {limitReached && products.length >= COMPARISON_LIMIT && !selected && <p role="status" className="text-xs text-red-800">برای افزودن کالای دیگر، یکی از کالاهای انتخاب‌شده را حذف کنید.</p>}
+    {limitReached && selection === 'full' && <p role="status" className="text-xs text-red-800">برای افزودن کالای دیگر، یکی از کالاهای انتخاب‌شده را حذف کنید.</p>}
   </div>
 }
 
