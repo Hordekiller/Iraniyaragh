@@ -47,7 +47,7 @@ it('adds a discovered product in order and retries the same payload and key afte
 });
 
 it('reloads an authoritative list after a version conflict', async () => {
-  mock.saveProductComplements.mockRejectedValueOnce(new ApiClientError({ code: 'STALE_VERSION', statusCode: 409, message: 'stale' }));
+  mock.saveProductComplements.mockRejectedValueOnce(new ApiClientError({ code: 'STALE_VERSION', statusCode: 409, requestId: 'test-complements', message: 'stale' }));
   mock.getProductComplements.mockResolvedValueOnce({ version: 1, items: [first] }).mockResolvedValueOnce({ version: 2, items: [second] });
   render(<ProductComplementsCard productId="product" canWrite />);
 
