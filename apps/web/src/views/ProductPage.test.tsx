@@ -337,6 +337,19 @@ describe('ProductPage rich description', () => {
 
 
 describe('variant URLs', () => {
+  it('shows the SKU, stock and verified discount of the selected variant only', async () => {
+    const base = fixtureAllProducts.find(item => item.slug === 'ronix-2210-hammer-drill')!
+    const original = { ...base.variants[0], sku: 'SKU-VERIFIED', title: 'مدل با تخفیف' }
+    const other = { ...original, id: 'other-sku', sku: 'SKU-OTHER', title: 'مدل بدون تخفیف', previousPrice: null, stockStatus: 'OUT_OF_STOCK' as const }
+    renderPageWithProduct({ ...base, variants: [original, other] })
+    expect(await screen.findByText('SKU-VERIFIED')).toBeVisible()
+    expect(screen.getByText(/٪.+ تخفیف/u)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'مدل بدون تخفیف' }))
+    expect(screen.getByText('SKU-OTHER')).toBeVisible()
+    expect(screen.getAllByText('ناموجود').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/٪.+ تخفیف/u)).not.toBeInTheDocument()
+  })
+
   it('preselects the requested SKU including unavailable variants without enabling purchase', async () => {
     const base = fixtureAllProducts.find(item => item.slug === 'ronix-2210-hammer-drill')!
     const variants = [

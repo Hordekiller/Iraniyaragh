@@ -13,6 +13,7 @@ import { useCatalogApi } from '../state/catalog-context'
 import { useCart } from '../state/cart-context'
 import { useToast } from '../components/feedback/toast-context'
 import { ProductAlertControls } from '../components/notifications/CommerceAlertControls'
+import { verifiedDiscountPercent } from '../lib/discount'
 import { formatToman, toPersianDigits } from '../lib/format'
 import { CompareProductButton } from '../components/product/CompareProducts'
 import { ROUTES } from '../lib/routes'
@@ -134,15 +135,9 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
     cartState.phase === 'merging' ||
     (selectedVariant != null &&
       cartState.pendingVariantIds.includes(selectedVariant.id))
-  const discountPercent =
-    product.oldPrice && Number(product.oldPrice.amount) > 0
-      ? Math.round(
-          (1 -
-            Number(selectedVariant?.price.amount ?? product.price.amount) /
-              Number(product.oldPrice.amount)) *
-            100,
-        )
-      : 0
+  const previousPrice = selectedVariant?.previousPrice ?? null
+  const discountPercent = selectedVariant ? verifiedDiscountPercent({ price: selectedVariant.price, oldPrice: previousPrice }) : null
+  const stockStatus = selectedVariant?.stockStatus ?? product.stockStatus
 
   async function handleAdd() {
     if (!available || !selectedVariant) return
@@ -229,16 +224,20 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
         />
 
         <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-          <nav className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {product.brand && (
               <span className="text-sm font-black text-slate-500">
                 {product.brandSlug ? <Link to={`/brands/${encodeURIComponent(product.brandSlug)}`} className="underline underline-offset-4">{product.brand}</Link> : product.brand}
               </span>
             )}
             <span className="px-2.5 py-1 rounded-full text-[11px] font-bold border border-slate-200 text-slate-600">
-              {STOCK_LABEL[product.stockStatus]}
+              {STOCK_LABEL[stockStatus]}
             </span>
-          </nav>
+            {selectedVariant?.sku && <span className="inline-flex max-w-full items-baseline gap-1 text-xs text-slate-700">
+              <span className="shrink-0">کد کالا</span>
+              <bdi dir="ltr" className="break-all font-semibold">{selectedVariant.sku}</bdi>
+            </span>}
+          </div>
 
           {initialReviews && initialReviews.summary.count > 0 && initialReviews.summary.average !== null && (
             <a href="#reviews" className="mt-2 flex items-center gap-1.5 text-sm">
@@ -288,12 +287,12 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
                   ? formatToman(selectedVariant?.price.amount ?? product.price.amount)
                   : 'قیمت در دسترس نیست'}
               </span>
-              {product.oldPrice && (
+              {previousPrice && discountPercent !== null && (
                 <>
                   <span className="text-sm text-slate-400 line-through">
-                    {formatToman(product.oldPrice.amount)}
+                    {formatToman(previousPrice.amount)}
                   </span>
-                  <span className="px-2 py-1 rounded-full bg-red-500 text-white text-xs font-black">
+                  <span className="px-2 py-1 rounded-full bg-red-700 text-white text-xs font-black">
                     ٪{toPersianDigits(discountPercent)} تخفیف
                   </span>
                 </>

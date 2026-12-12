@@ -192,6 +192,7 @@ export class CatalogHttpClient implements CatalogApi {
         sku: variant.sku,
         title: variant.title ?? null,
         price: variant.salePrice,
+        previousPrice: variant.previousPrice,
         attributes: variant.attributeValues ?? [],
         stockStatus:
           availabilityByVariant.get(variant.id) ?? ('UNKNOWN' as const),
