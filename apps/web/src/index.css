@@ -222,3 +222,22 @@ main:focus {
     color: #0f172a;
   }
 }
+
+@media print {
+  body:has(> #checkout-proforma[open]) > :not(#checkout-proforma) {
+    display: none !important;
+  }
+
+  #checkout-proforma[open] {
+    position: static;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+  }
+
+  #checkout-proforma::backdrop {
+    display: none;
+  }
+}
