@@ -123,15 +123,13 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
             subtotal,
             amount: method.amount,
             promotionDiscount: priced.result.totalDiscount,
+            shippingDiscount: priced.result.shippingDiscount,
             pricePolicyRevision: cartView.quote.pricePolicyRevision,
             policyRevision: method.policyRevision,
             expiresAt,
           },
         });
-        shipping.push({
-          ...shippingQuoteContract(quote),
-          shippingDiscount: { amount: priced.result.shippingDiscount.toString(), currency: 'IRR' as const },
-        });
+        shipping.push(shippingQuoteContract(quote));
       }
 
       return { data: { cart: { ...cartView, ...(promotion ? { promotion } : {}) }, shipping } };

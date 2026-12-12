@@ -317,6 +317,24 @@ describe.sequential('Promotions database integration', () => {
     expect(r).toMatchObject({ discountAmount: 50000n, shippingDiscount: 50000n });
   });
 
+  it('requires a new preview when the shipping discount moves to goods at the same payable total', async () => {
+    const { promotion } = await makePromo({ mode: 'AUTOMATIC', kind: 'FREE_SHIPPING', percentBp: null });
+    await seedCart(ids.customers[0]!, [{ variantId: ids.v1, quantity: 1 }]);
+    const before = await checkout.previewForUser(ids.users[0]!, address);
+    const previous = before.data.shipping.find(item => item.method === method)!;
+    expect(previous.shippingDiscount?.amount).toBe('50000');
+    await admin.setActive(ids.staff, 'req', promotion.id, false, promotion.version, key());
+    await makePromo({ mode: 'AUTOMATIC', kind: 'FIXED_CART', amount: '50000', percentBp: null });
+    await expect(checkout.createForUser(ids.users[0]!, { address, shippingQuoteId: previous.quoteId }, key(), 'req'))
+      .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+    const after = await checkout.previewForUser(ids.users[0]!, address);
+    const current = after.data.shipping.find(item => item.method === method)!;
+    expect(current.promotionDiscount).toEqual(previous.promotionDiscount);
+    expect(current.shippingDiscount?.amount).toBe('0');
+    await expect(checkout.createForUser(ids.users[0]!, { address, shippingQuoteId: current.quoteId }, key(), 'req'))
+      .resolves.toMatchObject({ data: { order: { total: { amount: '100000' } } } });
+  });
+
   it('automatic campaigns apply without a code, category/brand targeted, and respect stacking', async () => {
     await makePromo({ mode: 'AUTOMATIC', percentBp: 1000, targets: [{ type: 'CATEGORY', targetId: ids.category, exclude: false }], stackable: true });
     await makePromo({ mode: 'AUTOMATIC', kind: 'FIXED_CART', percentBp: null, amount: '10000', stackable: true, priority: 200, targets: [{ type: 'BRAND', targetId: ids.brand, exclude: false }] });
