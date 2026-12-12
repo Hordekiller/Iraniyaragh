@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import type { InAppNotification } from '@iranyaragh/contracts'
 import { AccountNavigation, SessionRestoring } from '../components/account/AccountNavigation'
 import { CartReminderControls } from '../components/notifications/CommerceAlertControls'
+import { InboxCampaignConsent } from '../components/notifications/InboxCampaignConsent'
 import { NotificationList } from '../components/notifications/NotificationList'
 import { createNotificationsApi, NOTIFICATIONS_AVAILABLE } from '../lib/notifications/api'
 import { toPersianDigits } from '../lib/format'
@@ -46,6 +47,7 @@ export function NotificationsPage() {
     <main className="mx-auto max-w-3xl px-4 py-8 lg:px-6">
       <AccountNavigation />
       <CartReminderControls key={auth.identityVersion} />
+      <InboxCampaignConsent key={auth.identityVersion} />
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-black text-slate-900">اعلان‌ها{unread > 0 && <span className="mr-2 text-sm font-bold text-[#C2410C]">{toPersianDigits(unread)} خوانده‌نشده</span>}</h1>
         <button type="button" onClick={markAll} disabled={unread === 0} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-800 disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">همه را خوانده‌شده کن</button>
