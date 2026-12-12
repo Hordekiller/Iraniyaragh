@@ -12,6 +12,21 @@ import { categoryAncestors } from './category-ancestors'
 import { pageSeo } from './seo-pages'
 
 type Kind = 'categories' | 'brands' | 'catalog'
+const categoryGuides = new Map<string, ReadonlyArray<{ href: string; label: string }>>([
+  ['concealed-cabinet-hinges', [
+    { href: '/blog/cabinet-hinge-buying-guide', label: 'راهنمای خرید لولا گازور' },
+    { href: '/blog/overlay-vs-inset-cabinet-hinge', label: 'تفاوت لولا گازور روکار و توکار' },
+    { href: '/blog/how-to-install-concealed-cabinet-hinge', label: 'روش نصب لولا گازور' },
+    { href: '/blog/how-to-adjust-cabinet-hinges', label: 'روش رگلاژ لولا کابینت' },
+    { href: '/blog/cabinet-hinge-door-troubleshooting', label: 'عیب‌یابی درِ کابینت و لولا' },
+  ]],
+  ['drawer-slides', [
+    { href: '/blog/drawer-slide-measuring-guide', label: 'روش اندازه‌گیری ریل کشو' },
+    { href: '/blog/ball-bearing-vs-tandem-drawer-slides', label: 'مقایسه ریل ساچمه‌ای و تاندم' },
+    { href: '/blog/drawer-sticking-opening-troubleshooting', label: 'عیب‌یابی گیرکردن و بازشدن کشو' },
+  ]],
+])
+
 export async function collectionData(kind: Kind, slug: string, query: SearchParams) {
   const page = pageNumber(query)
   const decodedSlug = kind === 'catalog' ? '' : decodedRouteSlug(slug)
@@ -57,6 +72,7 @@ export async function collectionMetadata(kind: Kind, slug: string, query: Search
 }
 export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; slug?: string; query: SearchParams }) {
   const data = await collectionData(kind, slug, query)
+  const guides = data.category && data.page === 1 && data.indexable ? categoryGuides.get(data.category.slug) : undefined
   const [categoryOptions, brandOptions, attributes] = await Promise.all([categories(), brands(), data.category ? categoryFilters(data.category.id) : typeof query.categoryId === 'string' && query.categoryId ? categoryFilters(query.categoryId) : Promise.resolve([])])
   return <>
     <div className="max-w-[1280px] mx-auto px-4 lg:px-6 py-6">
@@ -82,6 +98,14 @@ export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; s
         {data.page > 1 && <Link rel="prev" href={listingHref(data.basePath, query, data.page - 1)}>صفحهٔ قبل</Link>}
         {data.page < data.result.meta.pages && <Link rel="next" href={listingHref(data.basePath, query, data.page + 1)}>صفحهٔ بعد</Link>}
       </nav>
+      {guides && <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-5" aria-labelledby="category-guides-title">
+        <h2 id="category-guides-title" className="mb-2 text-lg font-bold text-slate-900">راهنماهای {data.title}</h2>
+        <ul className="grid gap-x-6 sm:grid-cols-2">
+          {guides.map(guide => <li key={guide.href} className="min-w-0">
+            <Link href={guide.href} prefetch={false} className="inline-flex min-h-11 items-center py-2 text-sm font-medium leading-6 text-orange-800 underline underline-offset-4">{guide.label}</Link>
+          </li>)}
+        </ul>
+      </section>}
       {data.editorial?.seoBodyHtml && <section className="prose prose-slate mt-10 max-w-none rounded-2xl border border-slate-200 bg-white p-5" aria-label={`راهنمای خرید ${data.title}`} dangerouslySetInnerHTML={{ __html: data.editorial.seoBodyHtml }} />}
       {data.editorial && data.editorial.seoFaq.length > 0 && <section className="mt-10" aria-label={`پرسش‌های رایج ${data.title}`}><h2 className="mb-4 text-lg font-bold">پرسش‌های رایج</h2><div className="space-y-3">{data.editorial.seoFaq.map((item, index) => <details key={`${index}:${item.question}`} className="rounded-xl border border-slate-200 bg-white p-4"><summary className="cursor-pointer font-semibold">{item.question}</summary><p className="mt-3 whitespace-pre-wrap leading-7 text-slate-700">{item.answer}</p></details>)}</div></section>}
       {data.indexable && <JsonLd data={[collectionJsonLd({ name: data.title, path: data.path, products: data.result.items, offset: (data.page - 1) * 24 }), breadcrumb([{ name: 'خانه', path: '/' }, ...data.ancestors.map(ancestor => ({ name: ancestor.name, path: entityPath('categories', ancestor.slug) })), { name: data.title, path: data.path }]), ...(data.editorial?.seoFaq.length ? [faqPageJsonLd(data.path, data.editorial.seoFaq)] : [])]} />}
