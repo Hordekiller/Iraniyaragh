@@ -143,6 +143,17 @@ describe.sequential('Promotions database integration', () => {
       expect(retained.tradeOnly).toBe(true);
       await admin.setActive(ids.staff, 'req', tier.id, true, retained.version, key());
       expect((await admin.publicCampaigns()).some(row => row.id === tier.id)).toBe(false);
+      await seedCart(account, [{ variantId: ids.v1, quantity: 1 }]);
+      expect((await cartService.getForUser(ids.users[0]!)).data.cart.promotion?.applied).toEqual([]);
+      await cartService.setForUser(ids.users[0]!, ids.v1, 2, key());
+      const reached = await cartService.getForUser(ids.users[0]!);
+      expect(reached.data.cart.promotion).toMatchObject({
+        itemDiscount: { amount: '50000' }, payable: { amount: '150000' },
+        applied: [{ kind: 'TIERED_UNIT_PRICE', allocations: [{ variantId: ids.v1, discount: { amount: '50000', currency: 'IRR' } }] }],
+      });
+      await cartService.setForUser(ids.users[0]!, ids.v1, 1, key());
+      const reduced = await cartService.getForUser(ids.users[0]!);
+      expect(reduced.data.cart.promotion).toMatchObject({ itemDiscount: { amount: '0' }, payable: { amount: '100000' }, applied: [] });
       const approved = await placeOrder(0);
       const regular = await placeOrder(1);
       expect(approved.data.order).toMatchObject({ discount: { amount: '50000' }, total: { amount: '400000' } });

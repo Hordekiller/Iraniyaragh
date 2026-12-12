@@ -58,6 +58,37 @@ const cartLine: SchemaObject = {
   },
 };
 
+const cartPromotion: SchemaObject = {
+  type: "object",
+  required: ["couponCode", "couponError", "applied", "itemDiscount", "payable"],
+  properties: {
+    couponCode: { type: "string", nullable: true },
+    couponError: {
+      type: "object", nullable: true, required: ["code", "message"],
+      properties: { code: { type: "string" }, message: { type: "string" } },
+    },
+    itemDiscount: money,
+    payable: money,
+    applied: {
+      type: "array",
+      items: {
+        type: "object", required: ["promotionId", "name", "kind", "discount", "shippingDiscount"],
+        properties: {
+          promotionId: { type: "string" }, name: { type: "string" },
+          kind: { type: "string", enum: ["PERCENTAGE", "FIXED_CART", "FIXED_ITEM", "FREE_SHIPPING", "TIERED_UNIT_PRICE", "FIXED_BUNDLE_PRICE"] },
+          discount: money, shippingDiscount: money,
+          allocations: {
+            type: "array", items: {
+              type: "object", required: ["variantId", "discount"],
+              properties: { variantId: { type: "string" }, discount: money },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
 export const openApiCartView: SchemaObject = {
   type: "object",
   required: ["id", "version", "lines", "quote", "updatedAt"],
@@ -65,6 +96,7 @@ export const openApiCartView: SchemaObject = {
     id: { type: "string", nullable: true },
     version: { type: "integer", minimum: 0 },
     lines: { type: "array", items: cartLine },
+    promotion: cartPromotion,
     quote: {
       type: "object",
       required: [

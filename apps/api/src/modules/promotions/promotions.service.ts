@@ -189,6 +189,7 @@ export class PromotionsService {
         kind: a.kind,
         discount: money(a.itemDiscount),
         shippingDiscount: money(a.shippingDiscount),
+        allocations: a.allocations.map(allocation => ({ variantId: allocation.variantId, discount: money(allocation.amount) })),
       })),
       itemDiscount: money(outcome.result.itemDiscount),
       payable: money(outcome.subtotal - outcome.result.itemDiscount),

@@ -14,12 +14,21 @@ import { ROUTES } from '../lib/routes'
 import { commerceErrorMessage } from '../services/commerce/errors'
 import { CouponBox } from '../components/cart/CouponBox'
 import { QuantityStepper } from '../components/cart/QuantityStepper'
-import { MAX_CART_LINE_QUANTITY } from '@iranyaragh/contracts'
+import { MAX_CART_LINE_QUANTITY, type PromotionKind } from '@iranyaragh/contracts'
 
 export function CartPage() {
   const { state, setQuantity, remove, clear, reload } = useCart()
   const auth = useAuth()
   const lines = state.cart.lines
+  const discounts = new Map<string, { amount: bigint; kinds: Set<PromotionKind> }>()
+  for (const promotion of state.cart.promotion?.applied ?? []) {
+    for (const { variantId, discount } of promotion.allocations ?? []) {
+      const row = discounts.get(variantId) ?? { amount: 0n, kinds: new Set<PromotionKind>() }
+      row.amount += BigInt(discount.amount)
+      row.kinds.add(promotion.kind)
+      discounts.set(variantId, row)
+    }
+  }
   const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0)
   // Checkout would be refused for these; say so here instead of at the next step.
   const overStock = lines.some((line) => line.quantity > line.available)
@@ -192,6 +201,13 @@ export function CartPage() {
         <ul className="space-y-3" aria-label="اقلام سبد خرید" data-help="cart-items">
           {lines.map((line) => {
             const pending = state.pendingVariantIds.includes(line.variantId)
+            const row = discounts.get(line.variantId)
+            const discount = row?.amount ?? 0n
+            const gross = BigInt(line.lineTotal.amount)
+            const showDiscount = !pending && discount > 0n && discount <= gross
+            const net = showDiscount ? gross - discount : gross
+            const unit = BigInt(line.quantity)
+            const showUnitAfterDiscount = showDiscount && unit > 0n && net % unit === 0n
             return (
               <li
                 key={line.variantId}
@@ -208,12 +224,18 @@ export function CartPage() {
                     <p className="mt-1 text-xs text-slate-500">
                       کد کالا: <span dir="ltr">{line.sku}</span>
                     </p>
-                    <p className="mt-2 text-sm font-black text-amber-700">
-                      {formatToman(line.lineTotal.amount)}
+                    <p className="mt-2 text-sm font-black text-amber-800">
+                      {formatToman(net.toString())}
+                      {showDiscount && <span className="ms-2 text-xs font-normal text-slate-600 line-through">{formatToman(line.lineTotal.amount)}</span>}
                     </p>
-                    <p className="text-xs text-slate-500">
-                      قیمت واحد: {formatToman(line.unitPrice.amount)}
+                    <p className="text-xs text-slate-600">
+                      {showUnitAfterDiscount ? 'قیمت هر عدد پس از تخفیف' : 'قیمت واحد'}
+                      {' '}{formatToman(showUnitAfterDiscount ? (net / unit).toString() : line.unitPrice.amount)}
                     </p>
+                    {showDiscount && <p className="mt-1 text-xs font-bold text-emerald-800">
+                      {row?.kinds.size === 1 && row.kinds.has('TIERED_UNIT_PRICE') ? 'تخفیف پلکانی' : 'تخفیف این ردیف'}
+                      {' '}{formatToman(discount.toString())}
+                    </p>}
                   </div>
                   <button
                     type="button"
