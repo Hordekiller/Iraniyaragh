@@ -13,6 +13,7 @@ import { useCatalogApi } from '../state/catalog-context'
 import { useCart } from '../state/cart-context'
 import { useToast } from '../components/feedback/toast-context'
 import { formatToman, toPersianDigits } from '../lib/format'
+import { CompareProductButton } from '../components/product/CompareProducts'
 import { ROUTES } from '../lib/routes'
 import { MediaGallery } from '../components/product/MediaGallery'
 import { ProductPurchaseDock } from '../components/product/ProductPurchaseDock'
@@ -210,7 +211,13 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
         </span>
       </nav>
 
-      <div className="mb-5 flex items-start justify-between gap-3"><h1 className="text-lg font-black leading-8 text-slate-900 sm:text-xl lg:text-2xl">{product.name}</h1><button type="button" aria-label={wishlisted ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'} aria-pressed={wishlisted} onClick={() => { void setWishlisted(product.slug, !wishlisted).catch(() => show('ذخیرهٔ علاقه‌مندی انجام نشد؛ دوباره تلاش کنید یا فضای فهرست را بررسی کنید.')) }} className="flex size-11 shrink-0 items-center justify-center rounded-full border border-orange-200 text-orange-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700"><Heart size={21} fill={wishlisted ? 'currentColor' : 'none'} aria-hidden="true" /></button></div>
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <h1 className="text-lg font-black leading-8 text-slate-900 sm:text-xl lg:text-2xl">{product.name}</h1>
+        <div className="flex items-start gap-2">
+          <CompareProductButton slug={product.slug} name={product.name} />
+          <button type="button" aria-label={wishlisted ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'} aria-pressed={wishlisted} onClick={() => { void setWishlisted(product.slug, !wishlisted).catch(() => show('ذخیرهٔ علاقه‌مندی انجام نشد؛ دوباره تلاش کنید یا فضای فهرست را بررسی کنید.')) }} className="flex size-11 shrink-0 items-center justify-center rounded-full border border-orange-200 text-orange-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700"><Heart size={21} fill={wishlisted ? 'currentColor' : 'none'} aria-hidden="true" /></button>
+        </div>
+      </div>
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-8">
         <MediaGallery

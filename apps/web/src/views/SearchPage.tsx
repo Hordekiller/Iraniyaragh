@@ -34,6 +34,7 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const term = (params.get("q") ?? "").trim();
   const categoryId = params.get("category") ?? "";
+  const brand = params.get("brand") ?? "";
   const sortBy =
     SORT_OPTIONS.find((option) => option.value === params.get("sort"))?.value ??
     "relevance";
@@ -57,6 +58,7 @@ export function SearchPage() {
   const key = JSON.stringify([
     term,
     categoryId,
+    brand,
     sortBy,
     available,
     discounted,
@@ -97,6 +99,7 @@ export function SearchPage() {
       .listProducts({
         search: term,
         ...(categoryId ? { categoryId } : {}),
+        ...(brand ? { brand } : {}),
         sortBy,
         available,
         discounted,
@@ -114,7 +117,7 @@ export function SearchPage() {
       cancelled = true;
       controller.abort();
     };
-  }, [api, term, categoryId, sortBy, available, discounted, page, retry, key]);
+  }, [api, term, categoryId, brand, sortBy, available, discounted, page, retry, key]);
 
   const result = response?.key === key ? response.result : null;
   const error = response?.key === key && response.error;
@@ -325,9 +328,14 @@ export function SearchPage() {
               دارای تخفیف
             </label>
           </div>
-          {(categoryId || available || discounted || sortBy !== "relevance") && (
+          {(categoryId || brand || available || discounted || sortBy !== "relevance") && (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span>فیلترهای فعال:</span>
+              {brand && (
+                <button type="button" onClick={() => updateParam("brand", "")} className="min-h-11 rounded-full bg-orange-50 px-3 text-orange-900 hover:underline">
+                  حذف فیلتر برند
+                </button>
+              )}
               {categoryId && (
                 <span className="rounded-full bg-orange-50 px-3 py-1.5 text-orange-900">
                   {categories.find((category) => category.id === categoryId)
