@@ -237,6 +237,8 @@ enum StocktakeScopeType {
 }
 
 model User {
+  commerceAlertPreference CommerceAlertPreference?
+  commerceWatches CommerceWatch[]
   wishlist WishlistItem[]
   orderReturnsRecorded        OrderReturn[]                 @relation("OrderReturnActor")
   returnHolidaysCreated       ReturnHoliday[]               @relation("ReturnHolidayActor")
@@ -745,6 +747,7 @@ model ProductMediaRendition {
 }
 
 model ProductVariant {
+  commerceWatches      CommerceWatch[]
   inventoryUnit        String                         @default("PIECE") @db.VarChar(8)
   doorMaterials        DoorMaterial[]
   doorRequirements     DoorMaterialRequirement[]
@@ -1582,6 +1585,40 @@ model InAppNotification {
   @@unique([userId, dedupKey])
   @@index([userId, createdAt(sort: Desc), id])
   @@index([userId, readAt])
+}
+
+enum CommerceWatchKind {
+  STOCK
+  PRICE
+}
+
+model CommerceAlertSettings {
+  id                   String @id @db.VarChar(24)
+  version              Int    @default(1)
+  stockEnabled         Boolean @default(false)
+  priceEnabled         Boolean @default(false)
+  cartDelayMinutes     Int?
+  updatedAt            DateTime @updatedAt
+}
+
+model CommerceAlertPreference {
+  userId  String @id
+  cart    Boolean @default(false)
+  user    User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model CommerceWatch {
+  id          String @id @default(cuid())
+  userId      String
+  variantId   String
+  kind        CommerceWatchKind
+  quotedPrice BigInt?
+  createdAt   DateTime @default(now())
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, variantId, kind])
+  @@index([kind, createdAt, id])
 }
 
 model ShippingQuote {

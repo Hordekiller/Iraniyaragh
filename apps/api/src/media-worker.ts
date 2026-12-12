@@ -14,6 +14,7 @@ import { OutboxRelayService } from './modules/outbox/outbox-relay.service';
 import { CustomerSmsDeliveryService } from './modules/notifications/customer-sms-delivery.service';
 import { OUTBOX_QUEUE_NAME, OUTBOX_QUEUE_PREFIX } from './modules/outbox/outbox-queue.port';
 import { InvoiceAutomationService } from './modules/invoices/invoice-automation.service';
+import { CommerceAlertsService } from './modules/notifications/commerce-alerts.service';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: false });
@@ -21,6 +22,7 @@ async function bootstrap(): Promise<void> {
   const processor = app.get(ProductMediaImageProcessor);
   const cleanup = app.get(ProductMediaCleanupService);
   const guestCarts = app.get(GuestCartService);
+  const alerts = app.get(CommerceAlertsService);
   const outboxConsumer = app.get(OutboxConsumerService);
   const outboxRelay = app.get(OutboxRelayService);
   const customerSms = app.get(CustomerSmsDeliveryService);
@@ -70,9 +72,26 @@ async function bootstrap(): Promise<void> {
       opts: { removeOnComplete: { count: 100 }, removeOnFail: false },
     },
   );
+  await commerceMaintenanceQueue.upsertJobScheduler(
+    'customer-commerce-alerts',
+    { every: 15 * 60 * 1000 },
+    { name: 'customer-commerce-alerts', data: {}, opts: {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 2_000 },
+      removeOnComplete: { count: 100 }, removeOnFail: { count: 100 },
+    } },
+  );
   const commerceMaintenanceWorker = new Worker(
     'commerce-maintenance',
     async job => {
+      if (job.name === 'customer-commerce-alerts') {
+        try {
+          await alerts.dispatch();
+        } catch {
+          throw new Error('Commerce alert dispatch failed.');
+        }
+        return;
+      }
       if (job.name !== 'guest-cart-cleanup') {
         throw new Error('Unsupported commerce maintenance job.');
       }
