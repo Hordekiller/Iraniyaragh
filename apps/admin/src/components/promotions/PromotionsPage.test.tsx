@@ -88,4 +88,26 @@ describe('Admin promotions', () => {
     expect(input).toMatchObject({ name: 'تست', kind: 'PERCENTAGE', percentBp: 1000, minOrder: '500000', targets: [] });
     expect(key).toMatch(/^promo-/);
   });
+
+  it('builds a tiered trade price with explicit quantity and unit amounts', async () => {
+    render(<PromotionsPage />);
+    await screen.findByText('جشنوارهٔ پاییز');
+    fireEvent.click(screen.getByRole('button', { name: 'کمپین جدید' }));
+    fireEvent.change(await screen.findByLabelText(/نام کمپین/), { target: { value: 'پلکان همکاری آزمون' } });
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'نوع تخفیف' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'قیمت پلکانی' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ایجاد کمپین' }));
+    await screen.findByText('حداقل تعداد و قیمت واحد را برای هر پله وارد کنید.');
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن پله' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حذف پله' }));
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن پله' }));
+    fireEvent.change(screen.getByLabelText('حداقل تعداد'), { target: { value: '۱۲' } });
+    fireEvent.change(screen.getByLabelText('قیمت واحد (ریال)'), { target: { value: '۱۲۰۰۰' } });
+    fireEvent.click(screen.getByLabelText('فقط برای همکاران تأییدشده'));
+    fireEvent.click(screen.getByRole('button', { name: 'ایجاد کمپین' }));
+    await waitFor(() => expect(createPromotion).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'پلکان همکاری آزمون', kind: 'TIERED_UNIT_PRICE', tradeOnly: true,
+      quantityTiers: [{ minimumQuantity: 12, unitPrice: '12000' }], bundleComponents: [],
+    }), expect.stringMatching(/^promo-/)));
+  });
 });
