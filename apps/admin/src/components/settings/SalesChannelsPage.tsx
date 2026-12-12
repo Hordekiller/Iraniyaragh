@@ -2,12 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Autocomplete, Button, Chip, FormControlLabel, MenuItem, Paper, Stack, Switch, TextField, Typography } from '@mui/material';
-import type { MarketplaceChannel, SalesChannelOnboarding, SalesChannelSettingView, SalesChannelSettingsInput } from '@iranyaragh/contracts';
+import type { MarketplaceChannel, ProductListResponse, SalesChannelOnboarding, SalesChannelSettingView, SalesChannelSettingsInput } from '@iranyaragh/contracts';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ApiClientError, apiFetch } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { getAccessToken } from '@/lib/auth/token-store';
-import { listProducts } from '@/lib/catalog/catalog-api';
 import { randomUuid } from '@/lib/crypto/random-uuid';
 import { canManageSettings } from '@/lib/settings/settings-permissions';
 
@@ -74,7 +73,8 @@ function ChannelCard({ initial, reload }: Readonly<{ initial: SalesChannelSettin
     const term = search.trim();
     if (term.length < 2) return;
     const timer = setTimeout(() => {
-      void listProducts({ search: term, status: 'ACTIVE', perPage: 12 }, abort.signal).then(result => {
+      const params = new URLSearchParams({ search: term, perPage: '12' });
+      void apiFetch<ProductListResponse['data']>(`/catalog/products?${params}`, { signal: abort.signal }).then(({ data: result }) => {
         if (!abort.signal.aborted) setOptions({ term, items: result.items.map(({ id, slug, name: productName }) => ({ id, slug, name: productName })) });
       }, () => { if (!abort.signal.aborted) setOptions(undefined); });
     }, 250);

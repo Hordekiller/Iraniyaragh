@@ -2,13 +2,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { SalesChannelSettingView } from '@iranyaragh/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError, apiFetch } from '@/lib/api/client';
-import { listProducts } from '@/lib/catalog/catalog-api';
 import { SalesChannelsPage } from './SalesChannelsPage';
 
 const auth = vi.hoisted(() => ({ user: { userId: 'staff-test', permissions: ['settings.manage'] }, isRestoring: false }));
 vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => auth }));
 vi.mock('@/lib/api/client', async load => ({ ...await load<typeof import('@/lib/api/client')>(), apiFetch: vi.fn() }));
-vi.mock('@/lib/catalog/catalog-api', () => ({ listProducts: vi.fn() }));
 const call = vi.mocked(apiFetch);
 const torob: SalesChannelSettingView = {
   channel: 'TOROB', version: 0, onboarding: 'NOT_REGISTERED', merchantReference: null, trackingEnabled: false, sampleProductIds: [], samples: [],
@@ -22,7 +20,6 @@ describe('sales channel setup', () => {
   beforeEach(() => {
     auth.user.permissions = ['settings.manage'];
     call.mockReset().mockResolvedValue(response);
-    vi.mocked(listProducts).mockReset();
   });
 
   it('starts both channels unregistered and links to their official onboarding pages', async () => {
@@ -34,8 +31,7 @@ describe('sales channel setup', () => {
   });
 
   it('saves explicit settings and published catalog samples for the selected channel', async () => {
-    vi.mocked(listProducts).mockResolvedValue({ items: [sample], meta: { total: 1 } } as never);
-    call.mockResolvedValueOnce(response).mockResolvedValueOnce({ data: {
+    call.mockResolvedValueOnce(response).mockResolvedValueOnce({ data: { items: [sample], meta: { total: 1 } } }).mockResolvedValueOnce({ data: {
       ...torob, version: 1, onboarding: 'SUBMITTED', merchantReference: 'public-id', trackingEnabled: true,
       sampleProductIds: [sample.id], samples: [sample],
     } });
@@ -53,8 +49,9 @@ describe('sales channel setup', () => {
     fireEvent.click(pane.getByRole('button', { name: 'ذخیره تنظیمات ترب' }));
     await pane.findByText('تنظیمات کانال ذخیره شد.');
     expect(pane.getByRole('link', { name: sample.name })).toHaveAttribute('href', '/products/public-hinge');
-    expect(call.mock.calls[1]?.[0]).toBe('/settings/admin/sales-channels/TOROB');
-    expect(call.mock.calls[1]?.[1]?.body).toEqual({ expectedVersion: 0, onboarding: 'SUBMITTED',
+    expect(call.mock.calls[1]?.[0]).toMatch(/^\/catalog\/products\?search=/u);
+    expect(call.mock.calls[2]?.[0]).toBe('/settings/admin/sales-channels/TOROB');
+    expect(call.mock.calls[2]?.[1]?.body).toEqual({ expectedVersion: 0, onboarding: 'SUBMITTED',
       merchantReference: 'public-id', trackingEnabled: true, sampleProductIds: [sample.id] });
   });
 
