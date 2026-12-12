@@ -39,6 +39,7 @@ function stubCatalog(overrides: Partial<CatalogApi> = {}): CatalogApi {
       updatedAt: null,
     })),
     listProducts: vi.fn(async () => result()),
+    suggest: vi.fn(async () => ({ ...result(), facets: { categories: [], brands: [] }, correctedQuery: null })),
     getProductBySlug: vi.fn(async () => {
       throw new Error("not found");
     }),
@@ -202,9 +203,30 @@ describe("SearchPage", () => {
       target: { value: "دریل چکشی" },
     });
     await screen.findByRole("heading", { name: "برای «دریل چکشی»" });
-    expect(listProducts).toHaveBeenLastCalledWith(
+    await waitFor(() => expect(listProducts).toHaveBeenLastCalledWith(
       expect.objectContaining({ search: "دریل چکشی", available: true, page: 1 }),
-    );
+    ));
+  });
+
+  it("applies the selected brand and clears it without clearing other filters", async () => {
+    const listProducts = vi.fn<CatalogApi["listProducts"]>(async () => result());
+    const suggest = vi.fn(async () => ({
+      ...result(), correctedQuery: null,
+      facets: { categories: [], brands: [{ id: "brand-1", slug: "ronix", name: "رونیکس", count: 1 }] },
+    }));
+    renderSearch("دریل", stubCatalog({ listProducts, suggest }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "فقط کالاهای موجود" }));
+    fireEvent.focus(screen.getByRole("combobox", { name: "نام یا مدل کالا" }));
+    fireEvent.click(await screen.findByRole("link", { name: "برند رونیکس" }));
+    await waitFor(() => expect(listProducts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "دریل", brand: "ronix", available: true, page: 1 }),
+    ));
+    fireEvent.click(screen.getByRole("button", { name: "حذف فیلتر برند" }));
+    await waitFor(() => {
+      const query = listProducts.mock.lastCall?.[0];
+      expect(query).toMatchObject({ search: "دریل", available: true, page: 1 });
+      expect(query).not.toHaveProperty("brand");
+    });
   });
 
   it("waits for Persian composition before updating the full results", async () => {
@@ -218,9 +240,9 @@ describe("SearchPage", () => {
     expect(screen.getByRole("heading", { name: "برای «دریل»" })).toBeInTheDocument();
     fireEvent.compositionEnd(input, { data: "لولا" });
     await screen.findByRole("heading", { name: "برای «لولا»" });
-    expect(listProducts).toHaveBeenLastCalledWith(
-      expect.objectContaining({ search: "لولا" }),
-    );
+    await waitFor(() => expect(listProducts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "لولا", page: 1, perPage: 24 }),
+    ));
   });
 
   it("sends server-side filters and pagination with the search term", async () => {
