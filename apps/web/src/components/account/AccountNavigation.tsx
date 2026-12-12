@@ -8,6 +8,7 @@ const groups = [
       [ROUTES.orders, 'سفارش‌های من'],
       [ROUTES.myCustomDoors, 'سفارش‌های ساخت درب من'],
       [ROUTES.invoices, 'فاکتورهای من'],
+      [ROUTES.projects, 'لیست خرید پروژه‌ها'],
       [ROUTES.cart, 'سبد خرید'],
     ],
   },
