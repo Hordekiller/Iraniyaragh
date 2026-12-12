@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { CreditCard, FileText, MapPin, Package, RefreshCw, Truck } from 'lucide-react'
 import type { CustomerInvoiceListResponse, CustomerInvoiceSummary, OrderDetail } from '@iranyaragh/contracts'
 import { useOrderApi } from '../state/order-context'
 import { useAuth } from '../state/auth-context'
+import { CartContext } from '../state/cart-context'
 import { formatTimestamp, formatToman, toPersianDigits } from '../lib/format'
 import { ROUTES } from '../lib/routes'
 import { commerceErrorMessage } from '../services/commerce/errors'
@@ -191,6 +192,8 @@ function OrderDetailContents() {
         {Boolean(cancelError) && <p role="alert" className="mt-3 text-sm font-bold text-red-700">لغو سفارش تأیید نشد. وضعیت سفارش را به‌روزرسانی کنید؛ تلاش دوباره با همان درخواست انجام می‌شود. {commerceErrorMessage(cancelError)}</p>}
       </section>}
 
+      {['PAID', 'CREDIT_APPROVED', 'RETURNED'].includes(order.status) && !order.truncation.items && order.items.length > 0 && <ReorderPurchase orderId={order.id} />}
+
       {invoice && (
         <section aria-label="فاکتور سفارش" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
           <p className="flex items-center gap-2 text-sm font-bold text-emerald-900">
@@ -350,6 +353,40 @@ function MoneyRow({
 }
 const buttonClass =
   'mx-auto mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-slate-950 px-6 font-bold text-white hover:bg-black'
+function ReorderPurchase({ orderId }: { orderId: string }) {
+  const cart = useContext(CartContext)
+  const [phase, setPhase] = useState<'idle' | 'sending' | 'confirmed'>('idle')
+  const [failure, setFailure] = useState<unknown>(null)
+
+  if (!cart) return null
+  const { reorder, state, reload } = cart
+  const ready = state.owner === 'customer' && state.phase === 'ready'
+
+  async function addToCart() {
+    if (phase !== 'idle' || !ready) return
+    setPhase('sending')
+    setFailure(null)
+    try {
+      setPhase(await reorder(orderId) ? 'confirmed' : 'idle')
+    } catch (error) {
+      setFailure(error)
+      setPhase('idle')
+    }
+  }
+
+  return <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4" aria-label="خرید دوباره">
+    <p className="text-sm leading-7 text-slate-700">اقلام این سفارش پس از بررسی موجودی، با قیمت روز به سبد فعلی اضافه می‌شوند.</p>
+    {phase === 'confirmed' ? <div className="mt-2">
+      <p role="status" className="text-sm font-bold text-emerald-800">اقلام به سبد خرید اضافه شدند.</p>
+      <Link to={ROUTES.cart} className={buttonClass}>مشاهده سبد خرید</Link>
+    </div> : <button type="button" disabled={!ready || phase === 'sending'} onClick={() => void addToCart()} className={`${buttonClass} mt-2 disabled:opacity-50`}>
+      {phase === 'sending' ? 'در حال بررسی و افزودن…' : 'افزودن دوباره به سبد'}
+    </button>}
+    {state.phase === 'error' && <button type="button" onClick={() => void reload().catch(() => undefined)} className="mt-2 block min-h-11 text-sm font-bold text-amber-800 underline">دریافت دوبارهٔ سبد خرید</button>}
+    {Boolean(failure) && <p role="alert" className="mt-2 text-sm text-red-800">افزودن اقلام تأیید نشد. {commerceErrorMessage(failure)}</p>}
+  </section>
+}
+
 function Notice({
   title,
   description,

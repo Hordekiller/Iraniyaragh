@@ -57,6 +57,10 @@ export class CommerceFixtureClient implements CommerceApi {
     return []
   }
 
+  async reorder(): Promise<CartView> {
+    throw new AuthApiError({ code: 'UPSTREAM_UNAVAILABLE', message: 'Reorder requires the customer cart API.', statusCode: 503 })
+  }
+
   async mergeGuestCart() {
     return { cart: structuredClone(this.cart), warnings: [] }
   }

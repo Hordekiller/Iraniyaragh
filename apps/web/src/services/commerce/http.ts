@@ -97,6 +97,14 @@ export class CommerceHttpClient implements CommerceApi {
     return response.data.cart
   }
 
+  async reorder(orderId: string, idempotencyKey: string) {
+    const response = await this.cartMutation('customer', `/api/v1/cart/reorder/${encodeURIComponent(orderId)}`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+    })
+    return response.data.cart
+  }
+
   async mergeGuestCart(idempotencyKey: string) {
     const csrfToken = this.readGuestCsrf()
     const response = await this.customerRequest<CartMergeResponse['data']>(
