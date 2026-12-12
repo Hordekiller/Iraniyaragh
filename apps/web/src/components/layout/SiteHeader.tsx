@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { ComparisonLink } from '../product/CompareProducts'
 import { SmartSearch } from '../search/SmartSearch'
 import { MobileSearch } from '../search/MobileSearch'
 import { Link, NavLink, useLocation } from 'react-router-dom'
@@ -86,6 +87,7 @@ export function SiteHeader({ searchQuery, onSearchChange, showSearch, onToggleSe
 
         {showSearch && <MobileSearch value={searchQuery} onChange={onSearchChange} onClose={onToggleSearch} />}
       </div>
+      {!showSearch && !menuOpen && <ComparisonLink />}
       {menuOpen && <SiteNavigationDrawer onClose={closeMenu} />}
     </header>
   )

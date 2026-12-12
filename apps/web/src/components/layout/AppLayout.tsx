@@ -16,7 +16,6 @@ import { useAuth } from '../../state/auth-context'
 import { useShopNavigation } from '../../lib/shop-navigation'
 import { Link } from 'react-router-dom'
 import { ROUTES } from '../../lib/routes'
-import { ComparisonLink } from '../product/CompareProducts'
 
 /**
  * Shared storefront shell. Owns the login dialog and header search state, and
@@ -71,7 +70,6 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
         {routeAnnouncement(location.pathname)}
       </div>
       <main id={SECTION_IDS.mainContent} tabIndex={-1}>
-        <ComparisonLink />
         {children ?? <Outlet />}
       </main>
       <SiteFooter />

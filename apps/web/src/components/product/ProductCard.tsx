@@ -35,7 +35,7 @@ const STOCK_CLASS: Record<CatalogProduct['stockStatus'], string> = {
 
 type CardVariant = 'default' | 'offer' | 'shop'
 
-function PurchaseButtons({ product }: { product: CatalogProduct }) {
+export function PurchaseButtons({ product, showQuickBuy = true }: { product: CatalogProduct; showQuickBuy?: boolean }) {
   const { state, add } = useCart()
   const { show } = useToast()
   const navigate = useNavigate()
@@ -67,7 +67,7 @@ function PurchaseButtons({ product }: { product: CatalogProduct }) {
       <VariantSelect variants={product.variants} value={selectedId} onChange={setSelectedId} />
       <div className="flex gap-2">
         <button type="button" onClick={() => void purchase(false)} disabled={!sellable || cartBusy} className="min-h-11 min-w-0 flex-[3] rounded-xl bg-[#FF4D00] px-1 text-[11px] font-black text-white hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">افزودن به سبد</button>
-        <button type="button" onClick={() => void purchase(true)} disabled={!sellable || cartBusy} className="min-h-11 min-w-0 flex-[2] rounded-xl bg-orange-50 px-1 text-[11px] font-black text-[#9A3412] hover:bg-orange-100 disabled:cursor-not-allowed disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">خرید سریع</button>
+        {showQuickBuy && <button type="button" onClick={() => void purchase(true)} disabled={!sellable || cartBusy} className="min-h-11 min-w-0 flex-[2] rounded-xl bg-orange-50 px-1 text-[11px] font-black text-[#9A3412] hover:bg-orange-100 disabled:cursor-not-allowed disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">خرید سریع</button>}
       </div>
     </div>
   )
@@ -120,7 +120,7 @@ export function ProductCard({ product, variant = 'default' }: { product: Catalog
         )}
 
         <div className="hidden lg:flex lg:flex-1 lg:flex-col"><div className="mt-3 mb-3 flex items-baseline gap-1.5"><span className="text-[15px] font-black text-slate-900">{shownPrice}</span></div>{oldToman != null && <div className="text-xs text-slate-600 line-through">{formatToman(oldToman)}</div>}<div className={`mt-auto inline-flex self-start rounded-full border px-2.5 py-1 text-[11px] font-bold ${STOCK_CLASS[product.stockStatus]}`}>{STOCK_LABEL[product.stockStatus]}</div></div>
-        <CompareProductButton slug={product.slug} name={product.name} />
+        <CompareProductButton slug={product.slug} name={product.name} image={product.image} />
       </div>
     </article>
   )
