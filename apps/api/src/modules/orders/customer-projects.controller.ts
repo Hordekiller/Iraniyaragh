@@ -25,8 +25,10 @@ class ProjectItemDto {
 class ProjectVersionDto {
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) expectedVersion!: number;
 }
-class UpdateProjectDto extends ProjectVersionDto {
+class DuplicateProjectDto extends ProjectVersionDto {
   @ApiProperty({ minLength: 1, maxLength: 100 }) @IsString() @Length(1, 100) title!: string;
+}
+class UpdateProjectDto extends DuplicateProjectDto {
   @ApiProperty({ type: [ProjectItemDto], maxItems: MAX_CART_LINES })
   @IsArray() @ArrayMaxSize(MAX_CART_LINES) @ValidateNested({ each: true }) @Type(() => ProjectItemDto)
   items!: ProjectItemDto[];
@@ -77,6 +79,14 @@ export class CustomerProjectsController {
   async save(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') key: string,
     @Body() input: SaveProjectDto): Promise<CustomerProjectResponse> {
     return { data: { project: await this.projects.save(principal.userId, key, input) } };
+  }
+
+  @Post(':id/duplicate')
+  @ApiHeader(projectIdempotencyHeader)
+  @ApiCreatedResponse({ schema: projectEnvelope })
+  async duplicate(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') key: string,
+    @Param('id') id: string, @Body() input: DuplicateProjectDto): Promise<CustomerProjectResponse> {
+    return { data: { project: await this.projects.duplicate(principal.userId, id, key, input) } };
   }
 
   @Put(':id')

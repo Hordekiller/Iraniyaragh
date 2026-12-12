@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import type { CustomerProject, SaveCustomerProject, UpdateCustomerProject } from '@iranyaragh/contracts';
+import type { CustomerProject, DuplicateCustomerProject, SaveCustomerProject, UpdateCustomerProject } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
 import { publicProductWhere } from '../catalog/public-catalog-policy';
@@ -71,14 +71,22 @@ export class CustomerProjectsService {
         });
         if (!cart || !cart.items.length) throw new UnprocessableEntityException({ code: 'CART_EMPTY', message: 'Cart is empty.' });
         if (cart.version !== input.cartVersion) throw stale();
-        if (await tx.customerProjectList.count({ where: { customerId: customer.id } }) >= MAX_PROJECTS) {
-          throw new ConflictException({ code: 'CONFLICT', message: 'Remove a saved project before saving another.' });
-        }
-        const row = await tx.customerProjectList.create({
-          data: { customerId: customer.id, title, items: { createMany: { data: cart.items } } },
-          select: selectProject,
-        });
-        return { response: projectView(row) };
+        return { response: await this.createProject(tx, customer.id, title, cart.items) };
+      },
+    });
+  }
+
+  async duplicate(userId: string, id: string, key: string, input: DuplicateCustomerProject): Promise<CustomerProject> {
+    const title = titleOf(input.title);
+    return this.idempotency.run({
+      actorId: userId, scope: 'customer.projects.duplicate', key, payload: { id, expectedVersion: input.expectedVersion, title },
+      execute: async tx => {
+        const customer = await this.customer(userId, tx);
+        const source = await tx.customerProjectList.findFirst({ where: { id, customerId: customer.id }, select: selectProject });
+        if (!source) throw missing();
+        if (source.version !== input.expectedVersion) throw stale();
+        const items = source.items.map(({ variant, quantity }) => ({ variantId: variant.id, quantity }));
+        return { response: await this.createProject(tx, customer.id, title, items) };
       },
     });
   }
@@ -125,6 +133,17 @@ export class CustomerProjectsService {
         return { response: { id } };
       },
     });
+  }
+
+  private async createProject(tx: Prisma.TransactionClient, customerId: string, title: string, items: { variantId: string; quantity: number }[]) {
+    if (await tx.customerProjectList.count({ where: { customerId } }) >= MAX_PROJECTS) {
+      throw new ConflictException({ code: 'CUSTOMER_PROJECT_LIMIT_REACHED', message: 'Remove a saved project before saving another.' });
+    }
+    const row = await tx.customerProjectList.create({
+      data: { customerId, title, ...(items.length ? { items: { createMany: { data: items } } } : {}) },
+      select: selectProject,
+    });
+    return projectView(row);
   }
 
   private async customer(userId: string, db: Prisma.TransactionClient) {
