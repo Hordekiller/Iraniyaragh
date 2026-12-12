@@ -521,3 +521,11 @@ export type CatalogExportQuery = {
   brandId?: string;
   categoryId?: string;
 };
+
+export const MAX_PRODUCT_COMPLEMENTS = 6;
+
+export type ProductComplementSummary = Pick<ProductListItem, 'id' | 'slug' | 'name'>;
+export type ProductComplementsConfig = { version: number; items: ProductComplementSummary[] };
+export type ProductComplementsAdminResponse = ApiSuccess<{ config: ProductComplementsConfig }>;
+export type ProductComplementsResponse = ApiSuccess<{ items: ProductComplementSummary[] }>;
+export type ProductComplementsUpdate = { expectedVersion: number; productIds: string[] };

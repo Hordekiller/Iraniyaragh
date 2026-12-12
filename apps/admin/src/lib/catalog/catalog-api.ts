@@ -11,6 +11,8 @@ import type {
   CategoryTreeResponse,
   CategoryUpdateRequest,
   ProductCreateRequest,
+  ProductComplementsAdminResponse,
+  ProductComplementsUpdate,
   ProductDetailResponse,
   ProductListQuery,
   ProductListResponse,
@@ -85,6 +87,22 @@ export async function getProduct(id: string, signal?: AbortSignal): Promise<Prod
     signal,
   });
   return response.data;
+}
+
+export async function getProductComplements(id: string, signal?: AbortSignal) {
+  const { data } = await apiFetch<ProductComplementsAdminResponse['data']>(
+    `/catalog/admin/products/${encodeURIComponent(id)}/complements`,
+    { token: authToken(), signal },
+  );
+  return data.config;
+}
+
+export async function saveProductComplements(id: string, input: ProductComplementsUpdate, key: string) {
+  const { data } = await apiFetch<ProductComplementsAdminResponse['data']>(
+    `/catalog/admin/products/${encodeURIComponent(id)}/complements`,
+    { method: 'PUT', body: input, token: authToken(), headers: { 'Idempotency-Key': key } },
+  );
+  return data.config;
 }
 
 export async function createProduct(
