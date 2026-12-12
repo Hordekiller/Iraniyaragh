@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { CartResponse } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
@@ -71,6 +71,131 @@ export class CartService {
             ? input.quantity
             : currentQuantity + input.quantity,
         ),
+    );
+  }
+
+  async reorderForUser(
+    userId: string,
+    orderId: string,
+    key: string,
+  ): Promise<CartResponse> {
+    const idempotencyKey = normalizeCartMutationKey(key);
+    const customer = await this.customer(userId);
+
+    return this.runMutation(
+      customer.id,
+      CUSTOMER_CART_SCOPES.reorder,
+      idempotencyKey,
+      { orderId },
+      async (tx, now) => {
+        const order = await tx.order.findFirst({
+          where: {
+            id: orderId,
+            customerId: customer.id,
+            customDoorOrder: null,
+          },
+          select: {
+            status: true,
+            items: {
+              select: { variantId: true, quantity: true },
+              take: MAX_CART_LINES + 1,
+            },
+          },
+        });
+        if (!order)
+          throw new NotFoundException({
+            code: 'ORDER_NOT_FOUND',
+            message: 'Order not found.',
+          });
+        if (
+          !order.items.length ||
+          !['PAID', 'CREDIT_APPROVED', 'RETURNED'].includes(order.status)
+        ) {
+          throw new ConflictException({
+            code: 'ORDER_STATE_CONFLICT',
+            message: 'This order cannot be reordered.',
+          });
+        }
+        if (order.items.length > MAX_CART_LINES) throw cartLineLimitExceeded();
+
+        const quantities = new Map<string, number>();
+        for (const item of order.items) {
+          quantities.set(
+            item.variantId,
+            (quantities.get(item.variantId) ?? 0) + item.quantity,
+          );
+        }
+        const variants = await tx.productVariant.findMany({
+          where: {
+            id: { in: [...quantities.keys()] },
+            isActive: true,
+            status: 'ACTIVE',
+            product: { status: 'ACTIVE' },
+          },
+          select: {
+            id: true,
+            inventory: {
+              where: {
+                warehouse: { isActive: true },
+                location: { isActive: true },
+              },
+              select: { available: true },
+            },
+          },
+        });
+        if (variants.length !== quantities.size) {
+          throw new NotFoundException({
+            code: 'SKU_NOT_FOUND',
+            message: 'An order item is no longer sold.',
+          });
+        }
+
+        const cart = await tx.cart.upsert({
+          where: { customerId: customer.id },
+          create: { customerId: customer.id },
+          update: {},
+          include: { items: { select: { variantId: true, quantity: true } } },
+        });
+        const current = new Map(
+          cart.items.map((item) => [item.variantId, item.quantity]),
+        );
+        if (
+          new Set([...current.keys(), ...quantities.keys()]).size >
+          MAX_CART_LINES
+        )
+          throw cartLineLimitExceeded();
+
+        const lines = variants.map((variant) => {
+          const quantity =
+            (quantities.get(variant.id) ?? 0) + (current.get(variant.id) ?? 0);
+          validateCartQuantity(quantity);
+          const available = variant.inventory.reduce(
+            (total, balance) => total + balance.available,
+            0,
+          );
+          if (quantity > available) {
+            throw new UnprocessableEntityException({
+              code: 'INSUFFICIENT_STOCK',
+              message:
+                'Current stock cannot cover the requested reorder quantity.',
+            });
+          }
+          return { variantId: variant.id, quantity };
+        });
+
+        for (const { variantId, quantity } of lines) {
+          await tx.cartItem.upsert({
+            where: { cartId_variantId: { cartId: cart.id, variantId } },
+            create: { cartId: cart.id, variantId, quantity },
+            update: { quantity },
+          });
+        }
+        await tx.cart.update({
+          where: { id: cart.id },
+          data: { version: { increment: 1 } },
+        });
+        return this.persistedCartResult(tx, cart.id, now);
+      },
     );
   }
 

@@ -179,6 +179,7 @@ export function commerceStub(
     addLine: vi.fn(async () => CART),
     setLine: vi.fn(async () => CART),
     removeLine: vi.fn(async () => ({ ...CART, lines: [] })),
+    reorder: vi.fn(async () => CART),
     mergeGuestCart: vi.fn(async () => ({ cart: CART, warnings: [] })),
     applyCoupon: vi.fn(async () => CART),
     removeCoupon: vi.fn(async () => CART),

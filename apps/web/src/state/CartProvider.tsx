@@ -101,6 +101,7 @@ export function CartProvider({
       reload: () => value.controller.retry(),
       add: (variantId: string, quantity = 1) =>
         value.controller.add(variantId, quantity),
+      reorder: (orderId: string) => value.controller.reorder(orderId),
       setQuantity: (variantId: string, quantity: number) =>
         value.controller.setQuantity(variantId, quantity),
       remove: (variantId: string) => value.controller.remove(variantId),
