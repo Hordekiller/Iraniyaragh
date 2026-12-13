@@ -241,3 +241,9 @@ main:focus {
     display: none;
   }
 }
+
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-block-end: var(--product-dock-height, 0px);
+  }
+}
