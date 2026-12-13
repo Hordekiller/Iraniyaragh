@@ -3,6 +3,12 @@ import { normalizeCheckoutAddress } from '../orders/checkout-address';
 import { invoiceInvalid } from './invoice-policy.validation';
 import { invoiceAmount } from './invoice-quote';
 
+/** Geographic eligibility belongs to checkout evidence, not printable invoice terms. */
+export function normalizeInvoiceAddress(input: CheckoutAddress): Omit<CheckoutAddress, 'destination'> {
+  const { provinceCode, city, address, postalCode, recipient, mobile } = normalizeCheckoutAddress(input);
+  return { provinceCode, city, address, postalCode, recipient, mobile };
+}
+
 export function invoiceDraftText(value: string | null, maximum = 500): string | null {
   if (value === null) return null;
   if (typeof value !== 'string') throw invoiceInvalid('Bounded plain text or explicit null is required.');
@@ -30,7 +36,7 @@ export function invoiceDraftFields(input: Omit<InvoiceDraftCreate, 'customerId'>
   if (typeof input.shippingMethodCode !== 'string' || !/^[A-Za-z][A-Za-z0-9-]{0,63}$/u.test(input.shippingMethodCode)) throw invoiceInvalid('An approved shipping method is required.');
   for (const key of ['provinceCode', 'city', 'address', 'postalCode', 'recipient', 'mobile'] as const)
     if (typeof input.address?.[key] !== 'string') throw invoiceInvalid('A complete Iranian billing address is required.');
-  const address: CheckoutAddress = normalizeCheckoutAddress(input.address);
+  const address = normalizeInvoiceAddress(input.address);
   return { address, lines, globalDiscount: invoiceAmount(input.globalDiscount).toString(), shippingMethodCode: input.shippingMethodCode, note: invoiceDraftText(input.note) };
 }
 export function invoiceDraftEdit(input: InvoiceDraftEdit): InvoiceDraftEdit {

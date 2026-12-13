@@ -7,6 +7,7 @@ import { EMPTY_AXIS_SIGNATURE, canonicalizeSku } from '../catalog/variant-identi
 import { InventoryService } from '../inventory/inventory.service';
 import { CartCouponService } from '../orders/cart-coupon.service';
 import { CartService } from '../orders/cart.service';
+import { CommerceEstimateService } from '../orders/commerce-estimate.service';
 import { CheckoutService } from '../orders/checkout.service';
 import { ConfiguredShippingQuoteAdapter } from '../orders/configured-shipping-quote.adapter';
 import { OrderCommandService } from '../orders/order-command.service';
@@ -31,6 +32,7 @@ describe.sequential('Promotions database integration', () => {
     wh: `pw_${run}`, loc: `pl_${run}`, ship: `ps_${run}`, staff: `pstaff_${run}`,
   };
   const method = `PROMO${run.slice(0, 8).toUpperCase()}`.toLowerCase();
+  const alternateMethod = `${method}-alternate`;
   const address = { provinceCode: 'teh', city: 'تهران', address: 'خیابان آزادی، پلاک ۱۰', postalCode: '1234567890', recipient: 'گیرنده آزمون', mobile: '09123456789' };
   let seq = 0;
   const key = () => `k-${run}-${seq++}`;
@@ -82,7 +84,10 @@ describe.sequential('Promotions database integration', () => {
     });
     await prisma.warehouse.create({ data: { id: ids.wh, code: `PWH-${run}`, name: 'W' } });
     await prisma.warehouseLocation.create({ data: { id: ids.loc, warehouseId: ids.wh, code: 'A', name: 'A' } });
-    await prisma.shippingMethod.create({ data: { id: ids.ship, code: method, title: 'Promo shipping', amount: 50000n, policyRevision: 'p-v1' } });
+    await prisma.shippingMethod.createMany({ data: [
+      { id: ids.ship, code: method, title: 'Promo shipping', amount: 50000n, policyRevision: 'p-v1' },
+      { code: alternateMethod, title: 'Alternate shipping', amount: 65000n, policyRevision: 'p-v1' },
+    ] });
   });
 
   beforeEach(async () => {
@@ -114,7 +119,7 @@ describe.sequential('Promotions database integration', () => {
 
   afterAll(async () => {
     await clean();
-    await prisma.shippingMethod.deleteMany({ where: { id: ids.ship } });
+    await prisma.shippingMethod.deleteMany({ where: { code: { in: [method, alternateMethod] } } });
     await prisma.warehouseLocation.deleteMany({ where: { warehouseId: ids.wh } });
     await prisma.warehouse.deleteMany({ where: { id: ids.wh } });
     await prisma.productVariant.deleteMany({ where: { productId: ids.product } });
@@ -143,6 +148,17 @@ describe.sequential('Promotions database integration', () => {
       expect(retained.tradeOnly).toBe(true);
       await admin.setActive(ids.staff, 'req', tier.id, true, retained.version, key());
       expect((await admin.publicCampaigns()).some(row => row.id === tier.id)).toBe(false);
+      await seedCart(account, [{ variantId: ids.v1, quantity: 1 }]);
+      expect((await cartService.getForUser(ids.users[0]!)).data.cart.promotion?.applied).toEqual([]);
+      await cartService.setForUser(ids.users[0]!, ids.v1, 2, key());
+      const reached = await cartService.getForUser(ids.users[0]!);
+      expect(reached.data.cart.promotion).toMatchObject({
+        itemDiscount: { amount: '50000' }, payable: { amount: '150000' },
+        applied: [{ kind: 'TIERED_UNIT_PRICE', allocations: [{ variantId: ids.v1, discount: { amount: '50000', currency: 'IRR' } }] }],
+      });
+      await cartService.setForUser(ids.users[0]!, ids.v1, 1, key());
+      const reduced = await cartService.getForUser(ids.users[0]!);
+      expect(reduced.data.cart.promotion).toMatchObject({ itemDiscount: { amount: '0' }, payable: { amount: '100000' }, applied: [] });
       const approved = await placeOrder(0);
       const regular = await placeOrder(1);
       expect(approved.data.order).toMatchObject({ discount: { amount: '50000' }, total: { amount: '400000' } });
@@ -164,6 +180,64 @@ describe.sequential('Promotions database integration', () => {
       });
     } finally {
       await prisma.customerTradeAccount.delete({ where: { customerId: account } });
+    }
+  });
+
+  it('simulates draft quantity, trade, stacking and shipping with no writes', async () => {
+    const active = await admin.create(ids.staff, 'req', base({
+      mode: 'AUTOMATIC', kind: 'FREE_SHIPPING', shippingMethodCode: method, minOrder: '200000',
+      stackable: true,
+    }), key());
+    await admin.setActive(ids.staff, 'req', active.id, true, active.version, key());
+    const draft = base({
+      mode: 'AUTOMATIC', kind: 'TIERED_UNIT_PRICE', tradeOnly: true, percentBp: null, stackable: true,
+      targets: [{ type: 'VARIANT', targetId: ids.v1, exclude: false }],
+      quantityTiers: [{ minimumQuantity: 2, unitPrice: '75000' }],
+    });
+    const input = { lines: [{ sku: `pv1-${run}`, quantity: 2 }], shippingMethodCode: method, draft: { promotion: draft } };
+    const capture = async () => Promise.all([
+      prisma.promotion.count({ where: { name: draft.name } }),
+      prisma.order.count({ where: { customerId: { in: ids.customers } } }),
+      prisma.shippingQuote.count({ where: { customerId: { in: ids.customers } } }),
+      prisma.promotionRedemption.count({ where: { promotionId: active.id } }),
+      prisma.promotion.findUnique({ where: { id: active.id }, select: { usedCount: true } }),
+      prisma.inventoryBalance.findMany({ where: { variantId: ids.v1 } }),
+    ]);
+    const before = await capture();
+    const retail = await admin.simulate({ ...input, customer: { trade: false, firstPurchase: true } });
+    expect(retail).toMatchObject({ payable: { amount: '200000' }, rejected: [{ name: draft.name, reason: 'TRADE' }] });
+    const trade = await admin.simulate({ ...input, customer: { trade: true, firstPurchase: true } });
+    expect(trade).toMatchObject({
+      subtotal: { amount: '200000' }, itemDiscount: { amount: '50000' }, shipping: { amount: '50000' },
+      shippingDiscount: { amount: '50000' }, payable: { amount: '150000' }, lines: [{ discount: { amount: '50000' } }],
+      applied: expect.arrayContaining([expect.objectContaining({ name: draft.name, tradeOnly: true })]),
+    });
+    expect(await capture()).toEqual(before);
+  });
+
+  it('only returns private tier offers for currently approved customers', async () => {
+    const service = new CommerceEstimateService(prisma);
+    const customerId = ids.customers[0]!;
+    const userId = ids.users[0]!;
+    await prisma.customerTradeAccount.create({ data: { customerId, businessName: 'Test trade estimate', status: 'APPROVED' } });
+    try {
+      const rule = await admin.create(ids.staff, 'req', base({
+        mode: 'AUTOMATIC', kind: 'TIERED_UNIT_PRICE', percentBp: null, tradeOnly: true,
+        targets: [{ type: 'VARIANT', targetId: ids.v1, exclude: false }],
+        quantityTiers: [{ minimumQuantity: 2, unitPrice: '75000' }],
+      }), key());
+      await admin.setActive(ids.staff, 'req', rule.id, true, rule.version, key());
+      const get = (quantity: number, owner: string | null) => service.estimate({ basket: { lines: [{ variantId: ids.v1, quantity }] } }, owner);
+      expect(await get(1, null)).toMatchObject({ lines: [{ current: null, tiers: [] }] });
+      expect(await get(1, ids.users[1]!)).toMatchObject({ lines: [{ current: null, tiers: [] }] });
+      expect(await get(1, userId)).toMatchObject({ lines: [{ current: null, tiers: [{
+        quantity: 2, unitPrice: { amount: '75000' }, lineTotal: { amount: '150000' }, trade: true,
+      }] }] });
+      expect(await get(2, userId)).toMatchObject({ lines: [{ current: { trade: true, tradeSaving: { amount: '50000' } } }] });
+      await prisma.customerTradeAccount.update({ where: { customerId }, data: { status: 'REVOKED' } });
+      expect(await get(2, userId)).toMatchObject({ lines: [{ current: null, tiers: [] }] });
+    } finally {
+      await prisma.customerTradeAccount.delete({ where: { customerId } });
     }
   });
 
@@ -302,10 +376,37 @@ describe.sequential('Promotions database integration', () => {
 
   it('free shipping discounts only the shipping line and keeps totals consistent', async () => {
     const { code } = await makePromo({ kind: 'FREE_SHIPPING', percentBp: null });
-    const order = await placeOrder(0, code);
+    await seedCart(ids.customers[0]!, [{ variantId: ids.v1, quantity: 2 }, { variantId: ids.v2, quantity: 1 }]);
+    const undiscounted = await checkout.previewForUser(ids.users[0]!, address);
+    expect(undiscounted.data.shipping.find(quote => quote.method === method)).toMatchObject({ shippingDiscount: { amount: '0', currency: 'IRR' } });
+    await coupons.apply(ids.users[0]!, code, 'req');
+    const preview = await checkout.previewForUser(ids.users[0]!, address);
+    const quote = preview.data.shipping.find(item => item.method === method)!;
+    expect(quote).toMatchObject({
+      amount: { amount: '50000' }, promotionDiscount: { amount: '50000' }, shippingDiscount: { amount: '50000', currency: 'IRR' },
+    });
+    const order = await checkout.createForUser(ids.users[0]!, { address, shippingQuoteId: quote.quoteId }, key(), 'req');
     expect(order.data.order).toMatchObject({ discount: { amount: '50000' }, shipping: { amount: '50000' }, total: { amount: '400000' } });
     const [r] = await redemptions(order.data.order.id);
     expect(r).toMatchObject({ discountAmount: 50000n, shippingDiscount: 50000n });
+  });
+
+  it('requires a new preview when the shipping discount moves to goods at the same payable total', async () => {
+    const { promotion } = await makePromo({ mode: 'AUTOMATIC', kind: 'FREE_SHIPPING', percentBp: null });
+    await seedCart(ids.customers[0]!, [{ variantId: ids.v1, quantity: 1 }]);
+    const before = await checkout.previewForUser(ids.users[0]!, address);
+    const previous = before.data.shipping.find(item => item.method === method)!;
+    expect(previous.shippingDiscount?.amount).toBe('50000');
+    await admin.setActive(ids.staff, 'req', promotion.id, false, promotion.version, key());
+    await makePromo({ mode: 'AUTOMATIC', kind: 'FIXED_CART', amount: '50000', percentBp: null });
+    await expect(checkout.createForUser(ids.users[0]!, { address, shippingQuoteId: previous.quoteId }, key(), 'req'))
+      .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+    const after = await checkout.previewForUser(ids.users[0]!, address);
+    const current = after.data.shipping.find(item => item.method === method)!;
+    expect(current.promotionDiscount).toEqual(previous.promotionDiscount);
+    expect(current.shippingDiscount?.amount).toBe('0');
+    await expect(checkout.createForUser(ids.users[0]!, { address, shippingQuoteId: current.quoteId }, key(), 'req'))
+      .resolves.toMatchObject({ data: { order: { total: { amount: '100000' } } } });
   });
 
   it('automatic campaigns apply without a code, category/brand targeted, and respect stacking', async () => {
@@ -313,6 +414,110 @@ describe.sequential('Promotions database integration', () => {
     await makePromo({ mode: 'AUTOMATIC', kind: 'FIXED_CART', percentBp: null, amount: '10000', stackable: true, priority: 200, targets: [{ type: 'BRAND', targetId: ids.brand, exclude: false }] });
     const order = await placeOrder(0);
     expect(order.data.order.discount.amount).toBe('50000'); // 10% of 400000 (category) then 10000 fixed (brand), stacked
+  });
+
+  it('limits a shipping coupon to eligible units and its configured method throughout checkout', async () => {
+    const customer = ids.customers[0]!;
+    const user = ids.users[0]!;
+    const input = base({
+      kind: 'FREE_SHIPPING', percentBp: null,
+      shippingMethodCode: method, shippingMinimumQuantity: 2,
+      targets: [{ type: 'VARIANT', targetId: ids.v2, exclude: true }],
+    });
+    await expect(admin.create(ids.staff, 'req', { ...input, shippingMethodCode: 'missing-method' }, key()))
+      .rejects.toMatchObject({ response: { code: 'INVALID_REQUEST' } });
+    const created = await admin.create(ids.staff, 'req', input, key());
+    expect(created).toMatchObject({ isActive: false, shippingMinimumQuantity: 2, shippingMethodCode: method });
+    const preserved = await admin.update(ids.staff, 'req', created.id, {
+      ...input, shippingMinimumQuantity: undefined, shippingMethodCode: undefined,
+    }, created.version, key());
+    expect(preserved).toMatchObject({ shippingMinimumQuantity: 2, shippingMethodCode: method });
+
+    await prisma.shippingMethod.update({ where: { code: method }, data: { isActive: false } });
+    try {
+      await expect(admin.setActive(ids.staff, 'req', created.id, true, preserved.version, key()))
+        .rejects.toMatchObject({ response: { code: 'SHIPPING_UNAVAILABLE' } });
+    } finally {
+      await prisma.shippingMethod.update({ where: { code: method }, data: { isActive: true } });
+    }
+    const enabled = await admin.setActive(ids.staff, 'req', created.id, true, preserved.version, key());
+    const code = `U${run.slice(0, 8).toUpperCase()}`;
+    await admin.generateCoupons(ids.staff, 'req', created.id, { code, maxRedemptions: null, customerId: null }, key());
+    await seedCart(customer, [{ variantId: ids.v1, quantity: 1 }, { variantId: ids.v2, quantity: 1 }]);
+    await expect(coupons.apply(user, code, 'req')).rejects.toMatchObject({ response: { code: 'COUPON_NOT_APPLICABLE' } });
+    await cartService.setForUser(user, ids.v1, 2, key());
+    await prisma.shippingMethod.update({ where: { code: method }, data: { isActive: false } });
+    try {
+      await expect(coupons.apply(user, code, 'req')).rejects.toMatchObject({ response: { code: 'COUPON_NOT_APPLICABLE' } });
+    } finally {
+      await prisma.shippingMethod.update({ where: { code: method }, data: { isActive: true } });
+    }
+    await expect(coupons.apply(user, code, 'req')).resolves.toMatchObject({
+      data: { cart: { promotion: { couponCode: code, itemDiscount: { amount: '0' } } } },
+    });
+    const preview = await checkout.previewForUser(user, address);
+    const eligible = preview.data.shipping.find(row => row.method === method)!;
+    expect(eligible.promotionDiscount?.amount).toBe('50000');
+    expect(preview.data.shipping.find(row => row.method === alternateMethod)?.promotionDiscount?.amount).toBe('0');
+
+    const changed = await admin.update(ids.staff, 'req', created.id, {
+      ...input, shippingMethodCode: alternateMethod,
+    }, enabled.version, key());
+    await expect(checkout.createForUser(user, { address, shippingQuoteId: eligible.quoteId }, key(), 'req'))
+      .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+    const next = await checkout.previewForUser(user, address);
+    const selected = next.data.shipping.find(row => row.method === alternateMethod)!;
+    const result = await checkout.createForUser(user, { address, shippingQuoteId: selected.quoteId }, key(), 'req');
+    expect(result.data.order).toMatchObject({ discount: { amount: '65000' }, total: { amount: '400000' } });
+    expect(await redemptions(result.data.order.id)).toMatchObject([{ snapshot: {
+      shippingMethodCode: alternateMethod, shippingMinimumQuantity: 2, promotionVersion: changed.version,
+    } }]);
+  });
+
+  it('matches exact destination IDs, applies exclusions, and rejects a stale destination quote', async () => {
+    const provinces = [
+      { id: 'test-province', name: 'Test Province', code: 'TEH', cities: [
+        { id: 'test-city-a', name: 'Test City' }, { id: 'test-city-b', name: 'Test City' },
+      ] },
+    ];
+    const register = (version: number) => prisma.deliveryGeographyRevision.create({
+      data: { version, sourceUrl: 'https://example.test/destinations', provinces },
+    });
+    await register(1);
+    try {
+      const rule = {
+        version: 1, includeProvinceIds: ['test-province'], includeCityIds: [],
+        excludeProvinceIds: [], excludeCityIds: ['test-city-b'],
+      };
+      const { promotion } = await makePromo({ mode: 'AUTOMATIC', kind: 'FREE_SHIPPING', percentBp: null, shippingGeography: rule });
+      expect(promotion.isActive).toBe(false);
+      await admin.setActive(ids.staff, 'req', promotion.id, true, promotion.version, key());
+      const user = ids.users[0]!;
+      await seedCart(ids.customers[0]!, [{ variantId: ids.v1, quantity: 1 }]);
+      const legacy = { ...address, city: 'Test City' };
+      const confirmed = (cityId: string, version = 1) => ({ ...legacy, destination: { version, provinceId: 'test-province', cityId } });
+      const quote = async (input: typeof legacy) => (await checkout.previewForUser(user, input)).data.shipping.find(row => row.method === method)!;
+      expect((await quote(legacy)).promotionDiscount?.amount).toBe('0');
+      expect((await quote(confirmed('test-city-b'))).promotionDiscount?.amount).toBe('0');
+      const eligible = await quote(confirmed('test-city-a'));
+      const service = new CommerceEstimateService(prisma);
+      const basket = { lines: [{ variantId: ids.v1, quantity: 1 }] };
+      expect((await service.estimate({ basket }, null)).shipping).toEqual({ state: 'CHOOSE_DESTINATION' });
+      expect((await service.estimate({ basket, destination: confirmed('test-city-a').destination }, null)).shipping)
+        .toMatchObject({ state: 'FREE' });
+      expect((await service.estimate({ basket, destination: confirmed('test-city-b').destination }, null)).shipping)
+        .toEqual({ state: 'UNAVAILABLE' });
+      expect(eligible.promotionDiscount?.amount).toBe('50000');
+      await expect(checkout.createForUser(user, { address: confirmed('test-city-b'), shippingQuoteId: eligible.quoteId }, key(), 'req'))
+        .rejects.toMatchObject({ response: { code: 'SHIPPING_QUOTE_CHANGED' } });
+      await expect(quote(confirmed('made-up-city'))).rejects.toMatchObject({ response: { code: 'INVALID_REQUEST' } });
+      await register(2);
+      await expect(checkout.createForUser(user, { address: confirmed('test-city-a'), shippingQuoteId: eligible.quoteId }, key(), 'req'))
+        .rejects.toMatchObject({ response: { code: 'SHIPPING_QUOTE_CHANGED' } });
+      expect((await quote(confirmed('test-city-a', 2))).promotionDiscount?.amount).toBe('0');
+    } finally {
+      await prisma.deliveryGeographyRevision.deleteMany({ where: { sourceUrl: 'https://example.test/destinations' } });
+    }
   });
 
   it('admin commands are idempotent, versioned, validated and audited', async () => {

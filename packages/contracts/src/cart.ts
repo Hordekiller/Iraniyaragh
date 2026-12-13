@@ -53,6 +53,8 @@ export type CartMergeResponse = ApiSuccess<{
 }>;
 
 export type CheckoutAddress = {
+  /** Explicit confirmation against a published delivery reference. */
+  destination?: { version: number; provinceId: string; cityId: string };
   provinceCode: string;
   city: string;
   address: string;
@@ -77,6 +79,9 @@ export type ShippingQuote = {
   amount: Money;
   /** Promotion discount (items + shipping) priced into this quote; <= subtotal + amount. */
   promotionDiscount?: Money;
+  tradeItemDiscount?: Money;
+  /** Portion of promotionDiscount applied to the selected shipping method. */
+  shippingDiscount?: Money;
   policyRevision: string;
   pricePolicyRevision: string;
   cartVersion: number;

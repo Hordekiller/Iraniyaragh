@@ -13,6 +13,8 @@ export type RateLimitKind =
  * identifiers/IPs, the caller must pass a keyed hash (via AuthHashService).
  */
 export const RATE_LIMIT_DEFINITIONS = Object.freeze({
+  'commerce-estimate:ip': Object.freeze({ limit: 60, windowSeconds: 60 }),
+  'commerce-estimate:customer': Object.freeze({ limit: 60, windowSeconds: 60 }),
   'search:ip-minute': Object.freeze({ limit: 180, windowSeconds: 60 }),
   'custom-doors:preview': Object.freeze({ limit: 30, windowSeconds: 60 }),
   'custom-doors:customer': Object.freeze({ limit: 30, windowSeconds: 60 }),

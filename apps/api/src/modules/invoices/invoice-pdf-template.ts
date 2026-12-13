@@ -122,6 +122,10 @@ function currentInvoiceHtml(
   const totals = [
     ["جمع اقلام", amount(invoice.quote.subtotal), ""],
     ...(showDiscount ? [["تخفیف", amount(invoice.quote.discount), ""]] : []),
+    ...(invoice.shippingDiscount ? [
+      ["تعرفهٔ ارسال", amount({ amount: (figure(invoice.quote.shipping) + figure(invoice.shippingDiscount)).toString(), currency: "IRR" }), ""],
+      ["تخفیف ارسال", amount(invoice.shippingDiscount), ""],
+    ] : []),
     ["هزینهٔ ارسال", amount(invoice.quote.shipping), ""],
     ...(taxAdded ? [["مالیات", tax, ""]] : []),
     ["مبلغ نهایی", amount(invoice.quote.total), " grand"],
@@ -251,7 +255,8 @@ export function buildInvoicePdfHtml(
     const totals = [
       ["جمع اقلام", invoice.quote.subtotal],
       ["تخفیف", invoice.quote.discount],
-      ["ارسال", invoice.quote.shipping],
+      ...(invoice.shippingDiscount ? [["تخفیف ارسال", invoice.shippingDiscount]] : []),
+      [invoice.shippingDiscount ? "هزینهٔ نهایی ارسال" : "ارسال", invoice.quote.shipping],
       ...(showTax ? [["مالیات", invoice.quote.tax]] : []),
       ["مبلغ نهایی", invoice.quote.total],
     ]

@@ -8,6 +8,7 @@ import type {
   PromotionRedemptionRow,
   PromotionReportRow,
   PromotionStats,
+  PromotionSimulationInput,
   PublicPromotion,
 } from '@iranyaragh/contracts';
 import { Prisma } from '@prisma/client';
@@ -16,8 +17,11 @@ import { advisoryLockIdKey } from '../../common/advisory-lock';
 import { withSerializableRetry } from '../../common/serializable-retry';
 import { AuditLogService } from '../audit/audit-log.service';
 import { COUPON_CODE_PATTERN, lineEligible, normalizeCouponCode } from './promotion-engine';
+import { simulatePromotion } from './promotion-simulation';
 import { promotionsService } from './promotions.service';
 import { promotionState, validatePromotionInput, type ValidPromotion } from './promotion-validation';
+
+import { latestDeliveryGeography } from '../orders/delivery-geography.service';
 
 const hash = (v: string) => createHash('sha256').update(v).digest('hex');
 const money = (v: bigint) => ({ amount: v.toString(), currency: 'IRR' as const });
@@ -92,8 +96,9 @@ export class PromotionAdminService {
     const horizon = new Date(now.getTime() + 14 * 24 * 3_600_000);
     const rows = (await this.prisma.promotion.findMany({
       where: {
-        isActive: true, mode: 'AUTOMATIC', customerId: null, firstPurchaseOnly: false, tradeOnly: false,
-        kind: { notIn: ['TIERED_UNIT_PRICE', 'FIXED_BUNDLE_PRICE'] },
+        isActive: true, mode: 'AUTOMATIC', customerId: null, firstPurchaseOnly: false, tradeOnly: false, shippingGeography: { equals: Prisma.DbNull },
+        shippingMinimumQuantity: null, shippingMethodCode: null,
+        kind: { notIn: ['FREE_SHIPPING', 'FIXED_BUNDLE_PRICE'] },
         AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }, { OR: [{ startsAt: null }, { startsAt: { lte: horizon } }] }],
       },
       include: { targets: true }, orderBy: [{ priority: 'asc' }, { id: 'asc' }], take: 50,
@@ -104,13 +109,15 @@ export class PromotionAdminService {
       const [products, ancestry] = await Promise.all([
         this.prisma.product.findMany({
           where: { status: 'ACTIVE', variants: { some: sellable } },
-          select: { id: true, brandId: true, categoryId: true, variants: { where: sellable, select: { id: true } } },
+          select: { id: true, brandId: true, categoryId: true, variants: { where: sellable, select: { id: true, salePrice: true } } },
         }),
         promotionsService.categoryAncestry(this.prisma),
       ]);
       for (const r of rows) {
+        const tiers = r.kind === 'TIERED_UNIT_PRICE' ? (r.quantityTiers as { unitPrice: string }[]) : null;
+        if (tiers && (r.startsAt && r.startsAt > now)) continue;
         const targets = r.targets.map((t) => ({ type: t.type, targetId: t.targetId, exclude: t.exclude }));
-        const passing = (p: (typeof products)[number]) => p.variants.every((v) => lineEligible({
+        const passing = (p: (typeof products)[number]) => p.variants.every((v) => (!tiers || tiers.some(tier => BigInt(tier.unitPrice) < v.salePrice)) && lineEligible({
           variantId: v.id, productId: p.id, categoryIds: p.categoryId ? (ancestry.get(p.categoryId) ?? [p.categoryId]) : [],
           brandId: p.brandId, unitPrice: 0n, quantity: 1,
         }, targets));
@@ -122,7 +129,7 @@ export class PromotionAdminService {
         // Nothing to show, or too large to ship to every visitor: omit rather than guess.
         if (size > PUBLIC_SCOPE_LIMIT || (!scope.all && size === 0)) continue;
         value.push({
-          id: r.id, name: r.name, badgeText: r.badgeText, kind: r.kind, percentBp: r.percentBp, amount: r.amount?.toString() ?? null,
+          id: r.id, name: r.name, badgeText: tiers ? null : r.badgeText, kind: r.kind, percentBp: r.percentBp, amount: r.amount?.toString() ?? null,
           startsAt: r.startsAt?.toISOString() ?? null, endsAt: r.endsAt?.toISOString() ?? null,
           scheduled: !!r.startsAt && r.startsAt > now, scope,
         });
@@ -139,7 +146,7 @@ export class PromotionAdminService {
       const row = await tx.promotion.create({
         data: {
           ...this.data(valid, actorId),
-          ...(valid.tradeOnly || valid.kind === 'TIERED_UNIT_PRICE' || valid.kind === 'FIXED_BUNDLE_PRICE' ? { isActive: false } : {}),
+          ...(valid.shippingGeography || valid.shippingMinimumQuantity !== null || valid.shippingMethodCode !== null || valid.tradeOnly || valid.kind === 'TIERED_UNIT_PRICE' || valid.kind === 'FIXED_BUNDLE_PRICE' ? { isActive: false } : {}),
         },
         include,
       });
@@ -156,6 +163,9 @@ export class PromotionAdminService {
       if (!input || typeof input !== 'object') throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Promotion body is required.' });
       const valid = validatePromotionInput({
         ...input,
+        shippingGeography: input.shippingGeography === undefined && input.kind === 'FREE_SHIPPING' ? current.shippingGeography as PromotionInput['shippingGeography'] : input.shippingGeography,
+        shippingMinimumQuantity: input.shippingMinimumQuantity === undefined && input.kind === 'FREE_SHIPPING' ? current.shippingMinimumQuantity : input.shippingMinimumQuantity,
+        shippingMethodCode: input.shippingMethodCode === undefined && input.kind === 'FREE_SHIPPING' ? current.shippingMethodCode : input.shippingMethodCode,
         tradeOnly: input.tradeOnly === undefined ? current.tradeOnly : input.tradeOnly,
         quantityTiers: input.quantityTiers ?? (current.quantityTiers as PromotionInput['quantityTiers']),
         bundleComponents: input.bundleComponents ?? (current.bundleComponents as PromotionInput['bundleComponents']),
@@ -165,9 +175,11 @@ export class PromotionAdminService {
         throw new ConflictException({ code: 'LIMIT_BELOW_USAGE', message: 'Redemption limit cannot be below current usage.' });
       }
       await this.assertReferences(tx, valid);
+      const geographyChanged = this.canonicalGeography(valid.shippingGeography) !== this.canonicalGeography(current.shippingGeography as ValidPromotion['shippingGeography']) &&
+        (valid.shippingGeography !== null || current.shippingGeography !== null);
       await tx.promotionTarget.deleteMany({ where: { promotionId: id } });
       const row = await tx.promotion.update({
-        where: { id }, data: { ...this.data(valid, null), createdById: undefined, version: { increment: 1 } }, include,
+        where: { id }, data: { ...this.data(valid, null), ...(geographyChanged ? { isActive: false } : {}), createdById: undefined, version: { increment: 1 } }, include,
       });
       await this.audit.record({ action: 'promotion.updated', entityType: 'promotion', entityId: id, before: this.snapshot(current), after: this.snapshot(row), actorId, requestId }, tx);
       return this.view(row, undefined, new Date());
@@ -179,6 +191,11 @@ export class PromotionAdminService {
     return this.command(actorId, `active:${id}`, key, JSON.stringify([isActive, expectedVersion]), async (tx) => {
       const current = await this.lock(tx, id);
       if (current.version !== expectedVersion) throw new ConflictException({ code: 'STALE_VERSION', message: 'Reload the promotion before editing.' });
+      if (isActive && current.shippingGeography) await this.assertShippingGeography(tx, current.shippingGeography as NonNullable<PromotionInput['shippingGeography']>);
+      if (isActive && current.shippingMethodCode) {
+        const method = await tx.shippingMethod.findUnique({ where: { code: current.shippingMethodCode }, select: { isActive: true } });
+        if (!method?.isActive) throw new ConflictException({ code: 'SHIPPING_UNAVAILABLE', message: 'The configured shipping method is not active.' });
+      }
       const row = await tx.promotion.update({ where: { id }, data: { isActive, version: { increment: 1 } }, include });
       await this.audit.record({ action: isActive ? 'promotion.activated' : 'promotion.deactivated', entityType: 'promotion', entityId: id, before: { isActive: current.isActive }, after: { isActive }, actorId, requestId }, tx);
       return this.view(row, undefined, new Date());
@@ -292,6 +309,8 @@ export class PromotionAdminService {
       startsAt: row.startsAt?.toISOString() ?? null, endsAt: row.endsAt?.toISOString() ?? null,
       maxRedemptions: row.maxRedemptions, perCustomerLimit: row.perCustomerLimit, firstPurchaseOnly: row.firstPurchaseOnly,
       tradeOnly: row.tradeOnly,
+      shippingGeography: row.shippingGeography as PromotionInput['shippingGeography'],
+      shippingMinimumQuantity: row.shippingMinimumQuantity, shippingMethodCode: row.shippingMethodCode,
       quantityTiers: row.quantityTiers as PromotionAdmin['quantityTiers'],
       bundleComponents: row.bundleComponents as PromotionAdmin['bundleComponents'],
       customerId: row.customerId, stackable: row.stackable, priority: row.priority,
@@ -303,8 +322,8 @@ export class PromotionAdminService {
   }
 
   private data(v: ValidPromotion, createdById: string | null) {
-    const { targets, ...rest } = v;
-    return { ...rest, ...(createdById ? { createdById } : {}), targets: { create: targets } };
+    const { targets, shippingGeography, ...rest } = v;
+    return { ...rest, shippingGeography: shippingGeography ?? Prisma.DbNull, ...(createdById ? { createdById } : {}), targets: { create: targets } };
   }
 
   private snapshot(row: Row | Prisma.PromotionGetPayload<object>): Prisma.InputJsonObject {
@@ -319,7 +338,42 @@ export class PromotionAdminService {
     return row;
   }
 
+  async shippingMethodOptions() {
+    return this.prisma.shippingMethod.findMany({
+      orderBy: { code: 'asc' }, take: 100, select: { code: true, title: true, isActive: true },
+    });
+  }
+
+  private canonicalGeography(rule: ValidPromotion['shippingGeography']) {
+    if (!rule) return JSON.stringify(null);
+    const byId = (ids: string[]) => ids.toSorted((a, b) => a.localeCompare(b, 'en-US'));
+    return JSON.stringify([rule.version, byId(rule.includeProvinceIds), byId(rule.includeCityIds),
+      byId(rule.excludeProvinceIds), byId(rule.excludeCityIds)]);
+  }
+
+  simulate(input: PromotionSimulationInput) {
+    return this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      return simulatePromotion(tx, input, value => this.assertReferences(tx, value));
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  private async assertShippingGeography(tx: Prisma.TransactionClient, rule: NonNullable<PromotionInput['shippingGeography']>) {
+    const catalog = await latestDeliveryGeography(tx);
+    if (catalog.version !== rule.version) throw new ConflictException({ code: 'STALE_VERSION', message: 'Review the promotion against the current destination reference.' });
+    const provinces = new Set(catalog.provinces.map(province => province.id));
+    const cities = new Set(catalog.provinces.flatMap(province => province.cities.map(city => city.id)));
+    if ([...rule.includeProvinceIds, ...rule.excludeProvinceIds].some(id => !provinces.has(id)) ||
+      [...rule.includeCityIds, ...rule.excludeCityIds].some(id => !cities.has(id))) {
+      throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Unknown destination in promotion rule.' });
+    }
+  }
+
   private async assertReferences(tx: Prisma.TransactionClient, v: ValidPromotion) {
+    if (v.shippingGeography) await this.assertShippingGeography(tx, v.shippingGeography);
+    if (v.shippingMethodCode && !(await tx.shippingMethod.findUnique({ where: { code: v.shippingMethodCode }, select: { code: true } }))) {
+      throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Unknown shipping method.' });
+    }
     if (v.customerId && !(await tx.customer.findUnique({ where: { id: v.customerId }, select: { id: true } }))) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Customer not found.' });
     }

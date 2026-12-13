@@ -63,6 +63,27 @@ function fillValidAddress() {
 }
 
 describe('CheckoutPage', () => {
+  it('shows free shipping only on a current server quote and invalidates it after a city change', async () => {
+    const api = commerceStub()
+    const base = api.previewCheckout
+    const decorated = async (address: Parameters<typeof base>[0]) => {
+      const preview = await base(address)
+      return {
+        ...preview,
+        shipping: preview.shipping.map(quote => ({ ...quote, shippingDiscount: quote.amount, promotionDiscount: quote.amount })),
+      }
+    }
+    renderPage({ ...api, previewCheckout: decorated })
+    await screen.findByText('دریل رونیکس ۲۲۱۰')
+    fillValidAddress()
+    fireEvent.click(screen.getByRole('button', { name: 'محاسبه هزینه ارسال' }))
+    expect(await screen.findAllByText('ارسال رایگان')).not.toHaveLength(0)
+    expect(screen.getByText('تخفیف ارسال')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('شهر'), { target: { value: 'کرج' } })
+    expect(screen.queryByText('ارسال رایگان')).not.toBeInTheDocument()
+    expect(screen.queryByText('تخفیف ارسال')).not.toBeInTheDocument()
+  })
+
   it('lets a signed-in customer use a saved address without changing its order snapshot', async () => {
     vi.mocked(getCustomerAccount).mockResolvedValueOnce({
       id: 'customer-1', mobile: '+989123456789', firstName: 'علی', lastName: 'رضایی', version: 3,

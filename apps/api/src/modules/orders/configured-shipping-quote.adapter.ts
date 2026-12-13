@@ -8,6 +8,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { STAFF_PICKUP_POLICY } from './staff-pickup-policy';
 import { buildCartView, cartInclude, pricingLines } from './cart-view';
 import { promotionsService } from '../promotions/promotions.service';
+import { verifyDeliveryDestination } from './delivery-geography.service';
 import {
   checkoutAddressHash,
   normalizeCheckoutAddress,
@@ -49,6 +50,7 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      await verifyDeliveryDestination(tx, address);
       const cart = await tx.cart.findUnique({
         where: { customerId: customer.id },
         include: { ...cartInclude(), couponIntent: true },
@@ -107,6 +109,8 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
           customerId: customer.id,
           lines: pricingLines(cart),
           shipping: method.amount,
+          shippingMethodCode: method.code,
+          destination: address.destination,
           couponCode: cart.couponIntent?.code ?? null,
           now,
         });
@@ -123,12 +127,17 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
             subtotal,
             amount: method.amount,
             promotionDiscount: priced.result.totalDiscount,
+            shippingDiscount: priced.result.shippingDiscount,
             pricePolicyRevision: cartView.quote.pricePolicyRevision,
             policyRevision: method.policyRevision,
             expiresAt,
           },
         });
-        shipping.push(shippingQuoteContract(quote));
+        const tradeItemDiscount = priced.result.applied.reduce((sum, rule) => sum + (rule.tradeOnly ? rule.itemDiscount : 0n), 0n);
+        shipping.push({
+          ...shippingQuoteContract(quote),
+          ...(tradeItemDiscount > 0n ? { tradeItemDiscount: { amount: tradeItemDiscount.toString(), currency: 'IRR' as const } } : {}),
+        });
       }
 
       return { data: { cart: { ...cartView, ...(promotion ? { promotion } : {}) }, shipping } };
@@ -146,6 +155,7 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
       now: Date;
     },
   ): Promise<ValidatedShippingQuote> {
+    await verifyDeliveryDestination(tx, input.address);
     const quote = await tx.shippingQuote.findUnique({
       where: { id: input.quoteId },
       include: { shippingMethod: true },

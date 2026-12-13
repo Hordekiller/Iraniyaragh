@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, FormControlLabel, MenuItem, Paper, Stack, Switch, TextField, Typography } from '@mui/material';
 import type { ReturnWindowKind, ShippingMethodSettings, ShippingMethodSettingsUpdate } from '@iranyaragh/contracts';
+import { DeliveryGeographyEditor } from './DeliveryGeographyEditor';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { canManageSettings } from '@/lib/settings/settings-permissions';
@@ -24,7 +25,7 @@ export function ShippingSettingsPage() {
   const auth = useAuth();
   if (auth.isRestoring) return <Typography role="status">در حال بررسی نشست…</Typography>;
   if (!canManageSettings(auth.user)) return <Alert severity="error">دسترسی مدیریت تنظیمات لازم است.</Alert>;
-  return <ShippingEditor key={auth.user?.userId} />;
+  return <Stack key={auth.user?.userId}><ShippingEditor /><DeliveryGeographyEditor /></Stack>;
 }
 
 function ShippingEditor() {

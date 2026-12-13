@@ -301,6 +301,7 @@ function InvoiceContent({
                 </div>
               )}
               <div className="flex justify-between border-b border-slate-200 px-4 py-2">
+                {invoice.shippingDiscount && <><dt className="text-slate-600">تخفیف ارسال</dt><dd className="font-bold">{rial(invoice.shippingDiscount.amount)}</dd></>}
                 <dt className="text-slate-600">هزینهٔ ارسال</dt><dd className="font-bold">{rial(invoice.quote.shipping.amount)}</dd>
               </div>
               {showTax && (

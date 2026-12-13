@@ -72,6 +72,7 @@ const customer = object({
     }),
   },
 });
+customer.properties!.shippingDiscount = money;
 export const invoicePublicationOpenApi = {
   admin: object({
     data: object({

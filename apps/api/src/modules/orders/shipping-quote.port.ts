@@ -39,6 +39,7 @@ export function shippingQuoteContract(
     title: quote.methodTitle,
     amount: { amount: quote.amount.toString(), currency: 'IRR' },
     promotionDiscount: { amount: quote.promotionDiscount.toString(), currency: 'IRR' },
+    ...(quote.shippingDiscount !== null ? { shippingDiscount: { amount: quote.shippingDiscount.toString(), currency: 'IRR' } } : {}),
     policyRevision: quote.policyRevision,
     pricePolicyRevision: quote.pricePolicyRevision,
     cartVersion: quote.cartVersion,

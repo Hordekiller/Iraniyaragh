@@ -14,10 +14,14 @@ export function useOrders(): OrderContextValue {
   return ctx
 }
 
-export function useOrderApi(): CommerceApi {
+export function useOptionalOrderApi() {
   const override = useContext(OrderContext)
   const cart = useContext(CartContext)
-  const api = override?.orders ?? cart?.api
+  return override?.orders ?? cart?.api
+}
+
+export function useOrderApi(): CommerceApi {
+  const api = useOptionalOrderApi()
   if (!api)
     throw new Error(
       'useOrderApi must be used within CartProvider or OrderProvider',

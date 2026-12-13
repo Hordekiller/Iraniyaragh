@@ -13,6 +13,7 @@ import { useCatalogApi } from '../state/catalog-context'
 import { useCart } from '../state/cart-context'
 import { useToast } from '../components/feedback/toast-context'
 import { ProductAlertControls } from '../components/notifications/CommerceAlertControls'
+import { verifiedDiscountPercent } from '../lib/discount'
 import { formatToman, toPersianDigits } from '../lib/format'
 import { CompareProductButton } from '../components/product/CompareProducts'
 import { ROUTES } from '../lib/routes'
@@ -26,6 +27,8 @@ import { defaultCatalogVariant, requestedCatalogVariant, variantUrl } from '../s
 import type { CatalogProduct } from '../services/catalog/types'
 import { commerceErrorMessage } from '../services/commerce/errors'
 import { HelpHint } from '../components/help/HelpHint'
+import { DeliveryEstimate, QuantityPricing } from '../components/commerce/CommerceEstimatePanel'
+import { useCommerceEstimate } from '../components/commerce/useCommerceEstimate'
 import { QuantityStepper } from '../components/cart/QuantityStepper'
 import { RatingStars } from '../components/product/RatingStars'
 import { ProductReviews } from '../components/product/ProductReviews'
@@ -88,6 +91,26 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
     }
   }, [api, slug, initialProduct, requestedVariantId])
 
+  const selectedVariant =
+    product?.variants.find((variant) => variant.id === selectedVariantId) ??
+    product?.variants[0] ??
+    null
+  const inCart = selectedVariant ? isInCart(selectedVariant.id) : false
+  const qty = selectedVariant ? quantityOf(selectedVariant.id) : 0
+  const cartLine = selectedVariant
+    ? cartState.cart.lines.find((line) => line.variantId === selectedVariant.id)
+    : undefined
+  const chosenQuantity =
+    chosen && chosen.variantId === selectedVariant?.id ? chosen.quantity : 1
+  const available =
+    selectedVariant != null &&
+    (selectedVariant.stockStatus === 'IN_STOCK' ||
+      selectedVariant.stockStatus === 'LOW_STOCK')
+  const estimate = useCommerceEstimate(!loading && available && selectedVariant ? {
+    lines: [{ variantId: selectedVariant.id, quantity: inCart ? qty : chosenQuantity }],
+  } : null)
+  const commerceLine = estimate.value?.lines[0]
+
   if (loading)
     return (
       <div className="max-w-[1280px] mx-auto px-4 py-10 text-slate-500">
@@ -112,37 +135,15 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
     )
   }
 
-  const item = product
-  const selectedVariant =
-    item.variants.find((variant) => variant.id === selectedVariantId) ??
-    item.variants[0] ??
-    null
-  const inCart = selectedVariant ? isInCart(selectedVariant.id) : false
-  const qty = selectedVariant ? quantityOf(selectedVariant.id) : 0
-  const cartLine = selectedVariant
-    ? cartState.cart.lines.find((line) => line.variantId === selectedVariant.id)
-    : undefined
-  const chosenQuantity =
-    chosen && chosen.variantId === selectedVariant?.id ? chosen.quantity : 1
-  const available =
-    selectedVariant != null &&
-    (selectedVariant.stockStatus === 'IN_STOCK' ||
-      selectedVariant.stockStatus === 'LOW_STOCK')
   const cartBusy =
     cartState.phase === 'idle' ||
     cartState.phase === 'loading' ||
     cartState.phase === 'merging' ||
     (selectedVariant != null &&
       cartState.pendingVariantIds.includes(selectedVariant.id))
-  const discountPercent =
-    product.oldPrice && Number(product.oldPrice.amount) > 0
-      ? Math.round(
-          (1 -
-            Number(selectedVariant?.price.amount ?? product.price.amount) /
-              Number(product.oldPrice.amount)) *
-            100,
-        )
-      : 0
+  const previousPrice = selectedVariant?.previousPrice ?? null
+  const discountPercent = selectedVariant ? verifiedDiscountPercent({ price: selectedVariant.price, oldPrice: previousPrice }) : null
+  const stockStatus = selectedVariant?.stockStatus ?? product.stockStatus
 
   async function handleAdd() {
     if (!available || !selectedVariant) return
@@ -215,7 +216,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-lg font-black leading-8 text-slate-900 sm:text-xl lg:text-2xl">{product.name}</h1>
         <div className="flex items-start gap-2">
-          <CompareProductButton slug={product.slug} name={product.name} />
+          <CompareProductButton slug={product.slug} name={product.name} image={product.image} />
           <button type="button" aria-label={wishlisted ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'} aria-pressed={wishlisted} onClick={() => { void setWishlisted(product.slug, !wishlisted).catch(() => show('ذخیرهٔ علاقه‌مندی انجام نشد؛ دوباره تلاش کنید یا فضای فهرست را بررسی کنید.')) }} className="flex size-11 shrink-0 items-center justify-center rounded-full border border-orange-200 text-orange-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700"><Heart size={21} fill={wishlisted ? 'currentColor' : 'none'} aria-hidden="true" /></button>
         </div>
       </div>
@@ -229,16 +230,20 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
         />
 
         <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-          <nav className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {product.brand && (
               <span className="text-sm font-black text-slate-500">
                 {product.brandSlug ? <Link to={`/brands/${encodeURIComponent(product.brandSlug)}`} className="underline underline-offset-4">{product.brand}</Link> : product.brand}
               </span>
             )}
             <span className="px-2.5 py-1 rounded-full text-[11px] font-bold border border-slate-200 text-slate-600">
-              {STOCK_LABEL[product.stockStatus]}
+              {STOCK_LABEL[stockStatus]}
             </span>
-          </nav>
+            {selectedVariant?.sku && <span className="inline-flex max-w-full items-baseline gap-1 text-xs text-slate-700">
+              <span className="shrink-0">کد کالا</span>
+              <bdi dir="ltr" className="break-all font-semibold">{selectedVariant.sku}</bdi>
+            </span>}
+          </div>
 
           {initialReviews && initialReviews.summary.count > 0 && initialReviews.summary.average !== null && (
             <a href="#reviews" className="mt-2 flex items-center gap-1.5 text-sm">
@@ -282,18 +287,24 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
               className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
               aria-live="polite"
             >
-              <span className="text-xs text-slate-500">{!selectedVariant && product.isStartingPrice ? 'قیمت از' : 'قیمت هر عدد'}</span>
-              <span className="font-black text-[22px] text-slate-900">
-                {selectedVariant || product.priceAvailable !== false
-                  ? formatToman(selectedVariant?.price.amount ?? product.price.amount)
-                  : 'قیمت در دسترس نیست'}
+              <span className="text-xs text-slate-600">
+                {commerceLine?.current
+                  ? commerceLine.current.trade ? 'مبلغ خرید همکاری' : 'مبلغ خرید تعدادی'
+                  : !selectedVariant && product.isStartingPrice ? 'قیمت از' : 'قیمت هر عدد'}
               </span>
-              {product.oldPrice && (
+              <span className="font-black text-[22px] text-slate-900">
+                {commerceLine?.current
+                  ? formatToman(commerceLine.current.lineTotal.amount)
+                  : selectedVariant || product.priceAvailable !== false
+                    ? formatToman(selectedVariant?.price.amount ?? product.price.amount)
+                    : 'قیمت در دسترس نیست'}
+              </span>
+              {!commerceLine?.current && previousPrice && discountPercent !== null && (
                 <>
                   <span className="text-sm text-slate-400 line-through">
-                    {formatToman(product.oldPrice.amount)}
+                    {formatToman(previousPrice.amount)}
                   </span>
-                  <span className="px-2 py-1 rounded-full bg-red-500 text-white text-xs font-black">
+                  <span className="px-2 py-1 rounded-full bg-red-700 text-white text-xs font-black">
                     ٪{toPersianDigits(discountPercent)} تخفیف
                   </span>
                 </>
@@ -365,6 +376,12 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
           </ProductPurchaseDock>
           {selectedVariant && <ProductAlertControls key={selectedVariant.id} variantId={selectedVariant.id} outOfStock={selectedVariant.stockStatus === 'OUT_OF_STOCK'} />}
 
+          <QuantityPricing line={commerceLine} disabled={cartBusy} choose={quantity => {
+            if (!selectedVariant) return
+            if (inCart) void setQuantity(selectedVariant.id, quantity).catch(error => show(commerceErrorMessage(error)))
+            else setChosen({ variantId: selectedVariant.id, quantity })
+          }} />
+          <DeliveryEstimate estimate={estimate} />
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-slate-50 p-3 text-xs leading-6 text-slate-600">
             <span className="flex items-center gap-1.5">
               <Truck size={15} /> هزینه ارسال پس از ثبت آدرس محاسبه می‌شود

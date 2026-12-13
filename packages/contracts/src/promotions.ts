@@ -1,5 +1,6 @@
 import type { ApiSuccess } from './api';
 import type { Money } from './index';
+import type { ShippingGeographyRule } from './delivery-geography';
 
 export type PromotionKind = 'PERCENTAGE' | 'FIXED_CART' | 'FIXED_ITEM' | 'FREE_SHIPPING' | 'TIERED_UNIT_PRICE' | 'FIXED_BUNDLE_PRICE';
 export type PromotionMode = 'COUPON' | 'AUTOMATIC';
@@ -21,8 +22,10 @@ export type CartPromotionLine = {
   promotionId: string;
   name: string;
   kind: PromotionKind;
+  tradeOnly?: true;
   discount: Money;
   shippingDiscount: Money;
+  allocations?: { variantId: string; discount: Money }[];
 };
 
 /** Trusted, server-computed discount breakdown for the cart. */
@@ -42,7 +45,17 @@ export type PromotionTarget = { type: PromotionTargetType; targetId: string; exc
 export type PromotionQuantityTier = { minimumQuantity: number; unitPrice: string };
 export type PromotionBundleComponent = { variantId: string; quantity: number };
 
+export const MAX_SHIPPING_PROMOTION_QUANTITY = 99_999_900;
+
+export type PromotionShippingMethodOption = { code: string; title: string; isActive: boolean };
+export type PromotionShippingMethodsResponse = ApiSuccess<{ items: PromotionShippingMethodOption[] }>;
+
 export type PromotionInput = {
+  shippingGeography?: ShippingGeographyRule | null;
+  /** Minimum combined units across matching, non-excluded cart lines. */
+  shippingMinimumQuantity?: number | null;
+  /** Exact configured checkout delivery method. Null covers every available method. */
+  shippingMethodCode?: string | null;
   tradeOnly?: boolean;
   quantityTiers?: PromotionQuantityTier[];
   bundleComponents?: PromotionBundleComponent[];
@@ -158,3 +171,34 @@ export type PublicPromotion = {
   scope: { all: true; exceptProductIds: string[] } | { all: false; productIds: string[] };
 };
 export type PublicPromotionListResponse = ApiSuccess<{ items: PublicPromotion[] }>;
+
+export type PromotionSimulationInput = {
+  lines: { sku: string; quantity: number }[];
+  customer: { id: string } | { trade: boolean; firstPurchase: boolean };
+  shippingMethodCode?: string;
+  destination?: import('./delivery-geography').DeliveryDestination;
+  couponCode?: string;
+  draft?: { id?: string; promotion: PromotionInput };
+};
+
+export type PromotionSimulationRejection =
+  | 'CUSTOMER' | 'TRADE' | 'FIRST_PURCHASE' | 'USAGE_LIMIT'
+  | 'NOT_STARTED' | 'EXPIRED' | 'MIN_ORDER' | 'MAX_ORDER'
+  | 'DESTINATION' | 'SHIPPING_METHOD' | 'SHIPPING_QUANTITY'
+  | 'NOT_APPLICABLE' | 'COMBINATION' | 'COUPON_REQUIRED';
+
+export type PromotionSimulationResponse = ApiSuccess<{
+  lines: {
+    sku: string; quantity: number; available: number; unitPrice: Money; subtotal: Money; discount: Money;
+    payable: Money; netUnitPrice: Money | null;
+  }[];
+  subtotal: Money;
+  itemDiscount: Money;
+  shipping: Money;
+  shippingDiscount: Money;
+  tradeItemDiscount: Money;
+  payable: Money;
+  applied: CartPromotionLine[];
+  rejected: { promotionId: string; name: string; reason: PromotionSimulationRejection }[];
+  couponError: CartPromotionView['couponError'];
+}>;

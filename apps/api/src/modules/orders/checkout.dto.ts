@@ -2,6 +2,10 @@ import { Type } from 'class-transformer';
 import { SalesSource } from '@prisma/client';
 import {
   IsEnum,
+  IsInt,
+  Matches,
+  Min,
+  ValidateIf,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -9,7 +13,19 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { DELIVERY_DESTINATION_ID } from './checkout-address';
+
+class CheckoutDestinationDto {
+  @IsInt() @Min(1) version!: number;
+  @IsString() @Matches(DELIVERY_DESTINATION_ID) provinceId!: string;
+  @IsString() @Matches(DELIVERY_DESTINATION_ID) cityId!: string;
+}
+
 export class CheckoutAddressDto {
+  @ValidateIf((_object, value) => value !== undefined)
+  @ValidateNested()
+  @Type(() => CheckoutDestinationDto)
+  destination?: CheckoutDestinationDto;
   @IsString() @IsNotEmpty() @MaxLength(32) provinceCode!: string;
   @IsString() @IsNotEmpty() @MaxLength(100) city!: string;
   @IsString() @IsNotEmpty() @MaxLength(500) address!: string;

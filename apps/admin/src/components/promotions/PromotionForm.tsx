@@ -4,8 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Alert, Autocomplete, Box, Button, Chip, FormControlLabel, MenuItem, Stack, Switch, TextField, Typography,
 } from '@mui/material';
+import { MAX_SHIPPING_PROMOTION_QUANTITY, type PromotionShippingMethodOption } from '@iranyaragh/contracts';
 import type { PromotionAdmin, PromotionInput, PromotionKind, PromotionMode, PromotionTarget, PromotionTargetType } from '@iranyaragh/contracts';
 import { getProduct, listBrands, listCategories, listProducts } from '@/lib/catalog/catalog-api';
+import { listPromotionShippingMethods } from '@/lib/promotions/promotions-api';
+import { ShippingGeographyFields } from './ShippingGeographyFields';
 import { KIND_LABELS, MODE_LABELS, toLatinDigits } from '@/lib/promotions/promotion-labels';
 
 type Option = { id: string; label: string };
@@ -36,9 +39,10 @@ export type PromotionFormProps = {
   error: string | null;
   onSubmit: (input: PromotionInput) => void;
   onCancel: () => void;
+  onSimulate?: (input: PromotionInput) => void;
 };
 
-export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: PromotionFormProps) {
+export function PromotionForm({ initial, busy, error, onSubmit, onCancel, onSimulate }: PromotionFormProps) {
   const [name, setName] = useState(initial?.name ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [badgeText, setBadgeText] = useState(initial?.badgeText ?? '');
@@ -57,6 +61,12 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
   const [customerId, setCustomerId] = useState(initial?.customerId ?? '');
   const [stackable, setStackable] = useState(initial?.stackable ?? false);
   const [priority, setPriority] = useState(String(initial?.priority ?? 100));
+  const [shippingGeography, setShippingGeography] = useState(initial?.shippingGeography ?? null);
+  const [shippingMinimum, setShippingMinimum] = useState(initial?.shippingMinimumQuantity?.toString() ?? '');
+  const [shippingMethod, setShippingMethod] = useState(initial?.shippingMethodCode ?? '');
+  const [shippingOptions, setShippingOptions] = useState<PromotionShippingMethodOption[] | null>(null);
+  const [shippingOptionsFailed, setShippingOptionsFailed] = useState(false);
+  const [shippingRetry, setShippingRetry] = useState(0);
   const [tradeOnly, setTradeOnly] = useState(initial?.tradeOnly ?? false);
   const [tiers, setTiers] = useState<TierDraft[]>(() => (initial?.quantityTiers ?? []).map((tier, key) => ({
     key, minimumQuantity: String(tier.minimumQuantity), unitPrice: tier.unitPrice,
@@ -73,6 +83,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
   const [products, setProducts] = useState<Option[]>([]);
   const [variants, setVariants] = useState<Option[]>([]);
   const [targetType, setTargetType] = useState<PromotionTargetType>('CATEGORY');
+  const shippingKind = kind === 'FREE_SHIPPING';
   const bundleKind = kind === 'FIXED_BUNDLE_PRICE';
   const tieredKind = kind === 'TIERED_UNIT_PRICE';
   const pickerType = bundleKind ? 'VARIANT' : targetType;
@@ -105,6 +116,15 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
     return () => abort.abort();
   }, [skuProduct, pickerType]);
 
+  useEffect(() => {
+    if (!shippingKind) return;
+    const abort = new AbortController();
+    void listPromotionShippingMethods(abort.signal)
+      .then(items => { if (!abort.signal.aborted) { setShippingOptions(items); setShippingOptionsFailed(false); } })
+      .catch(() => { if (!abort.signal.aborted) setShippingOptionsFailed(true); });
+    return () => abort.abort();
+  }, [shippingKind, shippingRetry]);
+
   const labels = new Map<string, string>();
   for (const o of [...brands, ...categories, ...products, ...variants]) labels.set(o.id, o.label);
   const options = pickerType === 'BRAND' ? brands : pickerType === 'CATEGORY' ? categories : pickerType === 'PRODUCT' ? products : variants;
@@ -121,8 +141,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
     setTargets([...targets, { type: targetType, targetId: option.id, exclude, label: option.label }]);
   }
 
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
+  function prepare(callback: (input: PromotionInput) => void) {
     setLocalError(null);
     if (!name.trim()) { setLocalError('نام کمپین را وارد کنید.'); return; }
     let percentBp: number | null = null;
@@ -138,11 +157,16 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
     if (bundleKind && (bundle.length < 2 || bundle.some(item => !intOrNull(item.quantity)))) {
       setLocalError('دست‌کم دو SKU و تعداد هرکدام را وارد کنید.'); return;
     }
+    const minimumUnits = shippingKind ? intOrNull(shippingMinimum) : null;
+    if (minimumUnits !== null && (!Number.isSafeInteger(minimumUnits) || minimumUnits < 1 || minimumUnits > MAX_SHIPPING_PROMOTION_QUANTITY)) {
+      setLocalError('حداقل تعداد کالای مشمول باید یک عدد صحیح در محدودهٔ ظرفیت سبد باشد.'); return;
+    }
     if (startsAt && endsAt && new Date(startsAt) >= new Date(endsAt)) { setLocalError('پایان کمپین باید بعد از شروع آن باشد.'); return; }
-    onSubmit({
+    callback({
       name: name.trim(), description: description.trim() || null, badgeText: badgeText.trim() || null, kind, mode,
       percentBp, amount: kind === 'FIXED_CART' || kind === 'FIXED_ITEM' || bundleKind ? money(amount) : null,
       tradeOnly,
+      ...(shippingKind ? { shippingMinimumQuantity: minimumUnits, shippingMethodCode: shippingMethod || null, shippingGeography } : {}),
       quantityTiers: tieredKind ? tiers.map(tier => ({ minimumQuantity: intOrNull(tier.minimumQuantity)!, unitPrice: money(tier.unitPrice)! })) : [],
       bundleComponents: bundleKind ? bundle.map(item => ({ variantId: item.variantId, quantity: intOrNull(item.quantity)! })) : [],
       maxDiscount: money(maxDiscount), minOrder: money(minOrder), maxOrder: money(maxOrder),
@@ -154,7 +178,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
   }
 
   return (
-    <Box component="form" onSubmit={submit} noValidate>
+    <Box component="form" onSubmit={event => { event.preventDefault(); prepare(onSubmit); }} noValidate>
       <Box component="fieldset" disabled={busy} sx={{ border: 0, p: 0, m: 0 }}>
         <Stack gap={2}>
           {(localError ?? error) && <Alert severity="error">{localError ?? error}</Alert>}
@@ -170,6 +194,24 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
             </TextField>
           </Stack>
           {kind === 'PERCENTAGE' && <TextField label="درصد تخفیف" value={percent} onChange={(e) => setPercent(e.target.value)} inputProps={{ inputMode: 'decimal' }} required />}
+          {shippingKind && <Stack gap={2}>
+            <ShippingGeographyFields value={shippingGeography} onChange={setShippingGeography} />
+            <TextField label="حداقل تعداد کالای مشمول" value={shippingMinimum}
+              onChange={event => setShippingMinimum(event.target.value)} inputProps={{ inputMode: 'numeric' }}
+              helperText="تعداد کالاهایی که با اهداف قانون منطبق‌اند جمع می‌شود. مقدار خالی یعنی بدون شرط تعداد." />
+            <TextField select label="روش حمل مشمول" value={shippingMethod} onChange={event => setShippingMethod(event.target.value)}>
+              <MenuItem value="">همهٔ روش‌های قابل انتخاب در تسویه</MenuItem>
+              {shippingMethod && !shippingOptions?.some(option => option.code === shippingMethod) &&
+                <MenuItem value={shippingMethod} disabled>{shippingMethod}</MenuItem>}
+              {shippingOptions?.map(option => <MenuItem key={option.code} value={option.code} disabled={!option.isActive}>
+                {option.title}{option.isActive ? '' : ' (غیرفعال)'}
+              </MenuItem>)}
+            </TextField>
+            {shippingOptionsFailed ? <Alert severity="warning"
+              action={<Button onClick={() => { setShippingOptionsFailed(false); setShippingRetry(retry => retry + 1); }}>تلاش دوباره</Button>}>
+              دریافت روش‌های حمل انجام نشد.
+            </Alert> : shippingOptions === null && <Typography variant="caption" role="status">دریافت روش‌های حمل…</Typography>}
+          </Stack>}
           {bundleKind && <TextField label="قیمت هر بسته (ریال)" value={amount} onChange={e => setAmount(e.target.value)} inputProps={{ inputMode: 'numeric' }} required />}
           {tieredKind && <Stack gap={1}>
             <Typography variant="subtitle2">قیمت واحد بر اساس تعداد همان SKU</Typography>
@@ -239,6 +281,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
       </Box>
       <Stack direction="row" gap={1} sx={{ mt: 3 }}>
         <Button type="submit" variant="contained" disabled={busy}>{busy ? 'در حال ذخیره…' : initial ? 'ذخیرهٔ تغییرات' : 'ایجاد کمپین'}</Button>
+        {onSimulate && <Button onClick={() => prepare(onSimulate)} disabled={busy}>شبیه‌سازی پیش‌نویس</Button>}
         <Button onClick={onCancel} disabled={busy}>انصراف</Button>
       </Stack>
     </Box>

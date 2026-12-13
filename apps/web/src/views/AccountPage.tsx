@@ -10,6 +10,7 @@ import type { AuthenticatedJsonRequest } from '../state/auth-context'
 import { useCustomerAccountEditor } from '../services/use-customer-account-editor'
 import { AccountNavigation, SessionRestoring } from '../components/account/AccountNavigation'
 import { AccountEditorFeedback } from '../components/account/AccountEditorFeedback'
+import { AccountOrderOverview } from '../components/account/AccountOrderOverview'
 import { LoyaltyPanel } from '../components/account/LoyaltyPanel'
 
 type ProfileDraft = { firstName: string; lastName: string }
@@ -69,6 +70,7 @@ function ProfileEditor() {
         </div>
       </header>
 
+      <AccountOrderOverview />
       <AccountNavigation />
       <LoyaltyPanel />
       <AccountEditorFeedback loading={loading} error={error} conflict={conflict} message={message && 'اطلاعات پروفایل ذخیره شد.'} hasDraft={editor.draft !== null} onRefresh={editor.refresh} />

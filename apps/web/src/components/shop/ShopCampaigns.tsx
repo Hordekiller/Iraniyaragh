@@ -8,6 +8,7 @@ export function ShopCampaigns({ title, limit }: { title: string; limit: number }
     return () => window.clearInterval(timer)
   }, [])
   const campaigns = useCampaigns().filter(item =>
+    item.kind !== 'TIERED_UNIT_PRICE' &&
     (!item.startsAt || Date.parse(item.startsAt) <= now) &&
     (!item.endsAt || Date.parse(item.endsAt) > now),
   ).slice(0, limit)

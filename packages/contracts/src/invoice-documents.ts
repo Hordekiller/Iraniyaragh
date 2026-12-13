@@ -7,7 +7,7 @@ export type InvoiceDocument = {
   seller: { name: string; address: string; contact: string };
   taxPolicy: { treatment: InvoiceTaxTreatment; rateBps: number; exemptionReason: string | null; shippingTaxable: boolean };
   buyerLabel: string; address: CheckoutAddress; note: string | null;
-  shipping: { code: string; title: string; amount: Money; policyRevision: string };
+  shipping: { code: string; title: string; amount: Money; discount?: Money; policyRevision: string };
   pricePolicyRevision: string; quote: InvoiceQuote;
   lines: { orderItemId: string | null; variantId: string | null; sku: string; title: string; quantity: number; unitPrice: Money;
     discount: Money; netAmount: Money; tax: Money; total: Money }[];

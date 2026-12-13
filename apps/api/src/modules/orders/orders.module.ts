@@ -35,6 +35,10 @@ import { ShipmentReadService } from './shipment-read.service';
 import { StaffOrderController } from './staff-order.controller';
 import { StaffOrderService } from './staff-order.service';
 import { ShippingSettingsController } from './shipping-settings.controller';
+import { CommerceEstimateController } from './commerce-estimate.controller';
+import { CommerceEstimateService } from './commerce-estimate.service';
+import { DeliveryGeographyController } from './delivery-geography.controller';
+import { DeliveryGeographyService } from './delivery-geography.service';
 import { ShippingSettingsService } from './shipping-settings.service';
 
 @Module({
@@ -58,9 +62,13 @@ import { ShippingSettingsService } from './shipping-settings.service';
     GuestCartController,
     CheckoutController,
     ShippingSettingsController,
+    DeliveryGeographyController,
+    CommerceEstimateController,
   ],
   providers: [
     CartService,
+    DeliveryGeographyService,
+    CommerceEstimateService,
     CustomerProjectsService,
     CatalogIdempotencyService,
     CartCouponService,

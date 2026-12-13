@@ -30,7 +30,9 @@ const resolver = { resolveBearerToken: vi.fn(async (authorization?: string) => {
   throw new AuthSessionException('AUTH_SESSION_INVALID');
 }) };
 const service = {
+  simulate: vi.fn(async () => ({ lines: [] })),
   list: vi.fn(async () => ({ items: [], total: 0 })), get: vi.fn(async () => ({ id: 'p1' })), listCoupons: vi.fn(async () => ({ items: [], total: 0 })),
+  shippingMethodOptions: vi.fn(async () => []),
   report: vi.fn(async () => []), redemptions: vi.fn(async () => ({ items: [], total: 0 })),
   create: vi.fn(async () => ({ id: 'p1' })), update: vi.fn(async () => ({ id: 'p1' })), setActive: vi.fn(async () => ({ id: 'p1' })),
   generateCoupons: vi.fn(async () => []), setCouponActive: vi.fn(async () => ({ id: 'c1' })),
@@ -46,7 +48,7 @@ describe('Promotions admin HTTP authorization', () => {
     method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json', 'idempotency-key': 'promo-test-key-1' },
     body: method === 'GET' ? undefined : JSON.stringify(body),
   });
-  const reads: Array<[string, string, string]> = [['', 'promotions.read', 'list'], ['/p1', 'promotions.read', 'get'], ['/coupons/by-promotion/p1', 'promotions.read', 'listCoupons'], ['/report', 'reports.read', 'report'], ['/redemptions', 'reports.read', 'redemptions']];
+  const reads: Array<[string, string, string]> = [['', 'promotions.read', 'list'], ['/p1', 'promotions.read', 'get'], ['/shipping-method-options', 'promotions.read', 'shippingMethodOptions'], ['/coupons/by-promotion/p1', 'promotions.read', 'listCoupons'], ['/report', 'reports.read', 'report'], ['/redemptions', 'reports.read', 'redemptions']];
   const writes: Array<[string, string, string]> = [['POST', '', 'create'], ['PUT', '/p1', 'update'], ['PUT', '/p1/active', 'setActive'], ['POST', '/p1/coupons', 'generateCoupons'], ['PUT', '/coupons/c1/active', 'setCouponActive']];
   beforeAll(async () => {
     app = await NestFactory.create(TestModule, { logger: false }); app.setGlobalPrefix('api'); app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
@@ -66,6 +68,16 @@ describe('Promotions admin HTTP authorization', () => {
     expect((await call('GET', '/redemptions', 'reader')).status).toBe(403);
     expect((await call('GET', '/report', 'reporter')).status).toBe(200);
     expect((await call('GET', '', 'reporter')).status).toBe(403);
+  });
+
+  it('limits private simulation to staff managers and prevents caching', async () => {
+    for (const token of [undefined, 'customer', 'reader', 'reporter', 'settingsOnly']) {
+      expect((await call('POST', '/simulate', token)).status).toBe(token ? 403 : 401);
+    }
+    const response = await call('POST', '/simulate', 'manager');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(service.simulate).toHaveBeenCalledOnce();
   });
 
   it('requires promotions.manage plus fresh MFA for every mutation', async () => {

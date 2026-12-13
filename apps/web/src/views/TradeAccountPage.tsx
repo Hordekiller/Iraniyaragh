@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { CustomerTradeAccount, CustomerTradeAccountResponse, CustomerTradeApplication } from '@iranyaragh/contracts'
+import { TradeQuickOrder } from '../components/account/TradeQuickOrder'
 import { AccountNavigation, SessionRestoring } from '../components/account/AccountNavigation'
 import { AuthApiError } from '../lib/auth/errors'
 import { initializeCustomerAccount } from '../services/customer-account'
@@ -91,7 +92,7 @@ function TradeApplication({ request }: { request: AuthenticatedJsonRequest }) {
     }
   }
 
-  return <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6" aria-label="درخواست همکاری">
+  return <><section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6" aria-label="درخواست همکاری">
     {error && <p role="alert" className="mb-4 text-sm text-red-800">{error}</p>}
     {!ready && (error ? <button type="button" className={actionClass} onClick={reload}>تلاش دوباره</button> : <p role="status">در حال دریافت وضعیت همکاری…</p>)}
     {ready && trade && <p role="status" className="text-sm leading-8"><strong>{trade.businessName}</strong> · {labels[trade.status]}</p>}
@@ -106,4 +107,6 @@ function TradeApplication({ request }: { request: AuthenticatedJsonRequest }) {
       </button>
     </form>}
   </section>
+    {ready && trade?.status === 'APPROVED' && <TradeQuickOrder request={request} />}
+  </>
 }

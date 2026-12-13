@@ -1,3 +1,5 @@
+import { DeliveryEstimate } from '../components/commerce/CommerceEstimatePanel'
+import { useCommerceEstimate } from '../components/commerce/useCommerceEstimate'
 import { Link } from 'react-router-dom'
 import {
   Info,
@@ -14,7 +16,7 @@ import { ROUTES } from '../lib/routes'
 import { commerceErrorMessage } from '../services/commerce/errors'
 import { CouponBox } from '../components/cart/CouponBox'
 import { QuantityStepper } from '../components/cart/QuantityStepper'
-import { MAX_CART_LINE_QUANTITY } from '@iranyaragh/contracts'
+import { MAX_CART_LINE_QUANTITY, type PromotionKind } from '@iranyaragh/contracts'
 
 export function CartPage() {
   const { state, setQuantity, remove, clear, reload } = useCart()
@@ -24,6 +26,30 @@ export function CartPage() {
   // Checkout would be refused for these; say so here instead of at the next step.
   const overStock = lines.some((line) => line.quantity > line.available)
   const saving = state.pendingVariantIds.length > 0
+
+  const estimate = useCommerceEstimate(state.phase === 'ready' && !saving && lines.length > 0 && (state.owner === 'guest' || auth.state.phase === 'authenticated')
+    ? state.owner === 'customer' && auth.state.phase === 'authenticated'
+      ? { cart: true }
+      : { lines: lines.map(({ variantId, quantity }) => ({ variantId, quantity })) }
+    : null, `${state.cart.version}:${state.cart.promotion?.couponCode ?? ''}`)
+  const quantityOffers = new Map(estimate.value?.lines.map(line => [line.variantId, line]) ?? [])
+
+  const estimateMatches = quantityOffers.size === lines.length && lines.every(line => {
+    const estimated = quantityOffers.get(line.variantId)
+    return estimated?.quantity === line.quantity && estimated.publicUnitPrice.amount === line.unitPrice.amount
+  })
+  const savedPromotion = state.owner === 'customer' && auth.state.phase === 'authenticated' ? state.cart.promotion : undefined
+  const promotion = estimateMatches ? estimate.value?.promotion ?? savedPromotion : savedPromotion
+  const discounts = new Map<string, { amount: bigint; trade: bigint; kinds: Set<PromotionKind> }>()
+  for (const rule of promotion?.applied ?? []) {
+    for (const { variantId, discount } of rule.allocations ?? []) {
+      const row = discounts.get(variantId) ?? { amount: 0n, trade: 0n, kinds: new Set<PromotionKind>() }
+      row.amount += BigInt(discount.amount)
+      if (rule.tradeOnly) row.trade += BigInt(discount.amount)
+      row.kinds.add(rule.kind)
+      discounts.set(variantId, row)
+    }
+  }
 
   if (state.phase === 'idle' || state.phase === 'loading') {
     return (
@@ -192,6 +218,14 @@ export function CartPage() {
         <ul className="space-y-3" aria-label="اقلام سبد خرید" data-help="cart-items">
           {lines.map((line) => {
             const pending = state.pendingVariantIds.includes(line.variantId)
+            const next = quantityOffers.get(line.variantId)?.tiers.find(tier => tier.quantity > line.quantity)
+            const row = discounts.get(line.variantId)
+            const discount = row?.amount ?? 0n
+            const gross = BigInt(line.lineTotal.amount)
+            const showDiscount = !pending && discount > 0n && discount <= gross
+            const net = showDiscount ? gross - discount : gross
+            const unit = BigInt(line.quantity)
+            const showUnitAfterDiscount = showDiscount && unit > 0n && net % unit === 0n
             return (
               <li
                 key={line.variantId}
@@ -208,12 +242,28 @@ export function CartPage() {
                     <p className="mt-1 text-xs text-slate-500">
                       کد کالا: <span dir="ltr">{line.sku}</span>
                     </p>
-                    <p className="mt-2 text-sm font-black text-amber-700">
-                      {formatToman(line.lineTotal.amount)}
+                    <p className="mt-2 text-sm font-black text-amber-800">
+                      {formatToman(net.toString())}
+                      {showDiscount && <span className="ms-2 text-xs font-normal text-slate-600 line-through">{formatToman(line.lineTotal.amount)}</span>}
                     </p>
-                    <p className="text-xs text-slate-500">
-                      قیمت واحد: {formatToman(line.unitPrice.amount)}
+                    <p className="text-xs text-slate-600">
+                      {showUnitAfterDiscount ? 'قیمت هر عدد پس از تخفیف' : 'قیمت واحد'}
+                      {' '}{formatToman(showUnitAfterDiscount ? (net / unit).toString() : line.unitPrice.amount)}
                     </p>
+                    {showDiscount && <p className="mt-1 text-xs font-bold text-emerald-800">
+                      {row?.kinds.size === 1 && row.kinds.has('TIERED_UNIT_PRICE') ? 'تخفیف پلکانی' : 'تخفیف این ردیف'}
+                      {' '}{formatToman(discount.toString())}
+                    </p>}
+                    {showDiscount && row && row.trade > 0n && <p className="mt-1 text-xs text-emerald-800">
+                      سهم همکاری {formatToman(row.trade.toString())}
+                    </p>}
+                    {next && !pending && (
+                      <button type="button" onClick={() => void setQuantity(line.variantId, next.quantity).catch(() => undefined)}
+                        className="mt-1 min-h-10 rounded-lg bg-indigo-50 px-2 text-start text-xs font-bold leading-6 text-indigo-900 focus-visible:outline-2 focus-visible:outline-orange-600">
+                        {toPersianDigits(next.quantity - line.quantity)} عدد تا پلهٔ بعدی{next.trade ? ' همکاری' : ''}
+                        {next.unitPrice ? ` · هر عدد ${formatToman(next.unitPrice.amount)}` : ` · جمع ردیف ${formatToman(next.lineTotal.amount)}`}
+                      </button>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -248,6 +298,7 @@ export function CartPage() {
         </ul>
 
         <aside>
+          <DeliveryEstimate estimate={estimate} />
           <div className="rounded-[24px] bg-slate-950 p-5 text-white shadow-xl lg:sticky lg:top-28">
             <p className="text-xs font-bold text-amber-400">خلاصه سبد</p>
             <h2 className="mt-1 text-lg font-black">مبلغ فعلی کالاها</h2>
@@ -258,7 +309,7 @@ export function CartPage() {
                   {formatToman(state.cart.quote.subtotal.amount)}
                 </dd>
               </div>
-              {state.cart.promotion?.applied.map((item) => (
+              {promotion?.applied.map((item) => (
                 <div key={item.promotionId} className="flex justify-between gap-4 text-emerald-300">
                   <dt>{item.name}</dt>
                   <dd className="font-black">
@@ -270,10 +321,10 @@ export function CartPage() {
                 <dt>ارسال</dt>
                 <dd>پس از ثبت آدرس</dd>
               </div>
-              {state.cart.promotion && BigInt(state.cart.promotion.itemDiscount.amount) > 0n && (
+              {promotion && BigInt(promotion.itemDiscount.amount) > 0n && (
                 <div className="flex justify-between gap-4 border-t border-white/10 pt-3 text-slate-300">
                   <dt>مبلغ کالاها پس از تخفیف</dt>
-                  <dd className="font-black text-white">{formatToman(state.cart.promotion.payable.amount)}</dd>
+                  <dd className="font-black text-white">{formatToman(promotion.payable.amount)}</dd>
                 </div>
               )}
             </dl>

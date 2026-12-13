@@ -1,10 +1,13 @@
 import type {
   CartMergeResponse,
+  CommerceEstimateInput,
+  CommerceEstimate,
   SalesSource,
   CartView,
   CheckoutAddress,
   CheckoutOrder,
   CheckoutPreviewResponse,
+  DeliveryGeography,
   CustomerOrderListResponse,
   OrderDetail,
   PaymentInitiation,
@@ -42,6 +45,8 @@ export interface CommerceApi {
   applyCoupon(code: string): Promise<CartView>
   removeCoupon(): Promise<CartView>
   getPublicPromotions(): Promise<PublicPromotion[]>
+  getCommerceEstimate?(input: CommerceEstimateInput, owner: CartOwner): Promise<CommerceEstimate>
+  getDeliveryGeography?(): Promise<DeliveryGeography>
   previewCheckout(address: CheckoutAddress): Promise<CheckoutPreview>
   createCheckout(
     address: CheckoutAddress,

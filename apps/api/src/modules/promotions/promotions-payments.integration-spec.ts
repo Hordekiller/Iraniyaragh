@@ -376,7 +376,7 @@ describe.sequential('Promotions x payment, cancellation and refund lifecycle', (
     }
   });
 
-  it('E: order, payment and issued invoice totals reconcile; an unrepresentable free-shipping invoice fails closed', async () => {
+  it('E: payment and issued invoices reconcile when the shipping discount exceeds the goods subtotal', async () => {
     const previous = await policies.current();
     await policies.update(ids.staff, 'req', { expectedVersion: previous?.version ?? null, sellerName: 'Isolated seller', sellerAddress: 'Isolated seller address', sellerContact: 'Public test contact',
       taxTreatment: 'INCLUSIVE', taxRateBps: 1000, exemptionReason: null, discountCapBps: 10000, shippingTaxable: false, isActive: true, reason: 'Isolated accepted test policy' }, key());
@@ -402,16 +402,22 @@ describe.sequential('Promotions x payment, cancellation and refund lifecycle', (
       await verify(authority);
     }
     {
-      // Documented limitation: the immutable invoice evidence requires document discount == order discount and
-      // cannot express a free-shipping discount larger than the goods. Fail closed with a deterministic 4xx.
       const { order } = cases[1]!;
       const row = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
       expect(row.discount).toBe(50000n);
+      expect(row.discount).toBeGreaterThan(row.subtotal);
       expect(row.subtotal - row.discount + row.shipping).toBe(row.grandTotal);
-      const failure = await drafts.fromOrder(ids.staff, 'req', order.id, { expectedOrderVersion: row.version, note: null }, key()).then(() => null, (e) => e);
-      expect(failure?.getStatus?.()).toBeGreaterThanOrEqual(400);
-      expect(failure?.getStatus?.()).toBeLessThan(500);
-      expect(await prisma.invoiceDocument.count({ where: { orderId: order.id } })).toBe(0);
+      const authority = await pay(1, order.id);
+      expect((await prisma.payment.findFirstOrThrow({ where: { orderId: order.id } })).amount).toBe(row.grandTotal);
+      const created = await drafts.fromOrder(ids.staff, 'req', order.id, { expectedOrderVersion: row.version, note: null }, key());
+      expect(created.draft.sourceTermsMatch).toBe(true);
+      const issued = await invoices.issue(ids.staff, 'req', created.draft.id, { expectedVersion: created.draft.version, expectedOrderVersion: row.version }, key());
+      expect(issued.document.shipping.amount.amount).toBe(row.shipping.toString());
+      expect(issued.document.shipping.discount?.amount).toBe(row.discount.toString());
+      expect(issued.document.quote.discount.amount).toBe('0');
+      expect(issued.document.quote.shipping.amount).toBe('0');
+      expect(issued.document.quote.total.amount).toBe(row.grandTotal.toString());
+      await verify(authority);
     }
   });
 

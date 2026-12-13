@@ -3,7 +3,7 @@
  * percentages round half-up exactly once per promotion. No I/O: eligibility that
  * needs the database (dates, usage, customer) is resolved by the caller.
  */
-import type { PromotionBundleComponent, PromotionKind, PromotionQuantityTier } from '@iranyaragh/contracts';
+import type { DeliveryDestination, ShippingGeographyRule, PromotionBundleComponent, PromotionKind, PromotionQuantityTier, PromotionSimulationRejection } from '@iranyaragh/contracts';
 
 export type EngineKind = PromotionKind;
 export type EngineTarget = { type: 'PRODUCT' | 'VARIANT' | 'CATEGORY' | 'BRAND'; targetId: string; exclude: boolean };
@@ -32,7 +32,11 @@ export type EnginePromotion = {
   priority: number;
   targets: EngineTarget[];
   quantityTiers?: PromotionQuantityTier[];
+  tradeOnly?: boolean;
   bundleComponents?: PromotionBundleComponent[];
+  shippingMinimumQuantity?: number | null;
+  shippingMethodCode?: string | null;
+  shippingGeography?: ShippingGeographyRule | null;
 };
 
 export type LineAllocation = { variantId: string; amount: bigint };
@@ -41,6 +45,7 @@ export type AppliedPromotion = {
   couponId: string | null;
   name: string;
   kind: EngineKind;
+  tradeOnly?: true;
   itemDiscount: bigint;
   shippingDiscount: bigint;
   allocations: LineAllocation[];
@@ -51,8 +56,6 @@ export type EngineResult = {
   shippingDiscount: bigint;
   totalDiscount: bigint;
 };
-
-export type RejectionReason = 'MIN_ORDER' | 'MAX_ORDER' | 'NOT_APPLICABLE';
 
 export function lineEligible(line: EngineLine, targets: EngineTarget[]): boolean {
   const matches = (t: EngineTarget) =>
@@ -135,6 +138,7 @@ function applyOne(
   let ship = 0n;
   const eligibleTotal = eligible.reduce((s, i) => s + state.remaining[i]!, 0n);
   if (promo.kind === 'FREE_SHIPPING') {
+    if (promo.shippingMinimumQuantity && eligible.reduce((count, i) => count + lines[i]!.quantity, 0) < promo.shippingMinimumQuantity) return null;
     ship = state.shipping;
     if (promo.maxDiscount !== null) ship = min(ship, promo.maxDiscount);
   } else if (promo.kind === 'FIXED_BUNDLE_PRICE') {
@@ -174,6 +178,7 @@ function applyOne(
     couponId: promo.couponId,
     name: promo.name,
     kind: promo.kind,
+    ...(promo.tradeOnly ? { tradeOnly: true as const } : {}),
     itemDiscount: item,
     shippingDiscount: ship,
     allocations: lines.flatMap((l, i) => (alloc[i]! > 0n ? [{ variantId: l.variantId, amount: alloc[i]! }] : [])),
@@ -182,14 +187,40 @@ function applyOne(
 
 const sum = (a: AppliedPromotion[]) => a.reduce((s, p) => s + p.itemDiscount + p.shippingDiscount, 0n);
 
+export function matchesShippingGeography(rule: ShippingGeographyRule | null | undefined, destination?: DeliveryDestination) {
+  if (!rule) return true;
+  if (!destination || destination.version !== rule.version ||
+    rule.excludeProvinceIds.includes(destination.provinceId) || rule.excludeCityIds.includes(destination.cityId)) return false;
+  return (!rule.includeProvinceIds.length && !rule.includeCityIds.length) ||
+    rule.includeProvinceIds.includes(destination.provinceId) || rule.includeCityIds.includes(destination.cityId);
+}
+
+export function explainPromotionRejection(
+  candidate: EnginePromotion,
+  input: Parameters<typeof evaluatePromotions>[0],
+  subtotal: bigint,
+): PromotionSimulationRejection {
+  if (candidate.shippingMethodCode && candidate.shippingMethodCode !== input.shippingMethodCode) return 'SHIPPING_METHOD';
+  if (!matchesShippingGeography(candidate.shippingGeography, input.destination)) return 'DESTINATION';
+  if (candidate.minOrder !== null && subtotal < candidate.minOrder) return 'MIN_ORDER';
+  if (candidate.maxOrder !== null && subtotal > candidate.maxOrder) return 'MAX_ORDER';
+  const eligible = input.lines.filter(line => lineEligible(line, candidate.targets));
+  if (eligible.length && candidate.shippingMinimumQuantity &&
+    eligible.reduce((count, line) => count + line.quantity, 0) < candidate.shippingMinimumQuantity) return 'SHIPPING_QUANTITY';
+  return applyOne(candidate, input.lines, { remaining: input.lines.map(gross), shipping: input.shipping }, subtotal)
+    ? 'COMBINATION' : 'NOT_APPLICABLE';
+}
+
 export function evaluatePromotions(input: {
   lines: EngineLine[];
   shipping: bigint;
+  shippingMethodCode?: string;
+  destination?: DeliveryDestination;
   candidates: EnginePromotion[];
 }): EngineResult {
   const { lines } = input;
   const orderValue = lines.reduce((s, l) => s + gross(l), 0n);
-  const order = [...input.candidates].sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : 1));
+  const order = input.candidates.filter(p => (!p.shippingMethodCode || p.shippingMethodCode === input.shippingMethodCode) && matchesShippingGeography(p.shippingGeography, input.destination)).sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : 1));
   const fresh = (): State => ({ remaining: lines.map(gross), shipping: input.shipping });
 
   const stackState = fresh();

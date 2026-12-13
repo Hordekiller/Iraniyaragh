@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Inject, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiHeader, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
   CouponGenerateRequest,
@@ -9,12 +9,16 @@ import type {
   PromotionRedemptionListResponse,
   PromotionReportResponse,
   PromotionResponse,
+  PromotionSimulationInput,
+  PromotionSimulationResponse,
+  PromotionShippingMethodsResponse,
 } from '@iranyaragh/contracts';
 import { normalizeIdempotencyKey } from '../../common/idempotency-key';
 import { getRequestId } from '../../common/request-context';
 import { CurrentPrincipal, RequireAuthentication, RequireFreshAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { PromotionAdminService } from './promotion-admin.service';
+import { promotionSimulationInputSchema, promotionSimulationResponseSchema } from './promotion-simulation.openapi';
 import { promotionInputSchema } from './promotion-input.openapi';
 
 const page = (offset?: string, limit?: string) => ({
@@ -65,12 +69,38 @@ export class PromotionAdminController {
     return { data: await this.promotions.listCoupons(id, p.offset, p.limit) };
   }
 
+  @Get('shipping-method-options')
+  @RequirePermission('promotions.read')
+  @ApiOperation({ summary: 'List configured shipping methods for promotion rules' })
+  @ApiOkResponse({ schema: {
+    type: 'object', required: ['data'], properties: {
+      data: { type: 'object', required: ['items'], properties: {
+        items: { type: 'array', items: { type: 'object', required: ['code', 'title', 'isActive'],
+          properties: { code: { type: 'string' }, title: { type: 'string' }, isActive: { type: 'boolean' } } } },
+      } },
+    },
+  } })
+  async shippingMethodOptions(): Promise<PromotionShippingMethodsResponse> {
+    return { data: { items: await this.promotions.shippingMethodOptions() } };
+  }
+
   @Get(':id')
   @RequirePermission('promotions.read')
   @ApiOperation({ summary: 'Read one promotion' })
   @ApiOkResponse({ description: 'Promotion.' })
   async get(@Param('id') id: string): Promise<PromotionResponse> {
     return { data: { promotion: await this.promotions.get(id) } };
+  }
+
+  @Post('simulate')
+  @HttpCode(200)
+  @RequirePermission('promotions.manage')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiBody({ schema: promotionSimulationInputSchema })
+  @ApiOkResponse({ schema: promotionSimulationResponseSchema })
+  @ApiOperation({ summary: 'Simulate commerce pricing without reserving inventory or using a promotion' })
+  async simulate(@Body() body: PromotionSimulationInput): Promise<PromotionSimulationResponse> {
+    return { data: await this.promotions.simulate(body) };
   }
 
   @Post()

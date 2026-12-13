@@ -1,10 +1,13 @@
 import type {
   OrderCancelResponse,
+  CommerceEstimateInput,
+  CommerceEstimate,
   SalesSource,
   CartMergeResponse,
   CartResponse,
   CheckoutAddress,
   CheckoutPreviewResponse,
+  DeliveryGeography,
   CheckoutResponse,
   CustomerOrderDetailResponse,
   CustomerOrderListResponse,
@@ -37,6 +40,20 @@ export class CommerceHttpClient implements CommerceApi {
     > | null = globalThis.document ?? null,
     private readonly publicRequest: PublicJsonRequest = jsonRequest,
   ) {}
+
+  async getCommerceEstimate(input: CommerceEstimateInput, owner: CartOwner): Promise<CommerceEstimate> {
+    const path = '/api/v1/commerce/estimate'
+    const options = { method: 'POST' as const, baseUrl: this.baseUrl, json: input }
+    if (owner === 'customer') {
+      const request = this.request.forCurrentPrincipal()
+      return (await request<CommerceEstimate>(`${path}/customer`, options)).data
+    }
+    return (await this.publicRequest<CommerceEstimate>(path, { ...options, credentials: 'omit' })).data
+  }
+
+  async getDeliveryGeography(): Promise<DeliveryGeography> {
+    return (await this.publicRequest<DeliveryGeography>('/api/v1/checkout/destinations', { baseUrl: this.baseUrl, credentials: 'omit' })).data
+  }
 
   async getCart(owner: CartOwner) {
     const response = await this.cartRequest<CartResponse['data']>(

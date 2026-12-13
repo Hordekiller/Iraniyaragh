@@ -15,8 +15,9 @@ export function campaignBadgeFor(
   const matches = promotions.filter((promo) =>
     promo.scope.all ? !promo.scope.exceptProductIds.includes(product.id) : promo.scope.productIds.includes(product.id),
   )
-  const live = matches.find((p) => !p.scheduled)
+  const live = matches.find((p) => !p.scheduled && p.kind !== 'TIERED_UNIT_PRICE')
   if (live) return { label: live.badgeText ?? live.name, scheduled: false }
+  if (matches.some(p => p.kind === 'TIERED_UNIT_PRICE' && !p.scheduled)) return { label: 'خرید تعدادی', scheduled: false }
   const upcoming = matches.find((p) => p.scheduled)
   return upcoming ? { label: `به‌زودی: ${upcoming.badgeText ?? upcoming.name}`, scheduled: true } : null
 }

@@ -19,6 +19,7 @@ import {
   KIND_LABELS, MODE_LABELS, REDEMPTION_LABELS, REDEMPTION_TONES, STATE_LABELS, STATE_TONES, formatIrr, percentLabel, toLatinDigits,
 } from '@/lib/promotions/promotion-labels';
 import { PromotionForm } from './PromotionForm';
+import { PromotionSimulator } from './PromotionSimulator';
 
 const PAGE = 20;
 
@@ -31,6 +32,7 @@ export function promotionErrorMessage(error: unknown): string {
       IDEMPOTENCY_CONFLICT: 'این درخواست با محتوای دیگری قبلاً ثبت شده است؛ فرم را دوباره باز کنید.',
       COUPON_CODE_TAKEN: 'این کد تخفیف قبلاً ثبت شده است.',
       LIMIT_BELOW_USAGE: 'سقف استفاده نمی‌تواند کمتر از تعداد استفادهٔ فعلی باشد.',
+      SHIPPING_UNAVAILABLE: 'روش حمل انتخاب‌شده غیرفعال است. پیش از فعال‌سازی کمپین، روش فعال دیگری انتخاب کنید.',
       INVALID_REQUEST: 'مقادیر واردشده معتبر نیست؛ فیلدها را بررسی کنید.',
       NOT_FOUND: 'مورد یافت نشد.',
     };
@@ -55,10 +57,12 @@ function PromotionsWorkspace({ canReport, canManage }: { canReport: boolean; can
         <Tab label="کمپین‌ها" />
         {canReport && <Tab label="سابقهٔ استفاده" />}
         {canReport && <Tab label="گزارش عملکرد" />}
+        {canManage && <Tab value={3} label="شبیه‌ساز خرید" />}
       </Tabs>
       {tab === 0 && <CampaignList canManage={canManage} />}
       {tab === 1 && canReport && <RedemptionHistory />}
       {tab === 2 && canReport && <PerformanceReport />}
+      {tab === 3 && canManage && <PromotionSimulator />}
     </Box>
   );
 }
@@ -73,6 +77,7 @@ function CampaignList({ canManage }: { canManage: boolean }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [editing, setEditing] = useState<PromotionAdmin | 'new' | null>(null);
+  const [draftSimulation, setDraftSimulation] = useState<PromotionInput | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [toggle, setToggle] = useState<PromotionAdmin | null>(null);
@@ -175,8 +180,13 @@ function CampaignList({ canManage }: { canManage: boolean }) {
       <Dialog open={editing !== null} onClose={() => !busy && setEditing(null)} fullWidth maxWidth="md" aria-labelledby="promotion-form-title">
         <DialogTitle id="promotion-form-title">{editing === 'new' ? 'کمپین جدید' : 'ویرایش کمپین'}</DialogTitle>
         <DialogContent>
-          {editing && <PromotionForm key={editing === 'new' ? 'new' : `${editing.id}:${editing.version}`} initial={editing === 'new' ? null : editing} busy={busy} error={formError} onSubmit={(i) => void submit(i)} onCancel={() => setEditing(null)} />}
+          {editing && <PromotionForm key={editing === 'new' ? 'new' : `${editing.id}:${editing.version}`} initial={editing === 'new' ? null : editing} busy={busy} error={formError} onSubmit={(i) => void submit(i)} onSimulate={setDraftSimulation} onCancel={() => setEditing(null)} />}
         </DialogContent>
+      </Dialog>
+      <Dialog open={draftSimulation !== null} onClose={() => setDraftSimulation(null)} fullWidth maxWidth="md"
+        aria-labelledby="promotion-simulation-title">
+        <DialogTitle id="promotion-simulation-title">شبیه‌سازی پیش‌نویس</DialogTitle>
+        <DialogContent>{draftSimulation && <PromotionSimulator draft={{ id: editing && editing !== 'new' ? editing.id : undefined, promotion: draftSimulation }} />}</DialogContent>
       </Dialog>
       <ConfirmationDialog
         open={toggle !== null} setOpen={(o) => { if (!o) setToggle(null); }} type={toggle?.isActive ? 'deactivate' : 'dangerous'}
