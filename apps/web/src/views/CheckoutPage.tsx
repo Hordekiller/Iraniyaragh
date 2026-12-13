@@ -3,7 +3,7 @@ import { readSalesSource } from '../lib/sales-source'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Check, MapPin, RefreshCw, ShieldCheck, Truck } from 'lucide-react'
-import type { CheckoutAddress, ShippingQuote } from '@iranyaragh/contracts'
+import type { CheckoutAddress, DeliveryGeography, ShippingQuote } from '@iranyaragh/contracts'
 import { useCart } from '../state/cart-context'
 import { useAuth } from '../state/auth-context'
 import type { CustomerAccount } from '@iranyaragh/contracts'
@@ -31,6 +31,7 @@ type FormState = {
   mobile: string
   province: string
   city: string
+  cityId?: string
   postalCode: string
   address: string
 }
@@ -65,6 +66,9 @@ function CheckoutContents() {
   const [error, setError] = useState<unknown | null>(null)
   const [savedAddresses, setSavedAddresses] = useState<CustomerAccount['addresses']>([])
   const [savedAddressesUnavailable, setSavedAddressesUnavailable] = useState(false)
+  const [geography, setGeography] = useState<DeliveryGeography | null>(null)
+  const [geographyFailed, setGeographyFailed] = useState(false)
+  const [geographyReload, setGeographyReload] = useState(0)
   const [addressReload, setAddressReload] = useState(0)
   const [addressesLoading, setAddressesLoading] = useState(true)
   const checkoutKey = useRef<{ key: string; salesSource?: SalesSource } | null>(null)
@@ -86,6 +90,19 @@ function CheckoutContents() {
     }).finally(() => { if (active) setAddressesLoading(false) })
     return () => { active = false }
   }, [auth.request, auth.state.phase, addressReload])
+
+  useEffect(() => {
+    if (auth.state.phase !== 'authenticated' || !api.getDeliveryGeography) return
+    const abort = new AbortController()
+    void api.getDeliveryGeography().then(result => {
+      if (!abort.signal.aborted) { setGeography(result); setGeographyFailed(false); setPreview(null); setSelectedQuoteId(''); checkoutKey.current = null }
+    }).catch(() => { if (!abort.signal.aborted) setGeographyFailed(true) })
+    return () => abort.abort()
+  }, [api, auth.state.phase, geographyReload])
+
+  const matchingProvince = geography?.provinces.find(item =>
+    item.code === IRAN_PROVINCE_CODES[form.province as keyof typeof IRAN_PROVINCE_CODES])
+  const matchingCity = matchingProvince?.cities.find(item => item.id === form.cityId)
 
   const lines = preview?.cart.lines ?? state.cart.lines
   const quote =
@@ -168,7 +185,7 @@ function CheckoutContents() {
     )
 
   function setField<K extends keyof FormState>(key: K, value: string) {
-    setForm((current) => ({ ...current, [key]: value }))
+    setForm((current) => ({ ...current, [key]: value, ...(key === 'province' ? { city: '', cityId: undefined } : {}) }))
     setErrors((current) => ({ ...current, [key]: undefined }))
     setPreview(null)
     setSelectedQuoteId('')
@@ -179,7 +196,10 @@ function CheckoutContents() {
     const province = form.province as keyof typeof IRAN_PROVINCE_CODES
     return {
       provinceCode: IRAN_PROVINCE_CODES[province],
-      city: form.city.trim(),
+      city: matchingCity?.name ?? form.city.trim(),
+      ...(geography && matchingProvince && matchingCity ? {
+        destination: { version: geography.version, provinceId: matchingProvince.id, cityId: matchingCity.id },
+      } : {}),
       address: form.address.trim(),
       postalCode: normalizeIranPostalCode(form.postalCode),
       recipient: form.recipient.trim(),
@@ -208,7 +228,8 @@ function CheckoutContents() {
   async function handlePreview(event: React.FormEvent) {
     event.preventDefault()
     if (submitting.current || busy || unconfirmed) return
-    const next = validate(form)
+    const next = validate(matchingCity ? { ...form, city: matchingCity.name } : form)
+    if (matchingProvince && !matchingCity) next.city = 'شهر مقصد را از فهرست تأیید کنید.'
     setErrors(next)
     if (Object.values(next).some(Boolean)) return
     setBusy('preview')
@@ -220,6 +241,10 @@ function CheckoutContents() {
       setSelectedQuoteId(result.shipping[0]?.quoteId ?? '')
       checkoutKey.current = null
     } catch (cause) {
+      if (cause instanceof AuthApiError && cause.code === 'SHIPPING_QUOTE_CHANGED' && form.cityId) {
+        setForm(current => ({ ...current, cityId: undefined }))
+        setGeographyReload(value => value + 1)
+      }
       setError(cause)
     } finally {
       setBusy(null)
@@ -371,7 +396,12 @@ function CheckoutContents() {
                 </select>
               </Field>
               <Field id="city" label="شهر" error={errors.city}>
-                <input
+                {matchingProvince ? <select id="city" required className={inputClass} aria-invalid={Boolean(errors.city)}
+                  aria-describedby={errors.city ? 'city-error' : 'checkout-city-help'}
+                  value={form.cityId ?? ''} onChange={(event) => setField('cityId', event.target.value)}>
+                  <option value="">تأیید شهر مقصد</option>
+                  {matchingProvince.cities.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}
+                </select> : (                <input
                   id="city"
                   required
                   aria-required="true"
@@ -381,7 +411,12 @@ function CheckoutContents() {
                   className={inputClass}
                   aria-invalid={Boolean(errors.city)}
                   aria-describedby={errors.city ? 'city-error' : undefined}
-                />
+                />)}
+                {matchingProvince && !form.cityId && <p id="checkout-city-help" className="mt-1 text-xs text-slate-600">
+                  {form.city ? `شهر نشانی ذخیره‌شده «${form.city}» است. شهر مقصد را از فهرست تأیید کنید.` : 'شهر را برای بررسی شرایط ارسال انتخاب کنید.'}
+                </p>}
+                {geographyFailed && <button type="button" className="mt-1 min-h-11 text-sm text-orange-900 underline"
+                  onClick={() => setGeographyReload(retry => retry + 1)}>تلاش دوباره برای دریافت فهرست شهرها</button>}
               </Field>
               <Field id="postalCode" label="کد پستی" error={errors.postalCode}>
                 <input

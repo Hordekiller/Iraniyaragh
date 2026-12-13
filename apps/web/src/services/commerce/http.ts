@@ -5,6 +5,7 @@ import type {
   CartResponse,
   CheckoutAddress,
   CheckoutPreviewResponse,
+  DeliveryGeography,
   CheckoutResponse,
   CustomerOrderDetailResponse,
   CustomerOrderListResponse,
@@ -37,6 +38,10 @@ export class CommerceHttpClient implements CommerceApi {
     > | null = globalThis.document ?? null,
     private readonly publicRequest: PublicJsonRequest = jsonRequest,
   ) {}
+
+  async getDeliveryGeography(): Promise<DeliveryGeography> {
+    return (await this.publicRequest<DeliveryGeography>('/api/v1/checkout/destinations', { baseUrl: this.baseUrl, credentials: 'omit' })).data
+  }
 
   async getCart(owner: CartOwner) {
     const response = await this.cartRequest<CartResponse['data']>(

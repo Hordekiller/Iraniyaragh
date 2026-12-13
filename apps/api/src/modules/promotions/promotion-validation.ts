@@ -5,6 +5,8 @@ import { MAX_CART_LINES, MAX_CART_QUANTITY } from '../orders/cart.constants';
 
 const MAX_SHIPPING_PROMOTION_QUANTITY = MAX_CART_LINES * MAX_CART_QUANTITY;
 
+import { DELIVERY_DESTINATION_ID } from '../orders/checkout-address';
+
 const MONEY = /^(0|[1-9][0-9]{0,17})$/u;
 const MAX_LINE_QUANTITY = 999_999;
 const MAX_CONDITIONS = 12;
@@ -13,6 +15,7 @@ const invalid = (message: string) => new BadRequestException({ code: 'INVALID_RE
 
 export type ValidPromotion = {
   tradeOnly: boolean;
+  shippingGeography: NonNullable<PromotionInput['shippingGeography']> | null;
   shippingMinimumQuantity: number | null;
   shippingMethodCode: string | null;
   quantityTiers: PromotionQuantityTier[];
@@ -105,12 +108,21 @@ export function validatePromotionInput(input: PromotionInput): ValidPromotion {
   const amount = money(input.amount, 'amount');
   if (kind === 'PERCENTAGE' && percentBp === null) throw invalid('percentBp is required for percentage promotions.');
   if ((kind === 'FIXED_CART' || kind === 'FIXED_ITEM' || kind === 'FIXED_BUNDLE_PRICE') && amount === null) throw invalid('amount is required for fixed promotions.');
+  const geography = input.shippingGeography ?? null;
+  if (geography !== null) {
+    if (typeof geography !== 'object' || !Number.isSafeInteger(geography.version) || geography.version < 1) throw invalid('Invalid destination reference version.');
+    const lists = [geography.includeProvinceIds, geography.includeCityIds, geography.excludeProvinceIds, geography.excludeCityIds];
+    if (lists.some(list => !Array.isArray(list) || list.length > 200 || new Set(list).size !== list.length ||
+      list.some(id => typeof id !== 'string' || !DELIVERY_DESTINATION_ID.test(id))) || lists.every(list => list.length === 0)) {
+      throw invalid('Invalid or empty geographic conditions.');
+    }
+  }
   const shippingMinimumQuantity = int(input.shippingMinimumQuantity, 'shippingMinimumQuantity', 1, MAX_SHIPPING_PROMOTION_QUANTITY);
   const shippingMethodCode = input.shippingMethodCode ?? null;
   if (shippingMethodCode !== null && (typeof shippingMethodCode !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/u.test(shippingMethodCode))) {
     throw invalid('A valid shipping method code is required.');
   }
-  if (kind !== 'FREE_SHIPPING' && (shippingMinimumQuantity !== null || shippingMethodCode !== null)) {
+  if (kind !== 'FREE_SHIPPING' && (shippingMinimumQuantity !== null || shippingMethodCode !== null || geography !== null)) {
     throw invalid('Shipping conditions only apply to free-shipping promotions.');
   }
   const startsAt = date(input.startsAt, 'startsAt');
@@ -152,6 +164,10 @@ export function validatePromotionInput(input: PromotionInput): ValidPromotion {
     quantityTiers: kind === 'TIERED_UNIT_PRICE' ? quantityTiers(input.quantityTiers) : [],
     bundleComponents: kind === 'FIXED_BUNDLE_PRICE' ? bundleComponents(input.bundleComponents) : [],
     shippingMinimumQuantity, shippingMethodCode,
+    shippingGeography: geography ? {
+      version: geography.version, includeProvinceIds: geography.includeProvinceIds, includeCityIds: geography.includeCityIds,
+      excludeProvinceIds: geography.excludeProvinceIds, excludeCityIds: geography.excludeCityIds,
+    } : null,
     maxDiscount: money(input.maxDiscount, 'maxDiscount'),
     minOrder,
     maxOrder,

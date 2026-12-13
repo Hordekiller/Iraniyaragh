@@ -26695,6 +26695,28 @@
                       "mobile"
                     ],
                     "properties": {
+                      "destination": {
+                        "type": "object",
+                        "required": [
+                          "version",
+                          "provinceId",
+                          "cityId"
+                        ],
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "provinceId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                          },
+                          "cityId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                          }
+                        }
+                      },
                       "provinceCode": {
                         "type": "string",
                         "maxLength": 32
@@ -27439,6 +27461,28 @@
                       "mobile"
                     ],
                     "properties": {
+                      "destination": {
+                        "type": "object",
+                        "required": [
+                          "version",
+                          "provinceId",
+                          "cityId"
+                        ],
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "provinceId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                          },
+                          "cityId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                          }
+                        }
+                      },
                       "provinceCode": {
                         "type": "string",
                         "maxLength": 32
@@ -27690,6 +27734,28 @@
                                 "mobile"
                               ],
                               "properties": {
+                                "destination": {
+                                  "type": "object",
+                                  "required": [
+                                    "version",
+                                    "provinceId",
+                                    "cityId"
+                                  ],
+                                  "properties": {
+                                    "version": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "provinceId": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                                    },
+                                    "cityId": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                                    }
+                                  }
+                                },
                                 "provinceCode": {
                                   "type": "string",
                                   "maxLength": 32
@@ -28615,6 +28681,372 @@
         ]
       }
     },
+    "/checkout/destinations": {
+      "get": {
+        "operationId": "DeliveryGeographyController_current",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "version",
+                        "provinces"
+                      ],
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "provinces": {
+                          "type": "array",
+                          "maxItems": 64,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "code",
+                              "cities"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "code": {
+                                "type": "string",
+                                "pattern": "^[A-Z0-9_-]{1,32}$"
+                              },
+                              "cities": {
+                                "type": "array",
+                                "maxItems": 1000,
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "name"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "delivery-geography"
+        ]
+      }
+    },
+    "/checkout/destinations/admin": {
+      "get": {
+        "operationId": "DeliveryGeographyController_readAdmin",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "version",
+                        "provinces",
+                        "sourceUrl"
+                      ],
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "provinces": {
+                          "type": "array",
+                          "maxItems": 64,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "code",
+                              "cities"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "code": {
+                                "type": "string",
+                                "pattern": "^[A-Z0-9_-]{1,32}$"
+                              },
+                              "cities": {
+                                "type": "array",
+                                "maxItems": 1000,
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "name"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "sourceUrl": {
+                          "type": "string",
+                          "format": "uri",
+                          "maxLength": 500,
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "delivery-geography"
+        ]
+      },
+      "put": {
+        "operationId": "DeliveryGeographyController_publish",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion",
+                  "sourceUrl",
+                  "provinces"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "sourceUrl": {
+                    "type": "string",
+                    "format": "uri",
+                    "maxLength": 500
+                  },
+                  "provinces": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "code",
+                        "cities"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "code": {
+                          "type": "string",
+                          "pattern": "^[A-Z0-9_-]{1,32}$"
+                        },
+                        "cities": {
+                          "type": "array",
+                          "maxItems": 1000,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 100
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "version",
+                        "provinces",
+                        "sourceUrl"
+                      ],
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "provinces": {
+                          "type": "array",
+                          "maxItems": 64,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "code",
+                              "cities"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "code": {
+                                "type": "string",
+                                "pattern": "^[A-Z0-9_-]{1,32}$"
+                              },
+                              "cities": {
+                                "type": "array",
+                                "maxItems": 1000,
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "name"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "sourceUrl": {
+                          "type": "string",
+                          "format": "uri",
+                          "maxLength": 500,
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "delivery-geography"
+        ]
+      }
+    },
     "/promotions/admin": {
       "get": {
         "operationId": "PromotionAdminController_list",
@@ -28739,6 +29171,59 @@
                     "type": "integer",
                     "minimum": 1,
                     "nullable": true
+                  },
+                  "shippingGeography": {
+                    "type": "object",
+                    "nullable": true,
+                    "required": [
+                      "version",
+                      "includeProvinceIds",
+                      "includeCityIds",
+                      "excludeProvinceIds",
+                      "excludeCityIds"
+                    ],
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "includeProvinceIds": {
+                        "type": "array",
+                        "maxItems": 200,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                        }
+                      },
+                      "includeCityIds": {
+                        "type": "array",
+                        "maxItems": 200,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                        }
+                      },
+                      "excludeProvinceIds": {
+                        "type": "array",
+                        "maxItems": 200,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                        }
+                      },
+                      "excludeCityIds": {
+                        "type": "array",
+                        "maxItems": 200,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                        }
+                      }
+                    }
                   },
                   "shippingMinimumQuantity": {
                     "type": "integer",
@@ -29122,6 +29607,59 @@
                         "type": "integer",
                         "minimum": 1,
                         "nullable": true
+                      },
+                      "shippingGeography": {
+                        "type": "object",
+                        "nullable": true,
+                        "required": [
+                          "version",
+                          "includeProvinceIds",
+                          "includeCityIds",
+                          "excludeProvinceIds",
+                          "excludeCityIds"
+                        ],
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "includeProvinceIds": {
+                            "type": "array",
+                            "maxItems": 200,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                            }
+                          },
+                          "includeCityIds": {
+                            "type": "array",
+                            "maxItems": 200,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                            }
+                          },
+                          "excludeProvinceIds": {
+                            "type": "array",
+                            "maxItems": 200,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                            }
+                          },
+                          "excludeCityIds": {
+                            "type": "array",
+                            "maxItems": 200,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                            }
+                          }
+                        }
                       },
                       "shippingMinimumQuantity": {
                         "type": "integer",

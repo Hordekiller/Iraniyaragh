@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import type { CartPromotionView, CouponErrorCode, PromotionBundleComponent, PromotionQuantityTier } from '@iranyaragh/contracts';
+import type { DeliveryDestination, ShippingGeographyRule, CartPromotionView, CouponErrorCode, PromotionBundleComponent, PromotionQuantityTier } from '@iranyaragh/contracts';
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
 import {
@@ -61,6 +61,7 @@ const toEngine = (p: PromotionRow, couponId: string | null): EnginePromotion => 
   maxOrder: p.maxOrder,
   shippingMinimumQuantity: p.shippingMinimumQuantity,
   shippingMethodCode: p.shippingMethodCode,
+  shippingGeography: p.shippingGeography as ShippingGeographyRule | null,
   stackable: p.stackable,
   priority: p.priority,
   quantityTiers: p.quantityTiers as PromotionQuantityTier[],
@@ -78,6 +79,7 @@ export class PromotionsService {
       lines: PricingLine[];
       shipping: bigint;
       shippingMethodCode?: string;
+      destination?: DeliveryDestination;
       couponCode: string | null;
       now: Date;
       /** False in the cart, where the shipping method (and its discount) is not chosen yet. */
@@ -175,7 +177,8 @@ export class PromotionsService {
           lines,
           shipping: probeShipping,
           shippingMethodCode: mayDefer ? p.shippingMethodCode ?? undefined : input.shippingMethodCode,
-          candidates: [candidate],
+          destination: input.destination,
+          candidates: [mayDefer ? { ...candidate, shippingGeography: null } : candidate],
         });
         if (probe.totalDiscount === 0n) throw new CouponRejection('COUPON_NOT_APPLICABLE');
         deferredCoupon = mayDefer;
@@ -186,7 +189,7 @@ export class PromotionsService {
       }
     }
 
-    const result = evaluatePromotions({ lines, shipping: input.shipping, shippingMethodCode: input.shippingMethodCode, candidates });
+    const result = evaluatePromotions({ lines, shipping: input.shipping, shippingMethodCode: input.shippingMethodCode, destination: input.destination, candidates });
     // A valid coupon that loses to a better exclusive promotion is not applied.
     if (couponCode && !couponError && !deferredCoupon && !result.applied.some((a) => a.couponId)) {
       couponError = { code: 'COUPON_NOT_APPLICABLE', message: COUPON_MESSAGES.COUPON_NOT_APPLICABLE };
@@ -254,6 +257,7 @@ export class PromotionsService {
             tradeOnly: promotion.tradeOnly,
             shippingMinimumQuantity: promotion.shippingMinimumQuantity,
             shippingMethodCode: promotion.shippingMethodCode,
+            shippingGeography: promotion.shippingGeography,
             quantityTiers: promotion.quantityTiers,
             bundleComponents: promotion.bundleComponents,
             promotionVersion: promotion.version,

@@ -21,6 +21,11 @@ const address: SchemaObject = {
     "mobile",
   ],
   properties: {
+    destination: { type: "object", required: ["version", "provinceId", "cityId"], properties: {
+      version: { type: "integer", minimum: 1 },
+      provinceId: { type: "string", pattern: "^[A-Za-z0-9_-]{1,40}$" },
+      cityId: { type: "string", pattern: "^[A-Za-z0-9_-]{1,40}$" },
+    } },
     provinceCode: { type: "string", maxLength: 32 },
     city: { type: "string", maxLength: 100 },
     address: { type: "string", maxLength: 500 },

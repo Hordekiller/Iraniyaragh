@@ -3000,6 +3000,7 @@ model Promotion {
   maxDiscount       BigInt?
   minOrder          BigInt?
   shippingMinimumQuantity Int?
+  shippingGeography Json?
   shippingMethodCode String?              @db.VarChar(64)
   maxOrder          BigInt?
   startsAt          DateTime?
@@ -3508,4 +3509,12 @@ model SalesChannelSetting {
   merchantReference String? @db.VarChar(120)
   trackingEnabled  Boolean @default(false)
   sampleProductIds String[] @default([])
+}
+
+/// Reviewed snapshots of the delivery destination reference. No locations are seeded.
+model DeliveryGeographyRevision {
+  version   Int      @id
+  sourceUrl String   @db.VarChar(500)
+  provinces Json
+  createdAt DateTime @default(now())
 }

@@ -30,7 +30,7 @@ const errorMessage = (cause: unknown) => {
   }
   return 'نتیجهٔ عملیات تأیید نشد؛ اتصال را بررسی و وضعیت سرور را بازخوانی کنید.';
 };
-const emptyAddress: CheckoutAddress = { provinceCode: '', city: '', address: '', postalCode: '', recipient: '', mobile: '' };
+const emptyAddress: Omit<CheckoutAddress, 'destination'> = { provinceCode: '', city: '', address: '', postalCode: '', recipient: '', mobile: '' };
 const canonical = (raw: string) => raw.trim().replace(/[۰-۹]/gu, d => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/gu, d => String(d.charCodeAt(0) - 1632));
 function irr(raw: string) { const value = canonical(raw); return /^(0|[1-9][0-9]{0,18})$/u.test(value) && BigInt(value) <= 9223372036854775807n ? value : null; }
 const quoteLabels = { CURRENT: 'قیمت‌گذاری ثبت‌شده', POLICY_REQUIRED: 'سیاست مالی فعال لازم است', POLICY_CHANGED: 'سیاست مالی تغییر کرده', PRICE_EXPIRED: 'قیمت‌گذاری منقضی شده', SOURCE_CHANGED: 'سفارش مبنا تغییر کرده' };
@@ -110,7 +110,7 @@ function DraftWorkspace({ id, manage }: { id?: string; manage: boolean }) {
     event.preventDefault(); if (needsReview || serverChanged) return;
     const globalDiscount = irr(fields.globalDiscount); const lines = fields.lines.map(item => ({ variantId: item.variant?.id ?? '', quantity: Number(canonical(item.quantity)), discount: irr(item.discount) }));
     if (!fields.customer || !fields.shippingMethodCode || globalDiscount === null || lines.some(item => !item.variantId || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 1000 || item.discount === null) ||
-      new Set(lines.map(item => item.variantId)).size !== lines.length || Object.values(fields.address).some(value => !value.trim())) {
+      new Set(lines.map(item => item.variantId)).size !== lines.length || (Object.keys(emptyAddress) as (keyof typeof emptyAddress)[]).some(field => !fields.address[field].trim())) {
       setError(new ApiClientError({ code: 'VALIDATION_ERROR', message: '', requestId: '', statusCode: 400 })); return;
     }
     const body = { address: fields.address, lines: lines.map(item => ({ ...item, discount: item.discount! })), globalDiscount, shippingMethodCode: fields.shippingMethodCode, note: fields.note.trim() || null };
@@ -151,7 +151,7 @@ function DraftWorkspace({ id, manage }: { id?: string; manage: boolean }) {
         <TextField label={`تخفیف قلم ${index + 1} (ریال)`} required value={item.discount} disabled={locked} onChange={event => patch('lines', fields.lines.map((row, i) => i === index ? { ...row, discount: event.target.value } : row))} />
         <Button disabled={locked || fields.lines.length <= 1} onClick={() => patch('lines', fields.lines.filter((_, i) => i !== index))}>حذف قلم {index + 1}</Button></Stack>)}
       <Button disabled={locked || fields.lines.length >= 50 || draft?.source === 'ORDER'} onClick={() => patch('lines', [...fields.lines, line()])}>افزودن قلم</Button>
-      {(Object.keys(addressLabels) as (keyof CheckoutAddress)[]).map(key => <TextField key={key} label={addressLabels[key]} required value={fields.address[key]} disabled={locked}
+      {(Object.keys(addressLabels) as (keyof typeof addressLabels)[]).map(key => <TextField key={key} label={addressLabels[key]} required value={fields.address[key]} disabled={locked}
         onChange={event => patch('address', { ...fields.address, [key]: event.target.value })} />)}
       <TextField select label="روش تحویل" required value={fields.shippingMethodCode} disabled={locked} onChange={event => patch('shippingMethodCode', event.target.value)}>
         <MenuItem value="">انتخاب روش</MenuItem>{draft && !shipping.some(item => item.id === draft.shipping.code) && <MenuItem value={draft.shipping.code}>{draft.shipping.title} (ثبت‌شده)</MenuItem>}

@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import type { CheckoutAddress } from '@iranyaragh/contracts';
 import { normalizeIranianMobile } from '../auth/mobile';
 
+export const DELIVERY_DESTINATION_ID = /^[A-Za-z0-9_-]{1,40}$/u;
+
 const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 const ARABIC_INDIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
@@ -66,7 +68,14 @@ export function normalizeCheckoutAddress(
     });
   }
 
-  return { provinceCode, city, address, postalCode, recipient, mobile };
+  const selected = input.destination;
+  if (selected !== undefined && (!selected || !Number.isSafeInteger(selected.version) || selected.version < 1 ||
+    typeof selected.provinceId !== 'string' || !DELIVERY_DESTINATION_ID.test(selected.provinceId) ||
+    typeof selected.cityId !== 'string' || !DELIVERY_DESTINATION_ID.test(selected.cityId))) {
+    throw new UnprocessableEntityException({ code: 'INVALID_REQUEST', message: 'Delivery destination is invalid.' });
+  }
+  const confirmed = selected ? { destination: { version: selected.version, provinceId: selected.provinceId, cityId: selected.cityId } } : {};
+  return { provinceCode, city, address, postalCode, recipient, mobile, ...confirmed };
 }
 
 export function checkoutAddressHash(address: CheckoutAddress): string {
@@ -79,6 +88,7 @@ export function checkoutAddressHash(address: CheckoutAddress): string {
         address.postalCode,
         address.recipient,
         address.mobile,
+        ...(address.destination ? [address.destination.version, address.destination.provinceId, address.destination.cityId] : []),
       ]),
     )
     .digest('hex');

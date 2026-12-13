@@ -53,6 +53,8 @@ export type CartMergeResponse = ApiSuccess<{
 }>;
 
 export type CheckoutAddress = {
+  /** Explicit confirmation against a published delivery reference. */
+  destination?: { version: number; provinceId: string; cityId: string };
   provinceCode: string;
   city: string;
   address: string;

@@ -1,5 +1,6 @@
 import type { ApiSuccess } from './api';
 import type { Money } from './index';
+import type { ShippingGeographyRule } from './delivery-geography';
 
 export type PromotionKind = 'PERCENTAGE' | 'FIXED_CART' | 'FIXED_ITEM' | 'FREE_SHIPPING' | 'TIERED_UNIT_PRICE' | 'FIXED_BUNDLE_PRICE';
 export type PromotionMode = 'COUPON' | 'AUTOMATIC';
@@ -49,6 +50,7 @@ export type PromotionShippingMethodOption = { code: string; title: string; isAct
 export type PromotionShippingMethodsResponse = ApiSuccess<{ items: PromotionShippingMethodOption[] }>;
 
 export type PromotionInput = {
+  shippingGeography?: ShippingGeographyRule | null;
   /** Minimum combined units across matching, non-excluded cart lines. */
   shippingMinimumQuantity?: number | null;
   /** Exact configured checkout delivery method. Null covers every available method. */

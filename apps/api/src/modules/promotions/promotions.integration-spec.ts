@@ -415,6 +415,45 @@ describe.sequential('Promotions database integration', () => {
     } }]);
   });
 
+  it('matches exact destination IDs, applies exclusions, and rejects a stale destination quote', async () => {
+    const provinces = [
+      { id: 'test-province', name: 'Test Province', code: 'TEH', cities: [
+        { id: 'test-city-a', name: 'Test City' }, { id: 'test-city-b', name: 'Test City' },
+      ] },
+    ];
+    const register = (version: number) => prisma.deliveryGeographyRevision.create({
+      data: { version, sourceUrl: 'https://example.test/destinations', provinces },
+    });
+    await register(1);
+    try {
+      const rule = {
+        version: 1, includeProvinceIds: ['test-province'], includeCityIds: [],
+        excludeProvinceIds: [], excludeCityIds: ['test-city-b'],
+      };
+      const { promotion } = await makePromo({ mode: 'AUTOMATIC', kind: 'FREE_SHIPPING', percentBp: null, shippingGeography: rule });
+      expect(promotion.isActive).toBe(false);
+      await admin.setActive(ids.staff, 'req', promotion.id, true, promotion.version, key());
+      const user = ids.users[0]!;
+      await seedCart(ids.customers[0]!, [{ variantId: ids.v1, quantity: 1 }]);
+      const legacy = { ...address, city: 'Test City' };
+      const confirmed = (cityId: string, version = 1) => ({ ...legacy, destination: { version, provinceId: 'test-province', cityId } });
+      const quote = async (input: typeof legacy) => (await checkout.previewForUser(user, input)).data.shipping.find(row => row.method === method)!;
+      expect((await quote(legacy)).promotionDiscount?.amount).toBe('0');
+      expect((await quote(confirmed('test-city-b'))).promotionDiscount?.amount).toBe('0');
+      const eligible = await quote(confirmed('test-city-a'));
+      expect(eligible.promotionDiscount?.amount).toBe('50000');
+      await expect(checkout.createForUser(user, { address: confirmed('test-city-b'), shippingQuoteId: eligible.quoteId }, key(), 'req'))
+        .rejects.toMatchObject({ response: { code: 'SHIPPING_QUOTE_CHANGED' } });
+      await expect(quote(confirmed('made-up-city'))).rejects.toMatchObject({ response: { code: 'INVALID_REQUEST' } });
+      await register(2);
+      await expect(checkout.createForUser(user, { address: confirmed('test-city-a'), shippingQuoteId: eligible.quoteId }, key(), 'req'))
+        .rejects.toMatchObject({ response: { code: 'SHIPPING_QUOTE_CHANGED' } });
+      expect((await quote(confirmed('test-city-a', 2))).promotionDiscount?.amount).toBe('0');
+    } finally {
+      await prisma.deliveryGeographyRevision.deleteMany({ where: { sourceUrl: 'https://example.test/destinations' } });
+    }
+  });
+
   it('admin commands are idempotent, versioned, validated and audited', async () => {
     const k = key();
     const input = base();

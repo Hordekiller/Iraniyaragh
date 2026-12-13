@@ -62,3 +62,4 @@ export * from './search';
 
 export * from './customer-projects';
 export * from './loyalty';
+export * from './delivery-geography';

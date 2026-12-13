@@ -3,7 +3,7 @@
  * percentages round half-up exactly once per promotion. No I/O: eligibility that
  * needs the database (dates, usage, customer) is resolved by the caller.
  */
-import type { PromotionBundleComponent, PromotionKind, PromotionQuantityTier } from '@iranyaragh/contracts';
+import type { DeliveryDestination, ShippingGeographyRule, PromotionBundleComponent, PromotionKind, PromotionQuantityTier } from '@iranyaragh/contracts';
 
 export type EngineKind = PromotionKind;
 export type EngineTarget = { type: 'PRODUCT' | 'VARIANT' | 'CATEGORY' | 'BRAND'; targetId: string; exclude: boolean };
@@ -35,6 +35,7 @@ export type EnginePromotion = {
   bundleComponents?: PromotionBundleComponent[];
   shippingMinimumQuantity?: number | null;
   shippingMethodCode?: string | null;
+  shippingGeography?: ShippingGeographyRule | null;
 };
 
 export type LineAllocation = { variantId: string; amount: bigint };
@@ -185,15 +186,24 @@ function applyOne(
 
 const sum = (a: AppliedPromotion[]) => a.reduce((s, p) => s + p.itemDiscount + p.shippingDiscount, 0n);
 
+function matchesShippingGeography(rule: ShippingGeographyRule | null | undefined, destination?: DeliveryDestination) {
+  if (!rule) return true;
+  if (!destination || destination.version !== rule.version ||
+    rule.excludeProvinceIds.includes(destination.provinceId) || rule.excludeCityIds.includes(destination.cityId)) return false;
+  return (!rule.includeProvinceIds.length && !rule.includeCityIds.length) ||
+    rule.includeProvinceIds.includes(destination.provinceId) || rule.includeCityIds.includes(destination.cityId);
+}
+
 export function evaluatePromotions(input: {
   lines: EngineLine[];
   shipping: bigint;
   shippingMethodCode?: string;
+  destination?: DeliveryDestination;
   candidates: EnginePromotion[];
 }): EngineResult {
   const { lines } = input;
   const orderValue = lines.reduce((s, l) => s + gross(l), 0n);
-  const order = input.candidates.filter(p => !p.shippingMethodCode || p.shippingMethodCode === input.shippingMethodCode).sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : 1));
+  const order = input.candidates.filter(p => (!p.shippingMethodCode || p.shippingMethodCode === input.shippingMethodCode) && matchesShippingGeography(p.shippingGeography, input.destination)).sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : 1));
   const fresh = (): State => ({ remaining: lines.map(gross), shipping: input.shipping });
 
   const stackState = fresh();

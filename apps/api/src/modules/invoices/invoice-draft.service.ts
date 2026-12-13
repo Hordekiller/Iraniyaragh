@@ -9,9 +9,8 @@ import { RedactedLogger } from '../../common/redacted-logger';
 import { AuditLogService } from '../audit/audit-log.service';
 import { StaffOrderService } from '../orders/staff-order.service';
 import { ConfiguredShippingQuoteAdapter } from '../orders/configured-shipping-quote.adapter';
-import { normalizeCheckoutAddress } from '../orders/checkout-address';
 import { STAFF_PICKUP_POLICY } from '../orders/staff-pickup-policy';
-import { invoiceDraftEdit, invoiceDraftFields, invoiceDraftId, invoiceDraftText, invoiceDraftVersion } from './invoice-draft.validation';
+import { normalizeInvoiceAddress, invoiceDraftEdit, invoiceDraftFields, invoiceDraftId, invoiceDraftText, invoiceDraftVersion } from './invoice-draft.validation';
 import { invoiceInvalid } from './invoice-policy.validation';
 import { invoiceAmount, quoteInvoice } from './invoice-quote';
 import { doorInvoiceState } from '../custom-door-orders/door-pricing';
@@ -154,7 +153,7 @@ export class InvoiceDraftService {
         if (!q?.approved || q.total === null || ['DRAFT','CANCELLED','PENDING_QUOTE_APPROVAL'].includes(door.status)) throw conflict('INVOICE_SOURCE_UNAVAILABLE', 'A final approved door quote is required.');
         if (await tx.invoiceDraft.findFirst({ where: { sourceOrderId: orderId, state: 'DRAFT' } })) throw conflict('INVOICE_DRAFT_EXISTS', 'An active draft already exists for this order.');
         const policy = await this.activePolicy(tx);
-        const address = normalizeCheckoutAddress(order.addressSnapshot as unknown as CheckoutAddress);
+        const address = normalizeInvoiceAddress(order.addressSnapshot as unknown as CheckoutAddress);
         const row = await tx.invoiceDraft.create({ data: { source: 'ORDER', doorQuoteId: q.id, customerId: order.customerId, buyerLabel: buyerLabel(order.customer),
           sourceOrderId: orderId, sourceOrderVersion: order.version, sourceOrderHash: sourceHash(order), addressSnapshot: address as unknown as Prisma.InputJsonObject,
           note: input.note, globalDiscount: 0n, shippingCode: order.shippingMethod, shippingTitle: order.shippingMethodTitle, shippingAmount: 0n,
@@ -171,7 +170,7 @@ export class InvoiceDraftService {
       const existing = await tx.invoiceDraft.findFirst({ where: { sourceOrderId: orderId, state: 'DRAFT' } });
       if (existing) throw conflict('INVOICE_DRAFT_EXISTS', 'An active draft already exists for this order.');
       const policy = await this.activePolicy(tx);
-      const address = normalizeCheckoutAddress(order.addressSnapshot as unknown as CheckoutAddress);
+      const address = normalizeInvoiceAddress(order.addressSnapshot as unknown as CheckoutAddress);
       const shippingDiscount = sourceShippingDiscount(order);
       const itemDiscount = order.discount - shippingDiscount;
       validateAmounts(order.items.map(line => ({ ...line, discount: 0n })), itemDiscount, order.shipping - shippingDiscount, policy);
@@ -211,7 +210,7 @@ export class InvoiceDraftService {
         shipping = input.shippingMethodCode === current.shippingCode ? { code: current.shippingCode, title: current.shippingTitle, amount: current.shippingAmount, policyRevision: current.shippingPolicyRevision }
           : await this.shipping.quoteForDraft(tx, input.shippingMethodCode, input.address);
       }
-      const shippingDiscount = shipping.code === current.shippingCode && hash(input.address) === hash(normalizeCheckoutAddress(current.addressSnapshot as unknown as CheckoutAddress))
+      const shippingDiscount = shipping.code === current.shippingCode && hash(input.address) === hash(normalizeInvoiceAddress(current.addressSnapshot as unknown as CheckoutAddress))
         ? current.shippingDiscount : 0n;
       validateAmounts(lines, BigInt(input.globalDiscount), shipping.amount - shippingDiscount, current.policyRevision);
       await tx.invoiceDraft.update({ where: { id }, data: { version: { increment: 1 }, addressSnapshot: input.address as unknown as Prisma.InputJsonObject,
@@ -238,8 +237,8 @@ export class InvoiceDraftService {
         sourceOrderVersion = source.version;
         const sourceDiscount = sourceShippingDiscount(source);
         if (shippingDiscount === 0n && sourceDiscount > 0n && globalDiscount === source.discount && current.shippingAmount === source.shipping &&
-          current.shippingCode === source.shippingMethod && hash(normalizeCheckoutAddress(current.addressSnapshot as unknown as CheckoutAddress)) ===
-          hash(normalizeCheckoutAddress(source.addressSnapshot as unknown as CheckoutAddress))) {
+          current.shippingCode === source.shippingMethod && hash(normalizeInvoiceAddress(current.addressSnapshot as unknown as CheckoutAddress)) ===
+          hash(normalizeInvoiceAddress(source.addressSnapshot as unknown as CheckoutAddress))) {
           shippingDiscount = sourceDiscount;
           globalDiscount -= sourceDiscount;
         }
@@ -312,8 +311,8 @@ export class InvoiceDraftService {
     const sourceTermsMatch = row.source === 'ORDER' ? sourceCurrent && quote !== null && quote.total.amount === source!.grandTotal.toString() &&
       row.globalDiscount === source!.discount - shippingDiscount && row.shippingDiscount === shippingDiscount &&
       row.shippingAmount === source!.shipping && row.shippingCode === source!.shippingMethod &&
-      (shippingDiscount === 0n || hash(normalizeCheckoutAddress(row.addressSnapshot as unknown as CheckoutAddress)) ===
-        hash(normalizeCheckoutAddress(source!.addressSnapshot as unknown as CheckoutAddress))) &&
+      (shippingDiscount === 0n || hash(normalizeInvoiceAddress(row.addressSnapshot as unknown as CheckoutAddress)) ===
+        hash(normalizeInvoiceAddress(source!.addressSnapshot as unknown as CheckoutAddress))) &&
       (row.doorQuoteId ? !!source!.customDoorOrder?.quotes.some(q => q.id === row.doorQuoteId && q.version === source!.customDoorOrder!.currentQuoteVersion && q.approved && q.total === source!.grandTotal) && source!.customDoorOrder.status !== 'CANCELLED' && row.lines.length === 1 && row.lines[0].variantId === null && row.lines[0].quantity === 1 && row.lines[0].unitPrice === source!.grandTotal : row.lines.length === source!.items.length && row.lines.every((line, index) => {
         const original = source!.items[index]; return line.variantId === original.variantId && line.quantity === original.quantity && line.unitPrice === original.unitPrice && line.discount === 0n;
       })) : null;

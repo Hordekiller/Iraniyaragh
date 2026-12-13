@@ -8,6 +8,7 @@ import { MAX_SHIPPING_PROMOTION_QUANTITY, type PromotionShippingMethodOption } f
 import type { PromotionAdmin, PromotionInput, PromotionKind, PromotionMode, PromotionTarget, PromotionTargetType } from '@iranyaragh/contracts';
 import { getProduct, listBrands, listCategories, listProducts } from '@/lib/catalog/catalog-api';
 import { listPromotionShippingMethods } from '@/lib/promotions/promotions-api';
+import { ShippingGeographyFields } from './ShippingGeographyFields';
 import { KIND_LABELS, MODE_LABELS, toLatinDigits } from '@/lib/promotions/promotion-labels';
 
 type Option = { id: string; label: string };
@@ -59,6 +60,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
   const [customerId, setCustomerId] = useState(initial?.customerId ?? '');
   const [stackable, setStackable] = useState(initial?.stackable ?? false);
   const [priority, setPriority] = useState(String(initial?.priority ?? 100));
+  const [shippingGeography, setShippingGeography] = useState(initial?.shippingGeography ?? null);
   const [shippingMinimum, setShippingMinimum] = useState(initial?.shippingMinimumQuantity?.toString() ?? '');
   const [shippingMethod, setShippingMethod] = useState(initial?.shippingMethodCode ?? '');
   const [shippingOptions, setShippingOptions] = useState<PromotionShippingMethodOption[] | null>(null);
@@ -164,7 +166,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
       name: name.trim(), description: description.trim() || null, badgeText: badgeText.trim() || null, kind, mode,
       percentBp, amount: kind === 'FIXED_CART' || kind === 'FIXED_ITEM' || bundleKind ? money(amount) : null,
       tradeOnly,
-      ...(shippingKind ? { shippingMinimumQuantity: minimumUnits, shippingMethodCode: shippingMethod || null } : {}),
+      ...(shippingKind ? { shippingMinimumQuantity: minimumUnits, shippingMethodCode: shippingMethod || null, shippingGeography } : {}),
       quantityTiers: tieredKind ? tiers.map(tier => ({ minimumQuantity: intOrNull(tier.minimumQuantity)!, unitPrice: money(tier.unitPrice)! })) : [],
       bundleComponents: bundleKind ? bundle.map(item => ({ variantId: item.variantId, quantity: intOrNull(item.quantity)! })) : [],
       maxDiscount: money(maxDiscount), minOrder: money(minOrder), maxOrder: money(maxOrder),
@@ -193,6 +195,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
           </Stack>
           {kind === 'PERCENTAGE' && <TextField label="درصد تخفیف" value={percent} onChange={(e) => setPercent(e.target.value)} inputProps={{ inputMode: 'decimal' }} required />}
           {shippingKind && <Stack gap={2}>
+            <ShippingGeographyFields value={shippingGeography} onChange={setShippingGeography} />
             <TextField label="حداقل تعداد کالای مشمول" value={shippingMinimum}
               onChange={event => setShippingMinimum(event.target.value)} inputProps={{ inputMode: 'numeric' }}
               helperText="تعداد کالاهایی که با اهداف قانون منطبق‌اند جمع می‌شود. مقدار خالی یعنی بدون شرط تعداد." />
