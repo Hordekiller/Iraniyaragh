@@ -312,6 +312,13 @@ describe.sequential('Promotions database integration', () => {
     expect(r).toMatchObject({ discountAmount: 50000n, shippingDiscount: 50000n });
   });
 
+  it('automatic campaigns apply without a code, category/brand targeted, and respect stacking', async () => {
+    await makePromo({ mode: 'AUTOMATIC', percentBp: 1000, targets: [{ type: 'CATEGORY', targetId: ids.category, exclude: false }], stackable: true });
+    await makePromo({ mode: 'AUTOMATIC', kind: 'FIXED_CART', percentBp: null, amount: '10000', stackable: true, priority: 200, targets: [{ type: 'BRAND', targetId: ids.brand, exclude: false }] });
+    const order = await placeOrder(0);
+    expect(order.data.order.discount.amount).toBe('50000'); // 10% of 400000 (category) then 10000 fixed (brand), stacked
+  });
+
   it('limits a shipping coupon to eligible units and its configured method throughout checkout', async () => {
     const customer = ids.customers[0]!;
     const user = ids.users[0]!;
@@ -362,13 +369,6 @@ describe.sequential('Promotions database integration', () => {
     expect(await redemptions(result.data.order.id)).toMatchObject([{ snapshot: {
       shippingMethodCode: alternateMethod, shippingMinimumQuantity: 2, promotionVersion: changed.version,
     } }]);
-  });
-
-  it('automatic campaigns apply without a code, category/brand targeted, and respect stacking', async () => {
-    await makePromo({ mode: 'AUTOMATIC', percentBp: 1000, targets: [{ type: 'CATEGORY', targetId: ids.category, exclude: false }], stackable: true });
-    await makePromo({ mode: 'AUTOMATIC', kind: 'FIXED_CART', percentBp: null, amount: '10000', stackable: true, priority: 200, targets: [{ type: 'BRAND', targetId: ids.brand, exclude: false }] });
-    const order = await placeOrder(0);
-    expect(order.data.order.discount.amount).toBe('50000'); // 10% of 400000 (category) then 10000 fixed (brand), stacked
   });
 
   it('admin commands are idempotent, versioned, validated and audited', async () => {
