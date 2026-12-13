@@ -349,6 +349,12 @@ describe.sequential('Promotions database integration', () => {
     await seedCart(customer, [{ variantId: ids.v1, quantity: 1 }, { variantId: ids.v2, quantity: 1 }]);
     await expect(coupons.apply(user, code, 'req')).rejects.toMatchObject({ response: { code: 'COUPON_NOT_APPLICABLE' } });
     await cartService.setForUser(user, ids.v1, 2, key());
+    await prisma.shippingMethod.update({ where: { code: method }, data: { isActive: false } });
+    try {
+      await expect(coupons.apply(user, code, 'req')).rejects.toMatchObject({ response: { code: 'COUPON_NOT_APPLICABLE' } });
+    } finally {
+      await prisma.shippingMethod.update({ where: { code: method }, data: { isActive: true } });
+    }
     await expect(coupons.apply(user, code, 'req')).resolves.toMatchObject({
       data: { cart: { promotion: { couponCode: code, itemDiscount: { amount: '0' } } } },
     });

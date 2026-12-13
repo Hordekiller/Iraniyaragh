@@ -163,9 +163,17 @@ export class PromotionsService {
         }
         const candidate = toEngine(p, coupon.id);
         const mayDefer = input.shippingKnown === false && p.kind === 'FREE_SHIPPING';
+        let probeShipping = mayDefer ? 1n : input.shipping;
+        if (mayDefer && p.shippingMethodCode) {
+          const method = await db.shippingMethod.findUnique({
+            where: { code: p.shippingMethodCode }, select: { amount: true, isActive: true },
+          });
+          if (!method?.isActive) throw new CouponRejection('COUPON_NOT_APPLICABLE');
+          probeShipping = method.amount;
+        }
         const probe = evaluatePromotions({
           lines,
-          shipping: mayDefer ? 1n : input.shipping,
+          shipping: probeShipping,
           shippingMethodCode: mayDefer ? p.shippingMethodCode ?? undefined : input.shippingMethodCode,
           candidates: [candidate],
         });
