@@ -31,6 +31,7 @@ export function promotionErrorMessage(error: unknown): string {
       IDEMPOTENCY_CONFLICT: 'این درخواست با محتوای دیگری قبلاً ثبت شده است؛ فرم را دوباره باز کنید.',
       COUPON_CODE_TAKEN: 'این کد تخفیف قبلاً ثبت شده است.',
       LIMIT_BELOW_USAGE: 'سقف استفاده نمی‌تواند کمتر از تعداد استفادهٔ فعلی باشد.',
+      SHIPPING_UNAVAILABLE: 'روش حمل انتخاب‌شده غیرفعال است. پیش از فعال‌سازی کمپین، روش فعال دیگری انتخاب کنید.',
       INVALID_REQUEST: 'مقادیر واردشده معتبر نیست؛ فیلدها را بررسی کنید.',
       NOT_FOUND: 'مورد یافت نشد.',
     };

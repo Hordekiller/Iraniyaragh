@@ -31,6 +31,7 @@ describe.sequential('Promotions database integration', () => {
     wh: `pw_${run}`, loc: `pl_${run}`, ship: `ps_${run}`, staff: `pstaff_${run}`,
   };
   const method = `PROMO${run.slice(0, 8).toUpperCase()}`.toLowerCase();
+  const alternateMethod = `${method}-alternate`;
   const address = { provinceCode: 'teh', city: 'تهران', address: 'خیابان آزادی، پلاک ۱۰', postalCode: '1234567890', recipient: 'گیرنده آزمون', mobile: '09123456789' };
   let seq = 0;
   const key = () => `k-${run}-${seq++}`;
@@ -82,7 +83,10 @@ describe.sequential('Promotions database integration', () => {
     });
     await prisma.warehouse.create({ data: { id: ids.wh, code: `PWH-${run}`, name: 'W' } });
     await prisma.warehouseLocation.create({ data: { id: ids.loc, warehouseId: ids.wh, code: 'A', name: 'A' } });
-    await prisma.shippingMethod.create({ data: { id: ids.ship, code: method, title: 'Promo shipping', amount: 50000n, policyRevision: 'p-v1' } });
+    await prisma.shippingMethod.createMany({ data: [
+      { id: ids.ship, code: method, title: 'Promo shipping', amount: 50000n, policyRevision: 'p-v1' },
+      { code: alternateMethod, title: 'Alternate shipping', amount: 65000n, policyRevision: 'p-v1' },
+    ] });
   });
 
   beforeEach(async () => {
@@ -114,7 +118,7 @@ describe.sequential('Promotions database integration', () => {
 
   afterAll(async () => {
     await clean();
-    await prisma.shippingMethod.deleteMany({ where: { id: ids.ship } });
+    await prisma.shippingMethod.deleteMany({ where: { code: { in: [method, alternateMethod] } } });
     await prisma.warehouseLocation.deleteMany({ where: { warehouseId: ids.wh } });
     await prisma.warehouse.deleteMany({ where: { id: ids.wh } });
     await prisma.productVariant.deleteMany({ where: { productId: ids.product } });
@@ -313,6 +317,64 @@ describe.sequential('Promotions database integration', () => {
     await makePromo({ mode: 'AUTOMATIC', kind: 'FIXED_CART', percentBp: null, amount: '10000', stackable: true, priority: 200, targets: [{ type: 'BRAND', targetId: ids.brand, exclude: false }] });
     const order = await placeOrder(0);
     expect(order.data.order.discount.amount).toBe('50000'); // 10% of 400000 (category) then 10000 fixed (brand), stacked
+  });
+
+  it('limits a shipping coupon to eligible units and its configured method throughout checkout', async () => {
+    const customer = ids.customers[0]!;
+    const user = ids.users[0]!;
+    const input = base({
+      kind: 'FREE_SHIPPING', percentBp: null,
+      shippingMethodCode: method, shippingMinimumQuantity: 2,
+      targets: [{ type: 'VARIANT', targetId: ids.v2, exclude: true }],
+    });
+    await expect(admin.create(ids.staff, 'req', { ...input, shippingMethodCode: 'missing-method' }, key()))
+      .rejects.toMatchObject({ response: { code: 'INVALID_REQUEST' } });
+    const created = await admin.create(ids.staff, 'req', input, key());
+    expect(created).toMatchObject({ isActive: false, shippingMinimumQuantity: 2, shippingMethodCode: method });
+    const preserved = await admin.update(ids.staff, 'req', created.id, {
+      ...input, shippingMinimumQuantity: undefined, shippingMethodCode: undefined,
+    }, created.version, key());
+    expect(preserved).toMatchObject({ shippingMinimumQuantity: 2, shippingMethodCode: method });
+
+    await prisma.shippingMethod.update({ where: { code: method }, data: { isActive: false } });
+    try {
+      await expect(admin.setActive(ids.staff, 'req', created.id, true, preserved.version, key()))
+        .rejects.toMatchObject({ response: { code: 'SHIPPING_UNAVAILABLE' } });
+    } finally {
+      await prisma.shippingMethod.update({ where: { code: method }, data: { isActive: true } });
+    }
+    const enabled = await admin.setActive(ids.staff, 'req', created.id, true, preserved.version, key());
+    const code = `U${run.slice(0, 8).toUpperCase()}`;
+    await admin.generateCoupons(ids.staff, 'req', created.id, { code, maxRedemptions: null, customerId: null }, key());
+    await seedCart(customer, [{ variantId: ids.v1, quantity: 1 }, { variantId: ids.v2, quantity: 1 }]);
+    await expect(coupons.apply(user, code, 'req')).rejects.toMatchObject({ response: { code: 'COUPON_NOT_APPLICABLE' } });
+    await cartService.setForUser(user, ids.v1, 2, key());
+    await prisma.shippingMethod.update({ where: { code: method }, data: { isActive: false } });
+    try {
+      await expect(coupons.apply(user, code, 'req')).rejects.toMatchObject({ response: { code: 'COUPON_NOT_APPLICABLE' } });
+    } finally {
+      await prisma.shippingMethod.update({ where: { code: method }, data: { isActive: true } });
+    }
+    await expect(coupons.apply(user, code, 'req')).resolves.toMatchObject({
+      data: { cart: { promotion: { couponCode: code, itemDiscount: { amount: '0' } } } },
+    });
+    const preview = await checkout.previewForUser(user, address);
+    const eligible = preview.data.shipping.find(row => row.method === method)!;
+    expect(eligible.promotionDiscount?.amount).toBe('50000');
+    expect(preview.data.shipping.find(row => row.method === alternateMethod)?.promotionDiscount?.amount).toBe('0');
+
+    const changed = await admin.update(ids.staff, 'req', created.id, {
+      ...input, shippingMethodCode: alternateMethod,
+    }, enabled.version, key());
+    await expect(checkout.createForUser(user, { address, shippingQuoteId: eligible.quoteId }, key(), 'req'))
+      .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+    const next = await checkout.previewForUser(user, address);
+    const selected = next.data.shipping.find(row => row.method === alternateMethod)!;
+    const result = await checkout.createForUser(user, { address, shippingQuoteId: selected.quoteId }, key(), 'req');
+    expect(result.data.order).toMatchObject({ discount: { amount: '65000' }, total: { amount: '400000' } });
+    expect(await redemptions(result.data.order.id)).toMatchObject([{ snapshot: {
+      shippingMethodCode: alternateMethod, shippingMinimumQuantity: 2, promotionVersion: changed.version,
+    } }]);
   });
 
   it('admin commands are idempotent, versioned, validated and audited', async () => {

@@ -16,6 +16,8 @@ export const promotionInputSchema: SchemaObject = {
     percentBp: { type: 'integer', minimum: 1, maximum: 10000, nullable: true },
     amount: money, minOrder: money, maxOrder: money, maxDiscount: money,
     startsAt: date, endsAt: date, maxRedemptions: positiveLimit, perCustomerLimit: positiveLimit,
+    shippingMinimumQuantity: { type: 'integer', minimum: 1, maximum: 99999900, nullable: true, description: 'Minimum combined quantity of matching cart lines.' },
+    shippingMethodCode: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,63}$', nullable: true },
     firstPurchaseOnly: { type: 'boolean' }, stackable: { type: 'boolean' },
     customerId: { type: 'string', maxLength: 64, nullable: true },
     priority: { type: 'integer', minimum: 0, maximum: 10000 },

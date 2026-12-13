@@ -26451,6 +26451,18 @@
                     "minimum": 1,
                     "nullable": true
                   },
+                  "shippingMinimumQuantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99999900,
+                    "nullable": true,
+                    "description": "Minimum combined quantity of matching cart lines."
+                  },
+                  "shippingMethodCode": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,63}$",
+                    "nullable": true
+                  },
                   "firstPurchaseOnly": {
                     "type": "boolean"
                   },
@@ -26628,6 +26640,68 @@
         ]
       }
     },
+    "/promotions/admin/shipping-method-options": {
+      "get": {
+        "operationId": "PromotionAdminController_shippingMethodOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "items"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "code",
+                              "title",
+                              "isActive"
+                            ],
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "isActive": {
+                                "type": "boolean"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "List configured shipping methods for promotion rules",
+        "tags": [
+          "promotions"
+        ]
+      }
+    },
     "/promotions/admin/{id}": {
       "get": {
         "operationId": "PromotionAdminController_get",
@@ -26758,6 +26832,18 @@
                       "perCustomerLimit": {
                         "type": "integer",
                         "minimum": 1,
+                        "nullable": true
+                      },
+                      "shippingMinimumQuantity": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 99999900,
+                        "nullable": true,
+                        "description": "Minimum combined quantity of matching cart lines."
+                      },
+                      "shippingMethodCode": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{0,63}$",
                         "nullable": true
                       },
                       "firstPurchaseOnly": {

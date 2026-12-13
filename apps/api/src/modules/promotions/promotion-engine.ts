@@ -33,6 +33,8 @@ export type EnginePromotion = {
   targets: EngineTarget[];
   quantityTiers?: PromotionQuantityTier[];
   bundleComponents?: PromotionBundleComponent[];
+  shippingMinimumQuantity?: number | null;
+  shippingMethodCode?: string | null;
 };
 
 export type LineAllocation = { variantId: string; amount: bigint };
@@ -135,6 +137,7 @@ function applyOne(
   let ship = 0n;
   const eligibleTotal = eligible.reduce((s, i) => s + state.remaining[i]!, 0n);
   if (promo.kind === 'FREE_SHIPPING') {
+    if (promo.shippingMinimumQuantity && eligible.reduce((count, i) => count + lines[i]!.quantity, 0) < promo.shippingMinimumQuantity) return null;
     ship = state.shipping;
     if (promo.maxDiscount !== null) ship = min(ship, promo.maxDiscount);
   } else if (promo.kind === 'FIXED_BUNDLE_PRICE') {
@@ -185,11 +188,12 @@ const sum = (a: AppliedPromotion[]) => a.reduce((s, p) => s + p.itemDiscount + p
 export function evaluatePromotions(input: {
   lines: EngineLine[];
   shipping: bigint;
+  shippingMethodCode?: string;
   candidates: EnginePromotion[];
 }): EngineResult {
   const { lines } = input;
   const orderValue = lines.reduce((s, l) => s + gross(l), 0n);
-  const order = [...input.candidates].sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : 1));
+  const order = input.candidates.filter(p => !p.shippingMethodCode || p.shippingMethodCode === input.shippingMethodCode).sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : 1));
   const fresh = (): State => ({ remaining: lines.map(gross), shipping: input.shipping });
 
   const stackState = fresh();
