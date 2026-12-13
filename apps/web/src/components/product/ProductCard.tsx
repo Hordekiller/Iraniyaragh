@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Heart, Store, Truck } from 'lucide-react'
+import { Heart, ShoppingCart, Store, Truck } from 'lucide-react'
 import { RatingStars } from './RatingStars'
 import type { CatalogProduct, CatalogVariant } from '../../services/catalog/types'
 import { formatToman, toPersianDigits } from '../../lib/format'
@@ -37,22 +37,25 @@ const STOCK_CLASS: Record<CatalogProduct['stockStatus'], string> = {
 }
 
 type CardVariant = 'default' | 'offer' | 'shop'
+const HOME_ADD_MESSAGE = 'به سبد خرید اضافه شد. می‌تونی تعداد رو داخل سبد خرید تغییر بدی.'
 
 function isSellable(variant: CatalogVariant) {
   return variant.stockStatus === 'IN_STOCK' || variant.stockStatus === 'LOW_STOCK'
 }
 
-function useCardPurchase(productId: string, cart: CartContextValue | null, toast: ToastContextValue | null) {
+function useCardPurchase(productId: string, cart: CartContextValue | null, toast: ToastContextValue | null, successMessage = 'به سبد خرید افزوده شد') {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
   const available = !busy && (cart?.state.phase === 'ready' || cart?.state.phase === 'error')
 
   async function purchase(variant: CatalogVariant, goToCart: boolean, quantity = 1) {
-    if (!available || !cart || !toast || !isSellable(variant) || cart.state.pendingVariantIds.includes(variant.id)) return false
+    if (submitting.current || !available || !cart || !toast || !isSellable(variant) || cart.state.pendingVariantIds.includes(variant.id)) return false
+    submitting.current = true
     setBusy(true)
     try {
       if (!await cart.add(variant.id, quantity)) return false
-      toast.show('به سبد خرید افزوده شد')
+      toast.show(successMessage)
       shopEvent('add_to_cart', { items: [{ item_id: productId, quantity }] })
       if (goToCart) void navigate(ROUTES.cart)
       return true
@@ -60,6 +63,7 @@ function useCardPurchase(productId: string, cart: CartContextValue | null, toast
       toast.show(commerceErrorMessage(error))
       return false
     } finally {
+      submitting.current = false
       setBusy(false)
     }
   }
@@ -67,10 +71,10 @@ function useCardPurchase(productId: string, cart: CartContextValue | null, toast
   return { available, purchase, pending: cart?.state.pendingVariantIds ?? [] }
 }
 
-export function PurchaseButtons({ product, showQuickBuy = true, showPricing = false, onAdded }: {
-  product: CatalogProduct; showQuickBuy?: boolean; showPricing?: boolean; onAdded?: () => void
+export function PurchaseButtons({ product, showQuickBuy = true, showPricing = false, onAdded, successMessage }: {
+  product: CatalogProduct; showQuickBuy?: boolean; showPricing?: boolean; onAdded?: () => void; successMessage?: string
 }) {
-  const { available, purchase, pending } = useCardPurchase(product.id, useCart(), useToast())
+  const { available, purchase, pending } = useCardPurchase(product.id, useCart(), useToast(), successMessage)
   const [selectedId, setSelectedId] = useState(product.variants.length === 1 ? product.variants[0].id : '')
   const selected = product.variants.find(variant => variant.id === selectedId)
   const [chosen, setChosen] = useState<{ id: string; quantity: number } | null>(null)
@@ -106,12 +110,13 @@ function CardPurchasePricing({ variant, quantity, disabled, choose }: {
   return <QuantityPricing line={estimate.value?.lines[0]} choose={choose} disabled={disabled} />
 }
 
-function QuickCatalogPurchase({ product }: { product: CatalogProduct }) {
+function QuickCatalogPurchase({ product, home = false }: { product: CatalogProduct; home?: boolean }) {
   const catalog = useContext(CatalogContext)
   const cart = useContext(CartContext)
   const toast = useContext(ToastContext)
-  const { available, purchase } = useCardPurchase(product.id, cart, toast)
+  const { available, purchase } = useCardPurchase(product.id, cart, toast, home ? HOME_ADD_MESSAGE : undefined)
   const [loading, setLoading] = useState(false)
+  const resolving = useRef(false)
   const [choice, setChoice] = useState<CatalogProduct | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
@@ -141,7 +146,8 @@ function QuickCatalogPurchase({ product }: { product: CatalogProduct }) {
   const { api } = catalog
   const { show } = toast
   async function start() {
-    if (loading || !available) return
+    if (resolving.current || !available) return
+    resolving.current = true
     setLoading(true)
     try {
       const detail = product.variants.length ? product : await api.getProductBySlug(product.slug)
@@ -156,26 +162,29 @@ function QuickCatalogPurchase({ product }: { product: CatalogProduct }) {
     } catch {
       if (current.current) show('دریافت قیمت و موجودی انجام نشد. دوباره تلاش کنید.')
     } finally {
+      resolving.current = false
       if (current.current) setLoading(false)
     }
   }
 
   return <>
-    <button ref={trigger} type="button" aria-label={`خرید سریع ${product.name}`} disabled={loading || !available}
-      onClick={() => void start()} className="mt-2 min-h-11 w-full rounded-lg border border-orange-200 bg-orange-50 px-2 text-sm font-bold text-orange-950 hover:bg-orange-100 focus-visible:outline-2 focus-visible:outline-orange-700 disabled:opacity-60">
-      {loading ? 'در حال بررسی…' : 'خرید سریع'}
+    <button ref={trigger} type="button" aria-label={home ? `افزودن به سبد خرید: ${product.name}` : `خرید سریع ${product.name}`}
+      aria-haspopup={product.variants.length > 1 ? 'dialog' : undefined} aria-busy={loading} disabled={loading || !available}
+      onClick={() => void start()} className={`mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-2 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 disabled:opacity-60 ${home ? 'bg-[#C2410C] text-xs text-white hover:bg-[#9A3412] sm:text-sm' : 'border border-orange-200 bg-orange-50 text-sm text-orange-950 hover:bg-orange-100'}`}>
+      {home && <ShoppingCart size={15} aria-hidden="true" className="shrink-0" />}
+      {loading ? 'در حال بررسی…' : home ? 'افزودن به سبد خرید' : 'خرید سریع'}
     </button>
     {choice && <dialog ref={dialog} aria-labelledby={title} onClose={() => setChoice(null)}
       className="fixed inset-x-0 top-auto bottom-0 mx-auto max-h-[90dvh] w-full max-w-lg overflow-auto rounded-t-2xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-slate-950 backdrop:bg-slate-950/60 sm:inset-y-0 sm:my-auto sm:h-fit sm:w-[calc(100%_-_2rem)] sm:rounded-2xl">
       <h2 id={title} className="text-lg font-black">{choice.name}</h2>
       <p className="mb-4 mt-1 text-sm text-slate-700">مدل موردنظر را انتخاب کنید.</p>
-      <PurchaseButtons product={choice} showQuickBuy={false} showPricing onAdded={() => dialog.current?.close()} />
+      <PurchaseButtons product={choice} showQuickBuy={false} showPricing={!home} successMessage={home ? HOME_ADD_MESSAGE : undefined} onAdded={() => dialog.current?.close()} />
       <button type="button" onClick={() => dialog.current?.close()} className="mt-3 min-h-11 rounded-lg px-3 text-sm font-bold text-slate-800 underline focus-visible:outline-2 focus-visible:outline-orange-700">بستن</button>
     </dialog>}
   </>
 }
 
-export function ProductCard({ product, variant = 'default' }: { product: CatalogProduct; variant?: CardVariant }) {
+export function ProductCard({ product, variant = 'default', homeQuickAdd = false }: { product: CatalogProduct; variant?: CardVariant; homeQuickAdd?: boolean }) {
   const [wishlistError, setWishlistError] = useState(false)
   const wishlisted = useSyncExternalStore(subscribeWishlist, () => wishlistSlugs().includes(product.slug), () => false)
   const shopMode = useShopNavigation()
@@ -227,12 +236,12 @@ export function ProductCard({ product, variant = 'default' }: { product: Catalog
           <div className="flex flex-1 flex-col lg:hidden">
             <div className={`mt-2 flex items-center justify-center gap-1 text-[10px] font-bold ${STOCK_CLASS[product.stockStatus].split(' ').find(c => c.startsWith('text-'))}`}><span className={`size-2 rounded-full ${soldOut || product.stockStatus === 'UNKNOWN' ? 'bg-slate-400' : product.stockStatus === 'LOW_STOCK' ? 'bg-amber-500' : 'bg-emerald-600'}`} aria-hidden="true" />{STOCK_LABEL[product.stockStatus]}</div>
             <div className="mt-2 text-center"><strong className="block text-[15px] font-black text-slate-900">{shownPrice}</strong>{oldToman != null && <span className="text-xs text-slate-500 line-through">{formatToman(oldToman)}</span>}</div>
-            {fallbackPurchase ? <div className="mt-auto pt-2"><Link to={href} className="flex min-h-11 items-center justify-center rounded-xl bg-[#FF4D00] px-2 text-center text-[11px] font-black text-white hover:bg-[#C2410C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">مشاهده محصول</Link></div> : <PurchaseButtons product={product} />}
+            {!homeQuickAdd && (fallbackPurchase ? <div className="mt-auto pt-2"><Link to={href} className="flex min-h-11 items-center justify-center rounded-xl bg-[#FF4D00] px-2 text-center text-[11px] font-black text-white hover:bg-[#C2410C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">مشاهده محصول</Link></div> : <PurchaseButtons product={product} />)}
           </div>
         )}
 
         <div className="hidden lg:flex lg:flex-1 lg:flex-col"><div className="mt-3 mb-3 flex items-baseline gap-1.5"><span className="text-[15px] font-black text-slate-900">{shownPrice}</span></div>{oldToman != null && <div className="text-xs text-slate-600 line-through">{formatToman(oldToman)}</div>}<div className={`mt-auto inline-flex self-start rounded-full border px-2.5 py-1 text-[11px] font-bold ${STOCK_CLASS[product.stockStatus]}`}>{STOCK_LABEL[product.stockStatus]}</div></div>
-        {shop && product.priceAvailable !== false && (product.stockStatus === 'IN_STOCK' || product.stockStatus === 'LOW_STOCK') && <QuickCatalogPurchase product={product} />}
+        {(shop || homeQuickAdd) && product.priceAvailable !== false && (product.stockStatus === 'IN_STOCK' || product.stockStatus === 'LOW_STOCK') && <QuickCatalogPurchase product={product} home={homeQuickAdd} />}
         <CompareProductButton slug={product.slug} name={product.name} image={product.image} />
       </div>
     </article>

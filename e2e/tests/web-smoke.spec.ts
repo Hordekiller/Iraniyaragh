@@ -118,6 +118,21 @@ test.describe('web: storefront shell', () => {
     await network.assertNone();
   });
 
+  test('adds one as a guest from the homepage and changes quantity in the cart', async ({ page }) => {
+    const product = 'دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰';
+    await page.goto('/');
+    const card = page.locator('[data-shop-list^="home-category-"] [data-shop-product]').filter({ has: page.getByRole('heading', { name: product, exact: true }) }).first();
+    await tap(card.getByRole('button', { name: `افزودن به سبد خرید: ${product}` }));
+    await expect(page.getByRole('status').filter({ hasText: 'می‌تونی تعداد رو داخل سبد خرید تغییر بدی.' })).toBeVisible();
+    await expect(page).toHaveURL(url => url.pathname === '/');
+    await tap(page.getByRole('link', { name: /سبد خرید، ۱ کالا/ }));
+    await expect(page).toHaveURL(/\/cart$/);
+    const quantity = page.getByRole('textbox', { name: /^تعداد محصول/ }).first();
+    await expect(quantity).toHaveValue('۱');
+    await tap(page.getByRole('button', { name: /^افزایش تعداد/ }).first());
+    await expect(quantity).toHaveValue('۲');
+  });
+
   test('homepage categories and products come from the same catalog fixture API', async ({ page }) => {
     const network = createExternalRequestsTracker(page);
 

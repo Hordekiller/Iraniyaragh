@@ -123,7 +123,7 @@ export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatal
     .filter(product => verifiedDiscountPercent(product) !== null).map(product => [product.id, product])).values()]
   const bannerBlock = <HomeBanners key="home-banners" banners={banners ?? []} loading={banners === null} />
   const offersBlock = offerProducts.length > 0 ? (
-    <ProductCarousel key="home-offers" id="home-offers" variant="offer" title="پیشنهادهای ویژه" description="کالاهایی که قیمت فعلی‌شان از قیمت قبلی ثبت‌شده کمتر است" products={offerProducts} moreHref={ROUTES.search} />
+    <ProductCarousel homeQuickAdd key="home-offers" id="home-offers" variant="offer" title="پیشنهادهای ویژه" description="کالاهایی که قیمت فعلی‌شان از قیمت قبلی ثبت‌شده کمتر است" products={offerProducts} moreHref={ROUTES.search} />
   ) : null
 
   return (
@@ -169,7 +169,7 @@ export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatal
                 <p className="mt-2 text-sm text-slate-600">کالاهای این دسته فعلاً دریافت نشدند.</p>
               </section>
             ) : products.length === 0 ? null : (
-              <ProductCarousel key={category.id} id={`home-category-${category.slug}`} title={sortBy === 'BESTSELLING' ? `پرفروش‌های ${category.name}` : `جدیدترین ${category.name}`} description={sortBy === 'BESTSELLING' ? 'بر پایهٔ فروش ثبت‌شده و منهای مرجوعی‌های ثبت‌شده' : 'جدیدترین کالاهای منتشرشده در این دسته'} products={products} moreHref={ROUTES.category(category.slug)} />
+              <ProductCarousel homeQuickAdd key={category.id} id={`home-category-${category.slug}`} title={sortBy === 'BESTSELLING' ? `پرفروش‌های ${category.name}` : `جدیدترین ${category.name}`} description={sortBy === 'BESTSELLING' ? 'بر پایهٔ فروش ثبت‌شده و منهای مرجوعی‌های ثبت‌شده' : 'جدیدترین کالاهای منتشرشده در این دسته'} products={products} moreHref={ROUTES.category(category.slug)} />
             ), ...(index === 0 ? [bannerBlock, offersBlock] : [])])}
             {catalog.categoryCollections.length === 0 && <>{bannerBlock}{offersBlock}</>}
           </div>
