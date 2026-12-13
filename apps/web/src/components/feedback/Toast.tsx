@@ -6,12 +6,12 @@ import { ToastContext } from './toast-context'
 const TOAST_DURATION_MS = 5000
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ message: string } | null>(null)
   const [paused, setPaused] = useState(false)
   const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const show = useCallback((message: string) => {
-    setToast(message)
+    setToast({ message })
     setPaused(false)
   }, [])
 
@@ -45,11 +45,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             onMouseLeave={() => setPaused(false)}
             onFocus={() => setPaused(true)}
             onBlur={() => setPaused(false)}
-            className="fixed bottom-40 lg:bottom-6 left-1/2 -translate-x-1/2 z-[60] bg-slate-900 text-white px-5 py-3 rounded-full shadow-2xl text-sm font-bold flex items-center gap-2 border border-white/10"
+            className="fixed bottom-40 lg:bottom-6 left-1/2 -translate-x-1/2 z-[60] flex w-max max-w-[calc(100%_-_2rem)] items-center gap-2 rounded-2xl border border-white/10 bg-slate-900 px-4 py-3 text-start text-sm font-bold leading-relaxed text-white shadow-2xl"
             role="status"
             aria-live="polite"
           >
-            <span className="flex items-center gap-2 min-w-0">✓ {toast}</span>
+            <span className="flex items-center gap-2 min-w-0">✓ {toast.message}</span>
             <button
               type="button"
               onClick={() => {
@@ -57,7 +57,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 setToast(null)
               }}
               aria-label="بستن اعلان"
-              className="w-7 h-7 ml-1 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white transition"
+              className="w-7 h-7 shrink-0 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white transition"
             >
               ✕
             </button>

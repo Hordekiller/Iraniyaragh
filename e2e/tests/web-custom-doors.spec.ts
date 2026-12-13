@@ -80,12 +80,18 @@ test("floating custom-door link stays on the main site and clears the mobile nav
         .boundingBox();
     expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y - 5);
   }
-  await page
-    .getByRole("link", { name: /دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰/ })
-    .first()
-    .click();
+  const card = page.locator('[data-shop-list^="home-category-"] [data-shop-product]').filter({
+    has: page.getByRole("heading", { name: "دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰", exact: true }),
+  }).first();
+  await expect(card.getByRole("button", { name: "افزودن به سبد خرید: دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰", exact: true })).toBeEnabled();
+  const details = card.getByRole("link", { name: "دیدن محصول: دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰", exact: true });
+  await expect(details).toHaveAttribute("href", "/products/ronix-2210-hammer-drill");
+  await Promise.all([
+    page.waitForURL(/\/products\/ronix-2210-hammer-drill$/),
+    details.click(),
+  ]);
   await expect(
-    page.getByRole("button", { name: "افزودن به سبد خرید" }),
+    page.getByRole("button", { name: "افزودن به سبد خرید", exact: true }),
   ).toBeVisible();
   await expect(link).toHaveCount(0);
   if (mobile) {

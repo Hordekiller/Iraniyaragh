@@ -109,13 +109,48 @@ test.describe('web: storefront shell', () => {
     await tap(page.getByRole('link', { name: /دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰/ }).first());
 
     await expect(page).toHaveURL(/\/products\//);
-    await expect(page.getByRole('button', { name: 'افزودن به سبد خرید' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'افزودن به سبد خرید', exact: true })).toBeVisible();
     await expect(page.getByText('موجود در انبار')).toBeVisible();
 
-    await tap(page.getByRole('button', { name: 'افزودن به سبد خرید' }));
+    await tap(page.getByRole('button', { name: 'افزودن به سبد خرید', exact: true }));
     await expect(page.getByText('به سبد خرید افزوده شد')).toBeVisible();
 
     await network.assertNone();
+  });
+
+  test('adds one as a guest from the homepage and changes quantity in the cart', async ({ page }) => {
+    const product = 'دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰';
+    await page.goto('/');
+    const card = page.locator('[data-shop-list^="home-category-"] [data-shop-product]').filter({ has: page.getByRole('heading', { name: product, exact: true }) }).first();
+    const add = card.getByRole('button', { name: `افزودن به سبد خرید: ${product}`, exact: true });
+    const details = card.getByRole('link', { name: `دیدن محصول: ${product}`, exact: true });
+    await expect(details).toHaveAttribute('href', '/products/ronix-2210-hammer-drill');
+    await expect(add).toBeEnabled();
+    await expect(details).toBeVisible();
+    const [addBox, detailsBox] = await Promise.all([add.boundingBox(), details.boundingBox()]);
+    expect(addBox!.x).toBeGreaterThanOrEqual(detailsBox!.x + detailsBox!.width);
+    expect(Math.abs(addBox!.y - detailsBox!.y)).toBeLessThan(2);
+    expect(Math.min(addBox!.height, detailsBox!.height)).toBeGreaterThanOrEqual(44);
+    await tap(add);
+    await expect(page.getByRole('status').filter({ hasText: 'می‌تونی تعداد رو داخل سبد خرید تغییر بدی.' })).toBeVisible();
+    await expect(page).toHaveURL(url => url.pathname === '/');
+    await tap(page.getByRole('link', { name: /سبد خرید، ۱ کالا/ }));
+    await expect(page).toHaveURL(/\/cart$/);
+    const quantity = page.getByRole('textbox', { name: /^تعداد محصول/ }).first();
+    await expect(quantity).toHaveValue('۱');
+    await tap(page.getByRole('button', { name: /^افزایش تعداد/ }).first());
+    await expect(quantity).toHaveValue('۲');
+  });
+
+  test('the homepage details link opens the product without modifying the cart', async ({ page }) => {
+    const product = 'دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰';
+    await page.goto('/');
+    const details = page.locator('[data-shop-list^="home-category-"]').getByRole('link', { name: `دیدن محصول: ${product}`, exact: true }).first();
+    await expect(page.getByRole('link', { name: 'سبد خرید، ۰ کالا', exact: true })).toBeVisible();
+    await tap(details);
+    await expect(page).toHaveURL(/\/products\/ronix-2210-hammer-drill$/);
+    await expect(page.getByRole('heading', { name: product, level: 1, exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'سبد خرید، ۰ کالا', exact: true })).toBeAttached();
   });
 
   test('homepage categories and products come from the same catalog fixture API', async ({ page }) => {

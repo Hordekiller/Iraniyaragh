@@ -37,6 +37,10 @@ Stacking: stackable promotions apply in `(priority, id)` order on the remaining 
 ## Storefront display
 `GET /promotions/public` lists only active, automatic, non-customer-specific, non-first-purchase campaigns (including those scheduled within 14 days, labelled «به‌زودی»). Scope is resolved **server-side** against the live catalog with the same eligibility rule as pricing: brand, category (with subcategories), SKU and exclusions are applied, and a product is badged only when **every** sellable variant of it is eligible. The response carries `scope: { all, exceptProductIds } | { productIds }` (never rules, coupon codes or customer ids), is cached in-process for 15 s and invalidated by any admin change. A scope larger than 500 products is omitted rather than guessed. Badges show the administrator's text only: no invented percentage or previous price. Eligibility for a coupon is always decided by the server at cart/checkout time.
 
+### Conditional shipping notices on product cards
+
+A shipping notice is separate from the product-discount badge and does not change checkout. The public projection advertises only currently active, unexpired, automatic, store-wide free-shipping offers with a positive minimum order and no private, redemption, item, method, quantity or maximum-amount restrictions. It supports nationwide rules and current-reference rules with one to three exact included cities and no province or exclusion rules. Other or stale rules fail closed. Only public city labels and the exact minimum in IRR are projected; revision IDs, rule IDs and customer conditions are not disclosed as shipping terms. The card presents the destination and purchase floor together, only for available products. The storefront shares a single campaign feed across cards and removes expired notices even when the page stays open; checkout still determines whether the specific cart and delivery address qualify.
+
 ## Permissions
 Dedicated canonical permissions (group `promotions`) are in `apps/api/prisma/rbac-baseline.mjs`:
 

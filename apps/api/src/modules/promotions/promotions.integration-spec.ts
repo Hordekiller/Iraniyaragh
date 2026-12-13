@@ -11,7 +11,7 @@ import { CommerceEstimateService } from '../orders/commerce-estimate.service';
 import { CheckoutService } from '../orders/checkout.service';
 import { ConfiguredShippingQuoteAdapter } from '../orders/configured-shipping-quote.adapter';
 import { OrderCommandService } from '../orders/order-command.service';
-import { PromotionAdminService } from './promotion-admin.service';
+import { PromotionAdminService, resetPublicCampaignCache } from './promotion-admin.service';
 import { promotionsService } from './promotions.service';
 import type { PromotionInput } from '@iranyaragh/contracts';
 
@@ -517,6 +517,43 @@ describe.sequential('Promotions database integration', () => {
       expect((await quote(confirmed('test-city-a', 2))).promotionDiscount?.amount).toBe('0');
     } finally {
       await prisma.deliveryGeographyRevision.deleteMany({ where: { sourceUrl: 'https://example.test/destinations' } });
+    }
+  });
+
+  it('publishes the current city-only shipping conditions without exposing private or stale rules', async () => {
+    const sourceUrl = 'https://example.test/card-destinations';
+    const provinces = [
+      { id: 'province-teh', code: 'TEH', name: 'تهران', cities: [{ id: 'city-teh', name: 'تهران' }] },
+      { id: 'province-alb', code: 'ALB', name: 'البرز', cities: [{ id: 'city-kaj', name: 'کرج' }] },
+    ];
+    const register = (version: number) => prisma.deliveryGeographyRevision.create({ data: { version, sourceUrl, provinces } });
+    const version = (await prisma.deliveryGeographyRevision.aggregate({ _max: { version: true } }))._max.version ?? 0;
+    const rule = { version: version + 1, includeProvinceIds: [], includeCityIds: ['city-teh', 'city-kaj'], excludeProvinceIds: [], excludeCityIds: [] };
+    const endsAt = new Date(Date.now() + 60_000).toISOString();
+    const settings = { mode: 'AUTOMATIC', kind: 'FREE_SHIPPING', percentBp: null, minOrder: '200000001', endsAt } as const;
+    await register(version + 1);
+    try {
+      const byCity = (await makePromo({ ...settings, shippingGeography: rule })).promotion;
+      const nationwide = (await makePromo(settings)).promotion;
+      const restricted = (await makePromo({ ...settings, shippingGeography: { ...rule, excludeCityIds: ['city-kaj'] } })).promotion;
+      const privateOffer = (await makePromo({ ...settings, perCustomerLimit: 1 })).promotion;
+      const expired = (await makePromo({ ...settings, endsAt: new Date(Date.now() - 60_000).toISOString() })).promotion;
+      const upcoming = (await makePromo({ ...settings, startsAt: new Date(Date.now() + 30_000).toISOString() })).promotion;
+      for (const row of [byCity, restricted]) await admin.setActive(ids.staff, 'req', row.id, true, row.version, key());
+      const items = await admin.publicCampaigns();
+      const find = (id: string) => items.find(item => item.id === id);
+      expect(find(byCity.id)).toMatchObject({
+        kind: 'FREE_SHIPPING', scheduled: false, endsAt, shippingNotice: { cities: ['تهران', 'کرج'], minimumOrder: { amount: '200000001', currency: 'IRR' } },
+      });
+      expect(find(nationwide.id)?.shippingNotice?.cities).toEqual([]);
+      for (const row of [restricted, privateOffer, expired, upcoming]) expect(find(row.id)).toBeUndefined();
+      expect(JSON.stringify(find(byCity.id))).not.toContain('city-teh');
+      await register(version + 2);
+      resetPublicCampaignCache();
+      expect((await admin.publicCampaigns()).find(item => item.id === byCity.id)).toBeUndefined();
+    } finally {
+      await prisma.deliveryGeographyRevision.deleteMany({ where: { sourceUrl } });
+      resetPublicCampaignCache();
     }
   });
 

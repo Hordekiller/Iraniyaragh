@@ -18,6 +18,7 @@ type ProductCarouselProps = {
   variant?: "default" | "offer";
   status?: "ready" | "loading" | "error";
   onRetry?: () => void;
+  homeQuickAdd?: boolean;
 };
 
 export function ProductCarousel({
@@ -29,6 +30,7 @@ export function ProductCarousel({
   variant = "default",
   status = "ready",
   onRetry,
+  homeQuickAdd = false,
 }: ProductCarouselProps) {
   const offer = variant === "offer";
   const listRef = useRef<HTMLUListElement>(null);
@@ -150,7 +152,7 @@ export function ProductCarousel({
               key={product.id}
               className="w-[72%] shrink-0 snap-start sm:w-[42%] lg:w-[calc(25%-12px)]"
             >
-              <ProductCard product={product} variant={variant} />
+              <ProductCard product={product} variant={variant} homeQuickAdd={homeQuickAdd} />
             </li>
           ))}
         </ul>

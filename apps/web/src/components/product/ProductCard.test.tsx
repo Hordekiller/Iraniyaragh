@@ -25,6 +25,24 @@ const product: CatalogProduct = {
 }
 
 describe('ProductCard', () => {
+  it('shows shipping terms on purchasable cards without replacing the item badge', async () => {
+    const getPublicPromotions = vi.fn(async () => [
+      { id: 'item', kind: 'PERCENTAGE', name: 'جشنواره کالا', scope: { all: true, exceptProductIds: [] } },
+      { id: 'shipping', kind: 'FREE_SHIPPING', shippingNotice: { cities: ['تهران', 'کرج'], minimumOrder: { amount: '200000001', currency: 'IRR' } } },
+    ])
+    const cart = { api: { getPublicPromotions } } as unknown as ReturnType<typeof useCart>
+    const available = { ...product, stockStatus: 'IN_STOCK' as const }
+    render(<CartContext.Provider value={cart}><MemoryRouter>
+      <ProductCard product={available} /><ProductCard product={product} />
+    </MemoryRouter></CartContext.Provider>)
+    const [active, unavailable] = screen.getAllByRole('article')
+    expect(await within(active).findByText('ارسال رایگان به تهران و کرج')).toBeVisible()
+    expect(within(active).getByText('خرید بالای ۲۰ میلیون تومان')).toBeVisible()
+    expect(within(active).getByText('جشنواره کالا')).toBeVisible()
+    expect(within(unavailable).queryByText(/ارسال رایگان/)).not.toBeInTheDocument()
+    expect(getPublicPromotions).toHaveBeenCalledOnce()
+  })
+
   it('does not present an omitted API price as a free product', () => {
     render(<MemoryRouter><ProductCard product={product} /></MemoryRouter>)
     expect(screen.getAllByText('قیمت در دسترس نیست').length).toBeGreaterThan(0)
@@ -94,7 +112,38 @@ describe('ProductCard', () => {
     expect(details).toHaveBeenCalledExactlyOnceWith(product.slug)
   })
 
-  it('requires explicit variant selection before adding a variable item', async () => {
+  it('adds one from the homepage without navigating, and explains quantity after success only', async () => {
+    const add = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const cart = { state: { phase: 'ready', pendingVariantIds: [] }, add } as unknown as ReturnType<typeof useCart>
+    const toast = { show: vi.fn() }
+    const summary = { ...product, name: 'لولا', priceAvailable: true, stockStatus: 'IN_STOCK' as const }
+    const api = new CatalogFixtureClient({ delayMs: 0 })
+    vi.spyOn(api, 'getProductBySlug').mockResolvedValue({
+      ...summary, variants: [{ id: 'single', title: null, sku: 'SKU', price: { amount: '1000', currency: 'IRR' }, stockStatus: 'IN_STOCK', attributes: [] }],
+    })
+    render(<CatalogProvider api={api}><CartContext.Provider value={cart}><ToastContext.Provider value={toast}>
+      <MemoryRouter><ProductCard product={summary} homeQuickAdd /><LocationProbe /></MemoryRouter>
+    </ToastContext.Provider></CartContext.Provider></CatalogProvider>)
+    const button = screen.getByRole('button', { name: 'افزودن به سبد خرید: لولا' })
+    expect(screen.getByRole('link', { name: 'دیدن محصول: لولا' })).toHaveAttribute('href', '/products/no-price')
+    fireEvent.click(button)
+    await waitFor(() => expect(add).toHaveBeenCalledOnce())
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(toast.show).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    await waitFor(() => expect(toast.show).toHaveBeenCalledWith('به سبد خرید اضافه شد. می‌تونی تعداد رو داخل سبد خرید تغییر بدی.'))
+    expect(add.mock.calls).toEqual([['single', 1], ['single', 1]])
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/)
+  })
+
+  it('does not render a homepage add button for unavailable items', () => {
+    const availablePrice = { ...product, priceAvailable: true, stockStatus: 'OUT_OF_STOCK' as const }
+    render(<MemoryRouter><ProductCard product={availablePrice} homeQuickAdd /></MemoryRouter>)
+    expect(screen.queryByRole('button', { name: /افزودن به سبد/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: `دیدن محصول: ${product.name}` })).toBeVisible()
+  })
+
+  it.each([false, true])('requires explicit variant selection before adding (homepage %s)', async (home) => {
     const add = vi.fn(async () => true)
     const cart = { state: { phase: 'ready', pendingVariantIds: [] }, add } as unknown as ReturnType<typeof useCart>
     const toast = { show: vi.fn() }
@@ -112,9 +161,9 @@ describe('ProductCard', () => {
         ],
       })
       render(<CatalogProvider api={api}><CartContext.Provider value={cart}><ToastContext.Provider value={toast}>
-      <MemoryRouter><ProductCard product={summary} variant="shop" /></MemoryRouter>
+      <MemoryRouter><ProductCard product={summary} variant={home ? 'default' : 'shop'} homeQuickAdd={home} /></MemoryRouter>
     </ToastContext.Provider></CartContext.Provider></CatalogProvider>)
-      fireEvent.click(screen.getByRole('button', { name: `خرید سریع ${product.name}` }))
+      fireEvent.click(screen.getByRole('button', { name: home ? `افزودن به سبد خرید: ${product.name}` : `خرید سریع ${product.name}` }))
       const dialog = within(await screen.findByRole('dialog'))
       expect(dialog.getByRole('option', { name: 'مدل یک' })).toBeDisabled()
       expect(dialog.getByRole('button', { name: 'افزودن به سبد' })).toBeDisabled()
