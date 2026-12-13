@@ -19,6 +19,8 @@ describe.sequential('CartService database integration', () => {
   const runId = randomUUID().replaceAll('-', '').slice(0, 20);
   const userId = `cart_user_${runId}`;
   const customerId = `cart_customer_${runId}`;
+  const otherUserId = `cart_other_user_${runId}`;
+  const otherCustomerId = `cart_other_customer_${runId}`;
   const reorderSourceId = `cart_reorder_source_${runId}`;
   const warehouseId = `cart_reorder_warehouse_${runId}`;
   const locationId = `cart_reorder_location_${runId}`;
@@ -56,6 +58,12 @@ describe.sequential('CartService database integration', () => {
         userId,
         mobile: `+989${numericSuffix(runId)}`,
       },
+    });
+    await prisma.user.create({
+      data: { id: otherUserId, email: `cart-other-${runId}@example.test`, status: 'ACTIVE', isEmailVerified: true, createdAt: new Date(Date.now() - 60_000), emailVerifiedAt: new Date() },
+    });
+    await prisma.customer.create({
+      data: { id: otherCustomerId, userId: otherUserId, mobile: `+989${numericSuffix(randomUUID())}` },
     });
     await prisma.product.create({
       data: {
@@ -104,8 +112,8 @@ describe.sequential('CartService database integration', () => {
     await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
     await prisma.productVariant.deleteMany({ where: { productId } });
     await prisma.product.deleteMany({ where: { id: productId } });
-    await prisma.customer.deleteMany({ where: { id: customerId } });
-    await prisma.user.deleteMany({ where: { id: userId } });
+    await prisma.customer.deleteMany({ where: { id: { in: [customerId, otherCustomerId] } } });
+    await prisma.user.deleteMany({ where: { id: { in: [userId, otherUserId] } } });
     await prisma.$disconnect();
   });
 
@@ -238,6 +246,24 @@ describe.sequential('CartService database integration', () => {
     });
     await expect(cart.addProjectForUser(userId, saved.id, saved.version, `project-stale-${runId}`))
       .rejects.toMatchObject({ response: { code: 'STALE_VERSION' } });
+    await expect(projects.duplicate(userId, saved.id, `project-copy-stale-${runId}`, { title: 'Copy', expectedVersion: saved.version }))
+      .rejects.toMatchObject({ response: { code: 'STALE_VERSION' } });
+    const duplicateInput = { title: 'Copy of the project', expectedVersion: updated.version };
+    const duplicateKey = `project-duplicate-${runId}`;
+    const [duplicate, duplicateReplay] = await Promise.all([
+      projects.duplicate(userId, saved.id, duplicateKey, duplicateInput),
+      projects.duplicate(userId, saved.id, duplicateKey, duplicateInput),
+    ]);
+    expect(duplicate).toMatchObject({ title: duplicateInput.title, version: 1, items: updated.items });
+    expect(duplicate.id).not.toBe(saved.id);
+    expect(duplicateReplay).toEqual(duplicate);
+    await expect(projects.duplicate(userId, saved.id, duplicateKey, { ...duplicateInput, title: 'Another title' }))
+      .rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_CONFLICT' } });
+    await expect(projects.duplicate(otherUserId, saved.id, `project-copy-denied-${runId}`, duplicateInput))
+      .rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+    expect((await cart.getForUser(userId)).data.cart).toMatchObject({
+      id: stored.data.cart.id, version: stored.data.cart.version, lines: stored.data.cart.lines, updatedAt: stored.data.cart.updatedAt,
+    });
     const copyKey = `project-cart-${runId}`;
     const [copied, repeated] = await Promise.all([
       cart.addProjectForUser(userId, saved.id, updated.version, copyKey),
@@ -246,6 +272,8 @@ describe.sequential('CartService database integration', () => {
     expect(copied.data.cart.lines).toMatchObject([{ variantId: variantIds[0], quantity: 3 }]);
     expect(repeated).toEqual(copied);
     await expect(projects.remove(userId, saved.id, `project-delete-${runId}`, updated.version)).resolves.toEqual({ id: saved.id });
+    await expect(projects.list(userId)).resolves.toEqual([duplicate]);
+    await expect(projects.remove(userId, duplicate.id, `project-delete-copy-${runId}`, duplicate.version)).resolves.toEqual({ id: duplicate.id });
     await expect(projects.list(userId)).resolves.toEqual([]);
   });
 

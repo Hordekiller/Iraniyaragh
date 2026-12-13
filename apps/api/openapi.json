@@ -3956,7 +3956,25 @@
                             "variants": {
                               "type": "array",
                               "items": {
-                                "type": "object"
+                                "type": "object",
+                                "properties": {
+                                  "previousPrice": {
+                                    "type": "object",
+                                    "nullable": true,
+                                    "description": "Verified prior public retail price for this SKU.",
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
                               }
                             },
                             "media": {
@@ -22816,6 +22834,113 @@
         ]
       }
     },
+    "/customers/me/projects/{id}/duplicate": {
+      "post": {
+        "operationId": "CustomerProjectsController_duplicate",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 96
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "project"
+                      ],
+                      "properties": {
+                        "project": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "title",
+                            "version",
+                            "updatedAt",
+                            "items"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "items": {
+                              "type": "array",
+                              "maxItems": 100,
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "variantId",
+                                  "quantity",
+                                  "sku",
+                                  "title",
+                                  "productSlug"
+                                ],
+                                "properties": {
+                                  "variantId": {
+                                    "type": "string"
+                                  },
+                                  "quantity": {
+                                    "type": "integer"
+                                  },
+                                  "sku": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "productSlug": {
+                                    "type": "string",
+                                    "nullable": true
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "customer-projects"
+        ]
+      }
+    },
     "/customers/me/projects/{id}": {
       "put": {
         "operationId": "CustomerProjectsController_update",
@@ -28615,6 +28740,18 @@
                     "minimum": 1,
                     "nullable": true
                   },
+                  "shippingMinimumQuantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99999900,
+                    "nullable": true,
+                    "description": "Minimum combined quantity of matching cart lines."
+                  },
+                  "shippingMethodCode": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,63}$",
+                    "nullable": true
+                  },
                   "firstPurchaseOnly": {
                     "type": "boolean"
                   },
@@ -28792,6 +28929,68 @@
         ]
       }
     },
+    "/promotions/admin/shipping-method-options": {
+      "get": {
+        "operationId": "PromotionAdminController_shippingMethodOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "items"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "code",
+                              "title",
+                              "isActive"
+                            ],
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "isActive": {
+                                "type": "boolean"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "List configured shipping methods for promotion rules",
+        "tags": [
+          "promotions"
+        ]
+      }
+    },
     "/promotions/admin/{id}": {
       "get": {
         "operationId": "PromotionAdminController_get",
@@ -28922,6 +29121,18 @@
                       "perCustomerLimit": {
                         "type": "integer",
                         "minimum": 1,
+                        "nullable": true
+                      },
+                      "shippingMinimumQuantity": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 99999900,
+                        "nullable": true,
+                        "description": "Minimum combined quantity of matching cart lines."
+                      },
+                      "shippingMethodCode": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{0,63}$",
                         "nullable": true
                       },
                       "firstPurchaseOnly": {

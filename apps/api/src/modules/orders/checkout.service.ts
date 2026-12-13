@@ -200,6 +200,7 @@ export class CheckoutService {
               customerId: customer.id,
               lines: pricingLines(cart),
               shipping: shippingQuote.amount,
+              shippingMethodCode: shippingQuote.methodCode,
               couponCode: cart.couponIntent?.code ?? null,
               now,
             });

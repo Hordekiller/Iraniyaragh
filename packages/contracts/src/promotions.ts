@@ -43,7 +43,16 @@ export type PromotionTarget = { type: PromotionTargetType; targetId: string; exc
 export type PromotionQuantityTier = { minimumQuantity: number; unitPrice: string };
 export type PromotionBundleComponent = { variantId: string; quantity: number };
 
+export const MAX_SHIPPING_PROMOTION_QUANTITY = 99_999_900;
+
+export type PromotionShippingMethodOption = { code: string; title: string; isActive: boolean };
+export type PromotionShippingMethodsResponse = ApiSuccess<{ items: PromotionShippingMethodOption[] }>;
+
 export type PromotionInput = {
+  /** Minimum combined units across matching, non-excluded cart lines. */
+  shippingMinimumQuantity?: number | null;
+  /** Exact configured checkout delivery method. Null covers every available method. */
+  shippingMethodCode?: string | null;
   tradeOnly?: boolean;
   quantityTiers?: PromotionQuantityTier[];
   bundleComponents?: PromotionBundleComponent[];

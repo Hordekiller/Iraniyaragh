@@ -7,6 +7,7 @@ import type {
   PromotionRedemptionListResponse,
   PromotionReportResponse,
   PromotionResponse,
+  PromotionShippingMethodsResponse,
 } from '@iranyaragh/contracts';
 import { apiFetch } from '@/lib/api/client';
 import { getAccessToken } from '@/lib/auth/token-store';
@@ -25,6 +26,9 @@ const send = (method: 'POST' | 'PUT', key: string, body: unknown, signal?: Abort
 
 export async function listPromotions(query: { q?: string; state?: string; mode?: string; offset: number; limit: number }, signal?: AbortSignal) {
   return (await apiFetch<PromotionListResponse['data']>(`${base}${qs(query)}`, { token: token(), signal })).data;
+}
+export async function listPromotionShippingMethods(signal?: AbortSignal) {
+  return (await apiFetch<PromotionShippingMethodsResponse['data']>(`${base}/shipping-method-options`, { token: token(), signal })).data.items;
 }
 export async function createPromotion(input: PromotionInput, key: string, signal?: AbortSignal) {
   return (await apiFetch<PromotionResponse['data']>(base, send('POST', key, input, signal))).data.promotion;

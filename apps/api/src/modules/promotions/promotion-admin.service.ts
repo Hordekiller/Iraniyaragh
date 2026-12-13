@@ -93,6 +93,7 @@ export class PromotionAdminService {
     const rows = (await this.prisma.promotion.findMany({
       where: {
         isActive: true, mode: 'AUTOMATIC', customerId: null, firstPurchaseOnly: false, tradeOnly: false,
+        shippingMinimumQuantity: null, shippingMethodCode: null,
         kind: { notIn: ['TIERED_UNIT_PRICE', 'FIXED_BUNDLE_PRICE'] },
         AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }, { OR: [{ startsAt: null }, { startsAt: { lte: horizon } }] }],
       },
@@ -139,7 +140,7 @@ export class PromotionAdminService {
       const row = await tx.promotion.create({
         data: {
           ...this.data(valid, actorId),
-          ...(valid.tradeOnly || valid.kind === 'TIERED_UNIT_PRICE' || valid.kind === 'FIXED_BUNDLE_PRICE' ? { isActive: false } : {}),
+          ...(valid.shippingMinimumQuantity !== null || valid.shippingMethodCode !== null || valid.tradeOnly || valid.kind === 'TIERED_UNIT_PRICE' || valid.kind === 'FIXED_BUNDLE_PRICE' ? { isActive: false } : {}),
         },
         include,
       });
@@ -156,6 +157,8 @@ export class PromotionAdminService {
       if (!input || typeof input !== 'object') throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Promotion body is required.' });
       const valid = validatePromotionInput({
         ...input,
+        shippingMinimumQuantity: input.shippingMinimumQuantity === undefined && input.kind === 'FREE_SHIPPING' ? current.shippingMinimumQuantity : input.shippingMinimumQuantity,
+        shippingMethodCode: input.shippingMethodCode === undefined && input.kind === 'FREE_SHIPPING' ? current.shippingMethodCode : input.shippingMethodCode,
         tradeOnly: input.tradeOnly === undefined ? current.tradeOnly : input.tradeOnly,
         quantityTiers: input.quantityTiers ?? (current.quantityTiers as PromotionInput['quantityTiers']),
         bundleComponents: input.bundleComponents ?? (current.bundleComponents as PromotionInput['bundleComponents']),
@@ -179,6 +182,10 @@ export class PromotionAdminService {
     return this.command(actorId, `active:${id}`, key, JSON.stringify([isActive, expectedVersion]), async (tx) => {
       const current = await this.lock(tx, id);
       if (current.version !== expectedVersion) throw new ConflictException({ code: 'STALE_VERSION', message: 'Reload the promotion before editing.' });
+      if (isActive && current.shippingMethodCode) {
+        const method = await tx.shippingMethod.findUnique({ where: { code: current.shippingMethodCode }, select: { isActive: true } });
+        if (!method?.isActive) throw new ConflictException({ code: 'SHIPPING_UNAVAILABLE', message: 'The configured shipping method is not active.' });
+      }
       const row = await tx.promotion.update({ where: { id }, data: { isActive, version: { increment: 1 } }, include });
       await this.audit.record({ action: isActive ? 'promotion.activated' : 'promotion.deactivated', entityType: 'promotion', entityId: id, before: { isActive: current.isActive }, after: { isActive }, actorId, requestId }, tx);
       return this.view(row, undefined, new Date());
@@ -292,6 +299,7 @@ export class PromotionAdminService {
       startsAt: row.startsAt?.toISOString() ?? null, endsAt: row.endsAt?.toISOString() ?? null,
       maxRedemptions: row.maxRedemptions, perCustomerLimit: row.perCustomerLimit, firstPurchaseOnly: row.firstPurchaseOnly,
       tradeOnly: row.tradeOnly,
+      shippingMinimumQuantity: row.shippingMinimumQuantity, shippingMethodCode: row.shippingMethodCode,
       quantityTiers: row.quantityTiers as PromotionAdmin['quantityTiers'],
       bundleComponents: row.bundleComponents as PromotionAdmin['bundleComponents'],
       customerId: row.customerId, stackable: row.stackable, priority: row.priority,
@@ -319,7 +327,16 @@ export class PromotionAdminService {
     return row;
   }
 
+  async shippingMethodOptions() {
+    return this.prisma.shippingMethod.findMany({
+      orderBy: { code: 'asc' }, take: 100, select: { code: true, title: true, isActive: true },
+    });
+  }
+
   private async assertReferences(tx: Prisma.TransactionClient, v: ValidPromotion) {
+    if (v.shippingMethodCode && !(await tx.shippingMethod.findUnique({ where: { code: v.shippingMethodCode }, select: { code: true } }))) {
+      throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Unknown shipping method.' });
+    }
     if (v.customerId && !(await tx.customer.findUnique({ where: { id: v.customerId }, select: { id: true } }))) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Customer not found.' });
     }

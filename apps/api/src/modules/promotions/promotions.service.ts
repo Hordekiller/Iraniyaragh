@@ -59,6 +59,8 @@ const toEngine = (p: PromotionRow, couponId: string | null): EnginePromotion => 
   maxDiscount: p.maxDiscount,
   minOrder: p.minOrder,
   maxOrder: p.maxOrder,
+  shippingMinimumQuantity: p.shippingMinimumQuantity,
+  shippingMethodCode: p.shippingMethodCode,
   stackable: p.stackable,
   priority: p.priority,
   quantityTiers: p.quantityTiers as PromotionQuantityTier[],
@@ -75,6 +77,7 @@ export class PromotionsService {
       customerId: string;
       lines: PricingLine[];
       shipping: bigint;
+      shippingMethodCode?: string;
       couponCode: string | null;
       now: Date;
       /** False in the cart, where the shipping method (and its discount) is not chosen yet. */
@@ -160,7 +163,20 @@ export class PromotionsService {
         }
         const candidate = toEngine(p, coupon.id);
         const mayDefer = input.shippingKnown === false && p.kind === 'FREE_SHIPPING';
-        const probe = evaluatePromotions({ lines, shipping: mayDefer ? 1n : input.shipping, candidates: [candidate] });
+        let probeShipping = mayDefer ? 1n : input.shipping;
+        if (mayDefer && p.shippingMethodCode) {
+          const method = await db.shippingMethod.findUnique({
+            where: { code: p.shippingMethodCode }, select: { amount: true, isActive: true },
+          });
+          if (!method?.isActive) throw new CouponRejection('COUPON_NOT_APPLICABLE');
+          probeShipping = method.amount;
+        }
+        const probe = evaluatePromotions({
+          lines,
+          shipping: probeShipping,
+          shippingMethodCode: mayDefer ? p.shippingMethodCode ?? undefined : input.shippingMethodCode,
+          candidates: [candidate],
+        });
         if (probe.totalDiscount === 0n) throw new CouponRejection('COUPON_NOT_APPLICABLE');
         deferredCoupon = mayDefer;
         candidates.push(candidate);
@@ -170,7 +186,7 @@ export class PromotionsService {
       }
     }
 
-    const result = evaluatePromotions({ lines, shipping: input.shipping, candidates });
+    const result = evaluatePromotions({ lines, shipping: input.shipping, shippingMethodCode: input.shippingMethodCode, candidates });
     // A valid coupon that loses to a better exclusive promotion is not applied.
     if (couponCode && !couponError && !deferredCoupon && !result.applied.some((a) => a.couponId)) {
       couponError = { code: 'COUPON_NOT_APPLICABLE', message: COUPON_MESSAGES.COUPON_NOT_APPLICABLE };
@@ -236,6 +252,8 @@ export class PromotionsService {
             amount: promotion.amount?.toString() ?? null,
             maxDiscount: promotion.maxDiscount?.toString() ?? null,
             tradeOnly: promotion.tradeOnly,
+            shippingMinimumQuantity: promotion.shippingMinimumQuantity,
+            shippingMethodCode: promotion.shippingMethodCode,
             quantityTiers: promotion.quantityTiers,
             bundleComponents: promotion.bundleComponents,
             promotionVersion: promotion.version,

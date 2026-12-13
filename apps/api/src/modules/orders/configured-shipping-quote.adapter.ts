@@ -107,6 +107,7 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
           customerId: customer.id,
           lines: pricingLines(cart),
           shipping: method.amount,
+          shippingMethodCode: method.code,
           couponCode: cart.couponIntent?.code ?? null,
           now,
         });

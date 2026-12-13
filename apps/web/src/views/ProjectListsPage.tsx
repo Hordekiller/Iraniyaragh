@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   MAX_CART_LINE_QUANTITY, type CartResponse, type CustomerProject, type CustomerProjectResponse,
-  type CustomerProjectsResponse, type SaveCustomerProject, type UpdateCustomerProject,
+  type CustomerProjectsResponse, type DuplicateCustomerProject, type SaveCustomerProject, type UpdateCustomerProject,
 } from '@iranyaragh/contracts'
 import { AccountNavigation, SessionRestoring } from '../components/account/AccountNavigation'
 import { AuthApiError } from '../lib/auth/errors'
@@ -17,6 +17,7 @@ const endpoint = '/api/v1/customers/me/projects'
 const button = 'inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 disabled:opacity-50'
 type Action =
   | { kind: 'save'; input: SaveCustomerProject }
+  | { kind: 'duplicate'; id: string; input: DuplicateCustomerProject }
   | { kind: 'edit'; id: string; input: UpdateCustomerProject }
   | { kind: 'remove' | 'cart'; id: string; input: { expectedVersion: number } }
 
@@ -43,6 +44,7 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
   const [error, setError] = useState('')
   const [confirmedCart, setConfirmedCart] = useState(false)
   const [editing, setEditing] = useState<CustomerProject | null>(null)
+  const [duplicate, setDuplicate] = useState<{ id: string; title: string } | null>(null)
   const [removing, setRemoving] = useState<CustomerProject | null>(null)
 
   useEffect(() => {
@@ -69,6 +71,7 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
     setError('')
     setEditing(null)
     setRemoving(null)
+    setDuplicate(null)
     setProjects(null)
     setReload(value => value + 1)
   }
@@ -85,15 +88,16 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
     const data = command.action
     const headers = { 'Idempotency-Key': command.key }
     try {
-      if (data.kind === 'save' || data.kind === 'edit') {
+      if (data.kind === 'save' || data.kind === 'edit' || data.kind === 'duplicate') {
         const response = await scoped<CustomerProjectResponse['data']>(
-          data.kind === 'save' ? endpoint : `${endpoint}/${encodeURIComponent(data.id)}`,
-          { method: data.kind === 'save' ? 'POST' : 'PUT', json: data.input, headers },
+          data.kind === 'save' ? endpoint : `${endpoint}/${encodeURIComponent(data.id)}${data.kind === 'duplicate' ? '/duplicate' : ''}`,
+          { method: data.kind === 'edit' ? 'PUT' : 'POST', json: data.input, headers },
         )
         const project = response.data.project
         if (!project?.id) throw new Error('Unconfirmed project save')
         setProjects(items => [project, ...(items ?? []).filter(item => item.id !== project.id)])
         setEditing(null)
+        setDuplicate(null)
         if (data.kind === 'save') setName('')
       } else if (data.kind === 'remove') {
         const response = await scoped<{ id: string }>(`${endpoint}/${encodeURIComponent(data.id)}`, { method: 'DELETE', json: data.input, headers })
@@ -112,6 +116,9 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
         setPending(null)
         loadLatest()
         if (data.kind === 'save') await cart.reload()
+      } else if (cause instanceof AuthApiError && cause.code === 'CUSTOMER_PROJECT_LIMIT_REACHED') {
+        setPending(null)
+        setError('حداکثر تعداد پروژه‌های ذخیره‌شده پر شده است. برای ذخیرهٔ پروژهٔ جدید یکی از لیست‌ها را حذف کنید.')
       } else if (cause instanceof AuthApiError && cause.statusCode !== undefined && cause.statusCode < 500 && cause.statusCode !== 409 && cause.statusCode !== 429) {
         setPending(null)
         setError(commerceErrorMessage(cause))
@@ -181,9 +188,21 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
           </ul>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={button} disabled={frozen || !canAddToCart(cart.state, project)} onClick={() => void run({ kind: 'cart', id: project.id, input: { expectedVersion: project.version } })}>افزودن اقلام به سبد</button>
-            <button type="button" className={button} disabled={frozen} onClick={() => { setRemoving(null); setEditing(project) }}>ویرایش لیست</button>
-            <button type="button" className={button} disabled={frozen} onClick={() => setRemoving(project)}>حذف لیست</button>
+            <button type="button" className={button} disabled={frozen} onClick={() => { setRemoving(null); setDuplicate(null); setEditing(project) }}>ویرایش لیست</button>
+            <button type="button" className={button} disabled={frozen} onClick={() => { setRemoving(null); setDuplicate({ id: project.id, title: '' }) }}>تکثیر لیست</button>
+            <button type="button" className={button} disabled={frozen} onClick={() => { setDuplicate(null); setRemoving(project) }}>حذف لیست</button>
           </div>
+          {duplicate?.id === project.id && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+            event.preventDefault()
+            if (!frozen && duplicate.title.trim()) void run({ kind: 'duplicate', id: project.id, input: { title: duplicate.title.trim(), expectedVersion: project.version } })
+          }}>
+            <label className="min-w-0 text-sm font-bold">نام لیست جدید
+              <input className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3" value={duplicate.title} maxLength={100}
+                required disabled={frozen} onChange={event => setDuplicate({ ...duplicate, title: event.target.value })} />
+            </label>
+            <button type="submit" className={button} disabled={frozen || !duplicate.title.trim()}>ایجاد نسخهٔ جدید</button>
+            <button type="button" className={button} disabled={frozen} onClick={() => setDuplicate(null)}>انصراف</button>
+          </form>}
           {removing?.id === project.id && <div className="flex flex-wrap items-center gap-2">
             <p>لیست «{project.title}» حذف شود؟</p>
             <button type="button" className={button} disabled={frozen} onClick={() => void run({ kind: 'remove', id: project.id, input: { expectedVersion: project.version } })}>تأیید حذف</button>

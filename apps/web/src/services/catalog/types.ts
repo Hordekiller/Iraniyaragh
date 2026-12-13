@@ -25,6 +25,7 @@ export type CatalogVariant = {
   sku: string
   title: string | null
   price: Money
+  previousPrice?: Money | null
   attributes: VariantAttributeValue[]
   stockStatus: StockStatus
 }
