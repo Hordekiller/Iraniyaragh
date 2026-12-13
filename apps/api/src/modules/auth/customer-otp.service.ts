@@ -6,6 +6,7 @@ import { getRequestId } from '../../common/request-context';
 import { PrismaService } from '../../database/prisma.service';
 import { AuthHashService } from './auth-hash.service';
 import { normalizeIranianMobile } from './mobile';
+import { resolveCustomerOtpInstance, type CustomerOtpInstance } from './native-instance';
 import { RateLimitException, RateLimitService } from './rate-limit.service';
 import {
   CUSTOMER_OTP_SMS_CONFIG,
@@ -30,7 +31,9 @@ export type OtpIssueResult = Readonly<{
 }>;
 
 export type OtpChallengeResult =
-  { kind: 'invalid' } | { kind: 'expired' } | { kind: 'success'; userId: string; deviceName?: string };
+  | { kind: 'invalid' }
+  | { kind: 'expired' }
+  | { kind: 'success'; userId: string; deviceName?: string; nativeInstanceId?: string };
 
 export type OtpVerifyResult = Readonly<{
   challenge: OtpChallengeResult;
@@ -55,6 +58,7 @@ export class CustomerOtpService {
   ) {}
 
   async requestOtp(body: CustomerOtpRequest, ip: string | undefined): Promise<OtpIssueResult> {
+    const instance = resolveCustomerOtpInstance(body.client, body.instanceId);
     const normalized = normalizeIranianMobile(body.mobile);
     if (!normalized) {
       throw new BadRequestException({
@@ -93,7 +97,7 @@ export class CustomerOtpService {
       context: 'ip',
     });
 
-    const issued = await this.issueActiveChallenge(mobile, safeIp);
+    const issued = await this.issueActiveChallenge(mobile, safeIp, instance.instanceId);
     const delivery = await this.dispatchOnce(mobile, issued.challengeId, issued.code);
     if (delivery.status !== 'accepted' && delivery.status !== 'unknown_result') {
       await this.invalidateAfterKnownDeliveryFailure(issued.challengeId, delivery);
@@ -128,8 +132,9 @@ export class CustomerOtpService {
   }
 
   async verifyOtp(body: CustomerOtpVerifyRequest, ip: string | undefined): Promise<OtpVerifyResult> {
+    const instance = resolveCustomerOtpInstance(body.client, body.instanceId);
     const safeIp = this.safeIp(ip);
-    const challenge = await this.consumeChallenge(body.challengeId, body.code, body.deviceName, safeIp);
+    const challenge = await this.consumeChallenge(body.challengeId, body.code, body.deviceName, instance, safeIp);
 
     if (challenge.kind === 'success') {
       return { challenge };
@@ -154,8 +159,13 @@ export class CustomerOtpService {
     });
   }
 
-  private async issueActiveChallenge(mobile: string, safeIp: string): Promise<{ challengeId: string; code: string }> {
+  private async issueActiveChallenge(
+    mobile: string,
+    safeIp: string,
+    nativeInstanceId?: string,
+  ): Promise<{ challengeId: string; code: string }> {
     const requestId = getRequestId();
+    const nativeInstanceIdHash = nativeInstanceId ? this.hashes.hash(nativeInstanceId, 'native-instance') : null;
     const code = this.generateCode();
     const codeHash = this.hashes.hash(code, 'otp');
     const destinationHash = this.hashes.hash(mobile, 'identifier');
@@ -182,6 +192,7 @@ export class CustomerOtpService {
           userId: user.id,
           destinationHash,
           codeHash,
+          nativeInstanceIdHash,
           purpose: OtpPurpose.SIGN_IN,
           channel: OtpChannel.SMS,
           maxAttempts: OTP_ATTEMPTS_LIMIT,
@@ -273,6 +284,7 @@ export class CustomerOtpService {
     challengeId: string,
     code: string,
     deviceName: string | undefined,
+    instance: CustomerOtpInstance,
     safeIp: string,
   ): Promise<OtpChallengeResult> {
     const requestId = getRequestId();
@@ -301,6 +313,14 @@ export class CustomerOtpService {
       }
       if (challenge.expiresAt <= now) {
         return { kind: 'expired' } as const;
+      }
+      const boundInstanceHash = challenge.nativeInstanceIdHash ?? null;
+      const instanceMatches =
+        boundInstanceHash === null
+          ? !instance.native
+          : instance.native && this.hashes.verify(instance.instanceId, boundInstanceHash, 'native-instance');
+      if (!instanceMatches) {
+        return { kind: 'invalid' } as const;
       }
       if (challenge.attempts >= challenge.maxAttempts) {
         await tx.otpCode.update({
@@ -372,10 +392,11 @@ export class CustomerOtpService {
         return { kind: 'invalid' } as const;
       }
 
-      await tx.otpCode.update({
-        where: { id: challenge.id },
+      const consumed = await tx.otpCode.updateMany({
+        where: { id: challenge.id, consumedAt: null, invalidatedAt: null },
         data: { consumedAt: now },
       });
+      if (consumed.count !== 1) throw new OtpConsumeRaceError();
 
       const userWasPending = challenge.user.status === UserStatus.PENDING;
       await tx.user.update({
@@ -416,6 +437,7 @@ export class CustomerOtpService {
         kind: 'success',
         userId: challenge.user.id,
         deviceName,
+        ...(instance.native ? { nativeInstanceId: instance.instanceId } : {}),
       } as const;
     });
   }

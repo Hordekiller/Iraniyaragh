@@ -38,6 +38,8 @@ export const RATE_LIMIT_DEFINITIONS = Object.freeze({
   'staff-mfa:ip': Object.freeze({ limit: 5, windowSeconds: 300 }),
   /** Token refresh attempts per safe IP hash (AUTH_CONTRACT §9). */
   'refresh:ip': Object.freeze({ limit: 30, windowSeconds: 60 }),
+  /** Native Android refresh attempts per safe IP hash; same ceiling as browser refresh. */
+  'native-refresh:ip': Object.freeze({ limit: 30, windowSeconds: 60 }),
   /** Anonymous Cart mutations per trusted proxy-derived IP. */
   'guest-cart:ip-minute': Object.freeze({ limit: 60, windowSeconds: 60 }),
   /** Anonymous Cart mutations per IP over a wider abuse-control window. */

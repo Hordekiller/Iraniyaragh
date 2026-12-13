@@ -432,6 +432,7 @@ model Session {
   authenticatedAt     DateTime
   replacedBySessionId String?             @unique
   deviceIdHash        String?             @db.VarChar(255)
+  nativeInstanceIdHash String?            @db.VarChar(255)
   deviceName          String?             @db.VarChar(150)
   userAgent           String?             @db.Text
   ipHash              String?             @db.VarChar(255)
@@ -528,6 +529,7 @@ model OtpCode {
   consumedAt      DateTime?
   invalidatedAt   DateTime?
   requestedIpHash String?    @db.VarChar(255)
+  nativeInstanceIdHash String? @db.VarChar(255)
   requestId       String?    @db.VarChar(100)
   createdAt       DateTime   @default(now())
   user            User?      @relation(fields: [userId], references: [id], onDelete: SetNull)

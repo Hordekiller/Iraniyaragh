@@ -1,6 +1,7 @@
 import type { ApiSuccess } from './api';
 
-export type AuthClient = 'CUSTOMER_WEB' | 'ADMIN_WEB';
+export type CustomerOtpClient = 'CUSTOMER_WEB' | 'CUSTOMER_NATIVE_ANDROID';
+export type AuthClient = CustomerOtpClient | 'ADMIN_WEB';
 export type AuthenticationLevel = 'CUSTOMER_OTP' | 'STAFF_MFA';
 
 export type AuthPrincipal = {
@@ -21,9 +22,24 @@ export type AccessTokenData = {
 
 export type AccessTokenResponse = ApiSuccess<AccessTokenData>;
 
+export type NativeSessionData = AccessTokenData & {
+  refreshToken: string;
+  refreshExpiresAt: string;
+};
+
+export type NativeSessionResponse = ApiSuccess<NativeSessionData>;
+
+export type NativeRefreshRequest = {
+  refreshToken: string;
+  instanceId: string;
+};
+
+export type NativeLogoutRequest = NativeRefreshRequest;
+
 export type CustomerOtpRequest = {
   mobile: string;
-  client: 'CUSTOMER_WEB';
+  client: CustomerOtpClient;
+  instanceId?: string;
 };
 
 export type CustomerOtpChallenge = {
@@ -40,6 +56,8 @@ export type CustomerOtpVerifyRequest = {
   challengeId: string;
   code: string;
   deviceName?: string;
+  client?: CustomerOtpClient;
+  instanceId?: string;
 };
 
 export type StaffPasswordRequest = {

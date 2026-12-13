@@ -206,8 +206,14 @@
                   "client": {
                     "type": "string",
                     "enum": [
-                      "CUSTOMER_WEB"
+                      "CUSTOMER_WEB",
+                      "CUSTOMER_NATIVE_ANDROID"
                     ]
+                  },
+                  "instanceId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$",
+                    "description": "Required only for CUSTOMER_NATIVE_ANDROID; a canonical base64url encoding of 32 client-generated random bytes."
                   }
                 }
               }
@@ -279,13 +285,240 @@
       "post": {
         "operationId": "CustomerAuthController_verifyOtp",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "challengeId",
+                  "code"
+                ],
+                "properties": {
+                  "challengeId": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$"
+                  },
+                  "deviceName": {
+                    "type": "string",
+                    "maxLength": 150
+                  },
+                  "client": {
+                    "type": "string",
+                    "enum": [
+                      "CUSTOMER_WEB",
+                      "CUSTOMER_NATIVE_ANDROID"
+                    ]
+                  },
+                  "instanceId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$",
+                    "description": "Required only for CUSTOMER_NATIVE_ANDROID."
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Browser verification also sets refresh+CSRF cookies. Native verification returns an opaque rotating refresh token in the body and sets no cookies or CSRF token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "accessToken",
+                        "tokenType",
+                        "expiresInSeconds",
+                        "principal"
+                      ],
+                      "properties": {
+                        "accessToken": {
+                          "type": "string"
+                        },
+                        "tokenType": {
+                          "type": "string",
+                          "enum": [
+                            "Bearer"
+                          ]
+                        },
+                        "expiresInSeconds": {
+                          "type": "integer",
+                          "enum": [
+                            600
+                          ]
+                        },
+                        "refreshToken": {
+                          "type": "string",
+                          "description": "Native only; omit for browser clients."
+                        },
+                        "refreshExpiresAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "Native only; absolute session expiry."
+                        },
+                        "principal": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "tags": [
           "CustomerAuth"
+        ]
+      }
+    },
+    "/auth/native/refresh": {
+      "post": {
+        "operationId": "NativeAuthController_refresh",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "refreshToken",
+                  "instanceId"
+                ],
+                "properties": {
+                  "refreshToken": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  },
+                  "instanceId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$",
+                    "description": "Canonical base64url encoding of 32 client-generated random bytes; must match the app instance bound at OTP verification."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rotated bearer access token and opaque refresh token. Never sets cookies or returns CSRF material.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "accessToken",
+                        "tokenType",
+                        "expiresInSeconds",
+                        "refreshToken",
+                        "refreshExpiresAt",
+                        "principal"
+                      ],
+                      "properties": {
+                        "accessToken": {
+                          "type": "string"
+                        },
+                        "tokenType": {
+                          "type": "string",
+                          "enum": [
+                            "Bearer"
+                          ]
+                        },
+                        "expiresInSeconds": {
+                          "type": "integer",
+                          "enum": [
+                            600
+                          ]
+                        },
+                        "refreshToken": {
+                          "type": "string"
+                        },
+                        "refreshExpiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "principal": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH_SESSION_INVALID or AUTH_SESSION_REPLAYED; clients must clear local credentials."
+          },
+          "429": {
+            "description": "RATE_LIMITED with Retry-After."
+          }
+        },
+        "tags": [
+          "NativeAuth"
+        ]
+      }
+    },
+    "/auth/native/logout": {
+      "post": {
+        "operationId": "NativeAuthController_logout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "refreshToken",
+                  "instanceId"
+                ],
+                "properties": {
+                  "refreshToken": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  },
+                  "instanceId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$",
+                    "description": "Canonical base64url encoding of 32 client-generated random bytes; must match the app instance bound at OTP verification."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent revocation of the bound session family. Never sets cookies."
+          }
+        },
+        "tags": [
+          "NativeAuth"
         ]
       }
     },

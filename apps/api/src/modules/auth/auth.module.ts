@@ -11,6 +11,7 @@ import { AuthTokenService } from './auth-token.service';
 import { PasswordHashService } from './password-hash.service';
 import { CustomerAuthController } from './customer-otp.controller';
 import { CustomerOtpService } from './customer-otp.service';
+import { NativeAuthController } from './native-auth.controller';
 import { RateLimitService } from './rate-limit.service';
 import { SessionManagementController } from './session.controller';
 import { StaffAuthController } from './staff-auth.controller';
@@ -22,7 +23,7 @@ import { AuditModule } from '../audit/audit.module';
 
 @Module({
   imports: [SmsTransportModule, AuditModule],
-  controllers: [StaffAuthController, CustomerAuthController, SessionManagementController],
+  controllers: [StaffAuthController, CustomerAuthController, NativeAuthController, SessionManagementController],
   providers: [
     {
       provide: AUTH_RUNTIME_CONFIG,
