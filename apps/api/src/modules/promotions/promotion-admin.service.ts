@@ -345,8 +345,10 @@ export class PromotionAdminService {
   }
 
   private canonicalGeography(rule: ValidPromotion['shippingGeography']) {
-    return JSON.stringify(rule ? [rule.version, [...rule.includeProvinceIds].sort(), [...rule.includeCityIds].sort(),
-      [...rule.excludeProvinceIds].sort(), [...rule.excludeCityIds].sort()] : null);
+    if (!rule) return JSON.stringify(null);
+    const byId = (ids: string[]) => ids.toSorted((a, b) => a.localeCompare(b, 'en-US'));
+    return JSON.stringify([rule.version, byId(rule.includeProvinceIds), byId(rule.includeCityIds),
+      byId(rule.excludeProvinceIds), byId(rule.excludeCityIds)]);
   }
 
   simulate(input: PromotionSimulationInput) {

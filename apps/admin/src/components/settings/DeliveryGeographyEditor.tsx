@@ -117,7 +117,7 @@ export function DeliveryGeographyEditor() {
           بارگیری فهرست کشوری ۱۴۰۴
         </Button>
         <Button component="label" disabled={!current || busy}>
-          انتخاب فایل JSON
+          <span>انتخاب فایل JSON</span>
           <input type="file" hidden accept=".json,application/json" onChange={event => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';

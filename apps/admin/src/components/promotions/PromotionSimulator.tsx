@@ -5,10 +5,10 @@ import {
   Alert, Autocomplete, Box, Button, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
-import type { DeliveryGeography, PromotionShippingMethodOption, PromotionSimulationInput, PromotionSimulationRejection, PromotionSimulationResponse } from '@iranyaragh/contracts';
+import { parseSkuQuantityList, type DeliveryGeography, type PromotionShippingMethodOption, type PromotionSimulationInput, type PromotionSimulationRejection, type PromotionSimulationResponse } from '@iranyaragh/contracts';
 import { listPromotionShippingMethods, simulatePromotion } from '@/lib/promotions/promotions-api';
 import { readDeliveryGeography } from '@/lib/settings/delivery-geography-api';
-import { formatIrr, KIND_LABELS, toLatinDigits } from '@/lib/promotions/promotion-labels';
+import { formatIrr, KIND_LABELS } from '@/lib/promotions/promotion-labels';
 
 const reasons: Record<PromotionSimulationRejection, string> = {
   CUSTOMER: 'مختص مشتری دیگری است',
@@ -62,11 +62,8 @@ export function PromotionSimulator({ draft }: { draft?: PromotionSimulationInput
     event.preventDefault();
     setResult(null);
     setError('');
-    const requested = raw.trim().split(/\r?\n/u).filter(line => line.trim()).map(line => {
-      const match = /^(.+?)[\t,، ]+([0-9۰-۹٠-٩]+)$/u.exec(line.trim());
-      return match ? { sku: match[1]!.trim(), quantity: Number(toLatinDigits(match[2]!)) } : null;
-    });
-    if (!requested.length || requested.some(line => !line || !line.sku || line.quantity < 1)) {
+    const requested = parseSkuQuantityList(raw);
+    if (!requested) {
       setError('کد SKU و تعداد را در هر خط با یک فاصله وارد کنید.');
       return;
     }
@@ -81,7 +78,7 @@ export function PromotionSimulator({ draft }: { draft?: PromotionSimulationInput
     setBusy(true);
     try {
       setResult(await simulatePromotion({
-        lines: requested.filter(line => line !== null),
+        lines: requested,
         customer: account === 'customer' ? { id: customerId.trim() } : { trade: account === 'trade', firstPurchase: first === 'yes' },
         ...(methodCode ? { shippingMethodCode: methodCode } : {}),
         ...(coupon.trim() ? { couponCode: coupon.trim() } : {}),
@@ -104,7 +101,7 @@ export function PromotionSimulator({ draft }: { draft?: PromotionSimulationInput
     <Stack component="form" onSubmit={event => void calculate(event)} gap={2}>
       <Box component="fieldset" disabled={busy} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
         <Stack gap={2}>
-          <TextField label="اقلام سناریو (SKU و تعداد)" multiline minRows={3} value={raw} onChange={event => setRaw(event.target.value)}
+          <TextField label="اقلام سناریو (SKU و تعداد)" multiline minRows={3} slotProps={{ htmlInput: { maxLength: 16000 } }} value={raw} onChange={event => setRaw(event.target.value)}
             helperText="در هر خط کد SKU و تعداد را با فاصله جدا کنید." />
           <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
             <TextField fullWidth select label="نوع مشتری" value={account} onChange={event => {

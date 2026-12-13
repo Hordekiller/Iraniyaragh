@@ -196,7 +196,7 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
             event.preventDefault()
             if (!frozen && duplicate.title.trim()) void run({ kind: 'duplicate', id: project.id, input: { title: duplicate.title.trim(), expectedVersion: project.version } })
           }}>
-            <label className="min-w-0 text-sm font-bold">نام لیست جدید
+            <label className="min-w-0 text-sm font-bold"><span>نام لیست جدید</span>
               <input className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3" value={duplicate.title} maxLength={100}
                 required disabled={frozen} onChange={event => setDuplicate({ ...duplicate, title: event.target.value })} />
             </label>

@@ -2,8 +2,8 @@
 
 import { useContext, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import type { CartResponse, TradeQuickOrderCommit, TradeQuickOrderInput, TradeQuickOrderPreviewResponse } from '@iranyaragh/contracts'
-import { formatToman, toLatinDigits, toPersianDigits } from '../../lib/format'
+import { parseSkuQuantityList, type CartResponse, type TradeQuickOrderCommit, type TradeQuickOrderInput, type TradeQuickOrderPreviewResponse } from '@iranyaragh/contracts'
+import { formatToman, toPersianDigits } from '../../lib/format'
 import { AuthApiError } from '../../lib/auth/errors'
 import { ROUTES } from '../../lib/routes'
 import type { AuthenticatedJsonRequest } from '../../state/auth-context'
@@ -16,21 +16,6 @@ const stateLabels = {
   SKU_UNAVAILABLE: 'کد نامعتبر یا غیرقابل فروش',
   INSUFFICIENT_STOCK: 'موجودی کافی نیست',
   CART_QUANTITY_LIMIT: 'فراتر از ظرفیت سبد',
-}
-
-function parseLines(value: string): TradeQuickOrderInput['lines'] | null {
-  const records = value.trim().split(/\r?\n/u).filter(line => line.trim())
-  if (!records.length || records.length > 100) return null
-  const lines: TradeQuickOrderInput['lines'] = []
-  for (const row of records) {
-    const match = /^(.+?)[\t,، ]+([0-9۰-۹٠-٩]+)$/u.exec(row.trim())
-    if (!match) return null
-    const sku = match[1]!.trim()
-    const quantity = Number(toLatinDigits(match[2]!))
-    if (!sku || sku.length > 120 || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999999) return null
-    lines.push({ sku, quantity })
-  }
-  return lines
 }
 
 export function TradeQuickOrder({ request }: { request: AuthenticatedJsonRequest }) {
@@ -48,7 +33,7 @@ export function TradeQuickOrder({ request }: { request: AuthenticatedJsonRequest
   async function preview(event: FormEvent) {
     event.preventDefault()
     if (active.current || command) return
-    const lines = parseLines(raw)
+    const lines = parseSkuQuantityList(raw)
     setError('')
     setDone(false)
     setReview(null)
@@ -125,18 +110,21 @@ export function TradeQuickOrder({ request }: { request: AuthenticatedJsonRequest
       همهٔ اقلام به سبد افزوده شدند. <Link to={ROUTES.cart} className="font-bold underline">مشاهدهٔ سبد</Link>
     </p>}
     {review && <div className="mt-4 space-y-4">
-      <div className="overflow-x-auto rounded-xl border border-slate-200" tabIndex={0} aria-label="نتیجهٔ بررسی اقلام">
-        <table className="w-full min-w-[34rem] text-right text-sm">
-          <thead className="bg-slate-100"><tr>{['کد کالا', 'درخواست / قابل افزودن', 'قیمت عادی واحد', 'مبلغ ردیف در سبد پس از افزودن', 'وضعیت'].map(label => <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
-          <tbody>{review.result.lines.map(line => <tr key={line.sku} className="border-t border-slate-200">
-            <th scope="row" className="p-3"><bdi>{line.sku}</bdi></th>
-            <td className="p-3">{toPersianDigits(line.quantity)} / {line.available === null ? 'در دسترس نیست' : toPersianDigits(line.available)}</td>
-            <td className="p-3">{line.unitPrice ? formatToman(line.unitPrice.amount) : 'در دسترس نیست'}</td>
-            <td className="p-3">{line.projectedLineTotal ? formatToman(line.projectedLineTotal.amount) : 'در دسترس نیست'}</td>
-            <td className={`p-3 font-semibold ${line.status === 'READY' ? 'text-emerald-800' : 'text-red-800'}`}>{stateLabels[line.status]}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>
+      <ul aria-label="نتیجهٔ بررسی اقلام" className="divide-y divide-slate-200 rounded-xl border border-slate-200">
+        {review.result.lines.map(line => <li key={line.sku} className="p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <bdi className="min-w-0 break-all font-bold">{line.sku}</bdi>
+            <span className={line.status === 'READY' ? 'font-semibold text-emerald-800' : 'font-semibold text-red-800'}>{stateLabels[line.status]}</span>
+          </div>
+          <dl className="mt-2 grid gap-x-4 gap-y-2 text-xs sm:grid-cols-3">
+            <div><dt className="text-slate-700">درخواست / قابل افزودن</dt>
+              <dd>{toPersianDigits(line.quantity)} / {line.available === null ? 'در دسترس نیست' : toPersianDigits(line.available)}</dd></div>
+            <div><dt className="text-slate-700">قیمت عادی واحد</dt><dd>{line.unitPrice ? formatToman(line.unitPrice.amount) : 'در دسترس نیست'}</dd></div>
+            <div><dt className="text-slate-700">مبلغ ردیف در سبد پس از افزودن</dt>
+              <dd>{line.projectedLineTotal ? formatToman(line.projectedLineTotal.amount) : 'در دسترس نیست'}</dd></div>
+          </dl>
+        </li>)}
+      </ul>
       {review.result.cartPayable && <p className="text-sm font-bold text-slate-900">مبلغ کالاهای سبد پس از افزودن {formatToman(review.result.cartPayable.amount)}</p>}
       {review.result.previewKey
         ? <button type="button" className={primaryAction} disabled={Boolean(busy)} onClick={() => void commit()}>
