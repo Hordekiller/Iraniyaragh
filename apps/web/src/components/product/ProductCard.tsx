@@ -170,7 +170,7 @@ function QuickCatalogPurchase({ product, home = false }: { product: CatalogProdu
   return <>
     <button ref={trigger} type="button" aria-label={home ? `افزودن به سبد خرید: ${product.name}` : `خرید سریع ${product.name}`}
       aria-haspopup={product.variants.length > 1 ? 'dialog' : undefined} aria-busy={loading} disabled={loading || !available}
-      onClick={() => void start()} className={`mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-2 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 disabled:opacity-60 ${home ? 'bg-[#C2410C] text-xs text-white hover:bg-[#9A3412] sm:text-sm' : 'border border-orange-200 bg-orange-50 text-sm text-orange-950 hover:bg-orange-100'}`}>
+      onClick={() => void start()} className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-2 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 disabled:opacity-60 ${home ? 'bg-[#C2410C] text-xs text-white hover:bg-[#9A3412] sm:text-sm' : 'mt-2 border border-orange-200 bg-orange-50 text-sm text-orange-950 hover:bg-orange-100'}`}>
       {home && <ShoppingCart size={15} aria-hidden="true" className="shrink-0" />}
       {loading ? 'در حال بررسی…' : home ? 'افزودن به سبد خرید' : 'خرید سریع'}
     </button>
@@ -197,6 +197,7 @@ export function ProductCard({ product, variant = 'default', homeQuickAdd = false
   const href = ROUTES.product(product.slug)
   const shop = variant === 'shop'
   const fallbackPurchase = product.variants.length === 0
+  const canQuickAdd = product.priceAvailable !== false && (product.stockStatus === 'IN_STOCK' || product.stockStatus === 'LOW_STOCK')
   const shownPrice = product.priceAvailable === false ? 'قیمت در دسترس نیست' : `${product.isStartingPrice ? 'از ' : ''}${formatToman(product.price.amount)}`
 
   return (
@@ -241,7 +242,15 @@ export function ProductCard({ product, variant = 'default', homeQuickAdd = false
         )}
 
         <div className="hidden lg:flex lg:flex-1 lg:flex-col"><div className="mt-3 mb-3 flex items-baseline gap-1.5"><span className="text-[15px] font-black text-slate-900">{shownPrice}</span></div>{oldToman != null && <div className="text-xs text-slate-600 line-through">{formatToman(oldToman)}</div>}<div className={`mt-auto inline-flex self-start rounded-full border px-2.5 py-1 text-[11px] font-bold ${STOCK_CLASS[product.stockStatus]}`}>{STOCK_LABEL[product.stockStatus]}</div></div>
-        {(shop || homeQuickAdd) && product.priceAvailable !== false && (product.stockStatus === 'IN_STOCK' || product.stockStatus === 'LOW_STOCK') && <QuickCatalogPurchase product={product} home={homeQuickAdd} />}
+        {homeQuickAdd ? (
+          <div className={`mt-2 grid gap-1.5 ${canQuickAdd ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-1'}`}>
+            {canQuickAdd && <QuickCatalogPurchase product={product} home />}
+            <Link to={href} aria-label={`دیدن محصول: ${product.name}`}
+              className="flex min-h-11 min-w-0 items-center justify-center rounded-lg border border-orange-200 bg-white px-1 py-1 text-center text-xs font-bold leading-tight text-orange-900 hover:bg-orange-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 sm:text-sm">
+              دیدن محصول
+            </Link>
+          </div>
+        ) : shop && canQuickAdd && <QuickCatalogPurchase product={product} />}
         <CompareProductButton slug={product.slug} name={product.name} image={product.image} />
       </div>
     </article>

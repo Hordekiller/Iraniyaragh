@@ -8,11 +8,16 @@ import {
 } from './helpers'
 
 async function addFirstProduct(page: Page) {
-  await tap(page.getByRole('link', { name: /دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰/ }).first())
-  await expect(
-    page.getByRole('button', { name: 'افزودن به سبد خرید' }),
-  ).toBeVisible()
-  await tap(page.getByRole('button', { name: 'افزودن به سبد خرید' }))
+  const product = 'دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰'
+  const firstCard = page.locator('[data-shop-list^="home-category-"] [data-shop-product]').filter({
+    has: page.getByRole('heading', { name: product, exact: true }),
+  }).first()
+  await expect(firstCard.getByRole('button', { name: `افزودن به سبد خرید: ${product}`, exact: true })).toBeEnabled()
+  await tap(firstCard.getByRole('link', { name: `دیدن محصول: ${product}`, exact: true }))
+  await expect(page).toHaveURL(/\/products\/ronix-2210-hammer-drill$/)
+  const add = page.getByRole('button', { name: 'افزودن به سبد خرید', exact: true })
+  await expect(add).toBeVisible()
+  await tap(add)
   await expect(page.getByText('به سبد خرید افزوده شد')).toBeVisible()
 }
 

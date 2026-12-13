@@ -41,15 +41,21 @@ test('conditional free shipping notice fits product cards and disappears at expi
   const endsAt = new Date(now.getTime() + 120_000).toISOString();
   await page.clock.install({ time: now });
   await page.route('**/api/v1/promotions/public', async route => {
-    await route.fulfill({ json: { data: { items: [{
+    await route.fulfill({ headers: { 'access-control-allow-origin': new URL(origin).origin }, json: { data: { items: [{
       id: 'test-card-shipping', name: 'Free shipping fixture', kind: 'FREE_SHIPPING',
       badgeText: null, percentBp: null, amount: null, startsAt: null, endsAt, scheduled: false,
       scope: { all: true, exceptProductIds: [] },
       shippingNotice: { cities: ['تهران', 'کرج'], minimumOrder: { amount: '200000001', currency: 'IRR' } },
     }] } } });
   });
-  await page.goto(`${origin}/shop`);
-  const notice = page.locator('[data-shop-product] [data-shipping-campaign]').first();
+  // Use the explicitly seeded product on a server-rendered listing. The shop
+  // landing defers carousels until scrolling and may have no configured sections.
+  const feed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/promotions/public' && response.ok());
+  await page.goto(`${origin}/catalog?ids=seed_demo_product_1`);
+  const card = page.locator('[data-shop-product="seed_demo_product_1"]');
+  await expect(card).toBeVisible();
+  expect((await (await feed).json()).data.items[0].id).toBe('test-card-shipping');
+  const notice = card.locator('[data-shipping-campaign]');
   await expect(notice).toBeVisible();
   await expect(notice.getByText('ارسال رایگان به تهران و کرج')).toBeVisible();
   await expect(notice.getByText('خرید بالای ۲۰ میلیون تومان')).toBeVisible();

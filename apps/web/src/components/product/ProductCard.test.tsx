@@ -125,6 +125,7 @@ describe('ProductCard', () => {
       <MemoryRouter><ProductCard product={summary} homeQuickAdd /><LocationProbe /></MemoryRouter>
     </ToastContext.Provider></CartContext.Provider></CatalogProvider>)
     const button = screen.getByRole('button', { name: 'افزودن به سبد خرید: لولا' })
+    expect(screen.getByRole('link', { name: 'دیدن محصول: لولا' })).toHaveAttribute('href', '/products/no-price')
     fireEvent.click(button)
     await waitFor(() => expect(add).toHaveBeenCalledOnce())
     await waitFor(() => expect(button).toBeEnabled())
@@ -139,7 +140,7 @@ describe('ProductCard', () => {
     const availablePrice = { ...product, priceAvailable: true, stockStatus: 'OUT_OF_STOCK' as const }
     render(<MemoryRouter><ProductCard product={availablePrice} homeQuickAdd /></MemoryRouter>)
     expect(screen.queryByRole('button', { name: /افزودن به سبد/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: product.name })).toBeVisible()
+    expect(screen.getByRole('link', { name: `دیدن محصول: ${product.name}` })).toBeVisible()
   })
 
   it.each([false, true])('requires explicit variant selection before adding (homepage %s)', async (home) => {
