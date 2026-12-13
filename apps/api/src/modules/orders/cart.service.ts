@@ -1,6 +1,6 @@
-import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { CartResponse } from '@iranyaragh/contracts';
+import type { CartResponse, TradeQuickOrderCommit, TradeQuickOrderInput, TradeQuickOrderPreviewResponse } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
 import {
   CART_REPLAY_TTL_MS,
@@ -17,6 +17,7 @@ import {
   validateCartQuantity,
 } from './cart-runtime';
 import { buildCartView, buildEmptyCartView, cartInclude, pricingLines } from './cart-view';
+import { normalizeTradeQuickOrder, priceTradeQuickOrder, requireTradeCustomer } from './trade-quick-order';
 import { promotionsService } from '../promotions/promotions.service';
 
 type CartMutationResult = {
@@ -142,6 +143,34 @@ export class CartService {
         return this.addSavedItems(tx, customer.id, project.items, now);
       },
     );
+  }
+
+  async previewTradeQuickOrder(userId: string, input: TradeQuickOrderInput): Promise<TradeQuickOrderPreviewResponse> {
+    const request = normalizeTradeQuickOrder(input);
+    const customer = await this.customer(userId);
+    return this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      await requireTradeCustomer(tx, customer.id);
+      return { data: (await priceTradeQuickOrder(tx, customer.id, request, new Date())).preview };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  async addTradeQuickOrder(userId: string, input: TradeQuickOrderCommit, key: string): Promise<CartResponse> {
+    const request = normalizeTradeQuickOrder(input);
+    if (typeof input.previewKey !== 'string' || !/^[a-f0-9]{64}$/u.test(input.previewKey)) {
+      throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'A current trade basket preview is required.' });
+    }
+    const customer = await this.customer(userId);
+    await requireTradeCustomer(this.prisma, customer.id);
+    return this.runMutation(customer.id, CUSTOMER_CART_SCOPES.tradeQuickOrder, normalizeCartMutationKey(key),
+      { request, previewKey: input.previewKey }, async (tx, now) => {
+        await requireTradeCustomer(tx, customer.id);
+        const { preview, items } = await priceTradeQuickOrder(tx, customer.id, request, now);
+        if (!preview.previewKey || input.previewKey !== preview.previewKey) {
+          throw new ConflictException({ code: 'QUOTE_CHANGED', message: 'Trade basket prices or availability changed. Review the preview again.' });
+        }
+        return this.addSavedItems(tx, customer.id, items, now);
+      });
   }
 
   private async addSavedItems(

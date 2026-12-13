@@ -277,6 +277,49 @@ describe.sequential('CartService database integration', () => {
     await expect(projects.list(userId)).resolves.toEqual([]);
   });
 
+  it('reviews a trade bulk order, refuses stale and partial baskets, and commits once on retry', async () => {
+    const known = { sku: `CART-0-${runId}`, quantity: 2 };
+    const second = { sku: `CART-2-${runId}`, quantity: 1 };
+    const input = { lines: [known, second] };
+    await expect(cart.previewTradeQuickOrder(userId, input)).rejects.toMatchObject({ response: { code: 'FORBIDDEN' } });
+    await prisma.customerTradeAccount.create({ data: { customerId, businessName: 'Bulk checkout test', status: 'APPROVED' } });
+    try {
+      await prisma.warehouse.upsert({ where: { id: warehouseId },
+        create: { id: warehouseId, code: warehouseId, name: 'Test warehouse' }, update: {} });
+      await prisma.warehouseLocation.upsert({ where: { id: locationId },
+        create: { id: locationId, warehouseId, code: 'REORDER', name: 'Test location' }, update: {} });
+      for (const variantId of [variantIds[0]!, variantIds[2]!]) {
+        await prisma.inventoryBalance.upsert({ where: { warehouseId_locationId_variantId: { warehouseId, locationId, variantId } },
+          create: { warehouseId, locationId, variantId, onHand: 5, available: 5 }, update: { onHand: 5, available: 5 } });
+      }
+      const rejected = (await cart.previewTradeQuickOrder(userId, { lines: [known, { sku: 'MISSING-TRADE-SKU', quantity: 1 }] })).data;
+      expect(rejected).toMatchObject({ previewKey: null, lines: [{ status: 'READY' }, { status: 'SKU_UNAVAILABLE' }] });
+      expect(await prisma.cart.count({ where: { customerId } })).toBe(0);
+      const review = (await cart.previewTradeQuickOrder(userId, input)).data;
+      expect(review.lines).toMatchObject([{ status: 'READY', projectedLineTotal: { amount: '20000000' } }, { status: 'READY' }]);
+      expect(review.previewKey).toMatch(/^[a-f0-9]{64}$/u);
+      const variantId = variantIds[2]!;
+      const location = { warehouseId_locationId_variantId: { warehouseId, locationId, variantId } };
+      await prisma.inventoryBalance.update({ where: location, data: { onHand: 0, available: 0 } });
+      await expect(cart.addTradeQuickOrder(userId, { ...input, previewKey: review.previewKey! }, `bulk-stale-${runId}`))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      expect(await prisma.cart.count({ where: { customerId } })).toBe(0);
+      await prisma.inventoryBalance.update({ where: location, data: { onHand: 5, available: 5 } });
+      const refreshed = (await cart.previewTradeQuickOrder(userId, input)).data;
+      const command = { ...input, previewKey: refreshed.previewKey! };
+      const key = `trade-bulk-${runId}`;
+      const first = await cart.addTradeQuickOrder(userId, command, key);
+      expect(await cart.addTradeQuickOrder(userId, command, key)).toEqual(first);
+      expect((await cart.getForUser(userId)).data.cart.lines).toMatchObject([
+        { variantId: variantIds[0], quantity: 2 }, { variantId: variantIds[2], quantity: 1 },
+      ]);
+      await prisma.customerTradeAccount.update({ where: { customerId }, data: { status: 'REVOKED' } });
+      await expect(cart.addTradeQuickOrder(userId, command, key)).rejects.toMatchObject({ response: { code: 'FORBIDDEN' } });
+    } finally {
+      await prisma.customerTradeAccount.delete({ where: { customerId } });
+    }
+  });
+
   it('does not lose concurrent additions with distinct keys', async () => {
     await Promise.all([
       cart.addForUser(

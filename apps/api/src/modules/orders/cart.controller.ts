@@ -6,6 +6,7 @@ import {
   Get,
   Header,
   Headers,
+  HttpCode,
   Param,
   Post,
   Put,
@@ -21,7 +22,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import type { CartResponse } from '@iranyaragh/contracts';
+import type { CartResponse, TradeQuickOrderCommit, TradeQuickOrderInput, TradeQuickOrderPreviewResponse } from '@iranyaragh/contracts';
 import { CurrentPrincipal, RequireAuthentication } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { CartLineDto } from './cart.dto';
@@ -32,6 +33,7 @@ import {
   normalizeCartVariantId,
 } from './cart-http';
 import { openApiCart } from './cart.openapi';
+import { openApiTradeQuickOrder } from './trade-quick-order.openapi';
 import { CartService } from './cart.service';
 
 @ApiTags('cart')
@@ -56,6 +58,31 @@ export class CartController {
     @CurrentPrincipal() principal: AuthPrincipalContext,
   ): Promise<CartResponse> {
     return this.cart.getForUser(principal.userId);
+  }
+
+  @Post('trade-quick-order/preview')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiBody({ schema: openApiTradeQuickOrder.request })
+  @ApiOkResponse({ schema: openApiTradeQuickOrder.response })
+  @ApiOperation({ summary: 'Price a multi-SKU addition for the current approved trade customer' })
+  previewTradeQuickOrder(@CurrentPrincipal() principal: AuthPrincipalContext, @Body() body: TradeQuickOrderInput): Promise<TradeQuickOrderPreviewResponse> {
+    return this.cart.previewTradeQuickOrder(principal.userId, body);
+  }
+
+  @Post('trade-quick-order')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiHeader(cartIdempotencyHeader())
+  @ApiBody({ schema: openApiTradeQuickOrder.commit })
+  @ApiOkResponse({ schema: openApiCart.response })
+  @ApiOperation({ summary: 'Atomically add every item from a current trade quick-order preview' })
+  commitTradeQuickOrder(
+    @CurrentPrincipal() principal: AuthPrincipalContext,
+    @Headers('idempotency-key') key: string | undefined,
+    @Body() body: TradeQuickOrderCommit,
+  ): Promise<CartResponse> {
+    return this.cart.addTradeQuickOrder(principal.userId, body, normalizeCartIdempotencyKey(key));
   }
 
   @Post('reorder/:orderId')

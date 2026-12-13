@@ -55,6 +55,19 @@ describe('CartController', () => {
     expect(service.setForUser).toHaveBeenCalledWith('u1', 'v1', 3, 'key');
   });
 
+  it('binds both trade quick order actions to the authenticated customer', async () => {
+    const preview = { data: { lines: [], previewKey: null } };
+    const service = { previewTradeQuickOrder: vi.fn().mockResolvedValue(preview), addTradeQuickOrder: vi.fn().mockResolvedValue(response) };
+    const controller = new CartController(service as never);
+    const body = { lines: [{ sku: 'TRADE-SKU', quantity: 2 }] };
+    expect(await controller.previewTradeQuickOrder(principal, body)).toBe(preview);
+    expect(service.previewTradeQuickOrder).toHaveBeenCalledWith('u1', body);
+    const command = { ...body, previewKey: 'a'.repeat(64) };
+    expect(await controller.commitTradeQuickOrder(principal, ' retry-key ', command)).toBe(response);
+    expect(service.addTradeQuickOrder).toHaveBeenCalledWith('u1', command, 'retry-key');
+    expect(() => controller.commitTradeQuickOrder(principal, undefined, command)).toThrow(BadRequestException);
+  });
+
   it('requires both key and variant for remove', async () => {
     const service = { removeForUser: vi.fn() };
     const controller = new CartController(service as never);
