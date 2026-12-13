@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PromotionAdmin } from '@iranyaragh/contracts';
 import { PromotionsPage } from './PromotionsPage';
 import { ApiClientError } from '@/lib/api/client';
-import { createPromotion, listPromotions, setPromotionActive } from '@/lib/promotions/promotions-api';
+import { createPromotion, listPromotionShippingMethods, listPromotions, setPromotionActive } from '@/lib/promotions/promotions-api';
 
 const auth = vi.hoisted(() => ({ user: { userId: 'op', permissions: ['promotions.read', 'promotions.manage', 'reports.read'] } as { userId: string; permissions: string[] }, isRestoring: false }));
 vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => auth }));
@@ -12,6 +12,7 @@ vi.mock('@/lib/catalog/catalog-api', () => ({
   listProducts: vi.fn().mockResolvedValue({ items: [] }), getProduct: vi.fn(),
 }));
 vi.mock('@/lib/promotions/promotions-api', () => ({
+  listPromotionShippingMethods: vi.fn().mockResolvedValue([]),
   listPromotions: vi.fn(), createPromotion: vi.fn(), updatePromotion: vi.fn(), setPromotionActive: vi.fn(),
   listCoupons: vi.fn(), generateCoupons: vi.fn(), setCouponActive: vi.fn(), listRedemptions: vi.fn(), readPromotionReport: vi.fn(),
 }));
@@ -87,6 +88,23 @@ describe('Admin promotions', () => {
     const [input, key] = vi.mocked(createPromotion).mock.calls[0]!;
     expect(input).toMatchObject({ name: 'تست', kind: 'PERCENTAGE', percentBp: 1000, minOrder: '500000', targets: [] });
     expect(key).toMatch(/^promo-/);
+  });
+
+  it('saves a free-shipping rule with a configured method and Persian quantity', async () => {
+    vi.mocked(listPromotionShippingMethods).mockResolvedValueOnce([{ code: 'post', title: 'پست آزمون', isActive: true }]);
+    render(<PromotionsPage />);
+    await screen.findByText('جشنوارهٔ پاییز');
+    fireEvent.click(screen.getByRole('button', { name: 'کمپین جدید' }));
+    fireEvent.change(await screen.findByLabelText(/نام کمپین/), { target: { value: 'حمل آزمایشی' } });
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'نوع تخفیف' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'ارسال رایگان' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'روش حمل مشمول' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'پست آزمون' }));
+    fireEvent.change(screen.getByLabelText('حداقل تعداد کالای مشمول'), { target: { value: '۳' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ایجاد کمپین' }));
+    await waitFor(() => expect(createPromotion).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'FREE_SHIPPING', shippingMethodCode: 'post', shippingMinimumQuantity: 3,
+    }), expect.stringMatching(/^promo-/)));
   });
 
   it('builds a tiered trade price with explicit quantity and unit amounts', async () => {

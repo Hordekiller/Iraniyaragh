@@ -9,6 +9,7 @@ import type {
   PromotionRedemptionListResponse,
   PromotionReportResponse,
   PromotionResponse,
+  PromotionShippingMethodsResponse,
 } from '@iranyaragh/contracts';
 import { normalizeIdempotencyKey } from '../../common/idempotency-key';
 import { getRequestId } from '../../common/request-context';
@@ -63,6 +64,21 @@ export class PromotionAdminController {
   async coupons(@Param('id') id: string, @Query('offset') offset?: string, @Query('limit') limit?: string): Promise<CouponListResponse> {
     const p = page(offset, limit);
     return { data: await this.promotions.listCoupons(id, p.offset, p.limit) };
+  }
+
+  @Get('shipping-method-options')
+  @RequirePermission('promotions.read')
+  @ApiOperation({ summary: 'List configured shipping methods for promotion rules' })
+  @ApiOkResponse({ schema: {
+    type: 'object', required: ['data'], properties: {
+      data: { type: 'object', required: ['items'], properties: {
+        items: { type: 'array', items: { type: 'object', required: ['code', 'title', 'isActive'],
+          properties: { code: { type: 'string' }, title: { type: 'string' }, isActive: { type: 'boolean' } } } },
+      } },
+    },
+  } })
+  async shippingMethodOptions(): Promise<PromotionShippingMethodsResponse> {
+    return { data: { items: await this.promotions.shippingMethodOptions() } };
   }
 
   @Get(':id')

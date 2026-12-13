@@ -1,6 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import type { PromotionBundleComponent, PromotionInput, PromotionQuantityTier, PromotionState } from '@iranyaragh/contracts';
 
+import { MAX_CART_LINES, MAX_CART_QUANTITY } from '../orders/cart.constants';
+
+const MAX_SHIPPING_PROMOTION_QUANTITY = MAX_CART_LINES * MAX_CART_QUANTITY;
+
 const MONEY = /^(0|[1-9][0-9]{0,17})$/u;
 const MAX_LINE_QUANTITY = 999_999;
 const MAX_CONDITIONS = 12;
@@ -9,6 +13,8 @@ const invalid = (message: string) => new BadRequestException({ code: 'INVALID_RE
 
 export type ValidPromotion = {
   tradeOnly: boolean;
+  shippingMinimumQuantity: number | null;
+  shippingMethodCode: string | null;
   quantityTiers: PromotionQuantityTier[];
   bundleComponents: PromotionBundleComponent[];
   name: string;
@@ -99,6 +105,14 @@ export function validatePromotionInput(input: PromotionInput): ValidPromotion {
   const amount = money(input.amount, 'amount');
   if (kind === 'PERCENTAGE' && percentBp === null) throw invalid('percentBp is required for percentage promotions.');
   if ((kind === 'FIXED_CART' || kind === 'FIXED_ITEM' || kind === 'FIXED_BUNDLE_PRICE') && amount === null) throw invalid('amount is required for fixed promotions.');
+  const shippingMinimumQuantity = int(input.shippingMinimumQuantity, 'shippingMinimumQuantity', 1, MAX_SHIPPING_PROMOTION_QUANTITY);
+  const shippingMethodCode = input.shippingMethodCode ?? null;
+  if (shippingMethodCode !== null && (typeof shippingMethodCode !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/u.test(shippingMethodCode))) {
+    throw invalid('A valid shipping method code is required.');
+  }
+  if (kind !== 'FREE_SHIPPING' && (shippingMinimumQuantity !== null || shippingMethodCode !== null)) {
+    throw invalid('Shipping conditions only apply to free-shipping promotions.');
+  }
   const startsAt = date(input.startsAt, 'startsAt');
   const endsAt = date(input.endsAt, 'endsAt');
   if (startsAt && endsAt && startsAt >= endsAt) throw invalid('endsAt must be after startsAt.');
@@ -137,6 +151,7 @@ export function validatePromotionInput(input: PromotionInput): ValidPromotion {
     tradeOnly: input.tradeOnly ?? false,
     quantityTiers: kind === 'TIERED_UNIT_PRICE' ? quantityTiers(input.quantityTiers) : [],
     bundleComponents: kind === 'FIXED_BUNDLE_PRICE' ? bundleComponents(input.bundleComponents) : [],
+    shippingMinimumQuantity, shippingMethodCode,
     maxDiscount: money(input.maxDiscount, 'maxDiscount'),
     minOrder,
     maxOrder,

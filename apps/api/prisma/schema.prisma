@@ -1541,6 +1541,7 @@ model ShippingMethod {
   isActive         Boolean           @default(true)
   version          Int               @default(0)
   quotes           ShippingQuote[]
+  promotions       Promotion[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
@@ -2995,6 +2996,8 @@ model Promotion {
   amount            BigInt?
   maxDiscount       BigInt?
   minOrder          BigInt?
+  shippingMinimumQuantity Int?
+  shippingMethodCode String?              @db.VarChar(64)
   maxOrder          BigInt?
   startsAt          DateTime?
   endsAt            DateTime?
@@ -3011,6 +3014,7 @@ model Promotion {
   createdById       String?
   customer          Customer?             @relation(fields: [customerId], references: [id], onDelete: Restrict)
   createdBy         User?                 @relation("PromotionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  shippingMethod    ShippingMethod?       @relation(fields: [shippingMethodCode], references: [code], onDelete: Restrict)
   targets           PromotionTarget[]
   coupons           Coupon[]
   redemptions       PromotionRedemption[]
@@ -3018,6 +3022,7 @@ model Promotion {
   updatedAt         DateTime              @updatedAt
 
   @@index([mode, isActive, startsAt, endsAt])
+  @@index([shippingMethodCode])
   @@index([customerId])
 }
 

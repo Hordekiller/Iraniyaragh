@@ -33,6 +33,15 @@ describe('promotion input validation', () => {
     reject({ name: 'x'.repeat(161) });
     reject({ badgeText: 'x'.repeat(41) });
   });
+  it('accepts shipping conditions only for free shipping with valid units and a method code', () => {
+    const shipping = { kind: 'FREE_SHIPPING', shippingMethodCode: 'post', shippingMinimumQuantity: 2 } as const;
+    expect(validatePromotionInput(base(shipping))).toMatchObject(shipping);
+    reject({ ...shipping, kind: 'PERCENTAGE' });
+    reject({ ...shipping, shippingMinimumQuantity: 0 });
+    reject({ ...shipping, shippingMinimumQuantity: 1.25 });
+    reject({ ...shipping, shippingMinimumQuantity: 99999901 });
+    reject({ ...shipping, shippingMethodCode: 'unknown path' });
+  });
   it('requires eligible products and strictly ordered, nonincreasing tier prices', () => {
     const target = { type: 'VARIANT', targetId: 'sku', exclude: false } as const;
     const offer = { kind: 'TIERED_UNIT_PRICE', tradeOnly: true } as const;

@@ -45,6 +45,17 @@ describe('promotion engine', () => {
     expect(r.shippingDiscount).toBe(700n);
     expect(r.itemDiscount).toBe(0n);
   });
+  it('counts only eligible units and applies a restricted shipping rule only to its own method', () => {
+    const rule = promo({
+      kind: 'FREE_SHIPPING', shippingMinimumQuantity: 2, shippingMethodCode: 'post',
+      targets: [{ type: 'VARIANT', targetId: 'v2', exclude: true }],
+    });
+    const input = { lines, shipping: 700n, candidates: [rule] };
+    expect(evaluatePromotions(input).shippingDiscount).toBe(0n);
+    expect(evaluatePromotions({ ...input, shippingMethodCode: 'express' }).shippingDiscount).toBe(0n);
+    expect(evaluatePromotions({ ...input, lines: [line('v1', 1000, 1), line('v2', 500, 99)], shippingMethodCode: 'post' }).shippingDiscount).toBe(0n);
+    expect(evaluatePromotions({ ...input, shippingMethodCode: 'post' })).toMatchObject({ shippingDiscount: 700n, itemDiscount: 0n });
+  });
   it('stackable promos compound on remaining; exclusive competes by best total', () => {
     const a = promo({ id: 'a', stackable: true, percentBp: 1000 });
     const b = promo({ id: 'b', stackable: true, kind: 'FIXED_CART', amount: 100n, priority: 200 });
