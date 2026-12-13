@@ -1,6 +1,6 @@
 # Iraniyaragh Documentation Index
 
-Current entry points (2026-11-07): [current state](CURRENT_STATE.md),
+Current entry points: [current state and latest verified release](CURRENT_STATE.md),
 [documentation maintenance](DOCUMENTATION_MAINTENANCE.md), [V1 reconciliation](V1_RECONCILIATION.md),
 [project status](PROJECT_STATUS.md), [issue register](V1_ISSUE_REGISTER.json),
 [dependency gates](V1_DEPENDENCIES.json) and [repository workflow](REPOSITORY_WORKFLOW.md).
@@ -60,7 +60,8 @@ security, money, inventory or payment invariant because a roadmap is stale.
 - [سفارش ساخت درب](CUSTOM_DOOR_ORDERS.md) — معماری پیاده‌شده، پرداخت کامل مبلغ نهایی، مشخصات ساخت، انبار، مدیریت، API و استقرار.
 - [شواهد اعتبارسنجی سفارش ساخت](CUSTOM_DOOR_VALIDATION.md) — نتایج واقعی تست و مرز پذیرش production.
 
-- `PROMOTIONS.md` — coupons/campaigns: model, redemption lifecycle, deployment and rollback.
+- [Promotions and campaign operations](PROMOTIONS.md) — rules, city-limited shipping, storefront display, simulation and rollback.
+- [Commerce V2 release and acceptance audit](COMMERCE_V2_AUDIT.md) — deployed scope, evidence and open work.
 
 - [Governed blog](BLOG.md) — article lifecycle, permissions, images, RSS and rollout.
 - [Customer reviews](REVIEWS.md) — verified-purchase reviews, moderation, aggregates and structured data.

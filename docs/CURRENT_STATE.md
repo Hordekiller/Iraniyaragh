@@ -1,8 +1,8 @@
 # Current implementation and release boundaries
 
-Reviewed against the SEO release source on **2026-11-07**. This is the current
-capability entry point; older dated status/issue registers preserve historical
-checkpoints. The user's current instructions determine scope and priority.
+Release checkpoint updated **2026-12-13** for Commerce V2. The November SEO
+checkpoint below and older dated registers remain historical evidence. This page
+is a dated capability summary, not a live health dashboard.
 
 ## Evidence levels
 
@@ -40,6 +40,36 @@ No first article is automatically authored. An empty blog is deliberately a real
 The requested public test article remains planning scope, not a publication claim.
 
 ## Runtime evidence and indexing
+
+### Latest verified Commerce V2 checkpoint — 2026-12-13
+
+- [PR #607](https://github.com/Hordekiller/Iraniyaragh/pull/607), release SHA `17e14b17846f0e5475c8ed4043b6e938c0b3f2ba`,
+  replaced `dd674207eacb4ef9841cc00f4ba71c52736e2d3b`. Exact-main CI (including E2E)
+  and image publication passed. On the VPS, all six application services used the
+  expected SHA; the public edge, storefront, Admin and API were healthy, and both
+  workers were running. The deployment log and migration check recorded all five
+  release migrations. Home, shop and the Admin entry returned HTTP 200; API
+  readiness reported database up. These checks do not prove a paid checkout or the
+  authenticated end-to-end operation of every feature.
+- Released scope: destination-aware shipping estimates and city/province rules;
+  a read-only campaign simulator; server-priced tiered and private trade estimates;
+  bulk SKU entry for approved trade accounts; project duplication and an updated
+  comparison/quick-buy flow; separate shipping-discount amounts in checkout and
+  invoices. The bulk SKU flow adds to cart; it is not order placement.
+- A separate operator action published delivery-reference version 1 (31 provinces,
+  1,481 cities), then saved and enabled the existing free-shipping campaign
+  for **Tehran city and Karaj city only**, on baskets strictly above 20,000,000
+  toman (`200000001` rial inclusive in Admin), with the original end date
+  (2026-12-22). No tariffs were changed. See [promotion operations](PROMOTIONS.md#destination-aware-free-shipping).
+- Torob: its seller dashboard showed **54 crawled products**, with sampled rows
+  awaiting category approval; public listing was not verified. Local channel
+  settings store onboarding status, catalog examples and an optional public merchant
+  reference; they do not push catalog, stock or price to Torob. Consent-based source
+  tracking is a separate setting. No public shop identifier was verified.
+- Full bundles, mature CRM/loyalty, AI/image search and Android/provider acceptance
+  are not delivered by this release. See the [Commerce V2 audit](COMMERCE_V2_AUDIT.md).
+
+### Historical SEO rollout checkpoint
 
 A verified historical deployment checkpoint for PR #517 is
 `d7f19c247cdb0b2d83a486f3b19f922f1a630b46`: fresh database/media backups were restored

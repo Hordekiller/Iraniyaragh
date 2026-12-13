@@ -35,7 +35,36 @@ Invoice policy `discountCapBps` also applies to promotion discounts on the sale-
 Stacking: stackable promotions apply in `(priority, id)` order on the remaining amounts; non-stackable ones are exclusive and compete with the stacked set — the larger total discount wins. Custom-door orders never create redemptions.
 
 ## Storefront display
-`GET /promotions/public` lists only active, automatic, non-customer-specific, non-first-purchase campaigns (including those scheduled within 14 days, labelled «به‌زودی»). Scope is resolved **server-side** against the live catalog with the same eligibility rule as pricing: brand, category (with subcategories), SKU and exclusions are applied, and a product is badged only when **every** sellable variant of it is eligible. The response carries `scope: { all, exceptProductIds } | { productIds }` (never rules, coupon codes or customer ids), is cached in-process for 15 s and invalidated by any admin change. A scope larger than 500 products is omitted rather than guessed. Badges show the administrator's text only: no invented percentage or previous price. Eligibility for a coupon is always decided by the server at cart/checkout time.
+`GET /promotions/public` omits `FREE_SHIPPING` and `FIXED_BUNDLE_PRICE` from the generic product-card badge list. For other supported kinds it lists active, automatic, non-customer-specific, non-first-purchase campaigns (including those scheduled within 14 days, labelled «به‌زودی»). Scope is resolved **server-side** against the live catalog with the same eligibility rule as pricing: brand, category (with subcategories), SKU and exclusions are applied, and a product is badged only when **every** sellable variant of it is eligible. The response carries `scope: { all, exceptProductIds } | { productIds }` (never rules, coupon codes or customer ids), is cached in-process for 15 s and invalidated by any admin change. A scope larger than 500 products is omitted rather than guessed. Badges show the administrator's text only: no invented percentage or previous price. Eligibility for a coupon is always decided by the server at cart/checkout time.
+
+## Destination-aware free shipping
+
+- In Admin, **Settings → Shipping** publishes a versioned destination reference.
+  Use the checked country dataset or a reviewed replacement, never a partial city
+  list for a nationwide checkout. Review province/city counts and the source
+  before publishing. Initial publication enables city selection in checkout;
+  saved addresses without a matching selected city can require reconfirmation.
+  Publishing does not change shipping tariffs. A later reference revision makes
+  version-bound geographic promotion rules ineligible until reviewed and reactivated.
+- In **Marketing → Promotions**, edit the existing automatic free-shipping
+  campaign. Use **included cities**, not **included provinces**, for a city-only
+  offer. Confirm the full city/county/province labels and keep exclusions, dates,
+  the paid delivery method scope and basket minimum as intended. Saving a new
+  geographic restriction may leave the campaign disabled; review the saved rule,
+  explicitly activate it, and verify its active state. Fresh staff MFA is required
+  for sensitive changes.
+- Admin stores basket amounts in integer **rial** and checks the minimum
+  inclusively. For “strictly above 20,000,000 toman” set `200000001` rial, not
+  `200000000`. That threshold and the two cities are campaign configuration,
+  not application defaults. On 2026-12-13, reference v1 was published and the
+  existing active offer was confirmed for Tehran city and Karaj city only,
+  through its unchanged 2026-12-22 end. No tariff or paid order was changed.
+- Use the **purchase simulator** to preview eligible and excluded cities, the
+  exact threshold and a basket above it, without creating an order or reserving
+  stock. For the live offer, verify the rule in Admin separately from a test of
+  a real customer checkout. A generic product card does not get a free-shipping
+  badge from this release; the destination-aware product/cart estimate and the
+  final server checkout quote are separate surfaces.
 
 ## Permissions
 Dedicated canonical permissions (group `promotions`) are in `apps/api/prisma/rbac-baseline.mjs`:
