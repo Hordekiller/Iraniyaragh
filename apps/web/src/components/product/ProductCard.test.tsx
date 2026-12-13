@@ -25,6 +25,24 @@ const product: CatalogProduct = {
 }
 
 describe('ProductCard', () => {
+  it('shows shipping terms on purchasable cards without replacing the item badge', async () => {
+    const getPublicPromotions = vi.fn(async () => [
+      { id: 'item', kind: 'PERCENTAGE', name: 'جشنواره کالا', scope: { all: true, exceptProductIds: [] } },
+      { id: 'shipping', kind: 'FREE_SHIPPING', shippingNotice: { cities: ['تهران', 'کرج'], minimumOrder: { amount: '200000001', currency: 'IRR' } } },
+    ])
+    const cart = { api: { getPublicPromotions } } as unknown as ReturnType<typeof useCart>
+    const available = { ...product, stockStatus: 'IN_STOCK' as const }
+    render(<CartContext.Provider value={cart}><MemoryRouter>
+      <ProductCard product={available} /><ProductCard product={product} />
+    </MemoryRouter></CartContext.Provider>)
+    const [active, unavailable] = screen.getAllByRole('article')
+    expect(await within(active).findByText('ارسال رایگان به تهران و کرج')).toBeVisible()
+    expect(within(active).getByText('خرید بالای ۲۰ میلیون تومان')).toBeVisible()
+    expect(within(active).getByText('جشنواره کالا')).toBeVisible()
+    expect(within(unavailable).queryByText(/ارسال رایگان/)).not.toBeInTheDocument()
+    expect(getPublicPromotions).toHaveBeenCalledOnce()
+  })
+
   it('does not present an omitted API price as a free product', () => {
     render(<MemoryRouter><ProductCard product={product} /></MemoryRouter>)
     expect(screen.getAllByText('قیمت در دسترس نیست').length).toBeGreaterThan(0)

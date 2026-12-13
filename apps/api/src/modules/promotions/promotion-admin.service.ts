@@ -10,6 +10,7 @@ import type {
   PromotionStats,
   PromotionSimulationInput,
   PublicPromotion,
+  ShippingGeographyRule,
 } from '@iranyaragh/contracts';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -135,8 +136,54 @@ export class PromotionAdminService {
         });
       }
     }
+    value.push(...await this.publicShippingNotices(now));
     publicCache = { at: nowMs, value };
     return value;
+  }
+
+  /** Only advertise shipping rules whose complete public conditions fit on a card. */
+  private async publicShippingNotices(now: Date): Promise<PublicPromotion[]> {
+    const rows = await this.prisma.promotion.findMany({
+      where: {
+        kind: 'FREE_SHIPPING', isActive: true, mode: 'AUTOMATIC', customerId: null,
+        firstPurchaseOnly: false, tradeOnly: false, perCustomerLimit: null, maxRedemptions: null,
+        shippingMinimumQuantity: null, shippingMethodCode: null, maxOrder: null, maxDiscount: null,
+        targets: { none: {} }, minOrder: { gt: 0n }, endsAt: { gt: now },
+        OR: [{ startsAt: null }, { startsAt: { lte: now } }],
+      },
+      select: { id: true, startsAt: true, endsAt: true, minOrder: true, shippingGeography: true },
+      orderBy: [{ priority: 'asc' }, { id: 'asc' }], take: 10,
+    });
+    const geography = rows.some(row => row.shippingGeography !== null) ? await latestDeliveryGeography(this.prisma) : null;
+    const locations = geography?.provinces.flatMap(province => province.cities.map(city => ({ city, province }))) ?? [];
+    const byId = new Map(locations.map(location => [location.city.id, location]));
+    const nameCounts = new Map<string, number>();
+    for (const { city } of locations) nameCounts.set(city.name, (nameCounts.get(city.name) ?? 0) + 1);
+    const notices: PublicPromotion[] = [];
+    for (const row of rows) {
+      if (row.minOrder === null || row.endsAt === null) continue;
+      const cities: string[] = [];
+      if (row.shippingGeography !== null) {
+        const rule = row.shippingGeography as ShippingGeographyRule;
+        if (!geography || geography.version !== rule.version || rule.includeProvinceIds.length ||
+          rule.excludeProvinceIds.length || rule.excludeCityIds.length || !rule.includeCityIds.length ||
+          rule.includeCityIds.length > 3) continue;
+        for (const id of rule.includeCityIds) {
+          const location = byId.get(id);
+          if (!location) break;
+          const { city, province } = location;
+          const duplicate = (nameCounts.get(city.name) ?? 0) > 1;
+          cities.push(duplicate ? `${city.name} (${[city.county, province.name].filter(Boolean).join('، ')})` : city.name);
+        }
+        if (cities.length !== rule.includeCityIds.length || new Set(cities).size !== cities.length) continue;
+      }
+      notices.push({
+        id: row.id, name: 'ارسال رایگان', badgeText: null, kind: 'FREE_SHIPPING', percentBp: null, amount: null,
+        startsAt: row.startsAt?.toISOString() ?? null, endsAt: row.endsAt.toISOString(), scheduled: false,
+        scope: { all: true, exceptProductIds: [] }, shippingNotice: { cities, minimumOrder: money(row.minOrder) },
+      });
+    }
+    return notices;
   }
 
   async create(actorId: string, requestId: string, input: PromotionInput, key: string): Promise<PromotionAdmin> {

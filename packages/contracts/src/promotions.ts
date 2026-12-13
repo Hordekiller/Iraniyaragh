@@ -164,6 +164,8 @@ export type PublicPromotion = {
   startsAt: string | null;
   endsAt: string | null;
   scheduled: boolean;
+  /** Informational checkout conditions only. Empty cities means nationwide. */
+  shippingNotice?: { cities: string[]; minimumOrder: Money };
   /**
    * Server-resolved product scope (brand, category incl. subcategories, SKU and exclusions already applied;
    * a product is listed only when every sellable variant of it is eligible). Internal rules are never exposed.

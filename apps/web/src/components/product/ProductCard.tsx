@@ -2,13 +2,13 @@
 
 import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Heart, Store } from 'lucide-react'
+import { Heart, Store, Truck } from 'lucide-react'
 import { RatingStars } from './RatingStars'
 import type { CatalogProduct, CatalogVariant } from '../../services/catalog/types'
 import { formatToman, toPersianDigits } from '../../lib/format'
 import { ROUTES } from '../../lib/routes'
 import { verifiedDiscountPercent } from '../../lib/discount'
-import { campaignBadgeFor } from '../../lib/campaign'
+import { campaignBadgeFor, shippingNoticeFor } from '../../lib/campaign'
 import { useCampaigns } from '../../state/use-campaigns'
 import { CatalogContext } from '../../state/catalog-context'
 import { CartContext, useCart, type CartContextValue } from '../../state/cart-context'
@@ -180,7 +180,9 @@ export function ProductCard({ product, variant = 'default' }: { product: Catalog
   const wishlisted = useSyncExternalStore(subscribeWishlist, () => wishlistSlugs().includes(product.slug), () => false)
   const shopMode = useShopNavigation()
   const discount = verifiedDiscountPercent(product)
-  const campaign = campaignBadgeFor(product, useCampaigns())
+  const campaigns = useCampaigns()
+  const campaign = campaignBadgeFor(product, campaigns)
+  const shipping = product.stockStatus === 'IN_STOCK' || product.stockStatus === 'LOW_STOCK' ? shippingNoticeFor(campaigns) : null
   const oldToman = discount !== null && product.oldPrice ? product.oldPrice.amount : null
   const soldOut = product.stockStatus === 'OUT_OF_STOCK'
   const href = ROUTES.product(product.slug)
@@ -207,6 +209,14 @@ export function ProductCard({ product, variant = 'default' }: { product: Catalog
           <Link to={href} className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">{product.name}</Link>
         </h3>
         {product.rating != null && product.reviews > 0 && <div className="mt-1.5 flex flex-wrap items-center gap-1 text-xs"><RatingStars value={product.rating} size={11} /><span className="relative font-bold text-slate-900">{toPersianDigits(product.rating)}<span className="sr-only"> از ۵ ستاره</span></span><span className="text-slate-600">({toPersianDigits(product.reviews)})</span></div>}
+
+        {shipping && <div data-shipping-campaign className="my-2 flex min-w-0 items-start gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-1.5 py-1.5 text-start text-sky-950 sm:gap-2 sm:px-2.5">
+          <Truck size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-sky-800" />
+          <p className="min-w-0 [overflow-wrap:anywhere] leading-[1.4]">
+            <span className="block text-[11px] font-black sm:text-xs">{shipping.title}</span>
+            <span className="block pt-0.5 text-[11px] font-medium text-sky-900 sm:text-xs">{shipping.condition}</span>
+          </p>
+        </div>}
 
         {shop ? (
           <div className="mt-auto flex min-h-12 items-center justify-between gap-1 rounded-xl bg-orange-50 p-1.5 lg:hidden">
