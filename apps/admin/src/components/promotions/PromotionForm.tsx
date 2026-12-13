@@ -39,9 +39,10 @@ export type PromotionFormProps = {
   error: string | null;
   onSubmit: (input: PromotionInput) => void;
   onCancel: () => void;
+  onSimulate?: (input: PromotionInput) => void;
 };
 
-export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: PromotionFormProps) {
+export function PromotionForm({ initial, busy, error, onSubmit, onCancel, onSimulate }: PromotionFormProps) {
   const [name, setName] = useState(initial?.name ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [badgeText, setBadgeText] = useState(initial?.badgeText ?? '');
@@ -140,8 +141,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
     setTargets([...targets, { type: targetType, targetId: option.id, exclude, label: option.label }]);
   }
 
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
+  function prepare(callback: (input: PromotionInput) => void) {
     setLocalError(null);
     if (!name.trim()) { setLocalError('نام کمپین را وارد کنید.'); return; }
     let percentBp: number | null = null;
@@ -162,7 +162,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
       setLocalError('حداقل تعداد کالای مشمول باید یک عدد صحیح در محدودهٔ ظرفیت سبد باشد.'); return;
     }
     if (startsAt && endsAt && new Date(startsAt) >= new Date(endsAt)) { setLocalError('پایان کمپین باید بعد از شروع آن باشد.'); return; }
-    onSubmit({
+    callback({
       name: name.trim(), description: description.trim() || null, badgeText: badgeText.trim() || null, kind, mode,
       percentBp, amount: kind === 'FIXED_CART' || kind === 'FIXED_ITEM' || bundleKind ? money(amount) : null,
       tradeOnly,
@@ -178,7 +178,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
   }
 
   return (
-    <Box component="form" onSubmit={submit} noValidate>
+    <Box component="form" onSubmit={event => { event.preventDefault(); prepare(onSubmit); }} noValidate>
       <Box component="fieldset" disabled={busy} sx={{ border: 0, p: 0, m: 0 }}>
         <Stack gap={2}>
           {(localError ?? error) && <Alert severity="error">{localError ?? error}</Alert>}
@@ -281,6 +281,7 @@ export function PromotionForm({ initial, busy, error, onSubmit, onCancel }: Prom
       </Box>
       <Stack direction="row" gap={1} sx={{ mt: 3 }}>
         <Button type="submit" variant="contained" disabled={busy}>{busy ? 'در حال ذخیره…' : initial ? 'ذخیرهٔ تغییرات' : 'ایجاد کمپین'}</Button>
+        {onSimulate && <Button onClick={() => prepare(onSimulate)} disabled={busy}>شبیه‌سازی پیش‌نویس</Button>}
         <Button onClick={onCancel} disabled={busy}>انصراف</Button>
       </Stack>
     </Box>

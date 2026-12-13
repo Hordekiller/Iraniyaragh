@@ -27,6 +27,8 @@ import { defaultCatalogVariant, requestedCatalogVariant, variantUrl } from '../s
 import type { CatalogProduct } from '../services/catalog/types'
 import { commerceErrorMessage } from '../services/commerce/errors'
 import { HelpHint } from '../components/help/HelpHint'
+import { DeliveryEstimate, QuantityPricing } from '../components/commerce/CommerceEstimatePanel'
+import { useCommerceEstimate } from '../components/commerce/useCommerceEstimate'
 import { QuantityStepper } from '../components/cart/QuantityStepper'
 import { RatingStars } from '../components/product/RatingStars'
 import { ProductReviews } from '../components/product/ProductReviews'
@@ -89,6 +91,26 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
     }
   }, [api, slug, initialProduct, requestedVariantId])
 
+  const selectedVariant =
+    product?.variants.find((variant) => variant.id === selectedVariantId) ??
+    product?.variants[0] ??
+    null
+  const inCart = selectedVariant ? isInCart(selectedVariant.id) : false
+  const qty = selectedVariant ? quantityOf(selectedVariant.id) : 0
+  const cartLine = selectedVariant
+    ? cartState.cart.lines.find((line) => line.variantId === selectedVariant.id)
+    : undefined
+  const chosenQuantity =
+    chosen && chosen.variantId === selectedVariant?.id ? chosen.quantity : 1
+  const available =
+    selectedVariant != null &&
+    (selectedVariant.stockStatus === 'IN_STOCK' ||
+      selectedVariant.stockStatus === 'LOW_STOCK')
+  const estimate = useCommerceEstimate(!loading && available && selectedVariant ? {
+    lines: [{ variantId: selectedVariant.id, quantity: inCart ? qty : chosenQuantity }],
+  } : null)
+  const commerceLine = estimate.value?.lines[0]
+
   if (loading)
     return (
       <div className="max-w-[1280px] mx-auto px-4 py-10 text-slate-500">
@@ -113,22 +135,6 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
     )
   }
 
-  const item = product
-  const selectedVariant =
-    item.variants.find((variant) => variant.id === selectedVariantId) ??
-    item.variants[0] ??
-    null
-  const inCart = selectedVariant ? isInCart(selectedVariant.id) : false
-  const qty = selectedVariant ? quantityOf(selectedVariant.id) : 0
-  const cartLine = selectedVariant
-    ? cartState.cart.lines.find((line) => line.variantId === selectedVariant.id)
-    : undefined
-  const chosenQuantity =
-    chosen && chosen.variantId === selectedVariant?.id ? chosen.quantity : 1
-  const available =
-    selectedVariant != null &&
-    (selectedVariant.stockStatus === 'IN_STOCK' ||
-      selectedVariant.stockStatus === 'LOW_STOCK')
   const cartBusy =
     cartState.phase === 'idle' ||
     cartState.phase === 'loading' ||
@@ -281,13 +287,19 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
               className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
               aria-live="polite"
             >
-              <span className="text-xs text-slate-500">{!selectedVariant && product.isStartingPrice ? 'قیمت از' : 'قیمت هر عدد'}</span>
-              <span className="font-black text-[22px] text-slate-900">
-                {selectedVariant || product.priceAvailable !== false
-                  ? formatToman(selectedVariant?.price.amount ?? product.price.amount)
-                  : 'قیمت در دسترس نیست'}
+              <span className="text-xs text-slate-600">
+                {commerceLine?.current
+                  ? commerceLine.current.trade ? 'مبلغ خرید همکاری' : 'مبلغ خرید تعدادی'
+                  : !selectedVariant && product.isStartingPrice ? 'قیمت از' : 'قیمت هر عدد'}
               </span>
-              {previousPrice && discountPercent !== null && (
+              <span className="font-black text-[22px] text-slate-900">
+                {commerceLine?.current
+                  ? formatToman(commerceLine.current.lineTotal.amount)
+                  : selectedVariant || product.priceAvailable !== false
+                    ? formatToman(selectedVariant?.price.amount ?? product.price.amount)
+                    : 'قیمت در دسترس نیست'}
+              </span>
+              {!commerceLine?.current && previousPrice && discountPercent !== null && (
                 <>
                   <span className="text-sm text-slate-400 line-through">
                     {formatToman(previousPrice.amount)}
@@ -364,6 +376,12 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
           </ProductPurchaseDock>
           {selectedVariant && <ProductAlertControls key={selectedVariant.id} variantId={selectedVariant.id} outOfStock={selectedVariant.stockStatus === 'OUT_OF_STOCK'} />}
 
+          <QuantityPricing line={commerceLine} disabled={cartBusy} choose={quantity => {
+            if (!selectedVariant) return
+            if (inCart) void setQuantity(selectedVariant.id, quantity).catch(error => show(commerceErrorMessage(error)))
+            else setChosen({ variantId: selectedVariant.id, quantity })
+          }} />
+          <DeliveryEstimate estimate={estimate} />
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-slate-50 p-3 text-xs leading-6 text-slate-600">
             <span className="flex items-center gap-1.5">
               <Truck size={15} /> هزینه ارسال پس از ثبت آدرس محاسبه می‌شود

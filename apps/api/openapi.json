@@ -19852,6 +19852,12 @@
                                           }
                                         }
                                       },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      },
                                       "allocations": {
                                         "type": "array",
                                         "items": {
@@ -20379,6 +20385,12 @@
                                             ]
                                           }
                                         }
+                                      },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       },
                                       "allocations": {
                                         "type": "array",
@@ -21035,6 +21047,12 @@
                                             ]
                                           }
                                         }
+                                      },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       },
                                       "allocations": {
                                         "type": "array",
@@ -21699,6 +21717,12 @@
                                           }
                                         }
                                       },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      },
                                       "allocations": {
                                         "type": "array",
                                         "items": {
@@ -22333,6 +22357,12 @@
                                             ]
                                           }
                                         }
+                                      },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       },
                                       "allocations": {
                                         "type": "array",
@@ -23358,6 +23388,12 @@
                                           }
                                         }
                                       },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      },
                                       "allocations": {
                                         "type": "array",
                                         "items": {
@@ -23838,6 +23874,12 @@
                                             ]
                                           }
                                         }
+                                      },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       },
                                       "allocations": {
                                         "type": "array",
@@ -24405,6 +24447,12 @@
                                           }
                                         }
                                       },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      },
                                       "allocations": {
                                         "type": "array",
                                         "items": {
@@ -24964,6 +25012,12 @@
                                             ]
                                           }
                                         }
+                                      },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       },
                                       "allocations": {
                                         "type": "array",
@@ -25668,6 +25722,12 @@
                                           }
                                         }
                                       },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      },
                                       "allocations": {
                                         "type": "array",
                                         "items": {
@@ -26343,6 +26403,12 @@
                                           }
                                         }
                                       },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      },
                                       "allocations": {
                                         "type": "array",
                                         "items": {
@@ -26992,6 +27058,12 @@
                                           }
                                         }
                                       },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      },
                                       "allocations": {
                                         "type": "array",
                                         "items": {
@@ -27165,6 +27237,25 @@
                                 }
                               },
                               "promotionDiscount": {
+                                "type": "object",
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                }
+                              },
+                              "tradeItemDiscount": {
                                 "type": "object",
                                 "required": [
                                   "amount",
@@ -27824,6 +27915,25 @@
                                   }
                                 },
                                 "promotionDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "tradeItemDiscount": {
                                   "type": "object",
                                   "required": [
                                     "amount",
@@ -28748,6 +28858,10 @@
                                     "name": {
                                       "type": "string",
                                       "maxLength": 100
+                                    },
+                                    "county": {
+                                      "type": "string",
+                                      "maxLength": 100
                                     }
                                   }
                                 }
@@ -28834,6 +28948,10 @@
                                       "pattern": "^[A-Za-z0-9_-]{1,40}$"
                                     },
                                     "name": {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    },
+                                    "county": {
                                       "type": "string",
                                       "maxLength": 100
                                     }
@@ -28940,6 +29058,10 @@
                               "name": {
                                 "type": "string",
                                 "maxLength": 100
+                              },
+                              "county": {
+                                "type": "string",
+                                "maxLength": 100
                               }
                             }
                           }
@@ -29016,6 +29138,10 @@
                                     "name": {
                                       "type": "string",
                                       "maxLength": 100
+                                    },
+                                    "county": {
+                                      "type": "string",
+                                      "maxLength": 100
                                     }
                                   }
                                 }
@@ -29044,6 +29170,1249 @@
         ],
         "tags": [
           "delivery-geography"
+        ]
+      }
+    },
+    "/commerce/estimate": {
+      "post": {
+        "operationId": "CommerceEstimateController_publicEstimate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "basket": {
+                    "type": "object",
+                    "properties": {
+                      "lines": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "variantId": {
+                              "type": "string",
+                              "maxLength": 191
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 999999
+                            }
+                          },
+                          "required": [
+                            "variantId",
+                            "quantity"
+                          ]
+                        },
+                        "minItems": 1,
+                        "maxItems": 100
+                      }
+                    },
+                    "required": [
+                      "lines"
+                    ]
+                  },
+                  "destination": {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "provinceId": {
+                        "type": "string"
+                      },
+                      "cityId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "provinceId",
+                      "cityId"
+                    ]
+                  }
+                },
+                "required": [
+                  "basket"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "promotion": {
+                          "type": "object",
+                          "required": [
+                            "couponCode",
+                            "couponError",
+                            "applied",
+                            "itemDiscount",
+                            "payable"
+                          ],
+                          "properties": {
+                            "couponCode": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "couponError": {
+                              "type": "object",
+                              "nullable": true,
+                              "required": [
+                                "code",
+                                "message"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "itemDiscount": {
+                              "type": "object",
+                              "required": [
+                                "amount",
+                                "currency"
+                              ],
+                              "properties": {
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]+$"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "IRR"
+                                  ]
+                                }
+                              }
+                            },
+                            "payable": {
+                              "type": "object",
+                              "required": [
+                                "amount",
+                                "currency"
+                              ],
+                              "properties": {
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]+$"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "IRR"
+                                  ]
+                                }
+                              }
+                            },
+                            "applied": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "promotionId",
+                                  "name",
+                                  "kind",
+                                  "discount",
+                                  "shippingDiscount"
+                                ],
+                                "properties": {
+                                  "promotionId": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "PERCENTAGE",
+                                      "FIXED_CART",
+                                      "FIXED_ITEM",
+                                      "FREE_SHIPPING",
+                                      "TIERED_UNIT_PRICE",
+                                      "FIXED_BUNDLE_PRICE"
+                                    ]
+                                  },
+                                  "discount": {
+                                    "type": "object",
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ],
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "shippingDiscount": {
+                                    "type": "object",
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ],
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "tradeOnly": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  },
+                                  "allocations": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "variantId",
+                                        "discount"
+                                      ],
+                                      "properties": {
+                                        "variantId": {
+                                          "type": "string"
+                                        },
+                                        "discount": {
+                                          "type": "object",
+                                          "required": [
+                                            "amount",
+                                            "currency"
+                                          ],
+                                          "properties": {
+                                            "amount": {
+                                              "type": "string",
+                                              "pattern": "^[0-9]+$"
+                                            },
+                                            "currency": {
+                                              "type": "string",
+                                              "enum": [
+                                                "IRR"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variantId": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "publicUnitPrice": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ]
+                              },
+                              "current": {
+                                "type": "object",
+                                "properties": {
+                                  "quantity": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "lineTotal": {
+                                    "type": "object",
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ]
+                                  },
+                                  "unitPrice": {
+                                    "type": "object",
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ],
+                                    "nullable": true
+                                  },
+                                  "tierSaving": {
+                                    "type": "object",
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ]
+                                  },
+                                  "tradeSaving": {
+                                    "type": "object",
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ]
+                                  },
+                                  "trade": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "quantity",
+                                  "lineTotal",
+                                  "unitPrice",
+                                  "tierSaving",
+                                  "tradeSaving",
+                                  "trade"
+                                ],
+                                "nullable": true
+                              },
+                              "tiers": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quantity": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "lineTotal": {
+                                      "type": "object",
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^[0-9]+$"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "IRR"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ]
+                                    },
+                                    "unitPrice": {
+                                      "type": "object",
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^[0-9]+$"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "IRR"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ],
+                                      "nullable": true
+                                    },
+                                    "tierSaving": {
+                                      "type": "object",
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^[0-9]+$"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "IRR"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ]
+                                    },
+                                    "tradeSaving": {
+                                      "type": "object",
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^[0-9]+$"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "IRR"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ]
+                                    },
+                                    "trade": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "quantity",
+                                    "lineTotal",
+                                    "unitPrice",
+                                    "tierSaving",
+                                    "tradeSaving",
+                                    "trade"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "variantId",
+                              "quantity",
+                              "publicUnitPrice",
+                              "current",
+                              "tiers"
+                            ]
+                          }
+                        },
+                        "shipping": {
+                          "type": "object",
+                          "nullable": true,
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "nullable": true,
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "UNAVAILABLE",
+                                    "CHOOSE_DESTINATION"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "FREE"
+                                  ]
+                                },
+                                "methodTitle": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "methodTitle"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "PROGRESS"
+                                  ]
+                                },
+                                "methodTitle": {
+                                  "type": "string"
+                                },
+                                "remainingAmount": {
+                                  "type": "object",
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
+                                },
+                                "remainingQuantity": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "progress": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "methodTitle",
+                                "remainingAmount",
+                                "remainingQuantity",
+                                "progress"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "promotion",
+                        "lines",
+                        "shipping"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "commerce-estimates"
+        ]
+      }
+    },
+    "/commerce/estimate/customer": {
+      "post": {
+        "operationId": "CommerceEstimateController_customerEstimate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "basket": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "lines": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "variantId": {
+                                  "type": "string",
+                                  "maxLength": 191
+                                },
+                                "quantity": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 999999
+                                }
+                              },
+                              "required": [
+                                "variantId",
+                                "quantity"
+                              ]
+                            },
+                            "minItems": 1,
+                            "maxItems": 100
+                          }
+                        },
+                        "required": [
+                          "lines"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "cart": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          }
+                        },
+                        "required": [
+                          "cart"
+                        ]
+                      }
+                    ]
+                  },
+                  "destination": {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "provinceId": {
+                        "type": "string"
+                      },
+                      "cityId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "provinceId",
+                      "cityId"
+                    ]
+                  }
+                },
+                "required": [
+                  "basket"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "promotion": {
+                          "type": "object",
+                          "required": [
+                            "couponCode",
+                            "couponError",
+                            "applied",
+                            "itemDiscount",
+                            "payable"
+                          ],
+                          "properties": {
+                            "couponCode": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "couponError": {
+                              "type": "object",
+                              "nullable": true,
+                              "required": [
+                                "code",
+                                "message"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "itemDiscount": {
+                              "type": "object",
+                              "required": [
+                                "amount",
+                                "currency"
+                              ],
+                              "properties": {
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]+$"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "IRR"
+                                  ]
+                                }
+                              }
+                            },
+                            "payable": {
+                              "type": "object",
+                              "required": [
+                                "amount",
+                                "currency"
+                              ],
+                              "properties": {
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]+$"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "IRR"
+                                  ]
+                                }
+                              }
+                            },
+                            "applied": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "promotionId",
+                                  "name",
+                                  "kind",
+                                  "discount",
+                                  "shippingDiscount"
+                                ],
+                                "properties": {
+                                  "promotionId": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "PERCENTAGE",
+                                      "FIXED_CART",
+                                      "FIXED_ITEM",
+                                      "FREE_SHIPPING",
+                                      "TIERED_UNIT_PRICE",
+                                      "FIXED_BUNDLE_PRICE"
+                                    ]
+                                  },
+                                  "discount": {
+                                    "type": "object",
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ],
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "shippingDiscount": {
+                                    "type": "object",
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ],
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "tradeOnly": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  },
+                                  "allocations": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "variantId",
+                                        "discount"
+                                      ],
+                                      "properties": {
+                                        "variantId": {
+                                          "type": "string"
+                                        },
+                                        "discount": {
+                                          "type": "object",
+                                          "required": [
+                                            "amount",
+                                            "currency"
+                                          ],
+                                          "properties": {
+                                            "amount": {
+                                              "type": "string",
+                                              "pattern": "^[0-9]+$"
+                                            },
+                                            "currency": {
+                                              "type": "string",
+                                              "enum": [
+                                                "IRR"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variantId": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "publicUnitPrice": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ]
+                              },
+                              "current": {
+                                "type": "object",
+                                "properties": {
+                                  "quantity": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "lineTotal": {
+                                    "type": "object",
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ]
+                                  },
+                                  "unitPrice": {
+                                    "type": "object",
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ],
+                                    "nullable": true
+                                  },
+                                  "tierSaving": {
+                                    "type": "object",
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ]
+                                  },
+                                  "tradeSaving": {
+                                    "type": "object",
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ]
+                                  },
+                                  "trade": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "quantity",
+                                  "lineTotal",
+                                  "unitPrice",
+                                  "tierSaving",
+                                  "tradeSaving",
+                                  "trade"
+                                ],
+                                "nullable": true
+                              },
+                              "tiers": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quantity": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "lineTotal": {
+                                      "type": "object",
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^[0-9]+$"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "IRR"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ]
+                                    },
+                                    "unitPrice": {
+                                      "type": "object",
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^[0-9]+$"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "IRR"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ],
+                                      "nullable": true
+                                    },
+                                    "tierSaving": {
+                                      "type": "object",
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^[0-9]+$"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "IRR"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ]
+                                    },
+                                    "tradeSaving": {
+                                      "type": "object",
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^[0-9]+$"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "IRR"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ]
+                                    },
+                                    "trade": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "quantity",
+                                    "lineTotal",
+                                    "unitPrice",
+                                    "tierSaving",
+                                    "tradeSaving",
+                                    "trade"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "variantId",
+                              "quantity",
+                              "publicUnitPrice",
+                              "current",
+                              "tiers"
+                            ]
+                          }
+                        },
+                        "shipping": {
+                          "type": "object",
+                          "nullable": true,
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "nullable": true,
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "UNAVAILABLE",
+                                    "CHOOSE_DESTINATION"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "FREE"
+                                  ]
+                                },
+                                "methodTitle": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "methodTitle"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "PROGRESS"
+                                  ]
+                                },
+                                "methodTitle": {
+                                  "type": "string"
+                                },
+                                "remainingAmount": {
+                                  "type": "object",
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ]
+                                },
+                                "remainingQuantity": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "progress": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "methodTitle",
+                                "remainingAmount",
+                                "remainingQuantity",
+                                "progress"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "promotion",
+                        "lines",
+                        "shipping"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "commerce-estimates"
         ]
       }
     },
@@ -29791,6 +31160,792 @@
           }
         ],
         "summary": "Update a promotion with optimistic versioning",
+        "tags": [
+          "promotions"
+        ]
+      }
+    },
+    "/promotions/admin/simulate": {
+      "post": {
+        "operationId": "PromotionAdminController_simulate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "sku": {
+                          "type": "string",
+                          "maxLength": 120
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 999999
+                        }
+                      },
+                      "required": [
+                        "sku",
+                        "quantity"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  },
+                  "customer": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "trade": {
+                            "type": "boolean"
+                          },
+                          "firstPurchase": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "trade",
+                          "firstPurchase"
+                        ]
+                      }
+                    ]
+                  },
+                  "shippingMethodCode": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "provinceId": {
+                        "type": "string"
+                      },
+                      "cityId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "provinceId",
+                      "cityId"
+                    ]
+                  },
+                  "couponCode": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "draft": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "promotion": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "kind",
+                          "mode",
+                          "stackable",
+                          "firstPurchaseOnly",
+                          "customerId",
+                          "targets"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 160
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 500,
+                            "nullable": true
+                          },
+                          "badgeText": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "nullable": true
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "PERCENTAGE",
+                              "FIXED_CART",
+                              "FIXED_ITEM",
+                              "FREE_SHIPPING",
+                              "TIERED_UNIT_PRICE",
+                              "FIXED_BUNDLE_PRICE"
+                            ]
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "COUPON",
+                              "AUTOMATIC"
+                            ]
+                          },
+                          "percentBp": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10000,
+                            "nullable": true
+                          },
+                          "amount": {
+                            "type": "string",
+                            "nullable": true,
+                            "pattern": "^(0|[1-9][0-9]{0,17})$"
+                          },
+                          "minOrder": {
+                            "type": "string",
+                            "nullable": true,
+                            "pattern": "^(0|[1-9][0-9]{0,17})$"
+                          },
+                          "maxOrder": {
+                            "type": "string",
+                            "nullable": true,
+                            "pattern": "^(0|[1-9][0-9]{0,17})$"
+                          },
+                          "maxDiscount": {
+                            "type": "string",
+                            "nullable": true,
+                            "pattern": "^(0|[1-9][0-9]{0,17})$"
+                          },
+                          "startsAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "endsAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "maxRedemptions": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "nullable": true
+                          },
+                          "perCustomerLimit": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "nullable": true
+                          },
+                          "shippingGeography": {
+                            "type": "object",
+                            "nullable": true,
+                            "required": [
+                              "version",
+                              "includeProvinceIds",
+                              "includeCityIds",
+                              "excludeProvinceIds",
+                              "excludeCityIds"
+                            ],
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "includeProvinceIds": {
+                                "type": "array",
+                                "maxItems": 200,
+                                "uniqueItems": true,
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                                }
+                              },
+                              "includeCityIds": {
+                                "type": "array",
+                                "maxItems": 200,
+                                "uniqueItems": true,
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                                }
+                              },
+                              "excludeProvinceIds": {
+                                "type": "array",
+                                "maxItems": 200,
+                                "uniqueItems": true,
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                                }
+                              },
+                              "excludeCityIds": {
+                                "type": "array",
+                                "maxItems": 200,
+                                "uniqueItems": true,
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                                }
+                              }
+                            }
+                          },
+                          "shippingMinimumQuantity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 99999900,
+                            "nullable": true,
+                            "description": "Minimum combined quantity of matching cart lines."
+                          },
+                          "shippingMethodCode": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+                            "nullable": true
+                          },
+                          "firstPurchaseOnly": {
+                            "type": "boolean"
+                          },
+                          "stackable": {
+                            "type": "boolean"
+                          },
+                          "customerId": {
+                            "type": "string",
+                            "maxLength": 64,
+                            "nullable": true
+                          },
+                          "priority": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 10000
+                          },
+                          "tradeOnly": {
+                            "type": "boolean",
+                            "description": "Only customer accounts with current approved trade status qualify."
+                          },
+                          "quantityTiers": {
+                            "type": "array",
+                            "maxItems": 12,
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "minimumQuantity",
+                                "unitPrice"
+                              ],
+                              "properties": {
+                                "minimumQuantity": {
+                                  "type": "integer",
+                                  "minimum": 2,
+                                  "maximum": 999999
+                                },
+                                "unitPrice": {
+                                  "type": "string",
+                                  "nullable": false,
+                                  "pattern": "^(0|[1-9][0-9]{0,17})$"
+                                }
+                              }
+                            }
+                          },
+                          "bundleComponents": {
+                            "type": "array",
+                            "maxItems": 12,
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "variantId",
+                                "quantity"
+                              ],
+                              "properties": {
+                                "variantId": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "quantity": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 999999
+                                }
+                              }
+                            }
+                          },
+                          "targets": {
+                            "type": "array",
+                            "maxItems": 200,
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "type",
+                                "targetId",
+                                "exclude"
+                              ],
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "PRODUCT",
+                                    "VARIANT",
+                                    "CATEGORY",
+                                    "BRAND"
+                                  ]
+                                },
+                                "targetId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                "exclude": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "promotion"
+                    ]
+                  }
+                },
+                "required": [
+                  "lines",
+                  "customer"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "sku": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "available": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "unitPrice": {
+                                "type": "object",
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                }
+                              },
+                              "subtotal": {
+                                "type": "object",
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                }
+                              },
+                              "discount": {
+                                "type": "object",
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                }
+                              },
+                              "payable": {
+                                "type": "object",
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                }
+                              },
+                              "netUnitPrice": {
+                                "type": "object",
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                },
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "sku",
+                              "quantity",
+                              "available",
+                              "unitPrice",
+                              "subtotal",
+                              "discount",
+                              "payable",
+                              "netUnitPrice"
+                            ]
+                          }
+                        },
+                        "subtotal": {
+                          "type": "object",
+                          "required": [
+                            "amount",
+                            "currency"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "IRR"
+                              ]
+                            }
+                          }
+                        },
+                        "itemDiscount": {
+                          "type": "object",
+                          "required": [
+                            "amount",
+                            "currency"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "IRR"
+                              ]
+                            }
+                          }
+                        },
+                        "shipping": {
+                          "type": "object",
+                          "required": [
+                            "amount",
+                            "currency"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "IRR"
+                              ]
+                            }
+                          }
+                        },
+                        "shippingDiscount": {
+                          "type": "object",
+                          "required": [
+                            "amount",
+                            "currency"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "IRR"
+                              ]
+                            }
+                          }
+                        },
+                        "tradeItemDiscount": {
+                          "type": "object",
+                          "required": [
+                            "amount",
+                            "currency"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "IRR"
+                              ]
+                            }
+                          }
+                        },
+                        "payable": {
+                          "type": "object",
+                          "required": [
+                            "amount",
+                            "currency"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "IRR"
+                              ]
+                            }
+                          }
+                        },
+                        "applied": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "promotionId": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "discount": {
+                                "type": "object",
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                }
+                              },
+                              "shippingDiscount": {
+                                "type": "object",
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                }
+                              },
+                              "allocations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "variantId": {
+                                      "type": "string"
+                                    },
+                                    "discount": {
+                                      "type": "object",
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ],
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^[0-9]+$"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "IRR"
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "variantId",
+                                    "discount"
+                                  ]
+                                }
+                              },
+                              "tradeOnly": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "promotionId",
+                              "name",
+                              "kind",
+                              "discount",
+                              "shippingDiscount",
+                              "allocations"
+                            ]
+                          }
+                        },
+                        "rejected": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "promotionId": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "promotionId",
+                              "name",
+                              "reason"
+                            ]
+                          }
+                        },
+                        "couponError": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "lines",
+                        "subtotal",
+                        "itemDiscount",
+                        "shipping",
+                        "shippingDiscount",
+                        "tradeItemDiscount",
+                        "payable",
+                        "applied",
+                        "rejected",
+                        "couponError"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Simulate commerce pricing without reserving inventory or using a promotion",
         "tags": [
           "promotions"
         ]

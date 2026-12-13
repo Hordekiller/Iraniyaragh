@@ -30,6 +30,7 @@ const resolver = { resolveBearerToken: vi.fn(async (authorization?: string) => {
   throw new AuthSessionException('AUTH_SESSION_INVALID');
 }) };
 const service = {
+  simulate: vi.fn(async () => ({ lines: [] })),
   list: vi.fn(async () => ({ items: [], total: 0 })), get: vi.fn(async () => ({ id: 'p1' })), listCoupons: vi.fn(async () => ({ items: [], total: 0 })),
   shippingMethodOptions: vi.fn(async () => []),
   report: vi.fn(async () => []), redemptions: vi.fn(async () => ({ items: [], total: 0 })),
@@ -67,6 +68,16 @@ describe('Promotions admin HTTP authorization', () => {
     expect((await call('GET', '/redemptions', 'reader')).status).toBe(403);
     expect((await call('GET', '/report', 'reporter')).status).toBe(200);
     expect((await call('GET', '', 'reporter')).status).toBe(403);
+  });
+
+  it('limits private simulation to staff managers and prevents caching', async () => {
+    for (const token of [undefined, 'customer', 'reader', 'reporter', 'settingsOnly']) {
+      expect((await call('POST', '/simulate', token)).status).toBe(token ? 403 : 401);
+    }
+    const response = await call('POST', '/simulate', 'manager');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(service.simulate).toHaveBeenCalledOnce();
   });
 
   it('requires promotions.manage plus fresh MFA for every mutation', async () => {

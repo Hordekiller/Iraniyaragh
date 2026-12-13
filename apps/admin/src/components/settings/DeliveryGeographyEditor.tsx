@@ -6,6 +6,8 @@ import type { DeliveryGeographyAdmin, DeliveryProvince } from '@iranyaragh/contr
 import { ApiClientError } from '@/lib/api/client';
 import { publishDeliveryGeography, readAdminDeliveryGeography } from '@/lib/settings/delivery-geography-api';
 
+const MAX_IMPORT_BYTES = 1024 * 1024;
+
 export function DeliveryGeographyEditor() {
   const [current, setCurrent] = useState<DeliveryGeographyAdmin | null>(null);
   const [reload, setReload] = useState(0);
@@ -36,6 +38,39 @@ export function DeliveryGeographyEditor() {
       setPreview(parsed as DeliveryProvince[]);
     } catch {
       setError('قالب JSON معتبر نیست.');
+    }
+  }
+
+  async function loadNationalReference() {
+    setBusy(true);
+    setError('');
+    try {
+      const { default: reference } = await import('@/lib/settings/delivery-geography-data/iran-1404.json');
+      setSource(reference.sourceUrl);
+      setRaw('');
+      setPreview(reference.provinces);
+    } catch {
+      setError('بارگیری فهرست استان و شهر سال ۱۴۰۴ انجام نشد.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadFile(file: File) {
+    setPreview(null);
+    setError('');
+    if (file.size > MAX_IMPORT_BYTES) {
+      setError('حجم فایل JSON باید کمتر از یک مگابایت باشد.');
+      return;
+    }
+    setBusy(true);
+    try {
+      setRaw(await file.text());
+      setSource('');
+    } catch {
+      setError('خواندن فایل استان و شهر انجام نشد.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -77,16 +112,27 @@ export function DeliveryGeographyEditor() {
       {published !== null && <Alert severity="success">نسخهٔ {published.toLocaleString('fa-IR')} منتشر شد.</Alert>}
       <TextField label="نشانی منبع معتبر HTTPS" type="url" disabled={!current || busy} value={source}
         onChange={event => { setSource(event.target.value); setPreview(null); }} />
-      <TextField label="دادهٔ استان‌ها و شهرها (JSON)" multiline minRows={4} disabled={!current || busy} value={raw}
-        helperText="هر استان شامل id، code، name و cities است. هر شهر شامل id و name از همان مرجع است."
-        onChange={event => { setRaw(event.target.value); setPreview(null); }} />
+      <Stack direction="row" flexWrap="wrap" gap={1}>
+        <Button variant="outlined" disabled={!current || busy} onClick={() => void loadNationalReference()}>
+          بارگیری فهرست کشوری ۱۴۰۴
+        </Button>
+        <Button component="label" disabled={!current || busy}>
+          انتخاب فایل JSON
+          <input type="file" hidden accept=".json,application/json" onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (file) void loadFile(file);
+          }} />
+        </Button>
+      </Stack>
+      {raw && <Typography variant="body2">فایل بارگیری شد. نشانی منبع را وارد کنید و ساختار داده را مرور کنید.</Typography>}
       {preview && <Alert severity="info">
         {preview.length.toLocaleString('fa-IR')} استان و {preview.reduce((count, province) => count + province.cities.length, 0).toLocaleString('fa-IR')} شهر برای بررسی سرور آماده‌اند. پس از انتشار، قواعد جغرافیایی نسخهٔ قبلی تا بازبینی تخفیفی اعمال نمی‌کنند.
       </Alert>}
       <Stack direction="row" flexWrap="wrap" gap={1}>
         <Button disabled={busy} onClick={() => { setError(''); setPreview(null); setReload(value => value + 1); }}>دریافت نسخهٔ فعلی</Button>
         <Button disabled={!current || !raw.trim() || !source.trim() || busy} onClick={validateDraft}>مرور ساختار داده</Button>
-        <Button variant="contained" disabled={!preview || busy} onClick={() => void publish()}>انتشار نسخهٔ مرجع</Button>
+        <Button variant="contained" disabled={!preview || !source.trim() || busy} onClick={() => void publish()}>انتشار نسخهٔ مرجع</Button>
       </Stack>
     </Stack>
   </Paper>;

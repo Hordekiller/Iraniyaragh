@@ -7,6 +7,7 @@ import { EMPTY_AXIS_SIGNATURE, canonicalizeSku } from '../catalog/variant-identi
 import { InventoryService } from '../inventory/inventory.service';
 import { CartCouponService } from '../orders/cart-coupon.service';
 import { CartService } from '../orders/cart.service';
+import { CommerceEstimateService } from '../orders/commerce-estimate.service';
 import { CheckoutService } from '../orders/checkout.service';
 import { ConfiguredShippingQuoteAdapter } from '../orders/configured-shipping-quote.adapter';
 import { OrderCommandService } from '../orders/order-command.service';
@@ -179,6 +180,64 @@ describe.sequential('Promotions database integration', () => {
       });
     } finally {
       await prisma.customerTradeAccount.delete({ where: { customerId: account } });
+    }
+  });
+
+  it('simulates draft quantity, trade, stacking and shipping with no writes', async () => {
+    const active = await admin.create(ids.staff, 'req', base({
+      mode: 'AUTOMATIC', kind: 'FREE_SHIPPING', shippingMethodCode: method, minOrder: '200000',
+      stackable: true,
+    }), key());
+    await admin.setActive(ids.staff, 'req', active.id, true, active.version, key());
+    const draft = base({
+      mode: 'AUTOMATIC', kind: 'TIERED_UNIT_PRICE', tradeOnly: true, percentBp: null, stackable: true,
+      targets: [{ type: 'VARIANT', targetId: ids.v1, exclude: false }],
+      quantityTiers: [{ minimumQuantity: 2, unitPrice: '75000' }],
+    });
+    const input = { lines: [{ sku: `pv1-${run}`, quantity: 2 }], shippingMethodCode: method, draft: { promotion: draft } };
+    const capture = async () => Promise.all([
+      prisma.promotion.count({ where: { name: draft.name } }),
+      prisma.order.count({ where: { customerId: { in: ids.customers } } }),
+      prisma.shippingQuote.count({ where: { customerId: { in: ids.customers } } }),
+      prisma.promotionRedemption.count({ where: { promotionId: active.id } }),
+      prisma.promotion.findUnique({ where: { id: active.id }, select: { usedCount: true } }),
+      prisma.inventoryBalance.findMany({ where: { variantId: ids.v1 } }),
+    ]);
+    const before = await capture();
+    const retail = await admin.simulate({ ...input, customer: { trade: false, firstPurchase: true } });
+    expect(retail).toMatchObject({ payable: { amount: '200000' }, rejected: [{ name: draft.name, reason: 'TRADE' }] });
+    const trade = await admin.simulate({ ...input, customer: { trade: true, firstPurchase: true } });
+    expect(trade).toMatchObject({
+      subtotal: { amount: '200000' }, itemDiscount: { amount: '50000' }, shipping: { amount: '50000' },
+      shippingDiscount: { amount: '50000' }, payable: { amount: '150000' }, lines: [{ discount: { amount: '50000' } }],
+      applied: expect.arrayContaining([expect.objectContaining({ name: draft.name, tradeOnly: true })]),
+    });
+    expect(await capture()).toEqual(before);
+  });
+
+  it('only returns private tier offers for currently approved customers', async () => {
+    const service = new CommerceEstimateService(prisma);
+    const customerId = ids.customers[0]!;
+    const userId = ids.users[0]!;
+    await prisma.customerTradeAccount.create({ data: { customerId, businessName: 'Test trade estimate', status: 'APPROVED' } });
+    try {
+      const rule = await admin.create(ids.staff, 'req', base({
+        mode: 'AUTOMATIC', kind: 'TIERED_UNIT_PRICE', percentBp: null, tradeOnly: true,
+        targets: [{ type: 'VARIANT', targetId: ids.v1, exclude: false }],
+        quantityTiers: [{ minimumQuantity: 2, unitPrice: '75000' }],
+      }), key());
+      await admin.setActive(ids.staff, 'req', rule.id, true, rule.version, key());
+      const get = (quantity: number, owner: string | null) => service.estimate({ basket: { lines: [{ variantId: ids.v1, quantity }] } }, owner);
+      expect(await get(1, null)).toMatchObject({ lines: [{ current: null, tiers: [] }] });
+      expect(await get(1, ids.users[1]!)).toMatchObject({ lines: [{ current: null, tiers: [] }] });
+      expect(await get(1, userId)).toMatchObject({ lines: [{ current: null, tiers: [{
+        quantity: 2, unitPrice: { amount: '75000' }, lineTotal: { amount: '150000' }, trade: true,
+      }] }] });
+      expect(await get(2, userId)).toMatchObject({ lines: [{ current: { trade: true, tradeSaving: { amount: '50000' } } }] });
+      await prisma.customerTradeAccount.update({ where: { customerId }, data: { status: 'REVOKED' } });
+      expect(await get(2, userId)).toMatchObject({ lines: [{ current: null, tiers: [] }] });
+    } finally {
+      await prisma.customerTradeAccount.delete({ where: { customerId } });
     }
   });
 
@@ -441,6 +500,13 @@ describe.sequential('Promotions database integration', () => {
       expect((await quote(legacy)).promotionDiscount?.amount).toBe('0');
       expect((await quote(confirmed('test-city-b'))).promotionDiscount?.amount).toBe('0');
       const eligible = await quote(confirmed('test-city-a'));
+      const service = new CommerceEstimateService(prisma);
+      const basket = { lines: [{ variantId: ids.v1, quantity: 1 }] };
+      expect((await service.estimate({ basket }, null)).shipping).toEqual({ state: 'CHOOSE_DESTINATION' });
+      expect((await service.estimate({ basket, destination: confirmed('test-city-a').destination }, null)).shipping)
+        .toMatchObject({ state: 'FREE' });
+      expect((await service.estimate({ basket, destination: confirmed('test-city-b').destination }, null)).shipping)
+        .toEqual({ state: 'UNAVAILABLE' });
       expect(eligible.promotionDiscount?.amount).toBe('50000');
       await expect(checkout.createForUser(user, { address: confirmed('test-city-b'), shippingQuoteId: eligible.quoteId }, key(), 'req'))
         .rejects.toMatchObject({ response: { code: 'SHIPPING_QUOTE_CHANGED' } });

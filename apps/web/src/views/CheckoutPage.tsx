@@ -1,4 +1,5 @@
 import type { SalesSource } from '@iranyaragh/contracts'
+import { readDeliveryDestination, rememberDeliveryDestination } from '../lib/delivery-destination'
 import { readSalesSource } from '../lib/sales-source'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -95,7 +96,18 @@ function CheckoutContents() {
     if (auth.state.phase !== 'authenticated' || !api.getDeliveryGeography) return
     const abort = new AbortController()
     void api.getDeliveryGeography().then(result => {
-      if (!abort.signal.aborted) { setGeography(result); setGeographyFailed(false); setPreview(null); setSelectedQuoteId(''); checkoutKey.current = null }
+      if (abort.signal.aborted) return
+      setGeography(result)
+      setGeographyFailed(false)
+      setPreview(null)
+      setSelectedQuoteId('')
+      checkoutKey.current = null
+      const remembered = readDeliveryDestination()
+      if (remembered?.version !== result.version) return
+      const province = result.provinces.find(row => row.id === remembered.provinceId)
+      const city = province?.cities.find(row => row.id === remembered.cityId)
+      const name = IRAN_PROVINCES.find(row => IRAN_PROVINCE_CODES[row] === province?.code)
+      if (name && city) setForm(previous => previous.province || previous.city ? previous : { ...previous, province: name, city: city.name, cityId: city.id })
     }).catch(() => { if (!abort.signal.aborted) setGeographyFailed(true) })
     return () => abort.abort()
   }, [api, auth.state.phase, geographyReload])
@@ -237,6 +249,7 @@ function CheckoutContents() {
     try {
       const result = await api.previewCheckout(address())
       if (!active.current) return
+      rememberDeliveryDestination(address().destination)
       setPreview(result)
       setSelectedQuoteId(result.shipping[0]?.quoteId ?? '')
       checkoutKey.current = null
@@ -400,7 +413,7 @@ function CheckoutContents() {
                   aria-describedby={errors.city ? 'city-error' : 'checkout-city-help'}
                   value={form.cityId ?? ''} onChange={(event) => setField('cityId', event.target.value)}>
                   <option value="">تأیید شهر مقصد</option>
-                  {matchingProvince.cities.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}
+                  {matchingProvince.cities.map(city => <option key={city.id} value={city.id}>{city.county ? `${city.name} — ${city.county}` : city.name}</option>)}
                 </select> : (                <input
                   id="city"
                   required
@@ -545,6 +558,12 @@ function CheckoutContents() {
                 <div className="flex justify-between text-emerald-300">
                   <dt>تخفیف کالا</dt>
                   <dd className="font-bold">− {formatToman(quoteBreakdown.itemsDiscount.toString())}</dd>
+                </div>
+              )}
+              {quote?.tradeItemDiscount && (
+                <div className="flex justify-between gap-2 text-xs text-emerald-800">
+                  <dt>سهم همکاری از تخفیف کالا</dt>
+                  <dd>{formatToman(quote.tradeItemDiscount.amount)}</dd>
                 </div>
               )}
               {quoteBreakdown && quoteBreakdown.shippingDiscount > 0n && (

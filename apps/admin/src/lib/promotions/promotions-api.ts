@@ -7,6 +7,8 @@ import type {
   PromotionRedemptionListResponse,
   PromotionReportResponse,
   PromotionResponse,
+  PromotionSimulationInput,
+  PromotionSimulationResponse,
   PromotionShippingMethodsResponse,
 } from '@iranyaragh/contracts';
 import { apiFetch } from '@/lib/api/client';
@@ -53,4 +55,8 @@ export async function listRedemptions(query: { promotionId?: string; customerId?
 }
 export async function readPromotionReport(signal?: AbortSignal) {
   return (await apiFetch<PromotionReportResponse['data']>(`${base}/report`, { token: token(), signal })).data.items;
+}
+
+export async function simulatePromotion(body: PromotionSimulationInput) {
+  return (await apiFetch<PromotionSimulationResponse['data']>(`${base}/simulate`, { method: 'POST', token: token(), body })).data;
 }

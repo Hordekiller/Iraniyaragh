@@ -38,7 +38,7 @@ export function validateDeliveryGeography(input: DeliveryGeographyUpdate): Deliv
       if (!city || typeof city.id !== 'string' || !DELIVERY_DESTINATION_ID.test(city.id) || cityIds.has(city.id) ||
         cityIds.size >= 5000) throw invalid();
       cityIds.add(city.id);
-      return { id: city.id, name: nameOf(city.name) };
+      return { id: city.id, name: nameOf(city.name), ...(city.county === undefined ? {} : { county: nameOf(city.county) }) };
     });
     return { id: province.id, code: province.code, name: nameOf(province.name), cities };
   });

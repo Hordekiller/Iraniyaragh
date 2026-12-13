@@ -63,7 +63,7 @@ const cartLine: SchemaObject = {
   },
 };
 
-const cartPromotion: SchemaObject = {
+export const cartPromotion: SchemaObject = {
   type: "object",
   required: ["couponCode", "couponError", "applied", "itemDiscount", "payable"],
   properties: {
@@ -81,7 +81,7 @@ const cartPromotion: SchemaObject = {
         properties: {
           promotionId: { type: "string" }, name: { type: "string" },
           kind: { type: "string", enum: ["PERCENTAGE", "FIXED_CART", "FIXED_ITEM", "FREE_SHIPPING", "TIERED_UNIT_PRICE", "FIXED_BUNDLE_PRICE"] },
-          discount: money, shippingDiscount: money,
+          discount: money, shippingDiscount: money, tradeOnly: { type: "boolean", enum: [true] },
           allocations: {
             type: "array", items: {
               type: "object", required: ["variantId", "discount"],
@@ -143,6 +143,7 @@ const shippingQuote: SchemaObject = {
     title: { type: "string" },
     amount: money,
     promotionDiscount: money,
+    tradeItemDiscount: money,
     shippingDiscount: money,
     policyRevision: { type: "string" },
     pricePolicyRevision: { type: "string" },

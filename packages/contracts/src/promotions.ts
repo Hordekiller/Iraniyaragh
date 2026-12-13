@@ -22,6 +22,7 @@ export type CartPromotionLine = {
   promotionId: string;
   name: string;
   kind: PromotionKind;
+  tradeOnly?: true;
   discount: Money;
   shippingDiscount: Money;
   allocations?: { variantId: string; discount: Money }[];
@@ -170,3 +171,34 @@ export type PublicPromotion = {
   scope: { all: true; exceptProductIds: string[] } | { all: false; productIds: string[] };
 };
 export type PublicPromotionListResponse = ApiSuccess<{ items: PublicPromotion[] }>;
+
+export type PromotionSimulationInput = {
+  lines: { sku: string; quantity: number }[];
+  customer: { id: string } | { trade: boolean; firstPurchase: boolean };
+  shippingMethodCode?: string;
+  destination?: import('./delivery-geography').DeliveryDestination;
+  couponCode?: string;
+  draft?: { id?: string; promotion: PromotionInput };
+};
+
+export type PromotionSimulationRejection =
+  | 'CUSTOMER' | 'TRADE' | 'FIRST_PURCHASE' | 'USAGE_LIMIT'
+  | 'NOT_STARTED' | 'EXPIRED' | 'MIN_ORDER' | 'MAX_ORDER'
+  | 'DESTINATION' | 'SHIPPING_METHOD' | 'SHIPPING_QUANTITY'
+  | 'NOT_APPLICABLE' | 'COMBINATION' | 'COUPON_REQUIRED';
+
+export type PromotionSimulationResponse = ApiSuccess<{
+  lines: {
+    sku: string; quantity: number; available: number; unitPrice: Money; subtotal: Money; discount: Money;
+    payable: Money; netUnitPrice: Money | null;
+  }[];
+  subtotal: Money;
+  itemDiscount: Money;
+  shipping: Money;
+  shippingDiscount: Money;
+  tradeItemDiscount: Money;
+  payable: Money;
+  applied: CartPromotionLine[];
+  rejected: { promotionId: string; name: string; reason: PromotionSimulationRejection }[];
+  couponError: CartPromotionView['couponError'];
+}>;

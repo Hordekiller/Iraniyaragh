@@ -17,7 +17,7 @@ const object = (properties: Record<string, SchemaObject>): SchemaObject => ({
 });
 const provinces: SchemaObject = { type: 'array', maxItems: 64, items: object({
   id, name, code: { type: 'string', pattern: '^[A-Z0-9_-]{1,32}$' },
-  cities: { type: 'array', maxItems: 1000, items: object({ id, name }) },
+  cities: { type: 'array', maxItems: 1000, items: { ...object({ id, name, county: name }), required: ['id', 'name'] } },
 }) };
 const publicSchema = object({ data: object({ version, provinces }) });
 const adminSchema = object({ data: object({ version, provinces, sourceUrl: { ...sourceUrl, nullable: true } }) });

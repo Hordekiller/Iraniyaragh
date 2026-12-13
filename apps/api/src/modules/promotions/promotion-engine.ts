@@ -3,7 +3,7 @@
  * percentages round half-up exactly once per promotion. No I/O: eligibility that
  * needs the database (dates, usage, customer) is resolved by the caller.
  */
-import type { DeliveryDestination, ShippingGeographyRule, PromotionBundleComponent, PromotionKind, PromotionQuantityTier } from '@iranyaragh/contracts';
+import type { DeliveryDestination, ShippingGeographyRule, PromotionBundleComponent, PromotionKind, PromotionQuantityTier, PromotionSimulationRejection } from '@iranyaragh/contracts';
 
 export type EngineKind = PromotionKind;
 export type EngineTarget = { type: 'PRODUCT' | 'VARIANT' | 'CATEGORY' | 'BRAND'; targetId: string; exclude: boolean };
@@ -32,6 +32,7 @@ export type EnginePromotion = {
   priority: number;
   targets: EngineTarget[];
   quantityTiers?: PromotionQuantityTier[];
+  tradeOnly?: boolean;
   bundleComponents?: PromotionBundleComponent[];
   shippingMinimumQuantity?: number | null;
   shippingMethodCode?: string | null;
@@ -44,6 +45,7 @@ export type AppliedPromotion = {
   couponId: string | null;
   name: string;
   kind: EngineKind;
+  tradeOnly?: true;
   itemDiscount: bigint;
   shippingDiscount: bigint;
   allocations: LineAllocation[];
@@ -54,8 +56,6 @@ export type EngineResult = {
   shippingDiscount: bigint;
   totalDiscount: bigint;
 };
-
-export type RejectionReason = 'MIN_ORDER' | 'MAX_ORDER' | 'NOT_APPLICABLE';
 
 export function lineEligible(line: EngineLine, targets: EngineTarget[]): boolean {
   const matches = (t: EngineTarget) =>
@@ -178,6 +178,7 @@ function applyOne(
     couponId: promo.couponId,
     name: promo.name,
     kind: promo.kind,
+    ...(promo.tradeOnly ? { tradeOnly: true as const } : {}),
     itemDiscount: item,
     shippingDiscount: ship,
     allocations: lines.flatMap((l, i) => (alloc[i]! > 0n ? [{ variantId: l.variantId, amount: alloc[i]! }] : [])),
@@ -186,12 +187,28 @@ function applyOne(
 
 const sum = (a: AppliedPromotion[]) => a.reduce((s, p) => s + p.itemDiscount + p.shippingDiscount, 0n);
 
-function matchesShippingGeography(rule: ShippingGeographyRule | null | undefined, destination?: DeliveryDestination) {
+export function matchesShippingGeography(rule: ShippingGeographyRule | null | undefined, destination?: DeliveryDestination) {
   if (!rule) return true;
   if (!destination || destination.version !== rule.version ||
     rule.excludeProvinceIds.includes(destination.provinceId) || rule.excludeCityIds.includes(destination.cityId)) return false;
   return (!rule.includeProvinceIds.length && !rule.includeCityIds.length) ||
     rule.includeProvinceIds.includes(destination.provinceId) || rule.includeCityIds.includes(destination.cityId);
+}
+
+export function explainPromotionRejection(
+  candidate: EnginePromotion,
+  input: Parameters<typeof evaluatePromotions>[0],
+  subtotal: bigint,
+): PromotionSimulationRejection {
+  if (candidate.shippingMethodCode && candidate.shippingMethodCode !== input.shippingMethodCode) return 'SHIPPING_METHOD';
+  if (!matchesShippingGeography(candidate.shippingGeography, input.destination)) return 'DESTINATION';
+  if (candidate.minOrder !== null && subtotal < candidate.minOrder) return 'MIN_ORDER';
+  if (candidate.maxOrder !== null && subtotal > candidate.maxOrder) return 'MAX_ORDER';
+  const eligible = input.lines.filter(line => lineEligible(line, candidate.targets));
+  if (eligible.length && candidate.shippingMinimumQuantity &&
+    eligible.reduce((count, line) => count + line.quantity, 0) < candidate.shippingMinimumQuantity) return 'SHIPPING_QUANTITY';
+  return applyOne(candidate, input.lines, { remaining: input.lines.map(gross), shipping: input.shipping }, subtotal)
+    ? 'COMBINATION' : 'NOT_APPLICABLE';
 }
 
 export function evaluatePromotions(input: {

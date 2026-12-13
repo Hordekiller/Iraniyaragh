@@ -18,6 +18,8 @@ import { commerceErrorMessage } from '../../services/commerce/errors'
 import { VariantSelect } from './VariantSelect'
 import { setWishlisted, subscribeWishlist, wishlistSlugs } from '../../lib/wishlist'
 import { useShopNavigation } from '../../lib/shop-navigation'
+import { QuantityPricing } from '../commerce/CommerceEstimatePanel'
+import { useCommerceEstimate } from '../commerce/useCommerceEstimate'
 import { CompareProductButton } from './CompareProducts'
 
 const STOCK_LABEL: Record<CatalogProduct['stockStatus'], string> = {
@@ -45,13 +47,13 @@ function useCardPurchase(productId: string, cart: CartContextValue | null, toast
   const [busy, setBusy] = useState(false)
   const available = !busy && (cart?.state.phase === 'ready' || cart?.state.phase === 'error')
 
-  async function purchase(variant: CatalogVariant, goToCart: boolean) {
+  async function purchase(variant: CatalogVariant, goToCart: boolean, quantity = 1) {
     if (!available || !cart || !toast || !isSellable(variant) || cart.state.pendingVariantIds.includes(variant.id)) return false
     setBusy(true)
     try {
-      if (!await cart.add(variant.id, 1)) return false
+      if (!await cart.add(variant.id, quantity)) return false
       toast.show('به سبد خرید افزوده شد')
-      shopEvent('add_to_cart', { items: [{ item_id: productId, quantity: 1 }] })
+      shopEvent('add_to_cart', { items: [{ item_id: productId, quantity }] })
       if (goToCart) void navigate(ROUTES.cart)
       return true
     } catch (error) {
@@ -65,19 +67,29 @@ function useCardPurchase(productId: string, cart: CartContextValue | null, toast
   return { available, purchase, pending: cart?.state.pendingVariantIds ?? [] }
 }
 
-export function PurchaseButtons({ product, showQuickBuy = true, onAdded }: { product: CatalogProduct; showQuickBuy?: boolean; onAdded?: () => void }) {
+export function PurchaseButtons({ product, showQuickBuy = true, showPricing = false, onAdded }: {
+  product: CatalogProduct; showQuickBuy?: boolean; showPricing?: boolean; onAdded?: () => void
+}) {
   const { available, purchase, pending } = useCardPurchase(product.id, useCart(), useToast())
   const [selectedId, setSelectedId] = useState(product.variants.length === 1 ? product.variants[0].id : '')
   const selected = product.variants.find(variant => variant.id === selectedId)
+  const [chosen, setChosen] = useState<{ id: string; quantity: number } | null>(null)
+  const quantity = chosen && chosen.id === selectedId ? chosen.quantity : 1
   const canPurchase = available && selected && isSellable(selected) && !pending.includes(selected.id)
 
   async function submit(goToCart: boolean) {
-    if (canPurchase && await purchase(selected, goToCart)) onAdded?.()
+    if (canPurchase && await purchase(selected, goToCart, quantity)) onAdded?.()
   }
 
   return (
     <div className="mt-auto space-y-2">
-      <VariantSelect variants={product.variants} value={selectedId} onChange={setSelectedId} />
+      <VariantSelect variants={product.variants} value={selectedId} onChange={id => { setSelectedId(id); setChosen(null) }} />
+      {showPricing && selected && isSellable(selected) && <CardPurchasePricing variant={selected} quantity={quantity} disabled={!canPurchase}
+        choose={value => setChosen({ id: selected.id, quantity: value })} />}
+      {quantity > 1 && <p className="flex items-center justify-between gap-2 text-xs text-slate-700">
+        {toPersianDigits(quantity)} عدد انتخاب شده
+        <button type="button" className="min-h-10 rounded-md px-1 font-bold text-indigo-800 underline focus-visible:outline-2" onClick={() => setChosen(null)}>بازگشت به خرید تکی</button>
+      </p>}
       {selected && product.variants.length > 1 && <p className="text-sm font-bold text-slate-800">{formatToman(selected.price.amount)}</p>}
       <div className="flex gap-2">
         <button type="button" onClick={() => void submit(false)} disabled={!canPurchase} className="min-h-11 min-w-0 flex-[3] rounded-xl bg-[#FF4D00] px-1 text-[11px] font-black text-white hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">افزودن به سبد</button>
@@ -85,6 +97,13 @@ export function PurchaseButtons({ product, showQuickBuy = true, onAdded }: { pro
       </div>
     </div>
   )
+}
+
+function CardPurchasePricing({ variant, quantity, disabled, choose }: {
+  variant: CatalogVariant; quantity: number; disabled: boolean; choose: (quantity: number) => void
+}) {
+  const estimate = useCommerceEstimate({ lines: [{ variantId: variant.id, quantity }] })
+  return <QuantityPricing line={estimate.value?.lines[0]} choose={choose} disabled={disabled} />
 }
 
 function QuickCatalogPurchase({ product }: { product: CatalogProduct }) {
@@ -150,7 +169,7 @@ function QuickCatalogPurchase({ product }: { product: CatalogProduct }) {
       className="fixed inset-x-0 top-auto bottom-0 mx-auto max-h-[90dvh] w-full max-w-lg overflow-auto rounded-t-2xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-slate-950 backdrop:bg-slate-950/60 sm:inset-y-0 sm:my-auto sm:h-fit sm:w-[calc(100%_-_2rem)] sm:rounded-2xl">
       <h2 id={title} className="text-lg font-black">{choice.name}</h2>
       <p className="mb-4 mt-1 text-sm text-slate-700">مدل موردنظر را انتخاب کنید.</p>
-      <PurchaseButtons product={choice} showQuickBuy={false} onAdded={() => dialog.current?.close()} />
+      <PurchaseButtons product={choice} showQuickBuy={false} showPricing onAdded={() => dialog.current?.close()} />
       <button type="button" onClick={() => dialog.current?.close()} className="mt-3 min-h-11 rounded-lg px-3 text-sm font-bold text-slate-800 underline focus-visible:outline-2 focus-visible:outline-orange-700">بستن</button>
     </dialog>}
   </>

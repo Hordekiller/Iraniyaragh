@@ -9,7 +9,7 @@ export type ShippingGeographyRule = {
   excludeCityIds: string[];
 };
 
-export type DeliveryCity = { id: string; name: string };
+export type DeliveryCity = { id: string; name: string; county?: string };
 export type DeliveryProvince = { id: string; code: string; name: string; cities: DeliveryCity[] };
 export type DeliveryGeography = { version: number; provinces: DeliveryProvince[] };
 export type DeliveryGeographyUpdate = {

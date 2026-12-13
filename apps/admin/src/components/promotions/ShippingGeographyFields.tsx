@@ -38,7 +38,7 @@ export function ShippingGeographyFields({ value, onChange }: {
 
   const provinces: Option[] = catalog.provinces.map(province => ({ id: province.id, label: province.name }));
   const cities: Option[] = catalog.provinces.flatMap(province => province.cities.map(city => ({
-    id: city.id, label: city.name, province: province.name,
+    id: city.id, label: city.county ? `${city.name} — ${city.county}` : city.name, province: province.name,
   })));
   function change(key: Field, picked: Option[]) {
     const next = {

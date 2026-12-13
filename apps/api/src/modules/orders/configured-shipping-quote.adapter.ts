@@ -133,7 +133,11 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
             expiresAt,
           },
         });
-        shipping.push(shippingQuoteContract(quote));
+        const tradeItemDiscount = priced.result.applied.reduce((sum, rule) => sum + (rule.tradeOnly ? rule.itemDiscount : 0n), 0n);
+        shipping.push({
+          ...shippingQuoteContract(quote),
+          ...(tradeItemDiscount > 0n ? { tradeItemDiscount: { amount: tradeItemDiscount.toString(), currency: 'IRR' as const } } : {}),
+        });
       }
 
       return { data: { cart: { ...cartView, ...(promotion ? { promotion } : {}) }, shipping } };

@@ -8,6 +8,7 @@ import type {
   PromotionRedemptionRow,
   PromotionReportRow,
   PromotionStats,
+  PromotionSimulationInput,
   PublicPromotion,
 } from '@iranyaragh/contracts';
 import { Prisma } from '@prisma/client';
@@ -16,6 +17,7 @@ import { advisoryLockIdKey } from '../../common/advisory-lock';
 import { withSerializableRetry } from '../../common/serializable-retry';
 import { AuditLogService } from '../audit/audit-log.service';
 import { COUPON_CODE_PATTERN, lineEligible, normalizeCouponCode } from './promotion-engine';
+import { simulatePromotion } from './promotion-simulation';
 import { promotionsService } from './promotions.service';
 import { promotionState, validatePromotionInput, type ValidPromotion } from './promotion-validation';
 
@@ -96,7 +98,7 @@ export class PromotionAdminService {
       where: {
         isActive: true, mode: 'AUTOMATIC', customerId: null, firstPurchaseOnly: false, tradeOnly: false, shippingGeography: { equals: Prisma.DbNull },
         shippingMinimumQuantity: null, shippingMethodCode: null,
-        kind: { notIn: ['TIERED_UNIT_PRICE', 'FIXED_BUNDLE_PRICE'] },
+        kind: { notIn: ['FREE_SHIPPING', 'FIXED_BUNDLE_PRICE'] },
         AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }, { OR: [{ startsAt: null }, { startsAt: { lte: horizon } }] }],
       },
       include: { targets: true }, orderBy: [{ priority: 'asc' }, { id: 'asc' }], take: 50,
@@ -107,13 +109,15 @@ export class PromotionAdminService {
       const [products, ancestry] = await Promise.all([
         this.prisma.product.findMany({
           where: { status: 'ACTIVE', variants: { some: sellable } },
-          select: { id: true, brandId: true, categoryId: true, variants: { where: sellable, select: { id: true } } },
+          select: { id: true, brandId: true, categoryId: true, variants: { where: sellable, select: { id: true, salePrice: true } } },
         }),
         promotionsService.categoryAncestry(this.prisma),
       ]);
       for (const r of rows) {
+        const tiers = r.kind === 'TIERED_UNIT_PRICE' ? (r.quantityTiers as { unitPrice: string }[]) : null;
+        if (tiers && (r.startsAt && r.startsAt > now)) continue;
         const targets = r.targets.map((t) => ({ type: t.type, targetId: t.targetId, exclude: t.exclude }));
-        const passing = (p: (typeof products)[number]) => p.variants.every((v) => lineEligible({
+        const passing = (p: (typeof products)[number]) => p.variants.every((v) => (!tiers || tiers.some(tier => BigInt(tier.unitPrice) < v.salePrice)) && lineEligible({
           variantId: v.id, productId: p.id, categoryIds: p.categoryId ? (ancestry.get(p.categoryId) ?? [p.categoryId]) : [],
           brandId: p.brandId, unitPrice: 0n, quantity: 1,
         }, targets));
@@ -125,7 +129,7 @@ export class PromotionAdminService {
         // Nothing to show, or too large to ship to every visitor: omit rather than guess.
         if (size > PUBLIC_SCOPE_LIMIT || (!scope.all && size === 0)) continue;
         value.push({
-          id: r.id, name: r.name, badgeText: r.badgeText, kind: r.kind, percentBp: r.percentBp, amount: r.amount?.toString() ?? null,
+          id: r.id, name: r.name, badgeText: tiers ? null : r.badgeText, kind: r.kind, percentBp: r.percentBp, amount: r.amount?.toString() ?? null,
           startsAt: r.startsAt?.toISOString() ?? null, endsAt: r.endsAt?.toISOString() ?? null,
           scheduled: !!r.startsAt && r.startsAt > now, scope,
         });
@@ -343,6 +347,13 @@ export class PromotionAdminService {
   private canonicalGeography(rule: ValidPromotion['shippingGeography']) {
     return JSON.stringify(rule ? [rule.version, [...rule.includeProvinceIds].sort(), [...rule.includeCityIds].sort(),
       [...rule.excludeProvinceIds].sort(), [...rule.excludeCityIds].sort()] : null);
+  }
+
+  simulate(input: PromotionSimulationInput) {
+    return this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      return simulatePromotion(tx, input, value => this.assertReferences(tx, value));
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   private async assertShippingGeography(tx: Prisma.TransactionClient, rule: NonNullable<PromotionInput['shippingGeography']>) {
