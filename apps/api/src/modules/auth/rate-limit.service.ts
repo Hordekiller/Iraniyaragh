@@ -102,11 +102,13 @@ export class RateLimitService {
     }
 
     const allowed = count <= limit;
+    // Redis retains the old key for cleanup after requests switch to the next window.
+    const windowRemainingSeconds = (windowIndex + 1) * windowSeconds - nowSeconds;
     return Object.freeze({
       allowed,
       limit,
       remaining: allowed ? Math.max(0, limit - count) : 0,
-      retryAfterSeconds: Math.min(windowSeconds, Math.max(1, Math.ceil(ttlMs / 1_000))),
+      retryAfterSeconds: Math.min(windowRemainingSeconds, Math.max(1, Math.ceil(ttlMs / 1_000))),
       windowSeconds,
     });
   }

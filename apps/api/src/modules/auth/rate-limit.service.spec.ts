@@ -58,6 +58,7 @@ describe('RateLimitService', () => {
     });
 
     it('throws RATE_LIMITED with bounded retry-after when the limit is exceeded', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-14T20:06:00Z'));
       const { service } = createService({ eval: async () => [3, 40_000] });
       const promise = service.enforce({
         dimension: 'otp-request:destination',
