@@ -29,6 +29,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @iranyaragh/api prisma:generate
+      - name: Verify exact-SHA release authorization
+        run: node --test .github/scripts/release-eligibility.test.mjs
       - name: Verify dependency audit failure handling
         run: node --test .github/scripts/audit-prod.test.mjs
       - name: Verify exact-SHA deployment environment precedence

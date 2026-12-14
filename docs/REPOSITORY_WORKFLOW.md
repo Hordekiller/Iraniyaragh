@@ -46,6 +46,21 @@ current cadence is one completed slice, start fresh tests/CI, then pause for rev
 
 ## Release boundary
 
+Image publication waits for the **current main SHA** to have successful push
+runs for CI (including `quality`, `database`, and `e2e`), Production
+Dependency Audit, and SonarCloud. The CI completion event is only a trigger:
+the separate read-only authorization job checks the latest originating
+attempt and required job results with the GitHub API. Manual dispatch is
+main-only and applies the same checks; if an independent check finished
+after the bounded wait, dispatch again after it succeeds. Reruns of the
+publish job revalidate before GHCR login. Missing, skipped, cancelled, stale,
+wrong-SHA, or failed evidence never grants publication.
+
+This does not replace the PR-side required checks listed above: Dependency
+Review and GitHub-managed CodeQL remain part of exact PR-head review. It
+does not change repository settings, image tags, or the deployment process.
+It prevents new unverified publication; it does not certify old tags.
+
 Merge is not deployment proof. Use official Publish Images for the exact merge
 SHA, resolve all six published image tags to digests (the media worker shares the
 API image), restore-verify a fresh backup before
