@@ -12,32 +12,50 @@ import { categoryAncestors } from './category-ancestors'
 import { pageSeo } from './seo-pages'
 
 type Kind = 'categories' | 'brands' | 'catalog'
-const categoryGuides = new Map<string, ReadonlyArray<{ href: string; label: string }>>([
+const guideLabels = {
+  'cabinet-hinge-buying-guide': 'راهنمای خرید لولا گازور',
+  'how-many-hinges-per-cabinet-door': 'برای هر درب کابینت چند لولا لازم است؟',
+  'overlay-vs-inset-cabinet-hinge': 'تفاوت لولا گازور روکار و توکار',
+  'how-to-install-concealed-cabinet-hinge': 'روش نصب لولا گازور',
+  'how-to-adjust-cabinet-hinges': 'روش رگلاژ لولا کابینت',
+  'cabinet-hinge-door-troubleshooting': 'عیب‌یابی درِ کابینت و لولا',
+  'drawer-slide-measuring-guide': 'روش اندازه‌گیری ریل کشو',
+  'ball-bearing-vs-tandem-drawer-slides': 'مقایسه ریل ساچمه‌ای و تاندم',
+  'drawer-sticking-opening-troubleshooting': 'عیب‌یابی گیرکردن و بازشدن کشو',
+  'install-undermount-drawer-slides': 'روش نصب ریل مخفی کشو',
+  'cabinet-leg-height-toe-kick-installation': 'انتخاب ارتفاع پایه و نصب پاخور کابینت',
+  'replace-broken-cabinet-leg': 'تعویض پایه شکسته کابینت',
+  'cabinet-mdf-adhesive-guide': 'راهنمای انتخاب چسب MDF و چوب کابینت',
+  'cabinet-magnet-buying-guide': 'راهنمای انتخاب مگنت کابینت',
+  'linear-vs-butterfly-cabinet-magnet': 'مقایسه مگنت خطی و پروانه‌ای',
+  'push-to-open-cabinet-door-troubleshooting': 'عیب‌یابی درب کابینت فشاری',
+} as const
+const categoryGuides = new Map<string, ReadonlyArray<keyof typeof guideLabels>>([
   ['concealed-cabinet-hinges', [
-    { href: '/blog/cabinet-hinge-buying-guide', label: 'راهنمای خرید لولا گازور' },
-    { href: '/blog/how-many-hinges-per-cabinet-door', label: 'برای هر درب کابینت چند لولا لازم است؟' },
-    { href: '/blog/overlay-vs-inset-cabinet-hinge', label: 'تفاوت لولا گازور روکار و توکار' },
-    { href: '/blog/how-to-install-concealed-cabinet-hinge', label: 'روش نصب لولا گازور' },
-    { href: '/blog/how-to-adjust-cabinet-hinges', label: 'روش رگلاژ لولا کابینت' },
-    { href: '/blog/cabinet-hinge-door-troubleshooting', label: 'عیب‌یابی درِ کابینت و لولا' },
+    'cabinet-hinge-buying-guide',
+    'how-many-hinges-per-cabinet-door',
+    'overlay-vs-inset-cabinet-hinge',
+    'how-to-install-concealed-cabinet-hinge',
+    'how-to-adjust-cabinet-hinges',
+    'cabinet-hinge-door-troubleshooting',
   ]],
   ['drawer-slides', [
-    { href: '/blog/drawer-slide-measuring-guide', label: 'روش اندازه‌گیری ریل کشو' },
-    { href: '/blog/ball-bearing-vs-tandem-drawer-slides', label: 'مقایسه ریل ساچمه‌ای و تاندم' },
-    { href: '/blog/drawer-sticking-opening-troubleshooting', label: 'عیب‌یابی گیرکردن و بازشدن کشو' },
-    { href: '/blog/install-undermount-drawer-slides', label: 'روش نصب ریل مخفی کشو' },
+    'drawer-slide-measuring-guide',
+    'ball-bearing-vs-tandem-drawer-slides',
+    'drawer-sticking-opening-troubleshooting',
+    'install-undermount-drawer-slides',
   ]],
   ['cabinet-legs', [
-    { href: '/blog/cabinet-leg-height-toe-kick-installation', label: 'انتخاب ارتفاع پایه و نصب پاخور کابینت' },
-    { href: '/blog/replace-broken-cabinet-leg', label: 'تعویض پایه شکسته کابینت' },
+    'cabinet-leg-height-toe-kick-installation',
+    'replace-broken-cabinet-leg',
   ]],
   ['adhesives', [
-    { href: '/blog/cabinet-mdf-adhesive-guide', label: 'راهنمای انتخاب چسب MDF و چوب کابینت' },
+    'cabinet-mdf-adhesive-guide',
   ]],
   ['cabinet-magnets', [
-    { href: '/blog/cabinet-magnet-buying-guide', label: 'راهنمای انتخاب مگنت کابینت' },
-    { href: '/blog/linear-vs-butterfly-cabinet-magnet', label: 'مقایسه مگنت خطی و پروانه‌ای' },
-    { href: '/blog/push-to-open-cabinet-door-troubleshooting', label: 'عیب‌یابی درب کابینت فشاری' },
+    'cabinet-magnet-buying-guide',
+    'linear-vs-butterfly-cabinet-magnet',
+    'push-to-open-cabinet-door-troubleshooting',
   ]],
 ])
 
@@ -88,10 +106,12 @@ export async function collectionMetadata(kind: Kind, slug: string, query: Search
 export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; slug?: string; query: SearchParams }) {
   const data = await collectionData(kind, slug, query)
   const guides = data.category && data.page === 1 && data.indexable ? categoryGuides.get(data.category.slug) : undefined
+  const queryCategoryId = typeof query.categoryId === 'string' ? query.categoryId : undefined
+  const categoryId = data.category?.id ?? queryCategoryId
   const [categoryOptions, brandOptions, attributes] = await Promise.all([
     kind === 'catalog' ? categories() : Promise.resolve([]),
     kind === 'brands' ? Promise.resolve([]) : brands(),
-    data.category ? categoryFilters(data.category.id) : typeof query.categoryId === 'string' && query.categoryId ? categoryFilters(query.categoryId) : Promise.resolve([]),
+    categoryId ? categoryFilters(categoryId) : Promise.resolve([]),
   ])
   return <>
     <div className="max-w-[1280px] mx-auto px-4 lg:px-6 py-6">
@@ -120,8 +140,8 @@ export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; s
       {guides && <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-5" aria-labelledby="category-guides-title">
         <h2 id="category-guides-title" className="mb-2 text-lg font-bold text-slate-900">راهنماهای {data.title}</h2>
         <ul className="grid gap-x-6 sm:grid-cols-2">
-          {guides.map(guide => <li key={guide.href} className="min-w-0">
-            <Link href={guide.href} prefetch={false} className="inline-flex min-h-11 items-center py-2 text-sm font-medium leading-6 text-orange-800 underline underline-offset-4">{guide.label}</Link>
+          {guides.map(guide => <li key={guide} className="min-w-0">
+            <Link href={`/blog/${guide}`} prefetch={false} className="inline-flex min-h-11 items-center py-2 text-sm font-medium leading-6 text-orange-800 underline underline-offset-4">{guideLabels[guide]}</Link>
           </li>)}
         </ul>
       </section>}

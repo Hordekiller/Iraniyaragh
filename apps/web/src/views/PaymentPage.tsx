@@ -24,7 +24,7 @@ import { PAYMENT_STATUS_LABEL } from '../services/commerce/presentation'
 import { appPaymentReturnHref } from '../lib/android-payment-link'
 import { SessionRestoring } from '../components/account/AccountNavigation'
 
-export function PaymentPage({ returnMode = false, androidReturnEnabled = false }: { returnMode?: boolean; androidReturnEnabled?: boolean }) {
+export function PaymentPage({ returnMode = false, androidReturnEnabled = false }: Readonly<{ returnMode?: boolean; androidReturnEnabled?: boolean }>) {
   const auth = useAuth()
   const { id = '' } = useParams<{ id: string }>()
   const href = returnMode && androidReturnEnabled ? appPaymentReturnHref(id) : null

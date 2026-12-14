@@ -17,7 +17,7 @@ export default async function Page({ params }: { params: Promise<{ path: string[
   const href = androidReturnEnabled ? appPaymentReturnHref(path[1]) : null
   const intro = href ? <div className="mx-auto max-w-[620px] space-y-3 px-4 py-8">
     <a className="font-bold underline" href={href} referrerPolicy="no-referrer">بازگشت به اپ</a>
-    <p role="status">در حال بارگذاری صفحهٔ بررسی وضعیت…</p>
+    <output className="block">در حال بارگذاری صفحهٔ بررسی وضعیت…</output>
   </div> : undefined
   return <PrivateJourney intro={intro} androidReturnEnabled={androidReturnEnabled} />
 }
