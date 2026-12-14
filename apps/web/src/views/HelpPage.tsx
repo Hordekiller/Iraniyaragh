@@ -58,6 +58,26 @@ export function HelpPage() {
         این متن‌ها بر اساس رفتار واقعی همین فروشگاه نوشته شده‌اند؛ هرجا فروشنده هنوز شرطی را اعلام نکرده، همان صراحتاً ذکر می‌شود.
       </p>
     </header>
+    <nav aria-labelledby="help-quick-actions" className="mt-8 rounded-3xl border border-slate-200 bg-white p-5 lg:p-6">
+      <h2 id="help-quick-actions" className="text-base font-black text-slate-900">راه‌های پشتیبانی و پیگیری</h2>
+      <ul className="mt-3 grid gap-2 sm:grid-cols-3">
+        {[
+          { to: ROUTES.contact, label: 'تماس با پشتیبانی', hint: 'راه‌های ارتباطی اعلام‌شدهٔ فروشگاه' },
+          { to: ROUTES.orders, label: 'پیگیری سفارش‌های من', hint: 'مشاهدهٔ وضعیت سفارش پس از ورود' },
+          { to: ROUTES.helpTopic('returns-support'), label: 'راهنمای مرجوعی کالا', hint: 'مراحل پیگیری و شرایط اعلام‌شده' },
+        ].map(({ to, label, hint }) => (
+          <li key={to}>
+            <Link to={to} className="group flex h-full min-h-12 items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 hover:border-orange-200 hover:bg-orange-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C]">
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-slate-900">{label}</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-600">{hint}</span>
+              </span>
+              <ArrowLeft size={16} aria-hidden="true" className="shrink-0 text-orange-800" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
     <nav aria-label="مراحل خرید" className="mt-8">
       <h2 className="text-base font-black text-slate-900">موضوع‌های راهنما</h2>
       <ol className="mt-4 grid gap-3 sm:grid-cols-2">

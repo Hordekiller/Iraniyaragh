@@ -26,7 +26,7 @@ const PrivacyPage = lazy(() => import('../../views/PrivacyPage').then(module => 
 const TermsPage = lazy(() => import('../../views/TermsPage').then(module => ({ default: module.TermsPage })))
 const NotFoundPage = lazy(() => import('../../views/NotFoundPage').then(module => ({ default: module.NotFoundPage })))
 
-export default function PrivateRoutes() {
+export default function PrivateRoutes({ androidReturnEnabled = false }: { androidReturnEnabled?: boolean }) {
  return <Suspense fallback={<p role="status" className="p-8 text-center">در حال بارگذاری…</p>}><Routes>
                       <Route path={ROUTE_PATHS.customDoors} element={<CustomDoorsPage />} />
                       <Route path={ROUTE_PATHS.myCustomDoors} element={<AccountCustomDoorsPage />} />
@@ -37,7 +37,7 @@ export default function PrivateRoutes() {
                       <Route path={ROUTE_PATHS.cart} element={<CartPage />} />
                       <Route path={ROUTE_PATHS.checkout} element={<CheckoutPage />} />
                       <Route path={ROUTE_PATHS.payment} element={<PaymentPage />} />
-                      <Route path={ROUTE_PATHS.paymentResult} element={<PaymentPage returnMode />} />
+                      <Route path={ROUTE_PATHS.paymentResult} element={<PaymentPage returnMode androidReturnEnabled={androidReturnEnabled} />} />
                       <Route path={ROUTE_PATHS.paymentReturn} element={<PaymentReturnPage />} />
                       <Route path={ROUTE_PATHS.credit} element={<AccountCreditPage />} />
                       <Route path={ROUTE_PATHS.invoices} element={<AccountInvoicesPage />} />

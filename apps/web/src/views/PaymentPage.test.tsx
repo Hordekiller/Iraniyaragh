@@ -358,3 +358,25 @@ describe('PaymentPage', () => {
     expect(initiatePayment).not.toHaveBeenCalled()
   })
 })
+
+describe('Android payment result handoff', () => {
+  it('shows return-to-app before restoration without loading a guest order or initiating payment', () => {
+    const auth = { ...testAuthContext(), restored: false, state: { phase: 'idle' as const } } as AuthContextValue
+    const getOrder = vi.fn()
+    const initiatePayment = vi.fn()
+    render(<MemoryRouter initialEntries={['/payment/order-1/result?Status=OK']}>
+      <AuthContext.Provider value={auth}><OrderProvider api={commerceStub({ getOrder, initiatePayment })}>
+        <Routes><Route path="/payment/:id/result" element={<PaymentPage returnMode androidReturnEnabled />} /></Routes>
+      </OrderProvider></AuthContext.Provider>
+    </MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'بازگشت به اپ' })).toHaveAttribute('href', '/app/payment-return?order=order-1')
+    expect(getOrder).not.toHaveBeenCalled()
+    expect(initiatePayment).not.toHaveBeenCalled()
+    expect(screen.queryByText(/پرداخت توسط سرور تأیید شد/u)).not.toBeInTheDocument()
+  })
+
+  it('does not expose app transfer on a disabled result page', () => {
+    renderPage(ORDER, {}, true)
+    expect(screen.queryByRole('link', { name: 'بازگشت به اپ' })).not.toBeInTheDocument()
+  })
+})

@@ -15,6 +15,7 @@ type Kind = 'categories' | 'brands' | 'catalog'
 const categoryGuides = new Map<string, ReadonlyArray<{ href: string; label: string }>>([
   ['concealed-cabinet-hinges', [
     { href: '/blog/cabinet-hinge-buying-guide', label: 'راهنمای خرید لولا گازور' },
+    { href: '/blog/how-many-hinges-per-cabinet-door', label: 'برای هر درب کابینت چند لولا لازم است؟' },
     { href: '/blog/overlay-vs-inset-cabinet-hinge', label: 'تفاوت لولا گازور روکار و توکار' },
     { href: '/blog/how-to-install-concealed-cabinet-hinge', label: 'روش نصب لولا گازور' },
     { href: '/blog/how-to-adjust-cabinet-hinges', label: 'روش رگلاژ لولا کابینت' },
@@ -24,6 +25,19 @@ const categoryGuides = new Map<string, ReadonlyArray<{ href: string; label: stri
     { href: '/blog/drawer-slide-measuring-guide', label: 'روش اندازه‌گیری ریل کشو' },
     { href: '/blog/ball-bearing-vs-tandem-drawer-slides', label: 'مقایسه ریل ساچمه‌ای و تاندم' },
     { href: '/blog/drawer-sticking-opening-troubleshooting', label: 'عیب‌یابی گیرکردن و بازشدن کشو' },
+    { href: '/blog/install-undermount-drawer-slides', label: 'روش نصب ریل مخفی کشو' },
+  ]],
+  ['cabinet-legs', [
+    { href: '/blog/cabinet-leg-height-toe-kick-installation', label: 'انتخاب ارتفاع پایه و نصب پاخور کابینت' },
+    { href: '/blog/replace-broken-cabinet-leg', label: 'تعویض پایه شکسته کابینت' },
+  ]],
+  ['adhesives', [
+    { href: '/blog/cabinet-mdf-adhesive-guide', label: 'راهنمای انتخاب چسب MDF و چوب کابینت' },
+  ]],
+  ['cabinet-magnets', [
+    { href: '/blog/cabinet-magnet-buying-guide', label: 'راهنمای انتخاب مگنت کابینت' },
+    { href: '/blog/linear-vs-butterfly-cabinet-magnet', label: 'مقایسه مگنت خطی و پروانه‌ای' },
+    { href: '/blog/push-to-open-cabinet-door-troubleshooting', label: 'عیب‌یابی درب کابینت فشاری' },
   ]],
 ])
 
@@ -48,15 +62,16 @@ const collectionSnapshot = cache(async (kind: Kind, slug: string, page: number, 
   const category = kind === 'categories' ? allCategories.find(item => item.slug === slug) ?? null : null
   const entity = category ?? (kind === 'brands' ? (await brands()).find(item => item.slug === slug) : null)
   if (kind !== 'catalog' && !entity) notFound()
-  const [result, indexable] = await Promise.all([
+  const [result, indexable, editorial] = await Promise.all([
     products({ ...JSON.parse(filtersJson), ...(kind === 'categories' ? { categoryId: entity!.id } : kind === 'brands' ? { brand: slug } : {}), page, perPage: 24 }),
     kind === 'catalog' ? Promise.resolve(true) : eligibility(kind, slug),
+    // Editorial data is independently keyed by the already resolved category.
+    kind === 'categories' && page === 1 && !filtered ? categoryEditorial(slug) : Promise.resolve(null),
   ])
   if (page > 1 && result.items.length === 0) notFound()
   const basePath = kind === 'catalog' ? '/catalog' : entityPath(kind, slug)
   const title = entity?.name ?? 'همهٔ کالاها'
   const ancestors = kind === 'categories' && entity ? categoryAncestors(allCategories, entity.id) : []
-  const editorial = kind === 'categories' && page === 1 && !filtered ? await categoryEditorial(slug) : null
   return { category, entity, editorial, ancestors, title, basePath, path: `${basePath}${page > 1 ? `?page=${page}` : ''}`, page, result, indexable: indexable && !filtered && result.items.length > 0, children: entity ? allCategories.filter(item => item.parentId === entity.id) : [], siblings: category ? allCategories.filter(item => item.parentId === category.parentId) : [] }
 })
 export async function collectionMetadata(kind: Kind, slug: string, query: SearchParams) {
@@ -73,7 +88,11 @@ export async function collectionMetadata(kind: Kind, slug: string, query: Search
 export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; slug?: string; query: SearchParams }) {
   const data = await collectionData(kind, slug, query)
   const guides = data.category && data.page === 1 && data.indexable ? categoryGuides.get(data.category.slug) : undefined
-  const [categoryOptions, brandOptions, attributes] = await Promise.all([categories(), brands(), data.category ? categoryFilters(data.category.id) : typeof query.categoryId === 'string' && query.categoryId ? categoryFilters(query.categoryId) : Promise.resolve([])])
+  const [categoryOptions, brandOptions, attributes] = await Promise.all([
+    kind === 'catalog' ? categories() : Promise.resolve([]),
+    kind === 'brands' ? Promise.resolve([]) : brands(),
+    data.category ? categoryFilters(data.category.id) : typeof query.categoryId === 'string' && query.categoryId ? categoryFilters(query.categoryId) : Promise.resolve([]),
+  ])
   return <>
     <div className="max-w-[1280px] mx-auto px-4 lg:px-6 py-6">
       <nav aria-label="مسیر صفحه" className="text-xs text-slate-500 mb-3"><Link href="/">خانه</Link>{kind === 'categories' && <><span className="mx-1" aria-hidden="true">/</span><Link href="/categories">همه دسته‌بندی‌ها</Link></>}{data.ancestors.map(ancestor => <span key={ancestor.id}> / <Link href={entityPath('categories', ancestor.slug)}>{ancestor.name}</Link></span>)} / <span aria-current="page">{data.title}</span></nav>

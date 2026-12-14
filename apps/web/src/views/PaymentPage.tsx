@@ -21,13 +21,22 @@ import {
   redirectToPaymentGateway,
 } from '../services/commerce/payment'
 import { PAYMENT_STATUS_LABEL } from '../services/commerce/presentation'
+import { appPaymentReturnHref } from '../lib/android-payment-link'
 import { SessionRestoring } from '../components/account/AccountNavigation'
 
-export function PaymentPage({ returnMode = false }: { returnMode?: boolean }) {
+export function PaymentPage({ returnMode = false, androidReturnEnabled = false }: { returnMode?: boolean; androidReturnEnabled?: boolean }) {
   const auth = useAuth()
   const { id = '' } = useParams<{ id: string }>()
-  if (auth.state.phase !== 'authenticated' && (!auth.restored || auth.state.restoring)) return <SessionRestoring />
-  return <PaymentContents key={`${auth.state.principal?.userId}:${auth.identityVersion}:${id}`} returnMode={returnMode} />
+  const href = returnMode && androidReturnEnabled ? appPaymentReturnHref(id) : null
+  return <>
+    {href && <div className="mx-auto max-w-[620px] px-4 pt-6">
+      <a href={href} referrerPolicy="no-referrer" className={primaryButton}>بازگشت به اپ</a>
+      <p className="mt-2 text-sm text-slate-600">وضعیت پرداخت را در سفارش‌های حساب خود در اپ بررسی کنید.</p>
+    </div>}
+    {auth.state.phase !== 'authenticated' && (!auth.restored || auth.state.restoring)
+      ? <SessionRestoring />
+      : <PaymentContents key={`${auth.state.principal?.userId}:${auth.identityVersion}:${id}`} returnMode={returnMode} />}
+  </>
 }
 
 function PaymentContents({ returnMode }: { returnMode: boolean }) {

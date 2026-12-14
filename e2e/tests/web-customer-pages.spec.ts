@@ -35,7 +35,9 @@ test('web: legal pages and customer entry points work with fixtures disabled', a
     await expect(page.getByRole('main')).toHaveCount(1)
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow')
   }
-  await page.getByRole('contentinfo').getByRole('link', { name: 'حریم خصوصی' }).click()
+  const footer = page.getByRole('contentinfo')
+  await footer.locator('summary').click()
+  await footer.getByRole('link', { name: 'حریم خصوصی' }).click()
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow')
   expect((await page.request.get(`${realWebUrl}/policies/privacy`)).headers()['x-robots-tag']).toBe('noindex, nofollow')
 })

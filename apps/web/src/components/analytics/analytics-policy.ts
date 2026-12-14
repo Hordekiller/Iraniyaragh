@@ -24,3 +24,16 @@ export function openAnalyticsSettings() {
   window.dispatchEvent(new Event(SETTINGS_EVENT))
   window.dispatchEvent(new Event(CONSENT_EVENT))
 }
+
+/** Preserve acquisition origin without copying URL paths, queries, or fragments. */
+export function externalAnalyticsReferrer(referrer: string, siteOrigin: string): string {
+  if (!referrer || referrer.length > 4096) return ''
+  try {
+    const source = new URL(referrer)
+    const site = new URL(siteOrigin)
+    if (!['https:', 'http:'].includes(source.protocol) || source.username || source.password) return ''
+    if (source.hostname === site.hostname || source.hostname.endsWith('.' + site.hostname) ||
+        site.hostname.endsWith('.' + source.hostname)) return ''
+    return source.origin + '/'
+  } catch { return '' }
+}

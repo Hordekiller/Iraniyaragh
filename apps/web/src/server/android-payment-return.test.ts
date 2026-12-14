@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { appPaymentReturnHref } from '../lib/android-payment-link'
+import { androidPaymentReturnEnabled, appLinksAssociation, browserPaymentFallback } from './android-payment-return'
+
+const prod = { NODE_ENV: 'production', APP_ENVIRONMENT: 'production', PUBLIC_WEB_ORIGIN: 'https://iraniyaragh.com', ANDROID_PAYMENT_RETURN_ENABLED: 'true' }
+
+describe('website Android payment handoff', () => {
+  it('never enables a generic staging host or automatically follows public URLs', () => {
+    expect(androidPaymentReturnEnabled(prod)).toBe(true)
+    expect(androidPaymentReturnEnabled({ ...prod, ANDROID_PAYMENT_RETURN_ENABLED: 'false' })).toBe(false)
+    expect(androidPaymentReturnEnabled({ ...prod, APP_ENVIRONMENT: 'staging' })).toBe(false)
+    expect(androidPaymentReturnEnabled({ ...prod, PUBLIC_WEB_ORIGIN: 'https://www.iraniyaragh.com' })).toBe(false)
+  })
+
+  it('publishes the one approved release association, JSON and no redirects', async () => {
+    const response = appLinksAssociation(prod)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toContain('application/json')
+    expect(response.headers.get('Location')).toBeNull()
+    expect(await response.json()).toEqual([{
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: {
+        namespace: 'android_app', package_name: 'com.agon.app',
+        sha256_cert_fingerprints: ['32:0B:C0:60:6A:36:99:C5:66:BA:5E:70:3E:1F:17:E0:86:49:4B:C9:5D:23:59:07:B7:AB:03:CE:D0:63:8D:65'],
+      },
+    }])
+    expect(appLinksAssociation({}).status).toBe(404)
+  })
+
+  it('uses a same-origin fallback and never asserts payment or exposes a referrer', async () => {
+    const response = browserPaymentFallback(new Request('https://iraniyaragh.com/app/payment-return?order=fixture-id'), prod)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toContain('no-store')
+    expect(response.headers.get('Referrer-Policy')).toBe('no-referrer')
+    expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow')
+    expect(response.headers.get('Location')).toBeNull()
+    const html = await response.text()
+    expect(html).toContain('href="/payment/fixture-id/result"')
+    expect(html).not.toMatch(/<script|token=|پرداخت موفق/u)
+  })
+
+  it('rejects injection, duplicate, traversal and unrelated callback parameters', async () => {
+    for (const q of ['', '?order=..%2fother', '?order=x&order=y', '?order=x&Status=OK', '?order=%3Cimg%3E']) {
+      const body = await browserPaymentFallback(new Request('https://iraniyaragh.com/app/payment-return' + q), prod).text()
+      expect(body).toContain('href="/payment-return"')
+      expect(body).not.toMatch(/href="\/payment\//u)
+    }
+    expect(browserPaymentFallback(new Request('http://localhost/app/payment-return?order=test'), {}).status).toBe(404)
+    expect(appPaymentReturnHref('safe_opaque-id')).toBe('/app/payment-return?order=safe_opaque-id')
+    for (const invalid of ['', 'x'.repeat(129), '<script>', 'x/y', '../x', 'x?Status=OK']) expect(appPaymentReturnHref(invalid)).toBeNull()
+  })
+})

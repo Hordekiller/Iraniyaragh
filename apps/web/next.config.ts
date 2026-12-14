@@ -19,6 +19,8 @@ const config: NextConfig = {
     return [
       { source: '/privacy', destination: '/policies/privacy', permanent: true },
       { source: '/terms', destination: '/policies/terms', permanent: true },
+      { source: '/support', destination: '/help', permanent: true },
+      { source: '/order-tracking', destination: '/orders', permanent: true },
     ]
   },
 }
