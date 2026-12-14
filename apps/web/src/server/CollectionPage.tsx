@@ -12,18 +12,50 @@ import { categoryAncestors } from './category-ancestors'
 import { pageSeo } from './seo-pages'
 
 type Kind = 'categories' | 'brands' | 'catalog'
-const categoryGuides = new Map<string, ReadonlyArray<{ href: string; label: string }>>([
+const guideLabels = {
+  'cabinet-hinge-buying-guide': 'راهنمای خرید لولا گازور',
+  'how-many-hinges-per-cabinet-door': 'برای هر درب کابینت چند لولا لازم است؟',
+  'overlay-vs-inset-cabinet-hinge': 'تفاوت لولا گازور روکار و توکار',
+  'how-to-install-concealed-cabinet-hinge': 'روش نصب لولا گازور',
+  'how-to-adjust-cabinet-hinges': 'روش رگلاژ لولا کابینت',
+  'cabinet-hinge-door-troubleshooting': 'عیب‌یابی درِ کابینت و لولا',
+  'drawer-slide-measuring-guide': 'روش اندازه‌گیری ریل کشو',
+  'ball-bearing-vs-tandem-drawer-slides': 'مقایسه ریل ساچمه‌ای و تاندم',
+  'drawer-sticking-opening-troubleshooting': 'عیب‌یابی گیرکردن و بازشدن کشو',
+  'install-undermount-drawer-slides': 'روش نصب ریل مخفی کشو',
+  'cabinet-leg-height-toe-kick-installation': 'انتخاب ارتفاع پایه و نصب پاخور کابینت',
+  'replace-broken-cabinet-leg': 'تعویض پایه شکسته کابینت',
+  'cabinet-mdf-adhesive-guide': 'راهنمای انتخاب چسب MDF و چوب کابینت',
+  'cabinet-magnet-buying-guide': 'راهنمای انتخاب مگنت کابینت',
+  'linear-vs-butterfly-cabinet-magnet': 'مقایسه مگنت خطی و پروانه‌ای',
+  'push-to-open-cabinet-door-troubleshooting': 'عیب‌یابی درب کابینت فشاری',
+} as const
+const categoryGuides = new Map<string, ReadonlyArray<keyof typeof guideLabels>>([
   ['concealed-cabinet-hinges', [
-    { href: '/blog/cabinet-hinge-buying-guide', label: 'راهنمای خرید لولا گازور' },
-    { href: '/blog/overlay-vs-inset-cabinet-hinge', label: 'تفاوت لولا گازور روکار و توکار' },
-    { href: '/blog/how-to-install-concealed-cabinet-hinge', label: 'روش نصب لولا گازور' },
-    { href: '/blog/how-to-adjust-cabinet-hinges', label: 'روش رگلاژ لولا کابینت' },
-    { href: '/blog/cabinet-hinge-door-troubleshooting', label: 'عیب‌یابی درِ کابینت و لولا' },
+    'cabinet-hinge-buying-guide',
+    'how-many-hinges-per-cabinet-door',
+    'overlay-vs-inset-cabinet-hinge',
+    'how-to-install-concealed-cabinet-hinge',
+    'how-to-adjust-cabinet-hinges',
+    'cabinet-hinge-door-troubleshooting',
   ]],
   ['drawer-slides', [
-    { href: '/blog/drawer-slide-measuring-guide', label: 'روش اندازه‌گیری ریل کشو' },
-    { href: '/blog/ball-bearing-vs-tandem-drawer-slides', label: 'مقایسه ریل ساچمه‌ای و تاندم' },
-    { href: '/blog/drawer-sticking-opening-troubleshooting', label: 'عیب‌یابی گیرکردن و بازشدن کشو' },
+    'drawer-slide-measuring-guide',
+    'ball-bearing-vs-tandem-drawer-slides',
+    'drawer-sticking-opening-troubleshooting',
+    'install-undermount-drawer-slides',
+  ]],
+  ['cabinet-legs', [
+    'cabinet-leg-height-toe-kick-installation',
+    'replace-broken-cabinet-leg',
+  ]],
+  ['adhesives', [
+    'cabinet-mdf-adhesive-guide',
+  ]],
+  ['cabinet-magnets', [
+    'cabinet-magnet-buying-guide',
+    'linear-vs-butterfly-cabinet-magnet',
+    'push-to-open-cabinet-door-troubleshooting',
   ]],
 ])
 
@@ -48,15 +80,16 @@ const collectionSnapshot = cache(async (kind: Kind, slug: string, page: number, 
   const category = kind === 'categories' ? allCategories.find(item => item.slug === slug) ?? null : null
   const entity = category ?? (kind === 'brands' ? (await brands()).find(item => item.slug === slug) : null)
   if (kind !== 'catalog' && !entity) notFound()
-  const [result, indexable] = await Promise.all([
+  const [result, indexable, editorial] = await Promise.all([
     products({ ...JSON.parse(filtersJson), ...(kind === 'categories' ? { categoryId: entity!.id } : kind === 'brands' ? { brand: slug } : {}), page, perPage: 24 }),
     kind === 'catalog' ? Promise.resolve(true) : eligibility(kind, slug),
+    // Editorial data is independently keyed by the already resolved category.
+    kind === 'categories' && page === 1 && !filtered ? categoryEditorial(slug) : Promise.resolve(null),
   ])
   if (page > 1 && result.items.length === 0) notFound()
   const basePath = kind === 'catalog' ? '/catalog' : entityPath(kind, slug)
   const title = entity?.name ?? 'همهٔ کالاها'
   const ancestors = kind === 'categories' && entity ? categoryAncestors(allCategories, entity.id) : []
-  const editorial = kind === 'categories' && page === 1 && !filtered ? await categoryEditorial(slug) : null
   return { category, entity, editorial, ancestors, title, basePath, path: `${basePath}${page > 1 ? `?page=${page}` : ''}`, page, result, indexable: indexable && !filtered && result.items.length > 0, children: entity ? allCategories.filter(item => item.parentId === entity.id) : [], siblings: category ? allCategories.filter(item => item.parentId === category.parentId) : [] }
 })
 export async function collectionMetadata(kind: Kind, slug: string, query: SearchParams) {
@@ -73,7 +106,13 @@ export async function collectionMetadata(kind: Kind, slug: string, query: Search
 export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; slug?: string; query: SearchParams }) {
   const data = await collectionData(kind, slug, query)
   const guides = data.category && data.page === 1 && data.indexable ? categoryGuides.get(data.category.slug) : undefined
-  const [categoryOptions, brandOptions, attributes] = await Promise.all([categories(), brands(), data.category ? categoryFilters(data.category.id) : typeof query.categoryId === 'string' && query.categoryId ? categoryFilters(query.categoryId) : Promise.resolve([])])
+  const queryCategoryId = typeof query.categoryId === 'string' ? query.categoryId : undefined
+  const categoryId = data.category?.id ?? queryCategoryId
+  const [categoryOptions, brandOptions, attributes] = await Promise.all([
+    kind === 'catalog' ? categories() : Promise.resolve([]),
+    kind === 'brands' ? Promise.resolve([]) : brands(),
+    categoryId ? categoryFilters(categoryId) : Promise.resolve([]),
+  ])
   return <>
     <div className="max-w-[1280px] mx-auto px-4 lg:px-6 py-6">
       <nav aria-label="مسیر صفحه" className="text-xs text-slate-500 mb-3"><Link href="/">خانه</Link>{kind === 'categories' && <><span className="mx-1" aria-hidden="true">/</span><Link href="/categories">همه دسته‌بندی‌ها</Link></>}{data.ancestors.map(ancestor => <span key={ancestor.id}> / <Link href={entityPath('categories', ancestor.slug)}>{ancestor.name}</Link></span>)} / <span aria-current="page">{data.title}</span></nav>
@@ -101,8 +140,8 @@ export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; s
       {guides && <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-5" aria-labelledby="category-guides-title">
         <h2 id="category-guides-title" className="mb-2 text-lg font-bold text-slate-900">راهنماهای {data.title}</h2>
         <ul className="grid gap-x-6 sm:grid-cols-2">
-          {guides.map(guide => <li key={guide.href} className="min-w-0">
-            <Link href={guide.href} prefetch={false} className="inline-flex min-h-11 items-center py-2 text-sm font-medium leading-6 text-orange-800 underline underline-offset-4">{guide.label}</Link>
+          {guides.map(guide => <li key={guide} className="min-w-0">
+            <Link href={`/blog/${guide}`} prefetch={false} className="inline-flex min-h-11 items-center py-2 text-sm font-medium leading-6 text-orange-800 underline underline-offset-4">{guideLabels[guide]}</Link>
           </li>)}
         </ul>
       </section>}

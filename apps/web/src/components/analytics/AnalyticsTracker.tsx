@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
-import { ANALYTICS_MEASUREMENT_ID, CONSENT_EVENT, CONSENT_KEY, publicAnalyticsPath } from './analytics-policy'
+import { ANALYTICS_MEASUREMENT_ID, CONSENT_EVENT, CONSENT_KEY, externalAnalyticsReferrer, publicAnalyticsPath } from './analytics-policy'
 
 type Choice = 'accepted' | 'rejected' | 'pending' | 'loading'
 
@@ -43,7 +43,7 @@ function configureTag(script: HTMLElement | null) {
   gtag('config', ANALYTICS_MEASUREMENT_ID, {
     send_page_view: false,
     page_location: `${window.location.origin}${publicPath}`,
-    page_referrer: '',
+    page_referrer: externalAnalyticsReferrer(document.referrer, window.location.origin),
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
   })
@@ -56,6 +56,7 @@ export function AnalyticsTracker() {
   const choice = useSyncExternalStore(subscribe, getChoice, () => 'loading')
   const [configured, setConfigured] = useState(false)
   const lastTrackedPath = useRef<string | null>(null)
+  const trackedFirstPage = useRef(false)
 
   useEffect(() => {
     const allowed = choice === 'accepted' && Boolean(publicAnalyticsPath(pathname))
@@ -89,10 +90,12 @@ export function AnalyticsTracker() {
     const publicPath = publicAnalyticsPath(pathname)
     if (choice !== 'accepted' || !configured || !publicPath || lastTrackedPath.current === publicPath) return
     lastTrackedPath.current = publicPath
+    const firstEligibleReferrer = trackedFirstPage.current ? '' : externalAnalyticsReferrer(document.referrer, window.location.origin)
+    trackedFirstPage.current = true
     window.gtag?.('event', 'page_view', {
       page_location: `${window.location.origin}${publicPath}`,
       page_path: publicPath,
-      page_referrer: '',
+      page_referrer: firstEligibleReferrer,
       page_title: document.title,
     })
   }, [choice, configured, pathname])

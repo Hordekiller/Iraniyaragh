@@ -1,0 +1,39 @@
+import { safePaymentOrderId } from '../lib/android-payment-link'
+import { publicOrigin } from './policy'
+
+const RELEASE_CERTIFICATE = '32:0B:C0:60:6A:36:99:C5:66:BA:5E:70:3E:1F:17:E0:86:49:4B:C9:5D:23:59:07:B7:AB:03:CE:D0:63:8D:65'
+const NO_STORE = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' }
+
+export function androidPaymentReturnEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  if (env.ANDROID_PAYMENT_RETURN_ENABLED !== 'true') return false
+  if (env.APP_ENVIRONMENT === 'test' && env.NODE_ENV !== 'production') return true
+  if (env.APP_ENVIRONMENT !== 'production' || !env.PUBLIC_WEB_ORIGIN) return false
+  // This is the configured storefront identity, not a URL to fetch.
+  try {
+    const origin = new URL(publicOrigin({ NODE_ENV: 'production', PUBLIC_WEB_ORIGIN: env.PUBLIC_WEB_ORIGIN }))
+    return origin.protocol === 'https:' && origin.hostname === 'iraniyaragh.com' && origin.port === ''
+  } catch {
+    return false
+  }
+}
+
+export function appLinksAssociation(env: Readonly<Record<string, string | undefined>> = process.env): Response {
+  if (!androidPaymentReturnEnabled(env)) return new Response(null, { status: 404, headers: NO_STORE })
+  return Response.json([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: { namespace: 'android_app', package_name: 'com.agon.app', sha256_cert_fingerprints: [RELEASE_CERTIFICATE] },
+  }], { headers: { ...NO_STORE, 'X-Content-Type-Options': 'nosniff' } })
+}
+
+export function browserPaymentFallback(request: Request, env: Readonly<Record<string, string | undefined>> = process.env): Response {
+  if (!androidPaymentReturnEnabled(env)) return new Response(null, { status: 404, headers: NO_STORE })
+  const query = new URL(request.url).searchParams
+  const values = query.getAll('order')
+  const id = values.length === 1 && Array.from(query.keys()).length === 1 ? safePaymentOrderId(values[0]) : null
+  const fallback = id === null ? '/payment-return' : '/payment/' + encodeURIComponent(id) + '/result'
+  const html = '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>بازگشت از پرداخت | ایرانی یراق</title><main><h1>بازگشت از پرداخت</h1><p>این لینک نتیجهٔ پرداخت نیست. اگر برنامه باز نشد، وضعیت را در سایت یا از بخش سفارش‌های حساب در برنامه بررسی کنید.</p><p><a href="' + fallback + '">بررسی وضعیت در سایت</a></p></main></html>'
+  return new Response(html, { headers: {
+    ...NO_STORE, 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+  } })
+}

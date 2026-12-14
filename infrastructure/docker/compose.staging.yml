@@ -338,6 +338,7 @@ services:
       NODE_ENV: production
       APP_ENVIRONMENT: ${APP_ENVIRONMENT:-staging}
       PUBLIC_WEB_ORIGIN: ${PUBLIC_WEB_ORIGIN:?Set the trusted canonical HTTPS apex origin}
+      ANDROID_PAYMENT_RETURN_ENABLED: ${ANDROID_PAYMENT_RETURN_ENABLED:-false}
       API_INTERNAL_URL: http://api:4000
       PORT: '3000'
       HOSTNAME: 0.0.0.0

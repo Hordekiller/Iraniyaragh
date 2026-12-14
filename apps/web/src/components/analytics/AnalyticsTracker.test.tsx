@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AnalyticsTracker } from './AnalyticsTracker'
-import { ANALYTICS_MEASUREMENT_ID, CONSENT_EVENT, CONSENT_KEY } from './analytics-policy'
+import { ANALYTICS_MEASUREMENT_ID, CONSENT_EVENT, CONSENT_KEY, externalAnalyticsReferrer } from './analytics-policy'
 
 const route = vi.hoisted(() => ({ pathname: '/products/hinge' }))
 vi.mock('next/navigation', () => ({ usePathname: () => route.pathname }))
@@ -76,4 +76,50 @@ describe('AnalyticsTracker consent', () => {
     expect(JSON.stringify(calls.mock.calls)).not.toContain('query=')
     window.dispatchEvent(new Event(CONSENT_EVENT))
   })
+})
+
+describe('external referrer privacy', () => {
+  it('only preserves a valid external origin', () => {
+    expect(externalAnalyticsReferrer('https://www.google.com/search?q=private#hidden', 'https://iraniyaragh.com')).toBe('https://www.google.com/')
+    expect(externalAnalyticsReferrer('https://iraniyaragh.com/account?private=1', 'https://iraniyaragh.com')).toBe('')
+    expect(externalAnalyticsReferrer('https://www.iraniyaragh.com/private', 'https://iraniyaragh.com')).toBe('')
+    expect(externalAnalyticsReferrer('javascript:alert(1)', 'https://iraniyaragh.com')).toBe('')
+    expect(externalAnalyticsReferrer('https://private:secret@google.com/search', 'https://iraniyaragh.com')).toBe('')
+  })
+})
+
+it('captures only the first eligible external referrer after acceptance and preserves private-route exclusion', async () => {
+  vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://www.google.com/search?q=do-not-disclose#private')
+  route.pathname = '/checkout'
+  const { rerender } = render(<AnalyticsTracker />)
+  fireEvent.click(await screen.findByRole('button', { name: 'می‌پذیرم' }))
+  expect(window.gtag).toBeUndefined()
+  expect(document.getElementById('iraniyaragh-ga4')).toBeNull()
+
+  route.pathname = '/products/hinge'
+  rerender(<AnalyticsTracker />)
+  const views = () => (window.dataLayer as IArguments[] | undefined)?.filter(
+    command => command[0] === 'event' && command[1] === 'page_view',
+  ) ?? []
+  await waitFor(() => expect(views()).toHaveLength(1))
+  expect(views()[0][2]).toEqual(expect.objectContaining({
+    page_path: '/products/hinge',
+    page_referrer: 'https://www.google.com/',
+  }))
+  expect(JSON.stringify(window.dataLayer)).not.toMatch(/do-not-disclose|#private/)
+
+  route.pathname = '/category-private/account'
+  rerender(<AnalyticsTracker />)
+  expect(views()).toHaveLength(1)
+
+  route.pathname = '/blog'
+  rerender(<AnalyticsTracker />)
+  await waitFor(() => expect(views()).toHaveLength(2))
+  expect(views()[1][2]).toEqual(expect.objectContaining({ page_path: '/blog', page_referrer: '' }))
+
+  window.localStorage.setItem(CONSENT_KEY, 'rejected')
+  window.dispatchEvent(new Event(CONSENT_EVENT))
+  route.pathname = '/shop'
+  rerender(<AnalyticsTracker />)
+  expect(views()).toHaveLength(2)
 })

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { Home, LayoutGrid, ShoppingBag, User, Heart, DoorOpen, CircleHelp, Store } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Home, LayoutGrid, ShoppingBag, User, Heart, DoorOpen, CircleHelp, Store, ClipboardList } from 'lucide-react'
 import { ROUTES } from '../../lib/routes'
 import { useAuth } from '../../state/auth-context'
 import { useShopNavigation } from '../../lib/shop-navigation'
@@ -9,6 +9,10 @@ type MobileBottomNavProps = { onOpenSearch: () => void; onOpenLogin: () => void;
 
 export function MobileBottomNav({ onOpenLogin, embedded = false }: MobileBottomNavProps) {
   const { pathname } = useLocation()
+  const { state: authState } = useAuth()
+  const profileRoute = pathname === ROUTES.account || pathname.startsWith(`${ROUTES.account}/`)
+  const ordersRoute = pathname === ROUTES.orders || pathname.startsWith(`${ROUTES.orders}/`)
+  const accountDock = !embedded && authState.phase === 'authenticated' && (profileRoute || ordersRoute)
   const navRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const node = navRef.current
@@ -21,9 +25,8 @@ export function MobileBottomNav({ onOpenLogin, embedded = false }: MobileBottomN
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
     observer?.observe(node)
     return () => { observer?.disconnect(); document.documentElement.style.removeProperty('--mobile-nav-height') }
-  }, [embedded, pathname])
+  }, [accountDock, embedded, pathname])
   const navigate = useNavigate()
-  const { state: authState } = useAuth()
   const shopMode = useShopNavigation()
 
   // Product pages provide their own persistent purchase controls.
@@ -46,6 +49,32 @@ export function MobileBottomNav({ onOpenLogin, embedded = false }: MobileBottomN
     { label: 'پشتیبانی', icon: CircleHelp, active: pathname.startsWith(ROUTES.help), action: () => { void navigate(ROUTES.help) } },
     account,
   ]
+
+  if (accountDock) {
+    const links = [
+      { to: ROUTES.home, label: 'خانه', icon: Home, active: false },
+      { to: ROUTES.shop, label: 'فروشگاه', icon: Store, active: false },
+      { to: ROUTES.orders, label: 'سفارش‌ها', icon: ClipboardList, active: ordersRoute },
+      { to: ROUTES.account, label: 'حساب کاربری', icon: User, active: profileRoute },
+      { to: ROUTES.help, label: 'راهنما و پشتیبانی', icon: CircleHelp, active: false },
+    ]
+    return <>
+      <nav ref={navRef} aria-label="ناوبری سریع حساب کاربری" dir="rtl" className="pointer-events-none fixed inset-x-0 bottom-0 z-50">
+        <div className="mx-auto max-w-[480px] px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:max-w-[640px]">
+          <div className="pointer-events-auto grid grid-cols-5 rounded-2xl border border-white/80 bg-white/95 px-1 py-2 shadow-[0_12px_36px_rgba(15,23,42,0.18)] backdrop-blur-xl">
+            {links.map(({ to, label, icon: Icon, active }) => (
+              <Link key={to} to={to} aria-current={active ? 'page' : undefined}
+                className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-center text-[10px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 lg:text-xs ${active ? 'bg-orange-50 text-[#C2410C]' : 'text-slate-700 hover:bg-orange-50'}`}>
+                <Icon size={20} aria-hidden="true" />
+                <span>{label}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </nav>
+      <div aria-hidden="true" className="h-[calc(9.75rem+env(safe-area-inset-bottom))]" />
+    </>
+  }
 
   return <>
     <nav ref={navRef} aria-label="ناوبری پایین" className={embedded ? 'w-full lg:hidden' : 'pointer-events-none fixed inset-x-0 bottom-0 z-50 lg:hidden'}>
