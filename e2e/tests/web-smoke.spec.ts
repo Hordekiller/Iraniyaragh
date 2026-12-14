@@ -1,4 +1,4 @@
-import type { Route } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import {
   createExternalRequestsTracker,
@@ -6,6 +6,15 @@ import {
   signInFixtureCustomer,
   tap,
 } from './helpers';
+
+async function openStorefrontFooter(page: Page) {
+  const footer = page.getByRole('contentinfo');
+  const disclosure = footer.locator('details');
+  await expect(disclosure).toHaveJSProperty('open', false);
+  await disclosure.locator('summary').click();
+  await expect(disclosure).toHaveJSProperty('open', true);
+  return footer;
+}
 
 test.describe('web: storefront shell', () => {
   test('remains usable while the approved Enamad image request is pending', async ({ page }) => {
@@ -18,7 +27,8 @@ test.describe('web: storefront shell', () => {
     // already-started seal request cannot be missed on slower CI navigation.
     const imageRequest = page.waitForRequest(logo);
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('img', { name: 'نماد اعتماد الکترونیکی ایرانی یراق' }).scrollIntoViewIfNeeded();
+    const footer = await openStorefrontFooter(page);
+    await footer.getByRole('img', { name: 'نماد اعتماد الکترونیکی ایرانی یراق' }).scrollIntoViewIfNeeded();
     expect((await imageRequest).resourceType()).toBe('image');
     await expect(page.getByRole('banner')).toBeVisible();
     await expect(page.getByRole('link', { name: 'نماد اعتماد الکترونیکی ایرانی یراق؛ باز شدن در پنجرهٔ جدید' })).toBeVisible();
@@ -26,7 +36,8 @@ test.describe('web: storefront shell', () => {
     // admin-to-homepage-to-product description journey.
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('banner')).toBeVisible();
-    await page.getByRole('img', { name: 'نماد اعتماد الکترونیکی ایرانی یراق' }).scrollIntoViewIfNeeded();
+    const reopenedFooter = await openStorefrontFooter(page);
+    await reopenedFooter.getByRole('img', { name: 'نماد اعتماد الکترونیکی ایرانی یراق' }).scrollIntoViewIfNeeded();
     // A new document's application requests must still block readiness even
     // when the preceding document's abandoned prefetches have been retired.
     let hold!: (route: Route) => void;
@@ -68,15 +79,16 @@ test.describe('web: storefront shell', () => {
     await expect(categoryCarousels.first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'خبرنامه هنوز فعال نیست' })).toBeVisible();
 
+    const footer = await openStorefrontFooter(page);
     // Unconfirmed contact and business claims must not reach the storefront.
     // The e2e build sets no `VITE_SITE_*` values, so the shell renders the
     // "not published yet" note instead of a placeholder address or number.
-    await expect(page.getByText('اطلاعات تماس فروشگاه هنوز منتشر نشده است.')).toBeVisible();
+    await expect(footer.getByText('اطلاعات تماس فروشگاه هنوز منتشر نشده است.')).toBeVisible();
     await expect(page.getByText(/کابینت‌سازان/)).toHaveCount(0);
     await expect(page.getByText(/ارسال رایگان برای خرید بالای/)).toHaveCount(0);
     await expect(page.locator('a[href^="tel:"]')).toHaveCount(0);
 
-    const seal = page.getByRole('link', { name: 'نماد اعتماد الکترونیکی ایرانی یراق؛ باز شدن در پنجرهٔ جدید' });
+    const seal = footer.getByRole('link', { name: 'نماد اعتماد الکترونیکی ایرانی یراق؛ باز شدن در پنجرهٔ جدید' });
     await expect(seal).toHaveAttribute('href', 'https://trustseal.enamad.ir/?id=8119011&Code=rwTZwxgkNaMb5nO8mWJkYJWzTIGgPpV3');
     await expect(seal).toHaveAttribute('target', '_blank');
     await expect(seal).toHaveAttribute('rel', 'noopener');
