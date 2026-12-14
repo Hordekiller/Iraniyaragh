@@ -1,5 +1,5 @@
 import { UserStatus, type Session } from '@prisma/client';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../database/prisma.service';
 import { AuthPermissionService } from './auth-permission.service';
 import { AuthSessionException } from './auth-session.service';
@@ -91,6 +91,16 @@ async function expectInvalid(operation: Promise<unknown>): Promise<void> {
 }
 
 describe('AuthPrincipalService.resolveBearerToken', () => {
+  beforeEach(() => {
+    // Keep session and token fixtures on the same clock, including at second boundaries.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-01T12:00:00.999Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('rejects missing or malformed authorization headers without touching the database', async () => {
     const { service, findFirst, verify } = createService({ session: null, token: null });
 
