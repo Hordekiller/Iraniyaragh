@@ -1,4 +1,5 @@
 import { safePaymentOrderId } from '../lib/android-payment-link'
+import { publicOrigin } from './policy'
 
 const RELEASE_CERTIFICATE = '32:0B:C0:60:6A:36:99:C5:66:BA:5E:70:3E:1F:17:E0:86:49:4B:C9:5D:23:59:07:B7:AB:03:CE:D0:63:8D:65'
 const NO_STORE = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' }
@@ -6,7 +7,14 @@ const NO_STORE = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-
 export function androidPaymentReturnEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
   if (env.ANDROID_PAYMENT_RETURN_ENABLED !== 'true') return false
   if (env.APP_ENVIRONMENT === 'test' && env.NODE_ENV !== 'production') return true
-  return env.APP_ENVIRONMENT === 'production' && env.PUBLIC_WEB_ORIGIN === 'https://iraniyaragh.com'
+  if (env.APP_ENVIRONMENT !== 'production' || !env.PUBLIC_WEB_ORIGIN) return false
+  // This is the configured storefront identity, not a URL to fetch.
+  try {
+    const origin = new URL(publicOrigin({ NODE_ENV: 'production', PUBLIC_WEB_ORIGIN: env.PUBLIC_WEB_ORIGIN }))
+    return origin.protocol === 'https:' && origin.hostname === 'iraniyaragh.com' && origin.port === ''
+  } catch {
+    return false
+  }
 }
 
 export function appLinksAssociation(env: Readonly<Record<string, string | undefined>> = process.env): Response {

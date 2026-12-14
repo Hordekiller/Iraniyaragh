@@ -9,7 +9,12 @@ describe('website Android payment handoff', () => {
     expect(androidPaymentReturnEnabled(prod)).toBe(true)
     expect(androidPaymentReturnEnabled({ ...prod, ANDROID_PAYMENT_RETURN_ENABLED: 'false' })).toBe(false)
     expect(androidPaymentReturnEnabled({ ...prod, APP_ENVIRONMENT: 'staging' })).toBe(false)
-    expect(androidPaymentReturnEnabled({ ...prod, PUBLIC_WEB_ORIGIN: 'https://www.iraniyaragh.com' })).toBe(false)
+    for (const PUBLIC_WEB_ORIGIN of [
+      undefined, 'https://www.iraniyaragh.com', 'http://iraniyaragh.com',
+      'https://iraniyaragh.com:444', 'https://iraniyaragh.com:443', 'https://iraniyaragh.com/',
+      'https://iraniyaragh.com/checkout', 'https://iraniyaragh.com?x=1',
+      'https://example.com', 'https://iraniyaragh.com.example.com',
+    ]) expect(androidPaymentReturnEnabled({ ...prod, PUBLIC_WEB_ORIGIN })).toBe(false)
   })
 
   it('publishes the one approved release association, JSON and no redirects', async () => {
