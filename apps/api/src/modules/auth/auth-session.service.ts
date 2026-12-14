@@ -5,6 +5,7 @@ import { getRequestId } from '../../common/request-context';
 import { PrismaService } from '../../database/prisma.service';
 import { AuthHashService } from './auth-hash.service';
 import { AuthTokenService } from './auth-token.service';
+import { requireNativeInstanceId } from './native-instance';
 import {
   REFRESH_RECOVERY_WINDOW_MS,
   attemptHashMatches,
@@ -41,6 +42,7 @@ export type CreateAuthSessionInput = Readonly<{
   userId: string;
   authenticationLevel: AuthenticationLevel;
   authenticatedAt: Date;
+  nativeInstanceId?: string;
   deviceId?: string;
   deviceName?: string;
   ipAddress?: string;
@@ -113,6 +115,12 @@ export class AuthSessionService {
   ) {}
 
   async createSession(input: CreateAuthSessionInput): Promise<IssuedAuthSession> {
+    const nativeInstanceIdHash = input.nativeInstanceId
+      ? this.hashes.hash(requireNativeInstanceId(input.nativeInstanceId), 'native-instance')
+      : null;
+    if (nativeInstanceIdHash !== null && input.authenticationLevel !== 'CUSTOMER_OTP') {
+      throw new AuthSessionException('AUTH_SESSION_INVALID');
+    }
     const now = new Date();
     const expiresAt = new Date(input.authenticatedAt.getTime() + this.absoluteTtlMs(input.authenticationLevel));
     if (
@@ -154,6 +162,7 @@ export class AuthSessionService {
           tokenFamilyId,
           authenticationLevel: input.authenticationLevel,
           authenticatedAt: input.authenticatedAt,
+          nativeInstanceIdHash,
           deviceIdHash: input.deviceId ? this.hashes.hash(input.deviceId, 'device') : null,
           deviceName,
           userAgent,
@@ -184,7 +193,14 @@ export class AuthSessionService {
     rawRefreshToken: string,
     expectedLevel?: AuthenticationLevel,
     attemptId?: string,
+    nativeInstanceId?: string,
   ): Promise<IssuedAuthSession> {
+    if (nativeInstanceId !== undefined) {
+      requireNativeInstanceId(nativeInstanceId);
+      if (expectedLevel !== 'CUSTOMER_OTP' || attemptId !== undefined) {
+        throw new AuthSessionException('AUTH_SESSION_INVALID');
+      }
+    }
     const candidateHashes = this.candidateRefreshHashes(rawRefreshToken);
     const replacementId = randomUUID();
     const replacementRefreshToken = this.tokens.generateRefreshToken();
@@ -201,6 +217,18 @@ export class AuthSessionService {
       if (!session) return { kind: 'invalid' };
       // Wrong realm: reject without touching (or revoking) the other realm's session.
       if (expectedLevel !== undefined && session.authenticationLevel !== expectedLevel) return { kind: 'invalid' };
+      // Native refresh tokens are bound to the app instance that completed OTP.
+      // Browser cookie refresh never rotates a native session, and instance
+      // mismatch is rejected without revoking the family.
+      if (nativeInstanceId !== undefined) {
+        if (!this.nativeInstanceMatches(session, nativeInstanceId)) return { kind: 'invalid' };
+      } else if (
+        expectedLevel === 'CUSTOMER_OTP' &&
+        session.nativeInstanceIdHash !== null &&
+        session.nativeInstanceIdHash !== undefined
+      ) {
+        return { kind: 'invalid' };
+      }
 
       if (
         session.revokedAt !== null &&
@@ -264,6 +292,7 @@ export class AuthSessionService {
           userId: session.userId,
           refreshTokenHash: replacementRefreshHash,
           tokenFamilyId: session.tokenFamilyId,
+          nativeInstanceIdHash: session.nativeInstanceIdHash,
           authenticationLevel: session.authenticationLevel,
           authenticatedAt: session.authenticatedAt,
           deviceIdHash: session.deviceIdHash,
@@ -467,15 +496,29 @@ export class AuthSessionService {
     });
   }
 
-  async revokeByRefreshToken(rawRefreshToken: string): Promise<boolean> {
+  async revokeByRefreshToken(rawRefreshToken: string, nativeInstanceId?: string): Promise<boolean> {
     const candidateHashes = this.candidateRefreshHashes(rawRefreshToken);
+    if (nativeInstanceId !== undefined) requireNativeInstanceId(nativeInstanceId);
     const requestId = getRequestId();
     return this.runSerializable(async tx => {
       const found = await tx.session.findFirst({
         where: { refreshTokenHash: { in: [...candidateHashes] } },
-        select: { id: true, userId: true, revokedAt: true, revokeReason: true, tokenFamilyId: true },
+        select: {
+          id: true,
+          userId: true,
+          authenticationLevel: true,
+          nativeInstanceIdHash: true,
+          revokedAt: true,
+          revokeReason: true,
+          tokenFamilyId: true,
+        },
       });
       if (!found) return false;
+      if (nativeInstanceId !== undefined) {
+        if (!this.nativeInstanceMatches(found, nativeInstanceId)) return false;
+      } else if (found.nativeInstanceIdHash !== null && found.nativeInstanceIdHash !== undefined) {
+        return false;
+      }
       if (found.revokedAt !== null) {
         // A rotated token whose response was lost can still be the only credential
         // the browser holds. Logging out with it must end the whole login, never
@@ -740,6 +783,7 @@ export class AuthSessionService {
           userId: session.userId,
           refreshTokenHash: replacementRefreshHash,
           tokenFamilyId: session.tokenFamilyId,
+          nativeInstanceIdHash: session.nativeInstanceIdHash,
           authenticationLevel: session.authenticationLevel,
           authenticatedAt: session.authenticatedAt,
           deviceIdHash: session.deviceIdHash,
@@ -803,6 +847,18 @@ export class AuthSessionService {
       sessionId: result.session.id,
       tokenFamilyId: result.session.tokenFamilyId,
     });
+  }
+
+  private nativeInstanceMatches(
+    session: Pick<Session, 'authenticationLevel' | 'nativeInstanceIdHash'>,
+    instanceId: string,
+  ): boolean {
+    return (
+      session.authenticationLevel === 'CUSTOMER_OTP' &&
+      session.nativeInstanceIdHash !== null &&
+      session.nativeInstanceIdHash !== undefined &&
+      this.hashes.verify(instanceId, session.nativeInstanceIdHash, 'native-instance')
+    );
   }
 
   private candidateRefreshHashes(rawRefreshToken: string): readonly string[] {

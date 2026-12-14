@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import { LoginAttemptOutcome, OtpChannel, OtpPurpose, UserStatus } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -321,8 +322,8 @@ describe('CustomerOtpService', () => {
 
       await service.verifyOtp({ challengeId: 'challenge-1', code: '123456' }, '192.0.2.1');
 
-      expect(tx.otpCode.update).toHaveBeenCalledWith({
-        where: { id: 'challenge-1' },
+      expect(tx.otpCode.updateMany).toHaveBeenCalledWith({
+        where: { id: 'challenge-1', consumedAt: null, invalidatedAt: null },
         data: { consumedAt: expect.any(Date) },
       });
       expect(tx.user.update).toHaveBeenCalledWith({
@@ -465,6 +466,79 @@ describe('CustomerOtpService', () => {
   });
 
   describe('resetIpVerificationFailures', () => {
+    it('binds a native challenge to the instance and returns it on success', async () => {
+      const instanceId = randomBytes(32).toString('base64url');
+      const tx = createTx();
+      tx.otpCode.findUnique = vi.fn(async () => ({
+        ...ACTIVE_CHALLENGE,
+        nativeInstanceIdHash: `v7:${instanceId}`,
+      }));
+      const hashes = { hash: vi.fn(() => `v7:${instanceId}`), verify: vi.fn(() => true) };
+      const { service } = createService({ tx, hashes });
+
+      const result = await service.verifyOtp(
+        { challengeId: 'challenge-1', code: '123456', client: 'CUSTOMER_NATIVE_ANDROID', instanceId },
+        '192.0.2.1',
+      );
+
+      expect(result.challenge).toEqual({
+        kind: 'success',
+        userId: 'user-1',
+        deviceName: undefined,
+        nativeInstanceId: instanceId,
+      });
+      expect(hashes.verify).toHaveBeenCalledWith(instanceId, `v7:${instanceId}`, 'native-instance');
+    });
+
+    it('rejects a native verification attempt against a browser challenge', async () => {
+      const tx = createTx();
+      tx.otpCode.findUnique = vi.fn(async () => ({ ...ACTIVE_CHALLENGE, nativeInstanceIdHash: null }));
+      const { service } = createService({ tx });
+
+      const result = await service.verifyOtp(
+        {
+          challengeId: 'challenge-1',
+          code: '123456',
+          client: 'CUSTOMER_NATIVE_ANDROID',
+          instanceId: randomBytes(32).toString('base64url'),
+        },
+        '192.0.2.1',
+      );
+      expect(result.challenge.kind).toBe('invalid');
+      expect(tx.otpCode.updateMany).not.toHaveBeenCalledWith(
+        expect.objectContaining({ data: { consumedAt: expect.any(Date) } }),
+      );
+    });
+
+    it('rejects a browser verification attempt against a native challenge without consuming it', async () => {
+      const tx = createTx();
+      tx.otpCode.findUnique = vi.fn(async () => ({
+        ...ACTIVE_CHALLENGE,
+        nativeInstanceIdHash: 'v7:bound-instance',
+      }));
+      const hashes = { hash: vi.fn(() => 'v7:bound'), verify: vi.fn(() => true) };
+      const { service } = createService({ tx, hashes });
+
+      const result = await service.verifyOtp({ challengeId: 'challenge-1', code: '123456' }, '192.0.2.1');
+      expect(result.challenge.kind).toBe('invalid');
+      expect(hashes.verify).not.toHaveBeenCalled();
+    });
+
+    it('rejects an instanceId supplied by a browser client', async () => {
+      const { service } = createService();
+      await expect(
+        service.verifyOtp(
+          {
+            challengeId: 'challenge-1',
+            code: '123456',
+            client: 'CUSTOMER_WEB',
+            instanceId: randomBytes(32).toString('base64url'),
+          },
+          '192.0.2.1',
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
     it('resets the per-ip failure window', async () => {
       const reset = vi.fn(async () => undefined);
       const { service } = createService({ reset });

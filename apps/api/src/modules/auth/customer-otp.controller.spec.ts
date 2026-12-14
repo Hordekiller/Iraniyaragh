@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
 import type { AuthRuntimeConfig } from './auth.config';
@@ -186,6 +187,56 @@ describe('CustomerAuthController (customer OTP)', () => {
     );
     expect(requestOtp).toHaveBeenCalledWith(
       { mobile: '+989123456789', client: 'CUSTOMER_WEB' },
+      '192.0.2.10',
+    );
+  });
+
+  it('returns a native session in the body with no cookies or CSRF token', async () => {
+    const instanceId = randomBytes(32).toString('base64url');
+    const verifyOtp = vi.fn(async (): Promise<OtpVerifyResult> => ({
+      challenge: { kind: 'success', userId: 'user-customer-1', nativeInstanceId: instanceId },
+    }));
+    const createSession = vi.fn(async () => ({
+      accessToken: 'at-native-1',
+      csrfToken: 'never-exposed',
+      expiresAt: new Date(Date.now() + 1_800_000),
+      refreshToken: 'rt-native-1',
+      sessionId: 'session-native-1',
+      tokenFamilyId: 'tf-native-1',
+    }));
+    const controller = createController({ otp: { verifyOtp }, sessions: { createSession } });
+    const response = mockResponse();
+
+    const result = await controller.verifyOtp(
+      { challengeId: 'challenge-1', code: '123456', client: 'CUSTOMER_NATIVE_ANDROID', instanceId },
+      mockRequest('192.0.2.10'),
+      response,
+    );
+
+    expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ nativeInstanceId: instanceId }));
+    expect(response.calls.length).toBe(0);
+    expect(result.data).toMatchObject({
+      accessToken: 'at-native-1',
+      tokenType: 'Bearer',
+      expiresInSeconds: 600,
+      refreshToken: 'rt-native-1',
+    });
+    expect(result.data).not.toHaveProperty('csrfToken');
+    expect(result.data.principal.permissions).toEqual([]);
+    expect(result.data.refreshExpiresAt).toEqual(expect.any(String));
+  });
+
+  it('passes the native client and instance identifier to the OTP service', async () => {
+    const instanceId = randomBytes(32).toString('base64url');
+    const requestOtp = vi.fn();
+    const controller = createController({ otp: { requestOtp } });
+
+    await controller.requestOtp(
+      { mobile: '+989123456789', client: 'CUSTOMER_NATIVE_ANDROID', instanceId },
+      mockRequest('192.0.2.10'),
+    );
+    expect(requestOtp).toHaveBeenCalledWith(
+      { mobile: '+989123456789', client: 'CUSTOMER_NATIVE_ANDROID', instanceId },
       '192.0.2.10',
     );
   });

@@ -6,14 +6,15 @@ security states and acceptance evidence used by API, web, admin and E2E work.
 
 ## 1. Scope and language
 
-The first release supports two first-party browser clients:
+The supported first-party clients are:
 
-- `CUSTOMER_WEB`: mobile OTP authentication;
+- `CUSTOMER_WEB`: browser mobile OTP authentication;
+- `CUSTOMER_NATIVE_ANDROID`: native Android customer authentication (extension below);
 - `ADMIN_WEB`: staff password plus TOTP authentication.
 
-Native/mobile token delivery, social login, passkeys/WebAuthn, production SMS vendor
-selection and implicit `User`/`Customer` linkage are out of scope. They require a
-compatible contract extension, not an undocumented switch in transport.
+Social login, passkeys/WebAuthn, production SMS vendor selection and implicit
+`User`/`Customer` linkage are out of scope. They require a compatible contract
+extension, not an undocumented switch in transport.
 The explicit customer-self onboarding extension below supplies new-profile
 creation; matching an existing customer mobile still never grants ownership.
 
@@ -143,22 +144,49 @@ explicitly suffixed non-`__Host-` cookies without `Secure` only on localhost und
 `NODE_ENV=development`; staging/production MUST fail startup if secure-cookie
 requirements cannot be met.
 
-### 4.3 Native implication
+### 4.3 Native Android extension
+
+`CUSTOMER_NATIVE_ANDROID` is a customer-only client. It uses the same short-lived
+bearer access token (600 seconds, fixed audience/claims/verification) and the same
+`CUSTOMER_OTP` authentication level as the browser. It MUST NOT receive staff
+permissions, refresh cookies or CSRF tokens, even if the same principal later
+receives a staff role.
 
 The browser refresh cookie MUST NOT be repackaged into a native response body.
-Native secure storage, app-instance binding and refresh transport will be defined
-before a mobile client is enabled. Until then, `AuthClient` accepts only the two
-browser clients above.
+Native verify and refresh deliver credentials only in JSON; logout returns an
+empty data object. None sets or clears cookies or exposes a CSRF value. The Android client stores the opaque
+refresh token in platform-protected storage, sends it only in a request body over
+TLS, and keeps the access token in memory.
+
+An `instanceId` is a client-generated app-instance identifier: a canonical
+base64url encoding of 32 CSPRNG bytes (43 characters). The client generates and
+persists it for the installation; the server validates format and canonical
+encoding, stores only a versioned keyed hash, and binds it to both the OTP
+challenge and every session in that login family. OTP request and verify MUST both
+carry `client: 'CUSTOMER_NATIVE_ANDROID'` and the same `instanceId`; a browser
+client MUST NOT send `instanceId`. Refresh and logout MUST present the same
+`instanceId` as the token's session. A mismatched instance is rejected without
+revoking the family; native credentials cannot be used through the browser cookie
+realm, and browser credentials cannot be used through the native endpoints.
+
+App-instance binding is **binding, not device authentication**: the identifier is
+client-generated and not proof of device integrity, ownership or a particular
+installation on the device. It limits the usefulness of a stolen refresh token to
+a client that also holds this installation secret, and it is not a replacement for
+OS keystore/attestation, TLS or server-side session checks.
+
 
 ## 5. Endpoint matrix
 
 | Method/path                       | Authentication                    | Success                          | Required failure/security behavior                |
 | --------------------------------- | --------------------------------- | -------------------------------- | ------------------------------------------------- |
 | `POST /customer/otp/request`      | Public                            | `202` challenge                  | Generic shape, async provider, distributed limits |
-| `POST /customer/otp/verify`       | Public challenge                  | `200` access + cookies           | Atomic single-use, five attempts maximum          |
+| `POST /customer/otp/verify`       | Public challenge                  | `200` browser access + cookies; native access + refresh JSON | Atomic single-use, five attempts maximum; native instance binding |
 | `POST /staff/password`            | Public                            | `200` MFA challenge              | Dummy-hash non-enumeration, no session yet        |
 | `POST /staff/totp/verify`         | Public challenge                  | `200` access + cookies           | One-time challenge and TOTP time-step             |
 | `POST /refresh`                   | Refresh cookie + CSRF (+ optional `X-Refresh-Attempt`) | `200` rotated access + cookies | Transactional rotation/replay-family revocation; same-attempt recovery 8.1 |
+| `POST /native/refresh`            | Body refresh token + instance ID | `200` rotated access + refresh JSON | One-time rotation, instance match, rate limit, replay-family revocation; no cookies |
+| `POST /native/logout`             | Body refresh token + instance ID | `200 {data:{}}`                 | Idempotent instance-scoped family revocation; no cookies |
 | `GET /me`                         | Bearer                            | `200` principal                  | Live session/user/permission evaluation           |
 | `POST /activity`                  | Bearer                            | `204` no body                    | Touches only the guard-validated live session; never revives an idle/revoked/expired one |
 | `GET /sessions`                   | Bearer                            | `200` safe device list           | Own sessions only, no hashes/user-agent/IP        |
@@ -203,6 +231,21 @@ request always returns the same `202` shape:
 }
 ```
 
+A native request adds the client and the app-instance identifier:
+
+```json
+{
+  "mobile": "+989000000000",
+  "client": "CUSTOMER_NATIVE_ANDROID",
+  "instanceId": "opaque-32-byte-base64url-instance-id"
+}
+```
+
+`instanceId` is required for `CUSTOMER_NATIVE_ANDROID`, forbidden for
+`CUSTOMER_WEB`, validated as a canonical base64url encoding of 32 bytes, and
+stored only as a keyed hash on the challenge. Both clients receive the same `202`
+shape. Native verifies present the same `client` and `instanceId`.
+
 `deliveryStatus` is `accepted` only after authoritative provider acceptance.
 `unknown_result` preserves the challenge for a code that may arrive, but the UI
 must explain the uncertainty and retain the resend cooldown. Older servers may
@@ -225,9 +268,16 @@ destination and purpose in the same transaction before creating a new one.
 
 `code` is exactly six ASCII digits. `deviceName` is optional, untrusted display
 text, trimmed, control-character-free and limited to 150 characters. Success
-atomically consumes the challenge, verifies/creates the principal, sets canonical
-mobile verification state and creates the session. A new security principal becomes
-`ACTIVE`; no `Customer` record is created or linked.
+atomically consumes the challenge (compare-and-swap inside a serializable
+transaction), verifies/creates the principal, sets canonical mobile verification
+state and creates the session. A new security principal becomes `ACTIVE`; no
+`Customer` record is created or linked.
+
+A native verify repeats `client: 'CUSTOMER_NATIVE_ANDROID'` and `instanceId` from
+the request. A challenge created for one instance cannot be verified by another
+instance or by a browser client; mismatches are generic `AUTH_CHALLENGE_INVALID`
+and do not consume OTP attempts. The response for a native verify is the native
+session body in 6.4.1 and sets no cookies.
 
 ### 6.2.1 Explicit customer-self commerce onboarding
 
@@ -322,6 +372,57 @@ cookies:
 
 `permissions` is a current presentation snapshot for navigation; the API rechecks
 authorization for every protected command. It is always empty for `CUSTOMER_OTP`.
+
+### 6.4.1 Native session response
+
+Native verify and `POST /native/refresh` return the bearer token plus a rotating
+opaque refresh token in the JSON body, with no `Set-Cookie` and no CSRF material:
+
+```json
+{
+  "data": {
+    "accessToken": "signed-jwt",
+    "tokenType": "Bearer",
+    "expiresInSeconds": 600,
+    "refreshToken": "opaque-32-byte-base64url-value",
+    "refreshExpiresAt": "2026-12-29T12:00:00.000Z",
+    "principal": {
+      "userId": "opaque-user-id",
+      "sessionId": "opaque-session-id",
+      "authenticationLevel": "CUSTOMER_OTP",
+      "permissions": [],
+      "authenticatedAt": "2026-11-29T12:00:00.000Z",
+      "accessExpiresAt": "2026-11-29T12:10:00.000Z"
+    }
+  }
+}
+```
+
+`refreshExpiresAt` is the family's absolute session deadline (30 days for a
+customer). A refresh rotates the token inside one serialized transaction: the old
+row becomes `ROTATED` with `replacedBySessionId`, the replacement inherits the same
+family, instance binding and absolute expiry, and only one of two simultaneous
+refreshes can win. The loser is treated as replay (`AUTH_SESSION_REPLAYED`) and the
+whole family is revoked; clients coordinate one refresh in flight and then
+reauthenticate. The browser 15-second recovery protocol in 8.1 does not apply to
+native clients: native retries after a lost response MUST reauthenticate rather
+than reuse a refresh token.
+
+`POST /native/refresh` and `POST /native/logout` accept:
+
+```json
+{
+  "refreshToken": "opaque-32-byte-base64url-value",
+  "instanceId": "same-canonical-32-byte-base64url-instance-id"
+}
+```
+
+Native refresh is limited to 30 attempts per minute per safe IP hash with
+`Retry-After` on `429`, and failure modes are `AUTH_SESSION_INVALID`,
+`AUTH_SESSION_REPLAYED` and `RATE_LIMITED`. Native logout is idempotent: an unknown,
+already-revoked, expired or instance-mismatched token still returns `200 {data:{}}`
+without widening the revocation scope. Existing bearer `/logout-all`, `/me`,
+`/activity` and session listing/deletion continue to work for native sessions.
 
 ### 6.5 Session list
 
@@ -457,6 +558,12 @@ Session limits:
 | Customer OTP |   10 minutes |     7 days |  30 days |
 | Staff MFA    |   10 minutes | 30 minutes | 12 hours |
 
+`CUSTOMER_NATIVE_ANDROID` uses the Customer OTP row unchanged: the same 600-second
+access token and 30-day absolute refresh deadline. Instance binding never extends
+those deadlines. Native access tokens signed for a rotated row remain usable until
+their own expiry only while a live row exists in the family, exactly as for browser
+tokens.
+
 `lastUsedAt` updates may be write-throttled, but the effective inactivity check must
 remain conservative. Rotation never moves the family absolute deadline.
 
@@ -483,6 +590,10 @@ which dimension fired.
 | Challenge     | 5 failed attempts total, then invalidated |
 | Safe IP hash  | 50 failed attempts per hour               |
 | Code lifetime | 300 seconds                               |
+
+| Dimension                  | Limit                     |
+| -------------------------- | ------------------------- |
+| Native refresh safe IP     | 30 attempts per minute    |
 
 Attempt count increment and consume/invalidate transition are atomic. Two valid
 verification requests for one challenge can produce at most one session.
@@ -630,6 +741,7 @@ security/business history. Hashes are pseudonymous data, not anonymous data.
 | SMS interception/phishing    | Short single-use OTP; no staff authorization from customer level           | Auth-level permission-deny tests                 |
 | Access-token theft           | Ten-minute TTL, memory-only client, live session lookup                    | Revocation immediately denies token              |
 | Refresh-token theft/replay   | HttpOnly cookie, keyed hash, rotation and family revoke                    | Sequential and concurrent replay tests           |
+| Native refresh-token theft   | Client-generated instance binding, keyed hash, one-time rotation, IP limit, family revoke; no device-authentication claim | Native reuse/mismatch/concurrency tests |
 | CSRF                         | Strict/host-only cookies, Origin, double-submit header, CORS allowlist     | Missing/mismatch/cross-origin tests              |
 | XSS credential export        | Refresh HttpOnly; access memory-only; CSP/UI hardening                     | Storage/log/network E2E assertions               |
 | JWT confusion/forgery        | Fixed alg/type/issuer/audience, strong distinct key, full claim validation | Wrong alg/key/type/audience/time tests           |
@@ -697,7 +809,11 @@ reauthentication instead of risking concurrent rotation/replay.
 The implementation issues are incomplete without:
 
 - unit tests for normalization, hashes, JWT claim rejection and state calculation;
-- HTTP tests for every success/error code and `no-store`/cookie/CORS/CSRF header;
+- HTTP tests for every success/error code and `no-store`/cookie/CORS/CSRF header,
+  including native responses with no `Set-Cookie` or CSRF field and browser
+  cookie regression;
+- native instance binding tests for request/verify, refresh rotation and reuse,
+  instance mismatch, logout idempotency and customer-only permissions;
 - real PostgreSQL tests for OTP single-consume, session rotation and family replay;
 - concurrent tests for two OTP verifies, two refreshes and two bootstrap attempts;
 - Redis/provider failure injection and rate-window boundary tests;
@@ -727,6 +843,9 @@ Rollout order:
 
 1. merge deterministic RBAC seed and this contract;
 2. land the staff-MFA forward contract/migration (defined above);
+   the native extension uses forward migration
+   `20261213235000_customer_native_android_auth` to add nullable keyed instance
+   hashes to `OtpCode` and `Session`; existing browser/staff rows stay `NULL`;
 3. implement shared session/permission/audit core;
 4. implement OTP and staff flows while clients use accepted mocks;
 5. run integrated abuse/revocation E2E before enabling Auth routes in staging.
