@@ -1465,6 +1465,7 @@ enum SalesSource {
 }
 
 model Order {
+  ga4FunnelContext           Ga4FunnelContext?
   salesSource                SalesSource?
   returns                    OrderReturn[]
   customDoorOrder            DoorOrder?
@@ -3519,4 +3520,34 @@ model DeliveryGeographyRevision {
   sourceUrl String   @db.VarChar(500)
   provinces Json
   createdAt DateTime @default(now())
+}
+
+model Ga4FunnelDelivery {
+  key         String    @id
+  state       String    @default("CLAIMED")
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+}
+
+
+model Ga4FunnelConsent {
+  digest    String   @id
+  version   String
+  expiresAt DateTime
+  contexts  Ga4FunnelContext[]
+
+  @@index([expiresAt])
+}
+
+model Ga4FunnelContext {
+  orderId   String   @id
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  consentDigest String
+  consent Ga4FunnelConsent @relation(fields: [consentDigest], references: [digest], onDelete: Cascade)
+  clientId  String
+  sessionId String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }

@@ -12,6 +12,8 @@ export type RequestOptions = {
   formData?: FormData;
   method?: 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
   timeoutMs?: number;
+  /** Optional for small same-origin requests allowed to finish during navigation. */
+  keepalive?: boolean;
   /** Send credentialed (cookies) so refresh/CSRF cookies and CORS apply. */
   credentials?: RequestCredentials;
   headers?: Record<string, string>;
@@ -44,6 +46,7 @@ export async function jsonRequest<T>(
     credentials = 'same-origin',
     headers,
     allowNoContent = false,
+    keepalive,
   } = options;
 
   const controller = new AbortController();
@@ -54,6 +57,7 @@ export async function jsonRequest<T>(
     response = await fetch(`${baseUrl}${path}`, {
       method,
       credentials,
+      ...(keepalive ? { keepalive: true } : {}),
       signal: controller.signal,
       headers: {
         ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),

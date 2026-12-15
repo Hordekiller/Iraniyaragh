@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
-import { ANALYTICS_MEASUREMENT_ID, CONSENT_EVENT, CONSENT_KEY, externalAnalyticsReferrer, publicAnalyticsPath } from './analytics-policy'
+import { analyticsMeasurementId, CONSENT_EVENT, CONSENT_KEY, externalAnalyticsReferrer, publicAnalyticsPath } from './analytics-policy'
+
+import { clearPendingFunnel, capturePublicFunnelSession, flushRevocation, funnelChoice, funnelEnabled, grantFunnelFromClick, hasPendingRevocation, queueRevocation } from './ecommerce'
 
 type Choice = 'accepted' | 'rejected' | 'pending' | 'loading'
 
@@ -14,8 +16,12 @@ declare global {
 }
 
 function getChoice(): Choice {
-  const saved = window.localStorage.getItem(CONSENT_KEY)
-  return saved === 'accepted' || saved === 'rejected' ? saved : 'pending'
+  try {
+    const saved = window.localStorage.getItem(CONSENT_KEY)
+    if (saved === 'rejected' || hasPendingRevocation()) return 'rejected'
+    const expanded = funnelEnabled()
+    return saved === funnelChoice(expanded) || (!expanded && saved === funnelChoice(true)) ? 'accepted' : 'pending'
+  } catch { return 'pending' }
 }
 
 function subscribe(onChange: () => void) {
@@ -28,7 +34,7 @@ function subscribe(onChange: () => void) {
 }
 
 function disableCollection(disabled: boolean) {
-  ;(window as unknown as Record<string, unknown>)[`ga-disable-${ANALYTICS_MEASUREMENT_ID}`] = disabled
+  ;(window as unknown as Record<string, unknown>)[`ga-disable-${analyticsMeasurementId()}`] = disabled
   window.gtag?.('consent', 'update', { analytics_storage: disabled ? 'denied' : 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' })
 }
 
@@ -40,7 +46,7 @@ function configureTag(script: HTMLElement | null) {
   if (!publicPath) return false
   gtag('js', new Date())
   gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' })
-  gtag('config', ANALYTICS_MEASUREMENT_ID, {
+  gtag('config', analyticsMeasurementId(), {
     send_page_view: false,
     page_location: `${window.location.origin}${publicPath}`,
     page_referrer: externalAnalyticsReferrer(document.referrer, window.location.origin),
@@ -51,7 +57,7 @@ function configureTag(script: HTMLElement | null) {
   return true
 }
 
-export function AnalyticsTracker() {
+export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
   const pathname = usePathname()
   const choice = useSyncExternalStore(subscribe, getChoice, () => 'loading')
   const [configured, setConfigured] = useState(false)
@@ -61,6 +67,7 @@ export function AnalyticsTracker() {
   useEffect(() => {
     const allowed = choice === 'accepted' && Boolean(publicAnalyticsPath(pathname))
     disableCollection(!allowed)
+    if (choice === 'pending' || choice === 'rejected') clearPendingFunnel()
     if (!allowed) {
       lastTrackedPath.current = null
       return
@@ -78,7 +85,7 @@ export function AnalyticsTracker() {
     const script = document.createElement('script')
     script.id = 'iraniyaragh-ga4'
     script.async = true
-    script.src = 'https://www.googletagmanager.com/gtag/js?id=G-ERHW21LZXZ'
+    script.src = 'https://www.googletagmanager.com/gtag/js?id=' + analyticsMeasurementId()
     // Queue consent and send_page_view:false before gtag.js starts running.
     // Configuring only in onload allows its automatic initial page view to fire.
     if (configureTag(script)) queueMicrotask(() => setConfigured(true))
@@ -98,10 +105,28 @@ export function AnalyticsTracker() {
       page_referrer: firstEligibleReferrer,
       page_title: document.title,
     })
+    window.dispatchEvent(new Event('iraniyaragh:analytics-ready'))
+    capturePublicFunnelSession()
   }, [choice, configured, pathname])
 
-  function saveChoice(next: 'accepted' | 'rejected') {
-    window.localStorage.setItem(CONSENT_KEY, next)
+  const [consentNotice, setConsentNotice] = useState('')
+  const [working, setWorking] = useState(false)
+  const waiting = 'رد آمار روی این مرورگر فعال است؛ ثبت آن روی سرور هنوز در انتظار اتصال است.'
+  useEffect(() => {
+    if (!funnel) return
+    async function resume() {
+      if (!hasPendingRevocation()) return
+      setConsentNotice(waiting)
+      if (await flushRevocation()) setConsentNotice('')
+    }
+    void resume()
+    window.addEventListener('online', resume)
+    return () => window.removeEventListener('online', resume)
+  }, [funnel, waiting])
+
+  function applyChoice(next: 'accepted' | 'rejected') {
+    window.localStorage.setItem(CONSENT_KEY, next === 'accepted' ? funnelChoice(funnel) : next)
+    if (next !== 'accepted') clearPendingFunnel()
     disableCollection(next !== 'accepted')
     if (next === 'accepted') {
       lastTrackedPath.current = null
@@ -110,9 +135,26 @@ export function AnalyticsTracker() {
     window.dispatchEvent(new Event(CONSENT_EVENT))
   }
 
+  async function saveChoice(next: 'accepted' | 'rejected') {
+    if (!funnel) { applyChoice(next); return }
+    if (next === 'rejected') {
+      queueRevocation()
+      applyChoice('rejected')
+      setConsentNotice(waiting)
+      if (await flushRevocation()) setConsentNotice('')
+      return
+    }
+    if (working) return
+    setWorking(true)
+    const ok = await grantFunnelFromClick(() => applyChoice('accepted'))
+    setWorking(false)
+    setConsentNotice(ok ? '' : 'رضایت آماری فعال نشد. اتصال را بررسی کنید یا گزینه رد را انتخاب کنید.')
+  }
+
   return <>
+    {consentNotice && <p role="status" dir="rtl" className="fixed inset-x-3 bottom-20 z-[101] mx-auto max-w-2xl rounded-xl bg-white p-3 text-sm shadow">{consentNotice}</p>}
     {choice === 'pending' && <aside role="dialog" aria-label="انتخاب آمار بازدید" className="fixed inset-x-3 bottom-3 z-[100] mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-4 text-right text-sm leading-7 text-slate-800 shadow-xl" dir="rtl">
-      <p>برای سنجش بازدیدهای عمومی سایت از Google Analytics استفاده می‌کنیم. فقط با رضایت شما فعال می‌شود؛ مسیرهای حساب، سبد خرید و تسویه‌حساب ثبت نمی‌شوند.</p>
+      <p>برای سنجش بازدیدهای عمومی سایت از Google Analytics استفاده می‌کنیم. فقط با رضایت شما فعال می‌شود؛ مسیرهای حساب، سبد خرید و تسویه‌حساب ثبت نمی‌شوند. {funnel && 'با پذیرش، بازدید کالا، شروع خرید و خرید تأییدشده نیز بدون مبلغ، نشانی، اطلاعات تماس یا شناسهٔ حساب اندازه‌گیری می‌شوند.'}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={() => saveChoice('accepted')} className="rounded-lg bg-slate-900 px-4 py-2 font-bold text-white focus-visible:outline-2 focus-visible:outline-orange-600">می‌پذیرم</button>
         <button type="button" onClick={() => saveChoice('rejected')} className="rounded-lg border border-slate-300 px-4 py-2 font-bold focus-visible:outline-2 focus-visible:outline-orange-600">رد می‌کنم</button>

@@ -123,3 +123,17 @@ it('captures only the first eligible external referrer after acceptance and pres
   rerender(<AnalyticsTracker />)
   expect(views()).toHaveLength(2)
 })
+
+it('asks for expanded consent without silently widening a public-only choice', async () => {
+  window.localStorage.setItem(CONSENT_KEY, 'accepted')
+  document.body.dataset.analyticsFunnel = 'enabled'
+  try {
+    render(<AnalyticsTracker funnel />)
+    expect(await screen.findByRole('dialog', { name: 'انتخاب آمار بازدید' })).toBeInTheDocument()
+    expect(document.getElementById('iraniyaragh-ga4')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'رد می‌کنم' }))
+    expect(window.localStorage.getItem(CONSENT_KEY)).toBe('rejected')
+  } finally {
+    delete document.body.dataset.analyticsFunnel
+  }
+})

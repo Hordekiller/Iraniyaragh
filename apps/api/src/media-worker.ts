@@ -15,6 +15,7 @@ import { CustomerSmsDeliveryService } from './modules/notifications/customer-sms
 import { OUTBOX_QUEUE_NAME, OUTBOX_QUEUE_PREFIX } from './modules/outbox/outbox-queue.port';
 import { InvoiceAutomationService } from './modules/invoices/invoice-automation.service';
 import { InboxCampaignsService } from './modules/notifications/inbox-campaigns.service';
+import { funnelConfig, OrderFunnelService } from './modules/orders/order-funnel.service';
 import { CommerceAlertsService } from './modules/notifications/commerce-alerts.service';
 
 async function bootstrap(): Promise<void> {
@@ -197,13 +198,24 @@ async function bootstrap(): Promise<void> {
   const smsTimer = setInterval(runSms, 5_000);
   runSms();
 
+  const funnel = app.get(OrderFunnelService);
+  let analyticsPass: Promise<void> | null = null;
+  const analyticsTimer = funnelConfig(process.env) ? setInterval(() => {
+    if (analyticsPass) return;
+    analyticsPass = funnel.sweep().catch(() => {
+      process.stderr.write('GA4 funnel dispatch pass failed.\n');
+    }).finally(() => { analyticsPass = null; });
+  }, 15_000) : null;
+
   let closing = false;
   const close = async () => {
     if (closing) return;
     closing = true;
     clearInterval(outboxTimer);
+    if (analyticsTimer) clearInterval(analyticsTimer);
     clearInterval(smsTimer);
     clearInterval(invoiceTimer);
+    if (analyticsPass) await analyticsPass;
     await orderExpiry.close();
     await outboxPass;
     await smsPass;
