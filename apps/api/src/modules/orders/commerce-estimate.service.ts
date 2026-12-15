@@ -48,10 +48,10 @@ export class CommerceEstimateService {
           // Detail pages can show all thresholds for a SKU; the cart only needs
           // the next effective offer per line and cannot fan out per tier.
           const showAllTiers = !('cart' in basket) && lines.length === 1;
-          const supported = [...thresholds].filter(q => q <= max && q !== line.quantity).sort((a, b) => a - b);
+          const supported = [...thresholds].filter(q => q <= max && (showAllTiers || q !== line.quantity)).sort((a, b) => a - b);
           const considered = showAllTiers ? supported.slice(0, 12) : supported.filter(q => q > line.quantity).slice(0, 1);
           const tiers = considered.flatMap(quantity => {
-            const tier = quantityPrice(context, line, quantity);
+            const tier = quantityPrice(context, line, quantity, quantity === line.quantity ? priced.result : undefined);
             return tier && tier.tierSaving.amount !== '0' ? [tier] : [];
           });
           return {
