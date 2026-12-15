@@ -52,8 +52,7 @@ export class SupportChatController {
         WHERE "conversationId" = ${thread.id} AND "clientKey" = ${clientKey}`;
       if (existing) {
         if (existing.content !== content || (consent && existing.baleTextConsent !== consent)) throw new ConflictException('This key already belongs to a different message.');
-        const { baleTextConsent: _consent, ...ownMessage } = existing;
-        return ownMessage;
+        return { id: existing.id, content: existing.content, sender: existing.sender, createdAt: existing.createdAt };
       }
       const [counts] = await tx.$queryRaw<{ count: bigint }[]>`
         SELECT count(*) AS count FROM "SupportChatMessage"

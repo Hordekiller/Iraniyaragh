@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../database/prisma.service';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
+import { BALE_TEXT_CONSENT } from './support-chat-bale-text';
 import { SupportChatController } from './support-chat.controller';
 import { parseSupportChatMessage } from './support-chat-message';
 
@@ -42,11 +43,13 @@ it('replays identical submissions without creating a second notice and rejects c
   vi.stubEnv('SUPPORT_CHAT_ENABLED', 'true');
   vi.stubEnv('SUPPORT_CHAT_BALE_OUTBOX_ENABLED', 'true');
   const write = vi.fn();
-  const raw = vi.fn().mockResolvedValueOnce([{ id: 'thread-1' }]).mockResolvedValueOnce([stored]);
+  const message = { ...stored, createdAt: new Date('2026-01-01T00:00:00Z') };
+  const existing = { ...message, baleTextConsent: BALE_TEXT_CONSENT };
+  const raw = vi.fn().mockResolvedValueOnce([{ id: 'thread-1' }]).mockResolvedValueOnce([existing]);
   const transaction = vi.fn(async callback => callback({ $executeRaw: write, $queryRaw: raw }));
   const controller = new SupportChatController({ $transaction: transaction } as unknown as PrismaService);
-  await expect(controller.append(principal, input)).resolves.toEqual({ data: { message: stored } });
-  raw.mockResolvedValueOnce([{ id: 'thread-1' }]).mockResolvedValueOnce([stored]);
+  await expect(controller.append(principal, input)).resolves.toEqual({ data: { message } });
+  raw.mockResolvedValueOnce([{ id: 'thread-1' }]).mockResolvedValueOnce([existing]);
   await expect(controller.append(principal, { ...input, content: 'changed' })).rejects.toThrow('different message');
   expect(write).toHaveBeenCalledTimes(2);
 });
