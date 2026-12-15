@@ -49,12 +49,13 @@ function boundedStrings(value: unknown, validate: (entry: string) => boolean): s
 
 export function parseTorobProductRequest(input: unknown, origin: string): TorobProductRequest | null {
   if (!object(input)) return null;
-  const keys = Object.keys(input).sort().join(',');
-  if (keys === 'page_uniques') {
+  const keyCount = Object.keys(input).length;
+  const hasExactly = (...keys: string[]) => keyCount === keys.length && keys.every(key => Object.hasOwn(input, key));
+  if (hasExactly('page_uniques')) {
     const identifiers = boundedStrings(input.page_uniques, value => TOROB_ID.test(value));
     return identifiers ? { kind: 'unique', identifiers } : null;
   }
-  if (keys === 'page_urls') {
+  if (hasExactly('page_urls')) {
     const urls = boundedStrings(input.page_urls, value => {
       if (value.length > 1500) return false;
       try {
@@ -66,12 +67,12 @@ export function parseTorobProductRequest(input: unknown, origin: string): TorobP
     });
     return urls ? { kind: 'url', urls } : null;
   }
-  if (keys === 'page,sort' && typeof input.page === 'number' && Number.isSafeInteger(input.page) &&
+  if (hasExactly('page', 'sort') && typeof input.page === 'number' && Number.isSafeInteger(input.page) &&
       input.page >= 1 && input.page <= 10_000 &&
       (input.sort === 'date_added_desc' || input.sort === 'date_updated_desc')) {
     return { kind: 'page', page: input.page, sort: input.sort };
   }
-  if (input.sort === 'product_id_desc' && (keys === 'sort' || (keys === 'cursor,sort' &&
+  if (input.sort === 'product_id_desc' && (hasExactly('sort') || (hasExactly('cursor', 'sort') &&
       typeof input.cursor === 'string' && TOROB_ID.test(input.cursor)))) {
     return { kind: 'cursor', cursor: typeof input.cursor === 'string' ? input.cursor : null };
   }

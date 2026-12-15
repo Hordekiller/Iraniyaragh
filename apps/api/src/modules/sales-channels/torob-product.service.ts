@@ -24,7 +24,8 @@ function selector(request: TorobProductRequest) {
       const slug = decodeURIComponent(match[1]);
       const variant = url.searchParams.get('variant');
       if (!/^[\p{L}\p{N}-]{1,250}$/u.test(slug) || (variant !== null && !TOROB_ID.test(variant))) continue;
-      clauses.push(Prisma.sql`(EXISTS (SELECT 1 FROM "ProductUrlKey" k WHERE k.key = ${slug} AND k."productId" = p.id) ${variant ? Prisma.sql`AND v.id = ${variant}` : Prisma.empty})`);
+      const matchingVariant = variant ? Prisma.sql`AND v.id = ${variant}` : Prisma.empty;
+      clauses.push(Prisma.sql`(EXISTS (SELECT 1 FROM "ProductUrlKey" k WHERE k.key = ${slug} AND k."productId" = p.id) ${matchingVariant})`);
     } catch { /* malformed URL cannot match any row */ }
   }
   return clauses.length ? Prisma.sql`AND (${Prisma.join(clauses, ' OR ')})` : Prisma.sql`AND FALSE`;
@@ -37,10 +38,12 @@ export class TorobProductService {
   async products(request: TorobProductRequest, origin: string, mediaOrigin: string) {
     const page = request.kind === 'page' ? request.page : 1;
     const offset = (page - 1) * TOROB_PAGE_SIZE;
-    const order = request.kind === 'page'
-      ? request.sort === 'date_updated_desc' ? Prisma.sql`candidate."updatedAt" DESC, candidate.id DESC`
-        : Prisma.sql`candidate."createdAt" DESC, candidate.id DESC`
-      : Prisma.sql`candidate.id DESC`;
+    let order = Prisma.sql`candidate.id DESC`;
+    if (request.kind === 'page') {
+      order = request.sort === 'date_updated_desc'
+        ? Prisma.sql`candidate."updatedAt" DESC, candidate.id DESC`
+        : Prisma.sql`candidate."createdAt" DESC, candidate.id DESC`;
+    }
     const candidate = Prisma.sql`
       SELECT v.id, v."productId", p.slug, concat_ws(' - ', p.name, nullif(btrim(v.title), '')) AS title,
         v."salePrice" AS "priceRial", stock.available, image."objectKey" AS "imageKey", v."createdAt",
