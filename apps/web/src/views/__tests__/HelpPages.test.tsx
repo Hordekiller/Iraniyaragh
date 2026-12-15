@@ -32,11 +32,16 @@ describe('customer help center', () => {
     }
   })
 
-  it('never states payment success from a gateway return and flags unannounced return rules', () => {
+  it('never states payment success from a gateway return and describes returns separately from warranty', () => {
     render(<MemoryRouter initialEntries={['/help/payment']}><Routes><Route path="/help/:slug" element={<HelpTopicPage />} /></Routes></MemoryRouter>)
     expect(screen.getByText(/صرف بازگشت از درگاه/)).toBeInTheDocument()
     render(<MemoryRouter initialEntries={['/help/returns-support']}><Routes><Route path="/help/:slug" element={<HelpTopicPage />} /></Routes></MemoryRouter>)
-    expect(screen.getAllByText(/در انتظار اعلام فروشنده/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/دست‌کم ۷ روز کاری/)).toBeInTheDocument()
+    expect(screen.getByText(/پست یا تیپاکس/)).toHaveTextContent('پیک هماهنگ‌شده')
+    expect(screen.getByText(/هزینهٔ برگشت با فروشگاه است/)).toHaveTextContent('وابسته به داشتن گارانتی نیست')
+    expect(screen.getByText(/گارانتی فروشگاه فقط برای کالایی است/)).toHaveTextContent('طبق همان شرایط تحت پوشش باشد')
+    expect(screen.getByRole('link', { name: 'تماس با پشتیبانی فروشگاه' })).toHaveAttribute('href', '/contact')
+    expect(screen.getByRole('link', { name: 'قوانین و شرایط فروش' })).toHaveAttribute('href', '/policies/terms')
   })
 
   it('hides the on-page tour button when the admin switch is off but keeps the written guide', () => {

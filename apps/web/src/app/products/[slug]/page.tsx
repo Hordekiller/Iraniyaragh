@@ -1,5 +1,6 @@
 import { ProductIsland } from '../../../components/next/Storefront'
 import { ProductGrid } from '../../../components/product/ProductGrid'
+import { ProductBuyingGuide } from '../../../components/product/ProductBuyingGuide'
 import { productForRoute, eligibility, complementaryProducts } from '../../../server/catalog'
 import { productReviews } from '../../../server/reviews'
 import { entityPath, metadataFor, type SearchParams } from '../../../server/policy'
@@ -28,7 +29,9 @@ export default async function Page({ params, searchParams }: Props) {
   const crumbs = [{ name: 'خانه', path: '/' }, ...(item.category ? [{ name: item.category.name, path: entityPath('categories', item.category.slug) }] : []), { name: item.name, path: entityPath('products', item.slug) }]
   const selected = requestedCatalogVariant(item.variants, query.variant)
   const schema = productJsonLd(item, reviews, selected?.id)
-  return <>{indexable && validVariantQuery(item.variants, query) && <JsonLd data={[...(schema ? [schema] : []), breadcrumb(crumbs)]} />}<ProductIsland key={`${item.id}:${selected?.id ?? ''}`} product={item} reviews={reviews} />
+  const canIndex = indexable && validVariantQuery(item.variants, query)
+  return <>{canIndex && <JsonLd data={[...(schema ? [schema] : []), breadcrumb(crumbs)]} />}<ProductIsland key={`${item.id}:${selected?.id ?? ''}`} product={item} reviews={reviews} />
+    {canIndex && <ProductBuyingGuide slug={item.slug} />}
     {complements.length > 0 && <section aria-labelledby="product-complements" className="mx-auto max-w-[1280px] px-4 pb-10 lg:px-6">
       <h2 id="product-complements" className="mb-4 text-lg font-black text-slate-900">محصولات مکمل</h2>
       <ProductGrid products={complements} />
