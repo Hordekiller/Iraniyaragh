@@ -41,6 +41,33 @@ describe('catalog-backed product markup', () => {
     expect(productVariantGroup({ ...product, variants: product.variants.map(item => ({ ...item, sku: 'same' })) }, url, '')).toBeNull()
     expect(productVariantGroup({ ...product, variants: product.variants.map(item => ({ ...item, attributes: [] })) }, url, '')).toBeNull()
   })
+  it('projects unique stable item IDs for overlength SKUs without changing variant URLs or the catalog', () => {
+    const variants = Array.from({ length: 10 }, (_, n) => ({
+      ...variant(`cvariant${n}`, `رنگ ${n}`, 'IN_STOCK'),
+      sku: `${'SHARED-LONG-CATALOG-SKU-'.repeat(3)}${n}`,
+    }))
+    const group = productVariantGroup({ ...product, variants }, url, '')
+    expect(group).toMatchObject({ '@id': `${url}#product-group`, productGroupID: product.id, url })
+    const ids = group!.hasVariant.map(child => child!.sku)
+    expect(ids).toEqual(variants.map(item => `iyv-${item.id}`))
+    expect(new Set(ids).size).toBe(10)
+    for (const [index, child] of group!.hasVariant.entries()) {
+      const current = variants[index]
+      const variantUrl = `${url}?variant=${current.id}`
+      expect(child).toMatchObject({ '@id': `${variantUrl}#product`, url: variantUrl, offers: { url: variantUrl } })
+      expect(current.sku.length).toBeGreaterThan(50)
+      expect(child).not.toHaveProperty('gtin')
+    }
+  })
+  it('preserves the 50-character boundary and reserves the fallback namespace', () => {
+    const normal = { ...product.variants[0], sku: 'A'.repeat(50) }
+    const namespaced = { ...product.variants[1], sku: 'IYV-v1' }
+    expect(productStructuredData(product, url, '', normal)?.sku).toBe(normal.sku)
+    expect(productStructuredData(product, url, '', namespaced)?.sku).toBe('iyv-v2')
+    const invalid = { ...normal, sku: 'A'.repeat(51), id: 'B'.repeat(47) }
+    expect(productStructuredData(product, url, '', invalid)).not.toHaveProperty('sku')
+    expect(productVariantGroup({ ...product, variants: [invalid, namespaced] }, url, '')).toBeNull()
+  })
   it('uses the widest usable rendition once per photo, including client-relative product paths', () => {
     const image = { id: 'photo', kind: 'IMAGE' as const, role: 'PRIMARY' as const, alt: 'ریل', sortOrder: 0, sources: [
       { url: 'javascript:alert(1)', width: 1600, height: 1000, mime: 'image/webp' as const },
