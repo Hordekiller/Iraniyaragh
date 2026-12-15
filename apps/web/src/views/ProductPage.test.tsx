@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { CommerceEstimateInput, Money } from '@iranyaragh/contracts'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../components/feedback/Toast'
@@ -131,6 +132,33 @@ describe('ProductPage commerce', () => {
     await waitFor(() => expect(addLine).toHaveBeenCalledOnce())
     expect(addLine).toHaveBeenCalledWith('customer', 'variant-p-101', 100, expect.stringMatching(/^cart-/))
   })
+  it('re-quotes a typed tier quantity in the unchanged purchase dock', async () => {
+    const money = (amount: string): Money => ({ amount, currency: 'IRR' })
+    const point = { quantity: 230, unitPrice: money('92000'), lineTotal: money('21160000'),
+      tierSaving: money('1840000'), tradeSaving: money('0'), trade: false }
+    const getCommerceEstimate = vi.fn(async (input: CommerceEstimateInput) => {
+      const row = 'lines' in input.basket ? input.basket.lines[0] : undefined
+      if (!row) throw new Error('Expected selected product line')
+      return { lines: [{ ...row, publicUnitPrice: money('100000'),
+        current: row.quantity === point.quantity ? point : null, tiers: [point] }],
+        shipping: null, promotion: { couponCode: null, couponError: null, applied: [], itemDiscount: money('0'), payable: money('0') } }
+    })
+    renderPage(signedInStore(), commerceStub({ getCommerceEstimate }))
+    expect(await screen.findByRole('heading', { name: 'تخفیف پلکانی' })).toBeVisible()
+    const dock = within(screen.getByRole('region', { name: 'قیمت و خرید محصول' }))
+    const input = dock.getByRole('textbox', { name: 'تعداد محصول' })
+    input.focus()
+    fireEvent.change(input, { target: { value: '۲۳۰' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(await dock.findByText('جمع ۲۳۰ عدد: ۲٬۱۱۶٬۰۰۰ تومان')).toBeVisible()
+    expect(getCommerceEstimate).toHaveBeenLastCalledWith({ basket: { lines: [{ variantId: 'variant-p-101', quantity: 230 }] } }, 'customer')
+    expect(dock.getByText('۹٬۲۰۰ تومان')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'منوی سایت' }))
+    expect(screen.getByRole('navigation', { name: 'ناوبری پایین' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'قیمت و خرید' }))
+    expect(dock.getByText('۹٬۲۰۰ تومان')).toBeVisible()
+  })
+
   it('does not carry a typed quantity over to another variant', async () => {
     const base = fixtureAllProducts.find((item) => item.slug === 'ronix-2210-hammer-drill')!
     const first = base.variants[0]

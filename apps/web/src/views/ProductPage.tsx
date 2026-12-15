@@ -18,6 +18,8 @@ import { formatToman, toPersianDigits } from '../lib/format'
 import { CompareProductButton } from '../components/product/CompareProducts'
 import { ROUTES } from '../lib/routes'
 import { MediaGallery } from '../components/product/MediaGallery'
+import { ProductQuantityPrice } from '../components/product/ProductQuantityPrice'
+import { ProductProjectActions } from '../components/product/ProductProjectActions'
 import { ProductPurchaseDock } from '../components/product/ProductPurchaseDock'
 import { RichText } from '../components/product/RichText'
 import { serializeJsonLd } from '../lib/json-ld'
@@ -106,10 +108,11 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
     selectedVariant != null &&
     (selectedVariant.stockStatus === 'IN_STOCK' ||
       selectedVariant.stockStatus === 'LOW_STOCK')
+  const selectedQuantity = inCart ? qty : chosenQuantity
   const estimate = useCommerceEstimate(!loading && available && selectedVariant ? {
-    lines: [{ variantId: selectedVariant.id, quantity: inCart ? qty : chosenQuantity }],
+    lines: [{ variantId: selectedVariant.id, quantity: selectedQuantity }],
   } : null)
-  const commerceLine = estimate.value?.lines[0]
+  const commerceLine = estimate.value?.lines.find(line => line.variantId === selectedVariant?.id && line.quantity === selectedQuantity)
 
   if (loading)
     return (
@@ -213,15 +216,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
         </span>
       </nav>
 
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <h1 className="text-lg font-black leading-8 text-slate-900 sm:text-xl lg:text-2xl">{product.name}</h1>
-        <div className="flex items-start gap-2">
-          <CompareProductButton slug={product.slug} name={product.name} image={product.image} />
-          <button type="button" aria-label={wishlisted ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'} aria-pressed={wishlisted} onClick={() => { void setWishlisted(product.slug, !wishlisted).catch(() => show('ذخیرهٔ علاقه‌مندی انجام نشد؛ دوباره تلاش کنید یا فضای فهرست را بررسی کنید.')) }} className="flex size-11 shrink-0 items-center justify-center rounded-full border border-orange-200 text-orange-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700"><Heart size={21} fill={wishlisted ? 'currentColor' : 'none'} aria-hidden="true" /></button>
-        </div>
-      </div>
-
-      <div className="grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-8">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)_minmax(0,0.88fr)] lg:gap-8">
         <MediaGallery
           media={product.media}
           productName={product.name}
@@ -229,7 +224,17 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
           fallbackImage={product.image}
         />
 
-        <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+        <div className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-3 lg:self-start lg:p-5">
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+            <h1 className="text-lg font-black leading-8 text-slate-900 sm:text-xl lg:text-2xl">{product.name}</h1>
+            <div className="flex items-start gap-2">
+              <ProductProjectActions key={selectedVariant?.id ?? product.id}
+                productName={product.name} productSlug={product.slug} productImage={product.image}
+                variantId={selectedVariant?.id} quantity={selectedQuantity} hasGuide={Boolean(product.description)} />
+              <CompareProductButton slug={product.slug} name={product.name} image={product.image} />
+              <button type="button" aria-label={wishlisted ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'} aria-pressed={wishlisted} onClick={() => { void setWishlisted(product.slug, !wishlisted).catch(() => show('ذخیرهٔ علاقه‌مندی انجام نشد؛ دوباره تلاش کنید یا فضای فهرست را بررسی کنید.')) }} className="flex size-11 shrink-0 items-center justify-center rounded-full border border-orange-200 text-orange-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700"><Heart size={21} fill={wishlisted ? 'currentColor' : 'none'} aria-hidden="true" /></button>
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             {product.brand && (
               <span className="text-sm font-black text-slate-500">
@@ -282,34 +287,31 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
             </fieldset>
           )}
 
+          <div id="product-quantity-tiers" className="scroll-mt-24"><QuantityPricing line={commerceLine} disabled={cartBusy} choose={quantity => {
+            if (!selectedVariant) return
+            if (inCart) void setQuantity(selectedVariant.id, quantity).catch(error => show(commerceErrorMessage(error)))
+            else setChosen({ variantId: selectedVariant.id, quantity })
+          }} /></div>
+
+          <nav aria-label="راهنمای محصول" className="flex flex-wrap gap-3 text-xs font-bold text-blue-900">
+            {selectedVariant && selectedVariant.attributes.length > 0 && <a className="underline" href="#product-variant-specs">مشخصات فنی</a>}
+            {product.description && <a className="underline" href="#product-description-heading">راهنمای انتخاب و نصب</a>}
+            <a className="underline" href="#reviews">دیدگاه‌ها</a>
+          </nav>
+        </div>
+
+        <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
           <ProductPurchaseDock key={product.id}>
-            <div
-              className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
-              aria-live="polite"
-            >
-              <span className="text-xs text-slate-600">
-                {commerceLine?.current
-                  ? commerceLine.current.trade ? 'مبلغ خرید همکاری' : 'مبلغ خرید تعدادی'
-                  : !selectedVariant && product.isStartingPrice ? 'قیمت از' : 'قیمت هر عدد'}
-              </span>
-              <span className="font-black text-[22px] text-slate-900">
-                {commerceLine?.current
-                  ? formatToman(commerceLine.current.lineTotal.amount)
-                  : selectedVariant || product.priceAvailable !== false
-                    ? formatToman(selectedVariant?.price.amount ?? product.price.amount)
-                    : 'قیمت در دسترس نیست'}
-              </span>
-              {!commerceLine?.current && previousPrice && discountPercent !== null && (
-                <>
-                  <span className="text-sm text-slate-400 line-through">
-                    {formatToman(previousPrice.amount)}
-                  </span>
-                  <span className="px-2 py-1 rounded-full bg-red-700 text-white text-xs font-black">
-                    ٪{toPersianDigits(discountPercent)} تخفیف
-                  </span>
-                </>
-              )}
-            </div>
+            <ProductQuantityPrice line={commerceLine} quantity={selectedQuantity}
+              fallback={selectedVariant?.price ?? (product.priceAvailable === false ? null : product.price)}
+              startingAt={!selectedVariant && Boolean(product.isStartingPrice)}
+              pending={estimate.pending} failed={estimate.failed} retry={estimate.retry} />
+            {!commerceLine?.current && previousPrice && discountPercent !== null && (
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <span className="text-sm text-slate-500 line-through">{formatToman(previousPrice.amount)}</span>
+                <span className="rounded-full bg-red-700 px-2 py-1 text-xs font-black text-white">٪{toPersianDigits(discountPercent)} تخفیف</span>
+              </div>
+            )}
 
             <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
               {selectedVariant && (inCart || available) && (
@@ -347,7 +349,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
                   data-help="add-to-cart"
                   onClick={() => void handleAdd()}
                   disabled={!available || cartBusy}
-                  className="min-w-0 flex-1 basis-0 h-12 rounded-full bg-[#FF4D00] px-2 text-sm leading-tight text-white font-black min-[360px]:whitespace-nowrap sm:basis-auto sm:text-base hover:bg-[#E54400] disabled:bg-slate-300 disabled:cursor-not-allowed transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2"
+                  className="min-w-0 flex-1 basis-0 h-12 rounded-xl bg-blue-900 px-2 text-sm leading-tight text-white font-black min-[360px]:whitespace-nowrap sm:basis-auto sm:text-base hover:bg-blue-950 disabled:bg-slate-300 disabled:cursor-not-allowed transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2"
                 >
                   <span className="inline-flex items-center gap-2">
                     <ShoppingBag size={18} aria-hidden="true" className="hidden min-[400px]:inline" />
@@ -376,11 +378,6 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
           </ProductPurchaseDock>
           {selectedVariant && <ProductAlertControls key={selectedVariant.id} variantId={selectedVariant.id} outOfStock={selectedVariant.stockStatus === 'OUT_OF_STOCK'} />}
 
-          <QuantityPricing line={commerceLine} disabled={cartBusy} choose={quantity => {
-            if (!selectedVariant) return
-            if (inCart) void setQuantity(selectedVariant.id, quantity).catch(error => show(commerceErrorMessage(error)))
-            else setChosen({ variantId: selectedVariant.id, quantity })
-          }} />
           <DeliveryEstimate estimate={estimate} />
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-slate-50 p-3 text-xs leading-6 text-slate-600">
             <span className="flex items-center gap-1.5">
@@ -392,7 +389,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
 
       <div className="mt-8 space-y-8 lg:mt-12">
         {selectedVariant && selectedVariant.attributes.length > 0 && (
-          <section aria-label="ویژگی‌های تنوع انتخاب‌شده">
+          <section id="product-variant-specs" aria-label="ویژگی‌های تنوع انتخاب‌شده" className="scroll-mt-24">
             <h2 className="text-sm font-black text-slate-900">مشخصات تنوع</h2>
             <dl
               data-testid="product-attributes"
@@ -420,7 +417,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
           >
             <h2
               id="product-description-heading"
-              className="mb-4 text-lg font-black text-slate-900"
+              className="mb-4 scroll-mt-24 text-lg font-black text-slate-900"
             >
               توضیحات و راهنمای محصول
               <span className="ms-2"><HelpHint target="add-to-cart" label="خرید این کالا" /></span>

@@ -24,6 +24,29 @@ describe('customer project lists', () => {
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { customerId: 'customer' } }));
   });
 
+  it('creates a named list for the authenticated customer without touching the cart', async () => {
+    const updatedAt = new Date('2026-12-12T00:00:00Z');
+    const create = vi.fn().mockResolvedValue({
+      id: 'list', title: 'یراق آشپزخانه', version: 1, updatedAt,
+      items: [{ quantity: 12, variant: { id: 'chosen-variant', sku: 'A', title: '۱۶ میل',
+        isActive: true, status: 'ACTIVE', product: { slug: 'hinge', name: 'لولا', status: 'ACTIVE' } } }],
+    });
+    const tx = {
+      customer: { findFirst: vi.fn().mockResolvedValue({ id: 'customer-a' }) },
+      productVariant: { count: vi.fn().mockResolvedValue(1) },
+      customerProjectList: { count: vi.fn().mockResolvedValue(0), create },
+    };
+    const run = vi.fn(async (command: { execute: (transaction: typeof tx) => Promise<{ response: unknown }> }) => (await command.execute(tx)).response);
+    const service = new CustomerProjectsService(tx as never, { run } as never);
+    const item = { variantId: 'chosen-variant', quantity: 12 };
+    await expect(service.create('principal-a', 'idempotency-key', { title: '  یراق آشپزخانه  ', items: [item] })).resolves.toMatchObject({ title: 'یراق آشپزخانه', items: [item] });
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ actorId: 'principal-a', scope: 'customer.projects.create-named', key: 'idempotency-key' }));
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: { customerId: 'customer-a', title: 'یراق آشپزخانه', items: { createMany: { data: [item] } } } }));
+    tx.productVariant.count.mockResolvedValue(0);
+    await expect(service.create('principal-a', 'different-key', { title: 'نامعتبر', items: [item] })).rejects.toMatchObject({ status: 404 });
+    expect(create).toHaveBeenCalledOnce();
+  });
+
   it('rejects inaccessible accounts and prevents malformed names from reaching an idempotent write', async () => {
     const run = vi.fn();
     const service = new CustomerProjectsService({ customer: { findFirst: vi.fn().mockResolvedValue(null) } } as never, { run } as never);

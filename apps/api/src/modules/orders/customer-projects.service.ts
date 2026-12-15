@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import type { CustomerProject, DuplicateCustomerProject, SaveCustomerProject, UpdateCustomerProject } from '@iranyaragh/contracts';
+import type { CreateCustomerProject, CustomerProject, DuplicateCustomerProject, SaveCustomerProject, UpdateCustomerProject } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
 import { publicProductWhere } from '../catalog/public-catalog-policy';
@@ -76,6 +76,19 @@ export class CustomerProjectsService {
     });
   }
 
+  async create(userId: string, key: string, input: CreateCustomerProject): Promise<CustomerProject> {
+    const title = titleOf(input.title);
+    const ids = this.validateItems(input.items);
+    return this.idempotency.run({
+      actorId: userId, scope: 'customer.projects.create-named', key, payload: { title, items: input.items },
+      execute: async tx => {
+        const customer = await this.customer(userId, tx);
+        await this.requirePublicItems(tx, ids);
+        return { response: await this.createProject(tx, customer.id, title, input.items) };
+      },
+    });
+  }
+
   async duplicate(userId: string, id: string, key: string, input: DuplicateCustomerProject): Promise<CustomerProject> {
     const title = titleOf(input.title);
     return this.idempotency.run({
@@ -93,9 +106,7 @@ export class CustomerProjectsService {
 
   async update(userId: string, id: string, key: string, input: UpdateCustomerProject): Promise<CustomerProject> {
     const title = titleOf(input.title);
-    const ids = input.items.map(item => item.variantId);
-    if (ids.length > MAX_CART_LINES || new Set(ids).size !== ids.length) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Project items must be distinct.' });
-    for (const item of input.items) validateCartQuantity(item.quantity);
+    const ids = this.validateItems(input.items);
     return this.idempotency.run({
       actorId: userId, scope: 'customer.projects.update', key, payload: { id, ...input, title },
       execute: async tx => {
@@ -105,9 +116,7 @@ export class CustomerProjectsService {
         if (row.version !== input.expectedVersion) throw stale();
         const existing = new Set(row.items.map(item => item.variant.id));
         const newIds = ids.filter(variantId => !existing.has(variantId));
-        if (newIds.length && await tx.productVariant.count({
-          where: { id: { in: newIds }, isActive: true, status: 'ACTIVE', product: { ...publicProductWhere, status: 'ACTIVE' } },
-        }) !== newIds.length) throw new NotFoundException({ code: 'SKU_NOT_FOUND', message: 'A product is unavailable.' });
+        await this.requirePublicItems(tx, newIds);
         const updated = await tx.customerProjectList.updateMany({
           where: { id, customerId: customer.id, version: row.version },
           data: { title, version: { increment: 1 } },
@@ -133,6 +142,19 @@ export class CustomerProjectsService {
         return { response: { id } };
       },
     });
+  }
+
+  private validateItems(items: CreateCustomerProject['items']) {
+    const ids = items.map(item => item.variantId);
+    if (ids.length > MAX_CART_LINES || new Set(ids).size !== ids.length) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Project items must be distinct.' });
+    for (const item of items) validateCartQuantity(item.quantity);
+    return ids;
+  }
+
+  private async requirePublicItems(tx: Prisma.TransactionClient, ids: string[]) {
+    if (ids.length && await tx.productVariant.count({
+      where: { id: { in: ids }, isActive: true, status: 'ACTIVE', product: { ...publicProductWhere, status: 'ACTIVE' } },
+    }) !== ids.length) throw new NotFoundException({ code: 'SKU_NOT_FOUND', message: 'A product is unavailable.' });
   }
 
   private async createProject(tx: Prisma.TransactionClient, customerId: string, title: string, items: { variantId: string; quantity: number }[]) {

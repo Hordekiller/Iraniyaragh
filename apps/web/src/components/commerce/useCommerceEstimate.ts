@@ -66,6 +66,7 @@ export function useCommerceEstimate(basket: CommerceEstimateInput['basket'] | nu
     retryGeography: () => setGeographyRetry(count => count + 1),
     selectDestination: (selected?: DeliveryDestination) => { rememberDeliveryDestination(selected); setDestination(selected) },
     failed: Boolean(encoded) && errorKey === key,
+    pending: Boolean(encoded && !value && errorKey !== key),
     retry: () => setRetry(count => count + 1),
   }
 }

@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   MAX_CART_LINE_QUANTITY, type CartResponse, type CustomerProject, type CustomerProjectResponse,
-  type CustomerProjectsResponse, type DuplicateCustomerProject, type SaveCustomerProject, type UpdateCustomerProject,
+  type CreateCustomerProject, type CustomerProjectsResponse, type DuplicateCustomerProject, type SaveCustomerProject, type UpdateCustomerProject,
 } from '@iranyaragh/contracts'
+import { useCommerceEstimate } from '../components/commerce/useCommerceEstimate'
 import { AccountNavigation, SessionRestoring } from '../components/account/AccountNavigation'
 import { AuthApiError } from '../lib/auth/errors'
-import { toPersianDigits } from '../lib/format'
+import { formatToman, toPersianDigits } from '../lib/format'
 import { ROUTES } from '../lib/routes'
+import { variantUrl } from '../services/catalog/variants'
 import { commerceErrorMessage } from '../services/commerce/errors'
 import { initializeCustomerAccount } from '../services/customer-account'
 import { useAuth, type AuthenticatedJsonRequest } from '../state/auth-context'
@@ -17,6 +19,7 @@ const endpoint = '/api/v1/customers/me/projects'
 const button = 'inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 disabled:opacity-50'
 type Action =
   | { kind: 'save'; input: SaveCustomerProject }
+  | { kind: 'create'; input: CreateCustomerProject }
   | { kind: 'duplicate'; id: string; input: DuplicateCustomerProject }
   | { kind: 'edit'; id: string; input: UpdateCustomerProject }
   | { kind: 'remove' | 'cart'; id: string; input: { expectedVersion: number } }
@@ -37,12 +40,20 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
   const cart = useCart()
   const [projects, setProjects] = useState<CustomerProject[] | null>(null)
   const [name, setName] = useState('')
+  const [newTitle, setNewTitle] = useState('')
+  const [creating, setCreating] = useState(false)
   const [reload, setReload] = useState(0)
   const [pending, setPending] = useState<{ action: Action; key: string } | null>(null)
   const running = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmedCart, setConfirmedCart] = useState(false)
+  const [reviewId, setReviewId] = useState<string | null>(null)
+  const review = projects?.find(project => project.id === reviewId)
+  const quote = useCommerceEstimate(review && canAddToCart(cart.state, review) ? {
+    lines: review.items.map(({ variantId, quantity }) => ({ variantId, quantity })),
+  } : null, review ? `project-${review.id}-${review.version}` : undefined)
+
   const [editing, setEditing] = useState<CustomerProject | null>(null)
   const [duplicate, setDuplicate] = useState<{ id: string; title: string } | null>(null)
   const [removing, setRemoving] = useState<CustomerProject | null>(null)
@@ -72,6 +83,7 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
     setEditing(null)
     setRemoving(null)
     setDuplicate(null)
+    setReviewId(null)
     setProjects(null)
     setReload(value => value + 1)
   }
@@ -88,9 +100,9 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
     const data = command.action
     const headers = { 'Idempotency-Key': command.key }
     try {
-      if (data.kind === 'save' || data.kind === 'edit' || data.kind === 'duplicate') {
+      if (data.kind === 'save' || data.kind === 'create' || data.kind === 'edit' || data.kind === 'duplicate') {
         const response = await scoped<CustomerProjectResponse['data']>(
-          data.kind === 'save' ? endpoint : `${endpoint}/${encodeURIComponent(data.id)}${data.kind === 'duplicate' ? '/duplicate' : ''}`,
+          data.kind === 'save' ? endpoint : data.kind === 'create' ? `${endpoint}/named` : `${endpoint}/${encodeURIComponent(data.id)}${data.kind === 'duplicate' ? '/duplicate' : ''}`,
           { method: data.kind === 'edit' ? 'PUT' : 'POST', json: data.input, headers },
         )
         const project = response.data.project
@@ -99,6 +111,7 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
         setEditing(null)
         setDuplicate(null)
         if (data.kind === 'save') setName('')
+        if (data.kind === 'create') { setNewTitle(''); setCreating(false) }
       } else if (data.kind === 'remove') {
         const response = await scoped<{ id: string }>(`${endpoint}/${encodeURIComponent(data.id)}`, { method: 'DELETE', json: data.input, headers })
         if (response.data.id !== data.id) throw new Error('Unconfirmed project removal')
@@ -109,6 +122,7 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
         if (!response.data.cart.id) throw new Error('Unconfirmed cart update')
         await cart.reload()
         setConfirmedCart(true)
+        setReviewId(null)
       }
       setPending(null)
     } catch (cause) {
@@ -138,6 +152,24 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
     {pending && <button type="button" className={button} disabled={busy} onClick={() => void run(pending.action)}>ارسال دوبارهٔ همان درخواست</button>}
     {confirmedCart && <p role="status" className="text-sm text-emerald-800">اقلام پروژه به سبد اضافه شدند. <Link to={ROUTES.cart} className="font-bold underline">مشاهده سبد خرید</Link></p>}
+    <section className="rounded-2xl border border-blue-100 bg-blue-50 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-black text-slate-950">لیست‌های خرید من</h2>
+          <p className="mt-1 text-sm text-slate-700">مدل و تعداد قطعات هر پروژه را ذخیره کنید و برای خرید بعدی دوباره به سبد بفرستید.</p>
+        </div>
+        <button type="button" className={`${button} bg-white`} disabled={frozen} onClick={() => setCreating(value => !value)}>لیست جدید</button>
+      </div>
+      {creating && <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={event => {
+        event.preventDefault()
+        if (!frozen && newTitle.trim()) void run({ kind: 'create', input: { title: newTitle.trim(), items: [] } })
+      }}>
+        <label className="text-sm font-bold">نام لیست جدید
+          <input value={newTitle} maxLength={100} required disabled={frozen} onChange={event => setNewTitle(event.target.value)} className="mt-1 block min-h-11 rounded-lg border border-slate-300 bg-white px-3" />
+        </label>
+        <button type="submit" className={`${button} bg-blue-900 text-white`} disabled={frozen || !newTitle.trim()}>ساخت لیست</button>
+      </form>}
+    </section>
     <section className="rounded-2xl border border-slate-200 bg-white p-5">
       <h2 className="font-black">ذخیرهٔ سبد به‌عنوان پروژه</h2>
       {canSave ? <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={event => {
@@ -179,19 +211,33 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
             <button type="button" className={button} onClick={() => setEditing(null)} disabled={frozen}>انصراف</button>
           </div>
         </form> : <>
-          <h2 className="font-black">{project.title}</h2>
-          <ul className="space-y-1 text-sm">
-            {project.items.map(item => <li key={item.variantId}>
-              {item.productSlug ? <Link to={ROUTES.product(item.productSlug)} className="underline">{item.title}</Link> : <span>{item.title} · غیرفعال</span>}
-              {' · '}{toPersianDigits(item.quantity)} عدد
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-black text-slate-950">{project.title}</h2>
+            <span className="text-xs text-slate-600">{toPersianDigits(project.items.length)} ردیف کالا</span>
+          </div>
+          {project.items.length === 0 && <p className="text-xs text-slate-700">از گزینه‌های صفحهٔ محصول، مدل و تعداد را به این لیست اضافه کنید.</p>}
+          <ul className="divide-y divide-slate-100 rounded-xl bg-slate-50 px-3 text-sm">
+            {project.items.map(item => <li key={item.variantId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              {item.productSlug ? <Link to={variantUrl(ROUTES.product(item.productSlug), item.variantId)} className="underline">{item.title}</Link> : <span>{item.title} · غیرفعال</span>}
+              <span>{toPersianDigits(item.quantity)} عدد</span>
             </li>)}
           </ul>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={button} disabled={frozen || !canAddToCart(cart.state, project)} onClick={() => void run({ kind: 'cart', id: project.id, input: { expectedVersion: project.version } })}>افزودن اقلام به سبد</button>
+            <button type="button" className={`${button} bg-blue-900 text-white`} disabled={frozen || !canAddToCart(cart.state, project)} aria-expanded={reviewId === project.id}
+              onClick={() => setReviewId(value => value === project.id ? null : project.id)}>بررسی برای خرید مجدد</button>
+            <span className="self-center text-xs text-slate-600">قیمت و موجودی در سبد بررسی می‌شود؛ لیست بعد از خرید باقی می‌ماند.</span>
             <button type="button" className={button} disabled={frozen} onClick={() => { setRemoving(null); setDuplicate(null); setEditing(project) }}>ویرایش لیست</button>
             <button type="button" className={button} disabled={frozen} onClick={() => { setRemoving(null); setDuplicate({ id: project.id, title: '' }) }}>تکثیر لیست</button>
             <button type="button" className={button} disabled={frozen} onClick={() => { setDuplicate(null); setRemoving(project) }}>حذف لیست</button>
           </div>
+          {reviewId === project.id && <section aria-label="بررسی خرید مجدد" className="space-y-2 rounded-xl border border-blue-100 bg-blue-50 p-3">
+            <p aria-live="polite" className="text-sm font-bold">
+              {quote.value ? <>برآورد اقلام لیست، بدون ارسال: {formatToman(quote.value.promotion.payable.amount)}</>
+                : quote.pending ? 'در حال دریافت برآورد قیمت…' : 'برآورد قیمت در دسترس نیست؛ قیمت قطعی در سبد بررسی می‌شود.'}
+            </p>
+            <p className="text-xs text-slate-700">افزودن اقلام، خرید را ثبت نمی‌کند. قیمت و موجودی نهایی را در سبد ببینید.</p>
+            <button type="button" className={`${button} bg-white`} disabled={frozen || !canAddToCart(cart.state, project)} onClick={() => void run({ kind: 'cart', id: project.id, input: { expectedVersion: project.version } })}>افزودن اقلام به سبد</button>
+          </section>}
           {duplicate?.id === project.id && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
             event.preventDefault()
             if (!frozen && duplicate.title.trim()) void run({ kind: 'duplicate', id: project.id, input: { title: duplicate.title.trim(), expectedVersion: project.version } })
