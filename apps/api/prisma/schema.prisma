@@ -237,6 +237,7 @@ enum StocktakeScopeType {
 }
 
 model User {
+  supportConversation SupportConversation?
   campaignConsent InboxCampaignConsent?
   commerceAlertPreference CommerceAlertPreference?
   commerceWatches CommerceWatch[]
@@ -3519,4 +3520,75 @@ model DeliveryGeographyRevision {
   sourceUrl String   @db.VarChar(500)
   provinces Json
   createdAt DateTime @default(now())
+}
+
+model SupportConversation {
+  id        String               @id
+  ownerId   String               @unique
+  owner     User                 @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt DateTime             @default(now())
+  messages  SupportChatMessage[]
+}
+
+model SupportChatMessage {
+  id             String                @id
+  conversationId String
+  conversation   SupportConversation   @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  clientKey      String?
+  content        String
+  sender         String
+  createdAt      DateTime              @default(now())
+  baleTextConsent String?
+  notices        SupportChatNotice[]
+
+  @@unique([conversationId, clientKey])
+  @@index([conversationId, createdAt, id])
+}
+
+model SupportChatNotice {
+  id              String             @id
+  sourceMessageId String
+  sourceMessage   SupportChatMessage @relation(fields: [sourceMessageId], references: [id], onDelete: Restrict)
+  state           String             @default("READY")
+  kind            String             @default("ROOT")
+  createdAt       DateTime           @default(now())
+  claimedAt       DateTime?
+  leaseId         String?
+  operatorSenderId String?
+  operatorChatId   String?
+  providerMessageId String?
+
+  @@index([state, createdAt])
+  @@unique([sourceMessageId, operatorSenderId, operatorChatId], map: "SupportChatNotice_sourceMessageId_operatorSenderId_operator_key")
+  @@unique([operatorSenderId, operatorChatId, providerMessageId], map: "SupportChatNotice_operatorSenderId_operatorChatId_providerM_key")
+}
+
+
+model SupportChatProviderEvent {
+  id         String   @id
+  senderId   String
+  chatId     String
+  eventId    String
+  createdAt  DateTime @default(now())
+
+  @@unique([senderId, chatId, eventId])
+}
+
+model SupportChatBaleCursor {
+  botId      String   @id
+  nextOffset BigInt
+  updatedAt  DateTime @default(now())
+}
+
+model SupportChatBaleDeferred {
+  botId        String
+  eventId      String
+  noticeId     String
+  attempts     Int      @default(1)
+  firstSeenAt  DateTime @default(now())
+  lastSeenAt   DateTime @default(now())
+  resolvedAt   DateTime?
+  quarantinedAt DateTime?
+
+  @@id([botId, eventId])
 }

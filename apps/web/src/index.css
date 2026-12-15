@@ -247,3 +247,119 @@ main:focus {
     scroll-padding-block-end: var(--product-dock-height, 0px);
   }
 }
+
+
+
+/* Preview only: use Decofix's right-side offset and reserve the row above it. */
+.support-preview-launcher {
+  inset-inline-end: auto; inset-inline-start: 1rem;
+  bottom: calc(var(--mobile-nav-height, calc(6rem + env(safe-area-inset-bottom))) + 4.85rem);
+}
+.support-preview-launcher.contact-launcher-product { bottom: calc(var(--product-dock-height, 14rem) + 4.85rem); }
+.support-preview-launcher .contact-launcher-button {
+  background: #eef4fa; color: #17263b; border-color: #246bb5; position: relative;
+}
+.support-preview-launcher .contact-launcher-button:hover { background: #dce9f8; }
+.support-preview-launcher .contact-launcher-button:focus-visible { outline: 3px solid #246bb5; outline-offset: 3px; }
+.support-preview-launcher .contact-popover { inset-inline-end: auto; inset-inline-start: 0; }
+@media (width >= 64rem) {
+  .support-preview-launcher, .support-preview-launcher.contact-launcher-product { inset-inline-start: 1.5rem; bottom: 5.75rem; }
+}
+@media (width < 64rem) {
+  .support-preview-launcher.contact-launcher-product .contact-popover { inset-inline-start: 1rem; }
+  body:has(input:focus, textarea:focus, select:focus) .support-preview-launcher:has(.contact-popover-open) { display: block; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .support-preview-launcher .contact-launcher-button::after {
+    content: ''; position: absolute; inset: -2px; border-radius: inherit; pointer-events: none;
+    border: 2px solid #246bb5; opacity: 0; animation: support-preview-ring 800ms ease-out 1;
+  }
+}
+@keyframes support-preview-ring {
+  from { opacity: .48; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.13); }
+}
+/* A support sign-in opens the existing OTP modal; it must own the interaction. */
+body:has([role="dialog"][aria-modal="true"]) .support-preview-launcher { visibility: hidden; pointer-events: none; }
+body:has([role="dialog"][aria-modal="true"]) .support-preview-launcher .contact-popover { visibility: hidden; pointer-events: none; }
+
+/* Branded customer support hub: full-height on phones, docked on desktop. */
+.support-hub {
+  --support-ink: #122541; --support-muted: #475b73; --support-line: #dce5ef; --support-blue: #1c57a2;
+  color: var(--support-ink); background: #f5f8fc; border: 1px solid var(--support-line);
+  position: absolute; inset-inline-start: 0; bottom: calc(100% + .75rem); width: min(390px, calc(100vw - 2rem));
+  height: min(640px, calc(100dvh - 11rem)); border-radius: 22px;
+  overflow: hidden; box-shadow: 0 18px 56px #132f5740; display: flex; flex-direction: column;
+  text-align: start; font-size: .875rem;
+}
+.support-hub-header { display: flex; align-items: center; gap: .75rem; background: white; padding: 1rem; border-bottom: 1px solid var(--support-line); }
+.support-hub-header img { object-fit: contain; background: #edf4fb; padding: 5px; border: 1px solid var(--support-line); border-radius: 12px; }
+.support-hub-header h2 { font-size: 1rem; font-weight: 850; }
+.support-hub-header p { color: var(--support-muted); margin-top: .15rem; font-size: .745rem; }
+.support-hub-close { margin-inline-start: auto; display: grid; width: 44px; height: 44px; flex: none; place-items: center; border-radius: 12px; background: #f0f4f9; }
+.support-hub-main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.support-hub-hero {
+  padding: 1.55rem 1.15rem 1.35rem; color: white; border-radius: 0 0 24px 24px;
+  background: radial-gradient(ellipse at 2% 2%, #3578bd70, transparent 62%), linear-gradient(140deg, #10243f, #174b85);
+}
+.support-hub-kicker { display: inline-flex; gap: .35rem; align-items: center; color: #e3f0ff; font-size: .75rem; }
+.support-hub-kicker span { background: #b6d6f7; border-radius: 50%; width: 7px; height: 7px; }
+.support-hub-hero h3 { font-size: clamp(1.35rem, 5vw, 1.72rem); font-weight: 900; margin-top: .35rem; }
+.support-hub-hero p { color: #e4effd; margin: .4rem 0 1rem; line-height: 1.75; }
+.support-hub-cta { min-height: 46px; display: inline-flex; gap: 1rem; align-items: center; background: white; color: #17437a; padding: 0 .85rem; border-radius: 12px; font-weight: 800; }
+.support-hub-home, .support-hub-guides { padding: .9rem 1rem; }
+.support-hub-home h3, .support-hub-guides h3 { font-weight: 820; margin: .3rem 0 .55rem; }
+.support-hub-card { width: 100%; background: white; border: 1px solid var(--support-line); border-radius: 14px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .6rem; padding: .65rem; min-height: 62px; text-align: start; margin-bottom: .55rem; }
+.support-hub-card:hover, .support-hub-close:hover { background: #eaf3ff; }
+.support-hub-card strong, .support-hub-card small { display: block; }
+.support-hub-card small, .support-hub-empty { color: var(--support-muted); font-size: .76rem; margin-top: .2rem; }
+.support-hub-icon { display: grid; place-items: center; border-radius: 11px; background: #e8f1fc; color: #1a5295; width: 38px; height: 38px; flex: none; }
+.support-hub-channels { margin-top: .85rem; }
+.support-hub-channels .contact-popover-link { border-bottom: 1px solid var(--support-line); }
+.support-hub-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; padding: .45rem .6rem max(.45rem, env(safe-area-inset-bottom)); background: white; border-top: 1px solid var(--support-line); }
+.support-hub-nav button { display: grid; gap: .18rem; place-items: center; min-height: 53px; padding: .3rem; border-radius: 10px; font-size: .75rem; font-weight: 720; color: var(--support-muted); }
+.support-hub-nav button[aria-current] { color: #164b8d; background: #e8f1fd; font-weight: 850; }
+.support-hub-search { display: flex; align-items: center; gap: .5rem; border: 1px solid #aebed0; background: white; border-radius: 13px; padding-inline: .75rem; margin-bottom: .85rem; }
+.support-hub-search input { width: 100%; min-width: 0; min-height: 45px; background: transparent; }
+.support-hub-help-link { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: #194f90; font-weight: 750; padding: .3rem .6rem; }
+.support-hub-team { display: flex; align-items: center; gap: .65rem; background: white; padding: .85rem 1rem; border-bottom: 1px solid var(--support-line); }
+.support-hub-team h3, .support-chat-signin h4 { font-weight: 820; }
+.support-hub-team p { color: var(--support-muted); font-size: .76rem; margin-top: .15rem; }
+.support-chat { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.support-hub-conversation:not([hidden]) { display: flex; min-height: 100%; flex-direction: column; }
+.support-chat-transcript { display: flex; min-height: 84px; max-height: 38dvh; overflow-y: auto; flex-direction: column; gap: .55rem; padding: .9rem 1rem; }
+.support-chat-bubble { width: fit-content; max-width: 87%; overflow-wrap: anywhere; white-space: pre-wrap; padding: .55rem .8rem; line-height: 1.7; }
+.support-chat-bubble strong { display: block; font-size: .69rem; }
+.support-chat-customer { align-self: flex-start; background: #1c57a2; color: white; border-radius: 15px 4px 15px 15px; }
+.support-chat-operator { align-self: flex-end; background: white; border: 1px solid var(--support-line); border-radius: 4px 15px 15px 15px; }
+.support-chat-signin, .support-chat-empty { text-align: center; display: grid; justify-items: center; gap: .45rem; color: var(--support-muted); margin: auto; padding: 1.2rem; }
+.support-chat-signin p { max-width: 26ch; }
+.support-chat-composer { margin-top: auto; background: white; border-top: 1px solid var(--support-line); padding: .7rem .85rem; }
+.support-chat-compose-row { display: flex; gap: .5rem; align-items: stretch; }
+.support-chat-compose-row textarea { flex: 1; min-width: 0; min-height: 48px; resize: vertical; padding: .5rem .65rem; background: #f5f8fc; border: 1px solid #aebed0; border-radius: 12px; font-size: 1rem; }
+.support-chat-send { display: grid; place-items: center; min-width: 46px; min-height: 46px; padding: .4rem .65rem; border-radius: 12px; background: #1c57a2; color: white; font-weight: 800; }
+.support-chat-send:disabled { background: #e6edf5; color: #586e85; cursor: not-allowed; }
+.support-chat-privacy, .support-chat-status { color: var(--support-muted); margin-top: .35rem; font-size: .72rem; }
+.support-chat-status:empty { margin: 0; }
+.support-hub :is(button, input, textarea, a):focus-visible { outline: 2px solid #245eaa; outline-offset: 3px; }
+body:has(input:focus, textarea:focus, select:focus) .support-preview-launcher:has(.support-hub) { display: block; }
+@media (width < 640px) {
+  .support-preview-launcher:has(.support-hub) { z-index: 120; }
+  .support-hub { position: fixed; inset: 0; border: 0; border-radius: 0; width: 100%; height: 100dvh; }
+  .support-hub-header { padding-block-start: max(1rem, env(safe-area-inset-top)); }
+  .support-preview-launcher:has(.support-hub) .contact-launcher-button { visibility: hidden; }
+  body:has(.support-hub) { overflow: hidden; }
+}
+@media (640px <= width < 64rem) {
+  .support-preview-launcher.contact-launcher-product .support-hub { position: fixed; top: .75rem; inset-inline-start: 1rem; bottom: auto; height: min(620px, calc(100dvh - 1.5rem)); }
+}
+body:has([role="dialog"][aria-modal="true"]) .support-preview-launcher .support-hub { visibility: hidden; pointer-events: none; }
+
+.support-preview-launcher .contact-launcher-button {
+  display: grid; width: 52px; min-height: 52px; padding: 3px; place-items: center;
+  border-radius: 15px; border-color: #376a9b; background: linear-gradient(145deg, #1d5ca2, #163352);
+  box-shadow: 0 8px 20px #17345145;
+}
+.support-preview-launcher .contact-launcher-button img { border-radius: 10px; object-fit: contain; }
+.support-preview-launcher .contact-launcher-button span { display: none; }
+.support-preview-launcher .contact-launcher-button:hover { background: linear-gradient(145deg, #2874bb, #214a71); }

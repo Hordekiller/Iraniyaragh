@@ -18,6 +18,25 @@ beforeEach(() => { setHelperEnabled(true); setHelperOpen(false); vi.mocked(jsonR
 afterEach(() => { setHelperEnabled(null); setHelperOpen(false); vi.clearAllMocks() })
 
 describe('ContactLauncher', () => {
+  it('uses a single preview launcher with art, help and existing channels; Escape returns focus', async () => {
+    render(<MemoryRouter><ContactLauncher supportPreview /></MemoryRouter>)
+    const triggers = screen.getAllByRole('button', { name: 'راه‌های ارتباط با فروشگاه' })
+    expect(triggers).toHaveLength(1)
+    expect(triggers[0].closest('.support-preview-launcher')).not.toBeNull()
+    expect(triggers[0].querySelector('img')).toHaveAttribute('src', '/support-chat.webp')
+    fireEvent.click(triggers[0])
+    fireEvent.click(screen.getByRole('button', { name: /^راهنما$/ }))
+    expect(screen.getByRole('link', { name: 'مرکز راهنمای مشتری' })).toHaveAttribute('href', '/help')
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'مرجوعي' } })
+    expect(screen.getByRole('link', { name: /مرجوعی و خدمات/ })).toHaveAttribute('href', '/help/returns-support')
+    expect(screen.queryByRole('link', { name: /پیگیری سفارش/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^خانه$/ }))
+    expect(await screen.findByRole('link', { name: 'تلفن' })).toHaveAttribute('href', 'tel:02112345678')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(triggers[0]).toHaveFocus()
+    expect(triggers[0]).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('shows the configured channels, uses safe link targets, and closes on Escape', async () => {
     mount()
     const trigger = await screen.findByRole('button', { name: 'راه‌های ارتباط با فروشگاه' })

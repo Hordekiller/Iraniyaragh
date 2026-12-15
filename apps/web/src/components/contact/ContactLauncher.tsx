@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Instagram, MessageCircle, Phone, Send, X } from 'lucide-react'
 import type { ContactChannel, StorefrontContactLink, StorefrontContactsPublic } from '@iranyaragh/contracts'
 import { jsonRequest } from '../../lib/auth/request'
 import { getHelperOpen, getServerHelperOpen, subscribeHelper } from '../../lib/help-tour-state'
 import { useHelperEnabled } from '../../lib/use-helper-enabled'
+import { SupportHub } from './SupportHub'
 
 const icons = { instagram: Instagram, whatsapp: MessageCircle, bale: Send, phone: Phone, other: MessageCircle } as const
 const colors: Record<ContactChannel, string> = {
@@ -18,12 +19,13 @@ function contactHref(link: StorefrontContactLink) {
   try { const url = new URL(link.value); return url.protocol === 'https:' ? url.href : null } catch { return null }
 }
 
-export function ContactLauncher() {
+export function ContactLauncher({ supportPreview = false, supportPanel }: { supportPreview?: boolean; supportPanel?: ReactNode } = {}) {
   const [links, setLinks] = useState<StorefrontContactLink[]>([])
-  const [open, setOpen] = useState(false)
+  const [openedAt, setOpenedAt] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const { pathname } = useLocation()
+  const open = openedAt === pathname
   const helperOpen = useSyncExternalStore(subscribeHelper, getHelperOpen, getServerHelperOpen)
   const helperEnabled = useHelperEnabled()
 
@@ -43,31 +45,52 @@ export function ContactLauncher() {
 
   useEffect(() => {
     if (!open) return
-    const onDown = (event: PointerEvent) => { if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false) }
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); button.current?.focus() } }
+    const onDown = (event: PointerEvent) => { if (event.target instanceof Node && !root.current?.contains(event.target)) setOpenedAt(null) }
+    const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      if (event.key === 'Escape') {
+        setOpenedAt(null)
+        button.current?.focus()
+        requestAnimationFrame(() => { if (button.current?.getAttribute('aria-expanded') === 'false') button.current.focus() })
+        return
+      }
+      if (!supportPreview || event.key !== 'Tab' || !window.matchMedia('(max-width: 639px)').matches) return
+      const panel = root.current?.querySelector('.support-hub')
+      if (!panel) return
+      const focusable = Array.from(panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled])')).filter(el => el.getClientRects().length > 0)
+      const first = focusable[0]; const last = focusable.at(-1)
+      if (!first || !last) return
+      const target = document.activeElement
+      if (!panel.contains(target) || (event.shiftKey ? target === first : target === last)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus()
+      }
+    }
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
-  }, [open])
+  }, [open, supportPreview])
 
   const published = links.filter(link => contactHref(link) !== null)
-  if (!published.length || (helperEnabled && helperOpen)) return null
+  if ((!published.length && !supportPreview) || (helperEnabled && helperOpen)) return null
 
-  return <div ref={root} className={`contact-launcher ${/^\/products?\//u.test(pathname) ? 'contact-launcher-product' : ''}`}>
-    <nav id="contact-launcher-menu" aria-label="راه‌های ارتباط با فروشگاه" aria-hidden={!open} className={`contact-popover ${open ? 'contact-popover-open' : ''}`}>
-      <div className="contact-popover-heading"><span>ارتباط با ایرانی یراق</span><button type="button" aria-label="بستن راه‌های ارتباط" tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); button.current?.focus() }}><X size={18} aria-hidden="true" /></button></div>
-      <div className="contact-popover-list">
-        {published.map(link => {
-          const Icon = icons[link.channel]
-          const href = contactHref(link)!
-          return <a key={link.id} href={href} target={link.channel === 'phone' ? undefined : '_blank'} rel={link.channel === 'phone' ? undefined : 'noopener noreferrer'} tabIndex={open ? 0 : -1} className={`contact-popover-link ${colors[link.channel]}`}>
-            <span className="contact-popover-icon"><Icon size={19} aria-hidden="true" /></span><span>{link.label}</span>
-          </a>
-        })}
-      </div>
-    </nav>
-    <button ref={button} type="button" className="contact-launcher-button" aria-label="راه‌های ارتباط با فروشگاه" aria-controls="contact-launcher-menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      <MessageCircle size={21} aria-hidden="true" /><span>ارتباط با ما</span>
+  const close = () => { setOpenedAt(null); requestAnimationFrame(() => button.current?.focus()) }
+  const channels = published.map(link => {
+    const Icon = icons[link.channel]
+    const href = contactHref(link)!
+    return <a key={link.id} href={href} target={link.channel === 'phone' ? undefined : '_blank'} rel={link.channel === 'phone' ? undefined : 'noopener noreferrer'} tabIndex={open ? 0 : -1} className={`contact-popover-link ${colors[link.channel]}`}>
+      <span className="contact-popover-icon"><Icon size={19} aria-hidden="true" /></span><span>{link.label}</span>
+    </a>
+  })
+
+  return <div ref={root} className={`contact-launcher ${supportPreview ? 'support-preview-launcher' : ''} ${/^\/products?\//u.test(pathname) ? 'contact-launcher-product' : ''}`}>
+    {supportPreview ? (open && <SupportHub close={close} panel={supportPanel} channels={channels.length ? <div className="support-hub-channels"><h3>راه‌های دیگر ارتباط</h3>{channels}</div> : null} />) :
+      <nav id="contact-launcher-menu" aria-label="راه‌های ارتباط با فروشگاه" aria-hidden={!open} className={`contact-popover ${open ? 'contact-popover-open' : ''}`}>
+        <div className="contact-popover-heading"><span>ارتباط با ایرانی یراق</span><button type="button" aria-label="بستن راه‌های ارتباط" tabIndex={open ? 0 : -1} onClick={close}><X size={18} aria-hidden="true" /></button></div>
+        <div className="contact-popover-list">{channels}</div>
+      </nav>}
+    <button ref={button} type="button" className="contact-launcher-button" aria-label="راه‌های ارتباط با فروشگاه" aria-controls="contact-launcher-menu" aria-expanded={open} onClick={() => setOpenedAt(open ? null : pathname)}>
+      {supportPreview ? <img src="/support-chat.webp" width={38} height={38} alt="" /> : <MessageCircle size={21} aria-hidden="true" />}<span>{supportPreview ? 'پشتیبانی' : 'ارتباط با ما'}</span>
     </button>
   </div>
 }

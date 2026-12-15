@@ -1,0 +1,130 @@
+import { randomUUID } from 'node:crypto';
+import { genericSupportNotice } from './support-chat-bale-text';
+import type { PrismaService } from '../../database/prisma.service';
+
+export type BaleOperator = Readonly<{ senderId: string; chatId: string }>;
+
+/** Actual provider communication is intentionally not registered or configured. */
+interface BaleTransport {
+  sendNotification(notice: Readonly<{ chatId: string; text: string }>): Promise<unknown>;
+}
+
+export type AuthenticatedBaleReply = Readonly<{
+  eventId: string;
+  senderId: string;
+  chatId: string;
+  chatType: string;
+  replyToProviderMessageId: string;
+  text: string;
+}>;
+
+const validId = (id: unknown): id is string => typeof id === 'string' && /^[1-9][0-9]{0,19}$/.test(id);
+const enabled = () => process.env.SUPPORT_CHAT_ENABLED === 'true' && process.env.SUPPORT_CHAT_BALE_OUTBOX_ENABLED === 'true';
+
+/**
+ * Atomically expand one website notice for the two confirmed recipients.
+ * The API writes only ROOT notices and never needs provider identifiers.
+ */
+export async function expandOneBaleNotice(prisma: PrismaService, operators: readonly [BaleOperator, BaleOperator]) {
+  const [a, b] = operators;
+  if (!enabled()) return 'disabled';
+  if (!validId(a?.senderId) || !validId(a?.chatId) || !validId(b?.senderId) || !validId(b?.chatId) ||
+      a.senderId === b.senderId || a.chatId === b.chatId) throw new Error('Exactly two distinct private operators are required.');
+  return prisma.$transaction(async tx => {
+    const [root] = await tx.$queryRaw<{ id: string; sourceMessageId: string }[]>`
+      SELECT "id", "sourceMessageId" FROM "SupportChatNotice"
+      WHERE "kind" = 'ROOT' AND "state" = 'READY'
+      ORDER BY "createdAt", "id" LIMIT 1 FOR UPDATE SKIP LOCKED`;
+    if (!root) return 'empty';
+    for (const recipient of operators) {
+      await tx.$executeRaw`
+        INSERT INTO "SupportChatNotice" ("id", "sourceMessageId", "kind", "operatorSenderId", "operatorChatId")
+        VALUES (${randomUUID()}, ${root.sourceMessageId}, 'RECIPIENT', ${recipient.senderId}, ${recipient.chatId})`;
+    }
+    await tx.$executeRaw`UPDATE "SupportChatNotice" SET "state" = 'EXPANDED' WHERE "id" = ${root.id}`;
+    return 'expanded';
+  });
+}
+
+export class SupportChatBaleAdapter {
+  constructor(
+    private readonly prisma: PrismaService,
+    readonly operator: BaleOperator,
+    private readonly transport: BaleTransport,
+  ) {
+    if (!validId(operator.senderId) || !validId(operator.chatId)) throw new Error('A confirmed private operator must be configured.');
+  }
+
+  async deliverOne() {
+    if (!enabled()) return 'disabled';
+    const leaseId = randomUUID();
+    const [claimed] = await this.prisma.$transaction(async tx => {
+      // A stale claim might have sent already. Never place it back in READY.
+      await tx.$executeRaw`UPDATE "SupportChatNotice" SET "state" = 'UNCERTAIN', "leaseId" = NULL
+        WHERE "kind" = 'RECIPIENT' AND "state" = 'IN_FLIGHT' AND "claimedAt" < CURRENT_TIMESTAMP - INTERVAL '5 minutes'`;
+      return tx.$queryRaw<{ id: string; reference: string | null }[]>`
+        UPDATE "SupportChatNotice" SET "state" = 'IN_FLIGHT', "claimedAt" = CURRENT_TIMESTAMP,
+          "leaseId" = ${leaseId}
+        WHERE "id" = (SELECT "id" FROM "SupportChatNotice" WHERE "kind" = 'RECIPIENT' AND "state" = 'READY'
+          AND "operatorSenderId" = ${this.operator.senderId} AND "operatorChatId" = ${this.operator.chatId}
+          ORDER BY "createdAt", "id" LIMIT 1 FOR UPDATE SKIP LOCKED)
+        RETURNING "id",
+          (SELECT m."conversationId" FROM "SupportChatMessage" AS m WHERE m."id" = "SupportChatNotice"."sourceMessageId") AS reference`;
+    });
+    if (!claimed) return 'empty';
+
+    let providerMessageId: unknown;
+    try {
+      providerMessageId = await this.transport.sendNotification({
+        chatId: this.operator.chatId,
+        text: genericSupportNotice(claimed.reference ?? null),
+      });
+    } catch { /* Provider might have accepted it; the outcome is uncertain. */ }
+
+    if (!validId(providerMessageId)) {
+      await this.prisma.$executeRaw`UPDATE "SupportChatNotice" SET "state" = 'UNCERTAIN', "leaseId" = NULL
+        WHERE "id" = ${claimed.id} AND "state" = 'IN_FLIGHT' AND "leaseId" = ${leaseId}`;
+      return 'uncertain';
+    }
+
+    // Recording the exact provider ID and marking delivery is a single write.
+    // If the write faults, the row can only age into UNCERTAIN, never resend.
+    const updated = await this.prisma.$executeRaw`
+      UPDATE "SupportChatNotice" SET "state" = 'DELIVERED', "providerMessageId" = ${providerMessageId}, "leaseId" = NULL
+      WHERE "id" = ${claimed.id} AND "state" = 'IN_FLIGHT' AND "leaseId" = ${leaseId}`;
+    return updated === 1 ? 'delivered' : 'uncertain';
+  }
+
+  /** Internal only: a future verified provider adapter must authenticate this update first. */
+  async acceptAuthenticatedReply(input: AuthenticatedBaleReply) {
+    if (!enabled()) return 'disabled';
+    if (input.chatType !== 'private' || input.chatId !== this.operator.chatId || input.senderId !== this.operator.senderId ||
+      !(input.eventId === '0' || validId(input.eventId)) || !validId(input.replyToProviderMessageId) || typeof input.text !== 'string' ||
+      !input.text.trim() || input.text.length > 2000 || input.text.includes('\0')) return 'ignored';
+    const content = input.text.trim();
+
+    return this.prisma.$transaction(async tx => {
+      const [mapping] = await tx.$queryRaw<{ conversationId: string }[]>`
+        SELECT m."conversationId" FROM "SupportChatNotice" AS n
+        JOIN "SupportChatMessage" AS m ON m."id" = n."sourceMessageId"
+        WHERE n."state" = 'DELIVERED' AND n."operatorSenderId" = ${this.operator.senderId}
+          AND n."operatorChatId" = ${this.operator.chatId} AND n."providerMessageId" = ${input.replyToProviderMessageId}`;
+      if (!mapping) return 'unmapped';
+      const consumed = await tx.$executeRaw`
+        INSERT INTO "SupportChatProviderEvent" ("id", "senderId", "chatId", "eventId")
+        VALUES (${randomUUID()}, ${input.senderId}, ${input.chatId}, ${input.eventId})
+        ON CONFLICT ("senderId", "chatId", "eventId") DO NOTHING`;
+      if (consumed !== 1) return 'duplicate';
+      const key = 'bale:' + input.senderId + ':' + input.chatId + ':' + input.eventId;
+      await tx.$executeRaw`
+        INSERT INTO "SupportChatMessage" ("id", "conversationId", "clientKey", "content", "sender")
+        VALUES (${randomUUID()}, ${mapping.conversationId}, ${key}, ${content}, 'OPERATOR')`;
+      return 'posted';
+    });
+  }
+}
+
+export function acceptBaleOperatorReply(adapters: readonly SupportChatBaleAdapter[], input: AuthenticatedBaleReply) {
+  const matches = adapters.filter(adapter => adapter.operator.chatId === input.chatId && adapter.operator.senderId === input.senderId);
+  return matches.length === 1 ? matches[0].acceptAuthenticatedReply(input) : Promise.resolve('ignored' as const);
+}
