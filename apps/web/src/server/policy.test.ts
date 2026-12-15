@@ -61,6 +61,7 @@ describe('share metadata and site structured data', () => {
     setup()
     expect(organizationJsonLd()).toMatchObject({ '@type': 'Organization', '@id': origin + '/#organization' })
     expect(organizationJsonLd()).not.toHaveProperty('contactPoint')
+    expect(organizationJsonLd().hasMerchantReturnPolicy).toEqual({ '@type': 'MerchantReturnPolicy', merchantReturnLink: origin + '/help/returns-support' })
     expect(websiteJsonLd()).toMatchObject({ '@type': 'WebSite', inLanguage: 'fa-IR', publisher: { '@id': origin + '/#organization' } })
     expect(websiteJsonLd()).not.toHaveProperty('potentialAction')
   })

@@ -18,25 +18,23 @@ describe('restored legal pages', () => {
     expect(document.querySelector('a[href^="tel:"]')).toBeNull()
     expect(screen.getByText(/اطلاعات تماس تأییدشدهٔ فروشگاه هنوز منتشر نشده/)).toBeInTheDocument()
   })
-  it('publishes exactly the announced return window and manual refund only while returns are switched on', async () => {
+  it('shows the enabled pickup process separately from the online statutory right', async () => {
     returns.answer = () => Promise.resolve({ data: { enabled: true } })
     render(<MemoryRouter><TermsPage /></MemoryRouter>)
-    expect(await screen.findByText(/فقط کالایی که حضوری تحویل داده شده باشد مشمول مرجوعی است/)).toBeInTheDocument()
-    expect(screen.getByText(/کالای ارسال‌شده مشمول این روند مرجوعی نیست/)).toBeInTheDocument()
-    expect(screen.getByText(/از زمان صدور فاکتور سفارش است/)).toBeInTheDocument()
+    expect(await screen.findByText(/رویهٔ تکمیلی فروشگاه برای تحویل حضوری/)).toBeInTheDocument()
+    expect(screen.getByText(/از زمان صدور فاکتور/)).toBeInTheDocument()
     expect(screen.getByText(/استرداد وجه پس از ثبت مرجوعی توسط فروشگاه و به‌صورت دستی انجام می‌شود/)).toBeInTheDocument()
-    expect(screen.getByText(/کالای ساخت سفارشی \(درب سفارشی\) مشمول این روند مرجوعی نیست/)).toBeInTheDocument()
-    // Not announced by the seller yet: no invented conditions for cancellation, item condition or warranty.
-    expect(screen.getByText(/شرایط لغو سفارش پس از پرداخت، شرایط وضعیت کالای مرجوعی و خدمات پس از فروش/)).toBeInTheDocument()
+    expect(screen.getByText(/شامل کالای ساخت سفارشی نیست و حقوق قانونی خرید آنلاین را محدود نمی‌کند/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'راهنمای مرجوعی و گارانتی' })).toHaveAttribute('href', '/help/returns-support')
   })
   it.each([
     ['switched off', () => Promise.resolve({ data: { enabled: false } })],
     ['unreachable', () => Promise.reject(new Error('offline'))],
     ['malformed', () => Promise.resolve({ data: { enabled: 'yes' } })],
-  ])('does not advertise a return window when returns are %s', async (_name, answer) => {
+  ])('hides only the optional pickup window when returns are %s', async (_name, answer) => {
     returns.answer = answer as () => Promise<unknown>
     render(<MemoryRouter><TermsPage /></MemoryRouter>)
-    await waitFor(() => expect(screen.getByText(/مهلت و شرایط مرجوعی کالا، و خدمات پس از فروش/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/حق انصراف خرید غیرحضوری/)).toBeInTheDocument())
     expect(screen.queryByText(/۲ روز کاری/)).not.toBeInTheDocument()
     expect(screen.queryByText(/۱ هفته/)).not.toBeInTheDocument()
   })

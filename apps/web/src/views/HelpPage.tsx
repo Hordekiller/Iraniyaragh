@@ -127,6 +127,9 @@ export function HelpTopicPage({ slug: slugProp }: { slug?: string } = {}) {
       {topic.sections.map((section, i) => <Section key={section.heading} section={section} id={`${topic.slug}-s${i}`} />)}
       <Faq topic={topic} />
     </div>
+    {topic.slug === 'returns-support' && <p className="mt-6 text-sm leading-7">
+      <Link to={ROUTES.terms} className="font-bold text-slate-900 underline underline-offset-4">قوانین و شرایط فروش</Link>
+    </p>}
     {related.length > 0 && <nav aria-label="راهنماهای مرتبط" className="mt-8">
       <h2 className="text-base font-black text-slate-900">راهنماهای مرتبط</h2>
       <ul className="mt-3 flex flex-wrap gap-2">

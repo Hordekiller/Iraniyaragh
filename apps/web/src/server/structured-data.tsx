@@ -81,6 +81,7 @@ export function organizationJsonLd() {
   return {
     '@context': 'https://schema.org', '@type': 'Organization', '@id': absolute('/#organization'), name: STORE_NAME, url: absolute('/'),
     description: 'فروشگاه تخصصی یراق‌آلات کابینت و ابزار', knowsAbout: ['یراق‌آلات کابینت', 'ابزار', 'ساخت درب سفارشی'],
+    hasMerchantReturnPolicy: { '@type': 'MerchantReturnPolicy', merchantReturnLink: absolute('/help/returns-support') },
     logo: { '@type': 'ImageObject', url: absolute('/brand/wordmark-print.png?v=20261104'), width: 1086, height: 370 },
     ...(INSTAGRAM_URL ? { sameAs: [INSTAGRAM_URL] } : {}),
     ...(SITE_EMAIL ? { email: SITE_EMAIL } : {}),
