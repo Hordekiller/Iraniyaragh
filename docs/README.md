@@ -10,6 +10,8 @@ not live GitHub or VPS status. Preserve their recorded history.
 freeze. SECURITY.md and FOUNDATION.md retain domain/data-safety invariants.
 Older sprint, ownership and parallel-agent plans are historical context.
 
+- [بک‌لاگ ممیزی مهندسی و شواهد تحویل](ENGINEERING_AUDIT_BACKLOG.md) · ۲۰۲۶-۱۲-۱۵
+
 1. `FOUNDATION.md` — existing architecture and money/inventory/order safety invariants.
 2. `ARCHITECTURE.md` — system shape, domains and scale path.
 3. `COMMERCE_AND_INVENTORY.md` — product, pricing, warehouse, stock and order rules.

@@ -1,9 +1,17 @@
 # Order returns (policy `returns-v2`)
 
-Status: implemented in source (migration `20261109120000_order_returns`). Not
-deployed or accepted: see [Acceptance](#acceptance-still-required). This document
-is the contract for general returns of **paid orders**. Credit-sale returns remain
-a separate flow ([ADR-0023](adr/0023-customer-credit-and-receivable-ledger.md)).
+Status: implemented in source (migration `20261109120000_order_returns`).
+Production flag state and staff operational acceptance remain to be verified.
+See [Acceptance](#acceptance-still-required). This document describes the existing
+staff command for **paid orders**. Credit-sale returns use their own flow
+([ADR-0023](adr/0023-customer-credit-and-receivable-ledger.md)).
+
+**2026-12-15:** This document describes the existing `returns-v2` staff command.
+The public [returns guidance](https://iraniyaragh.com/help/returns-support) shipped
+with [#617](https://github.com/Hordekiller/Iraniyaragh/pull/617). Reconciliation of
+shipped-order intake and the published policy, including verification of any
+manual process, is tracked in [#348](https://github.com/Hordekiller/Iraniyaragh/issues/348#issuecomment-7744987512)
+and the [engineering backlog](ENGINEERING_AUDIT_BACKLOG.md).
 
 A return records **goods received back**. It never moves money. The refund is
 executed by staff in the payment gateway panel first (Zarinpal v4 has no refund
