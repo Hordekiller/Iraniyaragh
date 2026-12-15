@@ -190,6 +190,7 @@ services:
       APP_VERSION: ${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
       NODE_ENV: ${APP_ENVIRONMENT:-staging}
       API_PORT: '4000'
+      TOROB_PRODUCT_API_ENABLED: ${TOROB_PRODUCT_API_ENABLED:-false}
       PUBLIC_WEB_ORIGIN: ${PUBLIC_WEB_ORIGIN:?Set the trusted canonical HTTPS apex origin}
       OBJECT_STORAGE_UPLOAD_ENDPOINT: ${OBJECT_STORAGE_UPLOAD_ENDPOINT:?Set the HTTPS browser upload origin}
       # Assembled from the POSTGRES_* credentials rather than read from a

@@ -21,8 +21,8 @@ export const publicProductWhere: Prisma.ProductWhereInput = isolateDemoCatalog()
   AND: [{ OR: [{ brandId: null }, { brand: { is: publicBrandFilter } }] }, { OR: [{ categoryId: null }, { category: { is: publicCategoryFilter } }] }],
 } : {};
 
-export const publicCatalogProductSql = (alias: 'p' | 'product' = 'p') => {
-  if (!isolateDemoCatalog()) return Prisma.sql`TRUE`;
+export const publicCatalogProductSql = (alias: 'p' | 'product' = 'p', options?: { alwaysExcludeFixtures?: boolean }) => {
+  if (!options?.alwaysExcludeFixtures && !isolateDemoCatalog()) return Prisma.sql`TRUE`;
   // `alias` is a closed internal union, never request input.
   const p = Prisma.raw(alias);
   return Prisma.sql`
