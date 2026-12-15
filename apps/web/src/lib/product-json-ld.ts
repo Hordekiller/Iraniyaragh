@@ -15,6 +15,20 @@ function boundedDescription(description: string, limit: number, minimumWordBound
   return (boundary >= minimumWordBoundary ? excerpt.slice(0, boundary) : excerpt).trim()
 }
 
+const MERCHANT_ITEM_ID_LIMIT = 50
+const VARIANT_ID_PREFIX = 'iyv-'
+
+/** Google maps Product.sku to a 50-character merchant item ID. Keep valid SKUs;
+ * for overlength SKUs, use the catalog variant's existing immutable primary key.
+ * Reserve the fallback namespace so it cannot collide with a literal SKU. */
+function merchantSku(variant: CatalogProduct['variants'][number]) {
+  const { sku, id } = variant
+  if (sku && [...sku].length <= MERCHANT_ITEM_ID_LIMIT && !sku.toLowerCase().startsWith(VARIANT_ID_PREFIX)) return sku
+  const alternate = VARIANT_ID_PREFIX + id
+  if (/^[A-Za-z0-9][A-Za-z0-9_-]*$/u.test(id) && alternate.length <= MERCHANT_ITEM_ID_LIMIT) return alternate
+  return undefined
+}
+
 /** Describe a real sellable choice with its published price and inventory state. */
 export function productStructuredData(product: CatalogProduct, url: string, description: string, variant = defaultCatalogVariant(product.variants), sellerName = SITE_NAME, reviews: PublicReviewList | null = null) {
   // An incomplete Product fails Google's required-properties contract. Missing
@@ -43,6 +57,7 @@ export function productStructuredData(product: CatalogProduct, url: string, desc
   // Use the same moderated review data that is visible in the product page.
   const rated = reviews && Number.isSafeInteger(reviews.summary.count) && reviews.summary.count > 0 && reviews.summary.average !== null && Number.isFinite(reviews.summary.average) && reviews.summary.average >= 1 && reviews.summary.average <= 5 ? reviews : null
   const summary = boundedDescription(description, 1500, 1000)
+  const sku = merchantSku(variant)
   return {
     '@context': 'https://schema.org', '@type': 'Product', '@id': `${url}#product`, name: product.name, url,
     ...standardProperties,
@@ -52,7 +67,7 @@ export function productStructuredData(product: CatalogProduct, url: string, desc
     // Store categories remain visible in breadcrumbs; Google currently flags the
     // Persian label as an invalid optional merchant category. Do not invent a GPC.
     ...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {}),
-    ...(variant.sku ? { sku: variant.sku } : {}),
+    ...(sku ? { sku } : {}),
     ...(rated ? {
       aggregateRating: { '@type': 'AggregateRating', ratingValue: rated.summary.average, ratingCount: rated.summary.count, reviewCount: rated.summary.count, bestRating: 5, worstRating: 1 },
       review: rated.items.filter(item => Number.isInteger(item.rating * 10) && item.rating >= 1 && item.rating <= 5 && item.authorName.trim() && item.authorName.length < 100 && item.authorName !== 'خریدار فروشگاه' && item.body.trim() && Number.isFinite(Date.parse(item.publishedAt))).slice(0, 5).map(item => ({
@@ -69,6 +84,8 @@ export function productStructuredData(product: CatalogProduct, url: string, desc
 export function productVariantGroup(product: CatalogProduct, url: string, description: string, sellerName = SITE_NAME, reviews: PublicReviewList | null = null) {
   const variants = product.variants
   if (variants.length < 2 || new Set(variants.map(item => item.sku)).size !== variants.length) return null
+  const merchantSkus = variants.map(merchantSku)
+  if (merchantSkus.some(sku => !sku) || new Set(merchantSkus).size !== variants.length) return null
   const axes = variants[0].attributes.filter(attribute => attribute.isVariantAxis && variants.every(variant => variant.attributes.some(item => item.isVariantAxis && item.attributeCode === attribute.attributeCode)))
   if (!axes.length) return null
   const signatures = variants.map(variant => JSON.stringify(axes.map(axis => variant.attributes.find(item => item.attributeCode === axis.attributeCode)?.optionCode)))
