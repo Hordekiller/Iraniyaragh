@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CollectionPage } from './CollectionPage'
 import { eligibility } from './catalog'
 
-const categories = ['concealed-cabinet-hinges', 'drawer-slides', 'cabinet-handles', 'cabinet-legs', 'adhesives', 'cabinet-magnets'].map(slug => ({ id: slug, slug, name: slug, parentId: null }))
+const categories = ['concealed-cabinet-hinges', 'drawer-slides', 'cabinet-handles', 'cabinet-legs', 'adhesives', 'cabinet-magnets', 'cabinet-gas-springs', 'cabinet-drawer-locks'].map(slug => ({ id: slug, slug, name: slug, parentId: null }))
 const brand = { id: 'brand', slug: 'brand', name: 'Brand' }
 
 vi.mock('./catalog', () => ({
@@ -27,10 +27,12 @@ async function render(slug: string, query = {}, kind: 'categories' | 'brands' = 
 
 describe('category guide links', () => {
   it.each([
-    ['concealed-cabinet-hinges', ['/blog/cabinet-hinge-buying-guide', '/blog/how-many-hinges-per-cabinet-door', '/blog/overlay-vs-inset-cabinet-hinge', '/blog/how-to-install-concealed-cabinet-hinge', '/blog/how-to-adjust-cabinet-hinges', '/blog/cabinet-hinge-door-troubleshooting']],
+    ['concealed-cabinet-hinges', ['/blog/cabinet-hinge-buying-guide', '/blog/how-to-choose-soft-close-cabinet-hinges', '/blog/how-many-hinges-per-cabinet-door', '/blog/overlay-vs-inset-cabinet-hinge', '/blog/how-to-install-concealed-cabinet-hinge', '/blog/how-to-adjust-cabinet-hinges', '/blog/cabinet-hinge-door-troubleshooting']],
     ['drawer-slides', ['/blog/drawer-slide-measuring-guide', '/blog/ball-bearing-vs-tandem-drawer-slides', '/blog/drawer-sticking-opening-troubleshooting', '/blog/install-undermount-drawer-slides']],
     ['cabinet-legs', ['/blog/cabinet-leg-height-toe-kick-installation', '/blog/replace-broken-cabinet-leg']],
-    ['adhesives', ['/blog/cabinet-mdf-adhesive-guide']],
+    ['adhesives', ['/blog/cabinet-mdf-adhesive-guide', '/blog/instant-123-vs-wood-glue', '/blog/silicone-vs-polyurethane-sealant']],
+    ['cabinet-gas-springs', ['/blog/cabinet-lift-selection-guide']],
+    ['cabinet-drawer-locks', ['/blog/replace-cabinet-drawer-lock']],
     ['cabinet-magnets', ['/blog/cabinet-magnet-buying-guide', '/blog/linear-vs-butterfly-cabinet-magnet', '/blog/push-to-open-cabinet-door-troubleshooting']],
   ] as const)('renders crawlable links for %s between pagination and editorial', async (slug, hrefs) => {
     const html = await render(slug)

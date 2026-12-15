@@ -26,6 +26,11 @@ const guideLabels = {
   'cabinet-leg-height-toe-kick-installation': 'انتخاب ارتفاع پایه و نصب پاخور کابینت',
   'replace-broken-cabinet-leg': 'تعویض پایه شکسته کابینت',
   'cabinet-mdf-adhesive-guide': 'راهنمای انتخاب چسب MDF و چوب کابینت',
+  'instant-123-vs-wood-glue': 'تفاوت چسب ۱۲۳ و چسب چوب',
+  'silicone-vs-polyurethane-sealant': 'مقایسه درزگیر سیلیکونی و پلی‌یورتان',
+  'how-to-choose-soft-close-cabinet-hinges': 'راهنمای انتخاب لولا آرام‌بند کابینت',
+  'cabinet-lift-selection-guide': 'راهنمای انتخاب جک کابینت بالارونده',
+  'replace-cabinet-drawer-lock': 'روش تعویض قفل کمد و کشو',
   'cabinet-magnet-buying-guide': 'راهنمای انتخاب مگنت کابینت',
   'linear-vs-butterfly-cabinet-magnet': 'مقایسه مگنت خطی و پروانه‌ای',
   'push-to-open-cabinet-door-troubleshooting': 'عیب‌یابی درب کابینت فشاری',
@@ -33,6 +38,7 @@ const guideLabels = {
 const categoryGuides = new Map<string, ReadonlyArray<keyof typeof guideLabels>>([
   ['concealed-cabinet-hinges', [
     'cabinet-hinge-buying-guide',
+    'how-to-choose-soft-close-cabinet-hinges',
     'how-many-hinges-per-cabinet-door',
     'overlay-vs-inset-cabinet-hinge',
     'how-to-install-concealed-cabinet-hinge',
@@ -51,7 +57,11 @@ const categoryGuides = new Map<string, ReadonlyArray<keyof typeof guideLabels>>(
   ]],
   ['adhesives', [
     'cabinet-mdf-adhesive-guide',
+    'instant-123-vs-wood-glue',
+    'silicone-vs-polyurethane-sealant',
   ]],
+  ['cabinet-gas-springs', ['cabinet-lift-selection-guide']],
+  ['cabinet-drawer-locks', ['replace-cabinet-drawer-lock']],
   ['cabinet-magnets', [
     'cabinet-magnet-buying-guide',
     'linear-vs-butterfly-cabinet-magnet',
