@@ -25,7 +25,7 @@ it('never calls transport unless both feature flags are enabled and settles unkn
   enable();
   expect(await adapter.deliverOne()).toBe('uncertain');
   expect(sendNotification).toHaveBeenCalledOnce();
-  expect(sendNotification).toHaveBeenCalledWith({ chatId: '55', text: 'پیام جدید پشتیبانی در وب‌سایت ایرانی یراق.' });
+  expect(sendNotification).toHaveBeenCalledWith({ chatId: '55', text: '#پشتیبانی\nپیام جدید پشتیبانی در وب‌سایت ایرانی یراق.' });
   expect(write.mock.calls[0][1]).toBe('notice-1');
 });
 

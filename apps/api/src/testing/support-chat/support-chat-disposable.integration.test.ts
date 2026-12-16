@@ -4,7 +4,7 @@ import type { AuthPrincipalContext } from '../../modules/auth/auth-principal.ser
 import { SupportChatController } from '../../modules/support-chat/support-chat.controller';
 import { SupportChatStaffController } from '../../modules/support-chat/support-chat-staff.controller';
 import { pollBaleOnce } from '../../modules/support-chat/support-chat-bale-http';
-import { genericSupportNotice, BALE_TEXT_CONSENT } from '../../modules/support-chat/support-chat-bale-text';
+import { genericSupportNotice } from '../../modules/support-chat/support-chat-bale-text';
 import { acceptBaleOperatorReply, expandOneBaleNotice, SupportChatBaleAdapter, type BaleOperator } from '../../modules/support-chat/support-chat-bale.adapter';
 
 const db = process.env.SUPPORT_CHAT_DISPOSABLE_SOCKET;
@@ -79,12 +79,12 @@ it.skipIf(!testScope)('isolates two customer conversations and records staff and
   expect(await acceptBaleOperatorReply(adapters, fromSecond)).toBe('duplicate');
   expect((await customer.messages(b)).data.messages.at(-1)?.content).toBe(fromSecond.text);
   expect((await customer.messages(a)).data.messages.some(message => message.content === fromSecond.text)).toBe(false);
-  vi.stubEnv('SUPPORT_CHAT_BALE_TEXT_ENABLED', 'true');
+  vi.stubEnv('SUPPORT_CHAT_BALE_TEXT_ENABLED', 'false');
   vi.stubEnv('SUPPORT_CHAT_BALE_POLLING_ENABLED', 'true');
   const safeBody = 'برای انتخاب لولا راهنمایی می‌خواهم.';
   const privateBody = 'کد تایید آزمایشی ۱۲۳۴۵';
-  await customer.append(a, { clientKey: 'opt_in_msg_key_ab', content: safeBody, baleTextConsent: BALE_TEXT_CONSENT });
-  await customer.append(b, { clientKey: 'sensitive_msg_key', content: privateBody, baleTextConsent: BALE_TEXT_CONSENT });
+  await customer.append(a, { clientKey: 'routing_off_key_ab', content: safeBody });
+  await customer.append(b, { clientKey: 'sensitive_msg_key', content: privateBody });
   fake.sendNotification.mockResolvedValueOnce('300').mockResolvedValueOnce('300')
     .mockResolvedValueOnce('400').mockResolvedValueOnce('400');
   expect(await expandOneBaleNotice(prisma, ops)).toBe('expanded');

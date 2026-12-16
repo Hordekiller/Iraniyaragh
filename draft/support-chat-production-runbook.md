@@ -71,3 +71,81 @@ not persisted: following a host/container interruption, keep this integration
 disabled until the provider's cooldown is known to have elapsed and the
 operator has reconciled any uncertain deliveries. Do not infer a provider
 quota or enable additional pollers.
+
+## Paid-order notices: separate opt-in (leave off for chat launch)
+Enable only after customer disclosure, applicable consent/legal basis, provider
+processing terms, operator access/forwarding and deletion/retention controls
+are verified, exact migration/CI pass, and both private accounts have received
+approved synthetic canaries. Keep off if affirmative order-level consent is
+required until such proof is captured and enforced per order. Do not send live
+data during testing or require this integration for checkout completion.
+
+Only this worker gets SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED,
+SUPPORT_CHAT_BALE_PAID_ORDERS_DISCLOSURE_APPROVED, and
+SUPPORT_CHAT_BALE_PAID_ORDERS_CUTOVER (the approved disclosure effective instant,
+exact UTC ISO with milliseconds; never retro-date). Purchases before cutover
+and events older than 24h are excluded. Both chat IDs come from the same
+verified private worker binding. No extra poller or provider throughput quota.
+At most one paid part runs in an idle or reserved cycle. After four busy support cycles, a queued paid notice may take the next existing send cycle without adding a burst. Provider throttling remains authoritative. The paid-order flag does not change the separate support text and consent controls.
+Pickup omits delivery-only address. Payment credentials, staff notes, profile
+data and session data are never projected. Amounts use تومان only when all values convert exactly, otherwise ریال.
+
+Ledger stores only order ID, part index, digest, state and timestamp. Never
+log payloads, recipient IDs, addresses, tokens or provider URLs. Do not replay
+an uncertain claim or rotate recipient IDs mid-order; reconcile in the site
+panel. Stop the optional worker before changing recipients and remove the
+order opt-in independently during an incident. Rollback preserves the ledger
+and all existing order/payment data.
+
+For launch scale validation, inspect the 24-hour selector with representative
+staging EXPLAIN (ANALYZE, BUFFERS) rather than assuming a provider or database
+quota. Its status/kind/createdAt predicates match the existing OutboxEffect
+composite index, and its joins use the Order, Payment, OutboxEvent, DoorOrder
+and delivery primary keys. Do not add a production index without evidence.
+
+### Optional support text and contact intake (candidate only)
+
+The normal notification remains reference-only and carries the fixed
+`#پشتیبانی` tag. To test support text, apply
+`20261216123000_support_chat_contact_snapshot` first. Gate the API and worker with
+`SUPPORT_CHAT_CONTACT_REQUIRED=true`, `SUPPORT_CHAT_BALE_TEXT_FORWARDING=true`,
+`SUPPORT_CHAT_BALE_TEXT_DISCLOSURE_APPROVED=true` and an explicit, fresh UTC
+`SUPPORT_CHAT_BALE_TEXT_NOT_BEFORE` (ISO 8601 with milliseconds and Z).
+The disclosure flag is an operator decision, not a customer's consent; in
+production leave it off unless applicable privacy and service-provider requirements
+have been reviewed and the site's general privacy policy is accurate. If separate
+consent is required, do not enable this mode. Keep the two verified private
+operators. Do not enable the retired `SUPPORT_CHAT_BALE_TEXT_ENABLED` flag.
+
+The chat has its normal send action, with no checkbox or provider text in the
+composer. The server alone records a routing policy version for new messages
+when the configured gates and cutover are active; no historical consent or
+delivery decision is fabricated or backfilled. Use synthetic conversations to
+verify both operators can independently reply via Bale Reply to the original
+support notice and each reply reaches only its intended thread. When any gate
+is missing, before cutover, on recognizable credentials or when text cannot be
+bounded/sanitized, only the reference is sent. The site stores the complete
+original text and the verified mobile and provided name in its private support
+data. The approved private support notification may include the verified contact name and mobile only alongside an eligible current message. Redaction is best-effort.
+To roll back, gracefully stop the worker, disable forwarding in both environments
+and restart with reference-only notices. Do not backdate the next cutover.
+Provider systems may retain previously delivered messages.
+
+### Optional Bale operator coordination
+
+After applying the additive `20261216130000_bale_support_operator_coordination`
+migration, set `SUPPORT_CHAT_BALE_OPERATOR_COORDINATION=true` only on the
+existing singleton worker. The first accepted Bale reply to an original
+customer message wins across the two accounts; later replies to that same
+original are consumed without posting. A newer customer message has its own
+claim. Manual staff replies from the protected web admin are unchanged and
+are not in this Bale-vs-Bale arbitration scope. An informational notice with a
+bounded, sanitized copy is delivered to the other paired account only; unsafe
+copy falls back to status with the opaque conversation reference. This
+notice cannot route back to the customer through Bale Reply. Coordination uses
+the existing idle or reserved background send slot and shared provider
+cooldown. When both background queues have work, alternate copy and paid
+notices without adding provider sends to the same cycle.
+No eager or historical scan is performed and pending notices expire after one
+hour; an ambiguous delivery is never resent. Test with synthetic messages on
+both accounts before rollout and leave the feature off unless authorized.

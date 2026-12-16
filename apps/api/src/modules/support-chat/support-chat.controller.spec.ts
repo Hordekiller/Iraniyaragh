@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../database/prisma.service';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
-import { BALE_TEXT_CONSENT } from './support-chat-bale-text';
+import { BALE_TEXT_ROUTING_VERSION } from './support-chat-bale-text';
 import { SupportChatController } from './support-chat.controller';
 import { parseSupportChatMessage } from './support-chat-message';
 
@@ -30,7 +30,7 @@ it('does not access data when disabled', async () => {
   expect(transaction).not.toHaveBeenCalled();
 });
 
-it('creates an independent outbox record in the same transaction only when opted in', async () => {
+it('creates an independent outbox record in the same transaction when the outbox is enabled', async () => {
   vi.stubEnv('SUPPORT_CHAT_ENABLED', 'true');
   vi.stubEnv('SUPPORT_CHAT_BALE_OUTBOX_ENABLED', 'true');
   const write = vi.fn();
@@ -48,7 +48,7 @@ it('replays identical submissions without creating a second notice and rejects c
   vi.stubEnv('SUPPORT_CHAT_BALE_OUTBOX_ENABLED', 'true');
   const write = vi.fn();
   const message = { ...stored, createdAt: new Date('2026-01-01T00:00:00Z') };
-  const existing = { ...message, baleTextConsent: BALE_TEXT_CONSENT };
+  const existing = { ...message, baleTextRoutingVersion: BALE_TEXT_ROUTING_VERSION };
   const raw = vi.fn().mockResolvedValueOnce([{ id: 'thread-1' }]).mockResolvedValueOnce([existing]);
   const transaction = vi.fn(async callback => callback({ $executeRaw: write, $queryRaw: raw }));
   const controller = new SupportChatController({ $transaction: transaction } as unknown as PrismaService);
@@ -56,4 +56,19 @@ it('replays identical submissions without creating a second notice and rejects c
   raw.mockResolvedValueOnce([{ id: 'thread-1' }]).mockResolvedValueOnce([existing]);
   await expect(controller.append(principal, { ...input, content: 'changed' })).rejects.toThrow('different message');
   expect(write).toHaveBeenCalledTimes(2);
+});
+
+it('rejects missing and spoofed pre-chat contacts before a message or notice can be created', async () => {
+  vi.stubEnv('SUPPORT_CHAT_ENABLED', 'true');
+  vi.stubEnv('SUPPORT_CHAT_CONTACT_REQUIRED', 'true');
+  const write = vi.fn();
+  const raw = vi.fn().mockResolvedValueOnce([{ id: 'thread-1' }])
+    .mockResolvedValueOnce([{ verified: true, mobile: '09120000000', registered: false }]);
+  const controller = new SupportChatController({ $transaction: async (cb: (tx: object) => unknown) => cb({ $executeRaw: write, $queryRaw: raw }) } as unknown as PrismaService);
+  await expect(controller.append(principal, input)).rejects.toThrow('Confirm');
+  raw.mockResolvedValueOnce([{ id: 'thread-1' }])
+    .mockResolvedValueOnce([{ verified: true, mobile: '09120000000', registered: false }]);
+  await expect(controller.append(principal, { ...input, contact: { name: 'مشتری آزمایشی', mobile: '09120000001' } })).rejects.toThrow('Confirm');
+  expect(raw).toHaveBeenCalledTimes(4);
+  expect(write).toHaveBeenCalledTimes(2); // initial transaction insert only, rolled back by PostgreSQL
 });

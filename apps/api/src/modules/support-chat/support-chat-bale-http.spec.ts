@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../database/prisma.service';
 import { createBaleHttp, parseBaleUpdate, pollBaleOnce } from './support-chat-bale-http';
 import { BaleThrottled, parseBaleRetryAfter } from './support-chat-bale-throttle';
+import { productionSupportNotice } from './support-chat-bale-text';
 const token = 'TEST:FICTITIOUS';
 const bot = { id: 11, is_bot: true };
 const chat = { id: 22, type: 'private' };
@@ -80,4 +81,19 @@ it('parses only valid provider seconds or HTTP date hints', () => {
   for (const value of [null, '', '-1', '1.5', '12, 14', 'bad', '9999999999999999', 'Wed, 30 Feb 2015 07:28:00 GMT']) {
     expect(parseBaleRetryAfter(value, now)).toBeNull();
   }
+});
+
+it('allows opted-in support text only at the two configured production private destinations', async () => {
+  enable();
+  const text = productionSupportNotice('123e4567-e89b-42d3-a456-426614174000', 'راهنمای نصب لولا');
+  const http = vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+    ok: true, result: { chat: { id: 22, type: 'private' }, message_id: 44 },
+  }) });
+  await expect(createBaleHttp(token, http).sendNotification({ chatId: '22', text })).rejects.toThrow('Invalid outbound');
+  const api = createBaleHttp(token, http, { productionThrottle: true, supportTextRecipients: ['22', '23'] });
+  for (const chatId of ['99', '-24']) await expect(api.sendNotification({ chatId, text })).rejects.toThrow('Invalid outbound');
+  await expect(api.sendNotification({ chatId: '22', text: text + '\n#سفارش_پرداخت_شده' })).rejects.toThrow('Invalid outbound');
+  expect(http).not.toHaveBeenCalled();
+  await expect(api.sendNotification({ chatId: '22', text })).resolves.toBe('44');
+  expect(JSON.parse(http.mock.calls[0][1].body)).toEqual({ chat_id: '22', text });
 });

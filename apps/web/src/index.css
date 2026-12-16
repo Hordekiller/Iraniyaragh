@@ -335,6 +335,10 @@ body:has([role="dialog"][aria-modal="true"]) .support-preview-launcher .contact-
 .support-chat-signin, .support-chat-empty { text-align: center; display: grid; justify-items: center; gap: .45rem; color: var(--support-muted); margin: auto; padding: 1.2rem; }
 .support-chat-signin p { max-width: 26ch; }
 .support-chat-composer { margin-top: auto; background: white; border-top: 1px solid var(--support-line); padding: .7rem .85rem; }
+.support-chat-contact { min-width: 0; display: grid; gap: .3rem; padding: .5rem; border: 1px solid var(--support-line); border-radius: 12px; margin: 0 0 .55rem; }
+.support-chat-contact input { min-width: 0; padding: .45rem .55rem; border: 1px solid #aebed0; border-radius: 8px; background: #f5f8fc; }
+.support-chat-edit-contact { margin-bottom: .5rem; background: none; border: 0; color: var(--support-ink); cursor: pointer; }
+.support-chat-contact p { color: var(--support-muted); margin: 0 0 .45rem; font-size: .75rem; }
 .support-chat-compose-row { display: flex; gap: .5rem; align-items: stretch; }
 .support-chat-compose-row textarea { flex: 1; min-width: 0; min-height: 48px; resize: vertical; padding: .5rem .65rem; background: #f5f8fc; border: 1px solid #aebed0; border-radius: 12px; font-size: 1rem; }
 .support-chat-send { display: grid; place-items: center; min-width: 46px; min-height: 46px; padding: .4rem .65rem; border-radius: 12px; background: #1c57a2; color: white; font-weight: 800; }

@@ -1466,6 +1466,7 @@ enum SalesSource {
 }
 
 model Order {
+  balePaidOrderDelivery      BalePaidOrderDelivery?
   ga4FunnelContext           Ga4FunnelContext?
   salesSource                SalesSource?
   returns                    OrderReturn[]
@@ -3558,6 +3559,8 @@ model SupportConversation {
   ownerId   String               @unique
   owner     User                 @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   createdAt DateTime             @default(now())
+  contactName   String? @db.VarChar(100)
+  contactMobile String? @db.VarChar(13)
   messages  SupportChatMessage[]
 }
 
@@ -3570,6 +3573,9 @@ model SupportChatMessage {
   sender         String
   createdAt      DateTime              @default(now())
   baleTextConsent String?
+  baleTextRoutingVersion String?
+  baleOperatorStatus SupportChatBaleOperatorStatus? @relation("BaleStatusSource")
+  baleReplyCopy SupportChatBaleOperatorStatus? @relation("BaleStatusReply")
   notices        SupportChatNotice[]
 
   @@unique([conversationId, clientKey])
@@ -3622,4 +3628,30 @@ model SupportChatBaleDeferred {
   quarantinedAt DateTime?
 
   @@id([botId, eventId])
+}
+
+
+/// Attempts are order-level and never retain customer data or the rendered notice.
+model BalePaidOrderDelivery {
+  orderId   String   @id
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  nextPart  Int      @default(0)
+  digest    String
+  state     String
+  updatedAt DateTime @default(now())
+}
+
+model SupportChatBaleOperatorStatus {
+  sourceMessageId String             @id
+  sourceMessage   SupportChatMessage @relation("BaleStatusSource", fields: [sourceMessageId], references: [id], onDelete: Cascade)
+  replyMessageId  String             @unique
+  replyMessage    SupportChatMessage @relation("BaleStatusReply", fields: [replyMessageId], references: [id], onDelete: Cascade)
+  recipientSenderId String
+  recipientChatId String
+  state           String             @default("READY")
+  createdAt       DateTime           @default(now())
+  claimedAt       DateTime?
+  leaseId         String?
+
+  @@index([state, createdAt])
 }

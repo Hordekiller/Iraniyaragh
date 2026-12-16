@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BaleThrottled } from './support-chat-bale-throttle';
-import { parseProductionSecret, productionSecretPath, runProductionCycles, verifyProductionProvider } from './support-chat-production-runner';
+import { createBaleBackgroundDispatch, createBaleDispatchCycle, parseProductionSecret, productionSecretPath, runProductionCycles, verifyProductionProvider } from './support-chat-production-runner';
 
 const secret = {
   token: 'TEST:NOT_REAL', botId: '123', botUsername: 'Iraniyaragh_bot',
@@ -103,4 +103,44 @@ it('returns without another provider check if the worker shuts down during coold
   const verify = vi.fn().mockRejectedValue(new BaleThrottled(95_000));
   await expect(verifyProductionProvider(verify, stop.signal, async () => { stop.abort(); })).resolves.toBe(false);
   expect(verify).toHaveBeenCalledOnce();
+});
+
+it('reserves an existing cycle for paid notices even while support is busy', async () => {
+  const support = vi.fn(async () => true);
+  const paid = vi.fn(async () => true);
+  const tick = createBaleDispatchCycle(support, paid, new AbortController().signal);
+  for (let i = 0; i < 4; i += 1) await tick();
+  expect(paid).not.toHaveBeenCalled();
+  await tick();
+  expect(paid).toHaveBeenCalledOnce();
+  expect(support).toHaveBeenCalledTimes(4);
+  await tick();
+  expect(support).toHaveBeenCalledTimes(5);
+});
+
+it('does not send support when the reserved paid send hits provider cooldown', async () => {
+  const support = vi.fn(async () => true);
+  const throttle = new BaleThrottled(60000);
+  const paid = vi.fn(async () => { throw throttle; });
+  const tick = createBaleDispatchCycle(support, paid, new AbortController().signal);
+  for (let i = 0; i < 4; i += 1) await tick();
+  await expect(tick()).rejects.toBe(throttle);
+  expect(support).toHaveBeenCalledTimes(4);
+});
+
+it('alternates peer replies and paid notices in a single background send slot', async () => {
+  const calls: string[] = [];
+  const copy = async () => { calls.push('copy'); return true; };
+  const payment = async () => { calls.push('payment'); return true; };
+  const dispatch = createBaleBackgroundDispatch(copy, payment, new AbortController().signal);
+  for (let i = 0; i < 4; i += 1) expect(await dispatch()).toBe(true);
+  expect(calls).toEqual(['copy', 'payment', 'copy', 'payment']);
+});
+
+it('does not send the other background notice when the first is throttled', async () => {
+  const throttle = new BaleThrottled(60000);
+  const copy = vi.fn().mockRejectedValue(throttle);
+  const pay = vi.fn().mockResolvedValue(true);
+  await expect(createBaleBackgroundDispatch(copy, pay, new AbortController().signal)()).rejects.toBe(throttle);
+  expect(pay).not.toHaveBeenCalled();
 });
