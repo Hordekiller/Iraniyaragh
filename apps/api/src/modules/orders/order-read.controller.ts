@@ -1,5 +1,10 @@
+import type { Request, Response } from 'express';
 import {
+  Body,
   Controller,
+  Header,
+  Post,
+  HttpCode, NotFoundException, Req, Res,
   Get,
   Inject,
   Param,
@@ -8,6 +13,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiExcludeEndpoint,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -26,6 +32,7 @@ import {
   RequireAuthentication,
   RequirePermission,
 } from '../auth/auth.guard';
+import { RateLimitService } from '../auth/rate-limit.service';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import {
   AdminOrderListQueryDto,
@@ -35,6 +42,8 @@ import {
   PAYMENT_STATUS_VALUES,
 } from './order-read.dto';
 import { openApiOrderRead } from './order-read.openapi';
+import { FUNNEL_COOKIE, FUNNEL_COOKIE_OPTIONS, FUNNEL_POLICY, FUNNEL_TTL, funnelCookieDigest, funnelOrigin, requireFunnelOrigin } from './funnel-consent';
+import { funnelConfig, OrderFunnelService } from './order-funnel.service';
 import { OrderReadService } from './order-read.service';
 
 const customerQueryPipe = new ValidationPipe({
@@ -56,6 +65,8 @@ const adminQueryPipe = new ValidationPipe({
 export class OrderReadController {
   constructor(
     @Inject(OrderReadService) private readonly orders: OrderReadService,
+    @Inject(OrderFunnelService) private readonly funnel: OrderFunnelService,
+    private readonly analyticsRate: RateLimitService,
   ) {}
 
   @Get('admin')
@@ -166,6 +177,50 @@ export class OrderReadController {
     @Query(customerQueryPipe) query: CustomerOrderListQueryDto,
   ): Promise<CustomerOrderListResponse> {
     return this.orders.listCustomerOrders(principal.userId, query);
+  }
+
+  @Post('analytics/consent/grant')
+  @ApiExcludeEndpoint()
+  @Header('Cache-Control', 'private, no-store')
+  @HttpCode(204)
+  async grantAnalyticsConsent(@Req() request: Request, @Res({ passthrough: true }) response: Response, @Body() body: unknown) {
+    const origin = funnelOrigin(process.env);
+    if (!origin || !funnelConfig(process.env)) throw new NotFoundException();
+    requireFunnelOrigin(request, origin);
+    if (!body || typeof body !== 'object' || Object.keys(body).length !== 2 || !('version' in body) || !('measurementId' in body) ||
+        body.version !== FUNNEL_POLICY || body.measurementId !== process.env.GA4_FUNNEL_MEASUREMENT_ID || !request.is('application/json')) throw new NotFoundException();
+    await this.analyticsRate.enforce({ dimension: 'ga4-consent-grant:ip', value: request.ip ?? request.socket.remoteAddress ?? 'unknown', context: 'ip' });
+    const token = await this.funnel.grant(funnelCookieDigest(request));
+    if (token) response.cookie(FUNNEL_COOKIE, token, { ...FUNNEL_COOKIE_OPTIONS, maxAge: FUNNEL_TTL });
+  }
+
+  @Post('analytics/consent/revoke')
+  @ApiExcludeEndpoint()
+  @Header('Cache-Control', 'private, no-store')
+  @HttpCode(204)
+  async revokeAnalyticsConsent(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const origin = funnelOrigin(process.env);
+    if (!origin) throw new NotFoundException();
+    requireFunnelOrigin(request, origin);
+    await this.funnel.revoke(funnelCookieDigest(request));
+    response.clearCookie(FUNNEL_COOKIE, FUNNEL_COOKIE_OPTIONS);
+  }
+
+  @Post(':id/analytics')
+  @RequireAuthentication('CUSTOMER_OTP')
+  @ApiExcludeEndpoint()
+  @Header('Cache-Control', 'private, no-store')
+  async receiveFunnel(
+    @CurrentPrincipal() principal: AuthPrincipalContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() request: Request,
+  ) {
+    const origin = funnelOrigin(process.env);
+    if (!origin) throw new NotFoundException();
+    requireFunnelOrigin(request, origin);
+    await this.funnel.record(principal.userId, id, body, funnelCookieDigest(request));
+    return { data: { received: true } };
   }
 
   @Get(':id')

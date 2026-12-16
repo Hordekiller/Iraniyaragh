@@ -17,6 +17,7 @@ import { ConfiguredShippingQuoteAdapter } from './configured-shipping-quote.adap
 import { OrderCommandController } from './order-command.controller';
 import { OrderCommandService } from './order-command.service';
 import { OrderReadController } from './order-read.controller';
+import { OrderFunnelService } from './order-funnel.service';
 import { OrderReadService } from './order-read.service';
 import { SHIPPING_QUOTE_PORT } from './shipping-quote.port';
 import { GuestCartController } from './guest-cart.controller';
@@ -77,6 +78,7 @@ import { ShippingSettingsService } from './shipping-settings.service';
     CheckoutService,
     StaffOrderService,
     OrderReadService,
+    OrderFunnelService,
     OrderCommandService,
     FulfillmentCommandService,
     FulfillmentPickService,

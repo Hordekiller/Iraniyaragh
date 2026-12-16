@@ -159,6 +159,29 @@ describe('customer request identity boundaries', () => {
     expect(fetcher).toHaveBeenCalledTimes(8)
   })
 
+  it('returns a private artifact only with the bound principal and preserves the no-refresh network error', async () => {
+    const store = new MemorySessionStore()
+    store.setAuthenticated(login('customer-a'))
+    const refresh = vi.fn(async () => true)
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response('fixture PDF'))
+      .mockRejectedValueOnce(new TypeError('network unavailable'))
+    vi.stubGlobal('fetch', fetcher)
+    const request = createAuthenticatedRequest(store, refresh).forCurrentPrincipal()
+    const path = '/api/v1/orders/fictional/invoice'
+    const result = await request.response(path, { headers: { Accept: 'application/pdf' } })
+    await expect(result.text()).resolves.toBe('fixture PDF')
+    expect(fetcher).toHaveBeenNthCalledWith(1, path, expect.objectContaining({
+      credentials: 'same-origin',
+      headers: { Authorization: 'Bearer test-token-customer-a', Accept: 'application/pdf' },
+    }))
+    await expect(request.response(path)).rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+    store.clear()
+    store.setAuthenticated(login('customer-b'))
+    await expect(request.response(path)).rejects.toMatchObject({ code: 'AUTH_SESSION_INVALID' })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
   it('does not refresh or end the session on 403 or on a network failure', async () => {
     const store = new MemorySessionStore()
     store.setAuthenticated(login('customer-a'))

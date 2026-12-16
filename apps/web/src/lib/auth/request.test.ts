@@ -121,6 +121,36 @@ describe('jsonRequest', () => {
     expect(explicitPost.body).toBeUndefined();
   });
 
+  it('opts into keepalive only for the requested small authenticated JSON submission', async () => {
+    const mock = vi.fn<typeof fetch>(async () => okJson({ received: true }));
+    stubFetch(mock);
+    const path = '/api/v1/orders/test-owned-order/analytics';
+    const json = { event: 'begin_checkout' };
+    await jsonRequest(path, { json, accessToken: 'fixture-token', keepalive: true });
+    expect(mock).toHaveBeenNthCalledWith(1, path, expect.objectContaining({
+      method: 'POST', credentials: 'same-origin', keepalive: true, body: JSON.stringify(json),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer fixture-token' },
+    }));
+    await jsonRequest(path, { json });
+    expect(mock.mock.calls[1][1]).not.toHaveProperty('keepalive');
+  });
+
+  it('encodes form data without overriding the browser-generated multipart boundary', async () => {
+    const form = new FormData();
+    form.append('fixture', 'document');
+    const mock = vi.fn<typeof fetch>(async () => okJson({ uploaded: true }));
+    stubFetch(mock);
+    await jsonRequest('/upload-fixture', { method: 'POST', formData: form });
+    const init = mock.mock.calls[0][1];
+    expect(init?.body).toBe(form);
+    expect(new Headers(init?.headers).has('content-type')).toBe(false);
+  });
+
+  it('rejects a 204 when the caller expects a JSON data envelope', async () => {
+    stubFetch(() => new Response(null, { status: 204 }));
+    await expect(jsonRequest('/fixture')).rejects.toMatchObject({ code: 'PARSE_ERROR', statusCode: 204 });
+  });
+
   it('sends credentials same-origin by default', async () => {
     const fetchMock = vi.fn(() => okJson({ ok: true }));
     vi.stubGlobal('fetch', fetchMock);

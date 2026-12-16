@@ -1,3 +1,4 @@
+import { reportFunnelOrderSignal } from '../components/analytics/ecommerce'
 import type { SalesSource } from '@iranyaragh/contracts'
 import { readDeliveryDestination, rememberDeliveryDestination } from '../lib/delivery-destination'
 import { readSalesSource } from '../lib/sales-source'
@@ -277,6 +278,7 @@ function CheckoutContents() {
         checkoutKey.current.key,
         ...(checkoutKey.current.salesSource ? [checkoutKey.current.salesSource] as const : []),
       )
+      if (active.current) void reportFunnelOrderSignal(auth.request, order.id, 'begin_checkout')
       setUnconfirmed(false)
       await reload().catch(() => undefined)
       if (!active.current) return

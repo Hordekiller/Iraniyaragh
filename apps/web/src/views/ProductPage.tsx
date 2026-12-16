@@ -1,6 +1,7 @@
 'use client'
+import { viewFunnelItem } from '../components/analytics/ecommerce'
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -113,6 +114,22 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
     lines: [{ variantId: selectedVariant.id, quantity: selectedQuantity }],
   } : null)
   const commerceLine = estimate.value?.lines.find(line => line.variantId === selectedVariant?.id && line.quantity === selectedQuantity)
+
+  const observedVariant = useRef<string | null>(null)
+  useEffect(() => {
+    const variantId = !loading && product?.slug === slug ? selectedVariant?.id : undefined
+    if (!variantId) return
+    const measure = () => {
+      if (observedVariant.current !== variantId && viewFunnelItem(variantId)) observedVariant.current = variantId
+    }
+    let active = true
+    queueMicrotask(() => { if (active) measure() })
+    window.addEventListener('iraniyaragh:analytics-ready', measure)
+    return () => {
+      active = false
+      window.removeEventListener('iraniyaragh:analytics-ready', measure)
+    }
+  }, [loading, product?.slug, selectedVariant?.id, slug])
 
   if (loading)
     return (

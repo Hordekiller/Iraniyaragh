@@ -12,6 +12,8 @@ import {
   AuthPrincipalService,
   type AuthPrincipalContext,
 } from '../auth/auth-principal.service';
+import { RateLimitService } from '../auth/rate-limit.service';
+import { OrderFunnelService } from './order-funnel.service';
 import { OrderReadController } from './order-read.controller';
 import { OrderReadService } from './order-read.service';
 import { StaffOrderController } from './staff-order.controller';
@@ -97,6 +99,8 @@ const orderReadService = {
   imports: [ApiFoundationModule],
   controllers: [StaffOrderController, OrderReadController],
   providers: [
+    { provide: OrderFunnelService, useValue: { record: vi.fn(), grant: vi.fn(), revoke: vi.fn() } },
+    { provide: RateLimitService, useValue: { enforce: vi.fn() } },
     { provide: StaffOrderService, useValue: staffOrderService },
     { provide: OrderReadService, useValue: orderReadService },
     { provide: AuthPrincipalService, useValue: principalService },
@@ -129,7 +133,7 @@ describe('StaffOrderController HTTP authorization', () => {
   let baseUrl: string;
 
   beforeAll(async () => {
-    app = await NestFactory.create(StaffOrderHttpTestModule, { logger: false });
+    app = await NestFactory.create(StaffOrderHttpTestModule, { logger: false, abortOnError: false });
     app.setGlobalPrefix('api');
     app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
     await app.listen(0, '127.0.0.1');
