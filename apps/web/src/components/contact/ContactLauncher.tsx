@@ -50,9 +50,10 @@ export function ContactLauncher({ supportPreview = false, allowLiveSupport = fal
         if (alive) setLiveSupport(false) // Keep previously loaded ordinary contact links.
       } finally { pending = false }
     }
-    refresh()
-    const timer = window.setInterval(refresh, 60_000)
-    const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
+    const triggerRefresh = () => { void refresh() }
+    triggerRefresh()
+    const timer = window.setInterval(triggerRefresh, 60_000)
+    const onVisible = () => { if (document.visibilityState === 'visible') triggerRefresh() }
     document.addEventListener('visibilitychange', onVisible)
     return () => { alive = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) }
   }, [])
