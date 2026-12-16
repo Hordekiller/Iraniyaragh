@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setHelperEnabled, setHelperOpen } from '../../lib/help-tour-state'
 import { jsonRequest } from '../../lib/auth/request'
 import { ContactLauncher } from './ContactLauncher'
+import { useSupportChatAvailability } from './use-support-chat-availability'
 
 vi.mock('../../lib/auth/request', () => ({ jsonRequest: vi.fn() }))
 const links = [
@@ -15,7 +16,7 @@ const links = [
 
 const mount = () => render(<MemoryRouter><ContactLauncher /></MemoryRouter>)
 beforeEach(() => { setHelperEnabled(true); setHelperOpen(false); vi.mocked(jsonRequest).mockResolvedValue({ data: { links } } as never) })
-afterEach(() => { setHelperEnabled(null); setHelperOpen(false); vi.clearAllMocks() })
+afterEach(() => { setHelperEnabled(null); setHelperOpen(false); vi.clearAllMocks(); vi.unstubAllGlobals() })
 
 describe('ContactLauncher', () => {
   it('uses a single preview launcher with art, help and existing channels; Escape returns focus', async () => {
@@ -62,4 +63,41 @@ describe('ContactLauncher', () => {
     await waitFor(() => expect(jsonRequest).toHaveBeenCalledTimes(2))
     expect(screen.queryByRole('button', { name: 'راه‌های ارتباط با فروشگاه' })).toBeNull()
   })
+})
+
+function RuntimeLauncher({ shop = false, preview = false }: { shop?: boolean; preview?: boolean }) {
+  const live = useSupportChatAvailability(shop, preview)
+  return <ContactLauncher supportPreview={(!shop && preview) || live} />
+}
+
+it('switches from confirmed production chat to ordinary contacts on a failed check', async () => {
+  const availability = vi.fn()
+    .mockResolvedValueOnce(Response.json({ data: { enabled: true } }))
+    .mockRejectedValueOnce(new Error('offline'))
+  vi.stubGlobal('fetch', availability)
+  render(<MemoryRouter><RuntimeLauncher /></MemoryRouter>)
+  const trigger = await screen.findByRole('button', { name: 'راه‌های ارتباط با فروشگاه' })
+  await waitFor(() => expect(trigger).toHaveTextContent('پشتیبانی'))
+  expect(availability).toHaveBeenCalledWith('/api/v1/support-chat/availability',
+    expect.objectContaining({ credentials: 'omit', cache: 'no-store', redirect: 'error' }))
+  fireEvent(document, new Event('visibilitychange'))
+  await waitFor(() => expect(trigger).toHaveTextContent('ارتباط با ما'))
+  fireEvent.click(trigger)
+  expect(screen.getByRole('link', { name: 'تلفن' })).toHaveAttribute('href', 'tel:02112345678')
+})
+
+it.each([{ shop: true }, { preview: true }])('does not request production availability in shop or preview (%j)', async props => {
+  const availability = vi.fn()
+  vi.stubGlobal('fetch', availability)
+  render(<MemoryRouter><RuntimeLauncher {...props} /></MemoryRouter>)
+  const trigger = await screen.findByRole('button', { name: 'راه‌های ارتباط با فروشگاه' })
+  expect(trigger).toHaveTextContent(props.preview ? 'پشتیبانی' : 'ارتباط با ما')
+  expect(availability).not.toHaveBeenCalled()
+})
+
+it('rejects a malformed production availability payload and retains contacts', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ data: { enabled: 'true' } })))
+  render(<MemoryRouter><RuntimeLauncher /></MemoryRouter>)
+  const trigger = await screen.findByRole('button', { name: 'راه‌های ارتباط با فروشگاه' })
+  expect(trigger).toHaveTextContent('ارتباط با ما')
 })

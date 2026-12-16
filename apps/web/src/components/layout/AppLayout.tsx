@@ -9,6 +9,7 @@ import { GuidedTour } from '../help/GuidedTour'
 import { PageHelper } from '../help/PageHelper'
 import { ContactLauncher } from '../contact/ContactLauncher'
 import { SupportChatPanel } from '../contact/SupportChatPanel'
+import { useSupportChatAvailability } from '../contact/use-support-chat-availability'
 import { LoginDialog } from '../auth/LoginDialog'
 import { SECTION_IDS } from '../../lib/site-config'
 import { useRouteMetadata } from '../../lib/use-route-metadata'
@@ -31,6 +32,8 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
   const [searchParams] = useSearchParams()
   const location = useLocation()
   const supportPreview = !shopMode && process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_SUPPORT_CHAT_PREVIEW === 'true'
+  const liveSupport = useSupportChatAvailability(shopMode, supportPreview)
+  const supportAvailable = supportPreview || liveSupport
   useRouteMetadata(location.pathname, serverMetadata)
   useHelperSwitchSync()
   const urlQuery = searchParams.get('q') ?? ''
@@ -84,7 +87,7 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
       <LoginDialog open={loginOpen} onClose={auth.close} />
       {!shopMode && <GuidedTour />}
       {!shopMode && <PageHelper />}
-      <ContactLauncher key={supportPreview ? 'support-preview' : location.pathname} supportPreview={supportPreview} supportPanel={<SupportChatPanel />} />
+      <ContactLauncher key={supportPreview ? 'support-preview' : location.pathname} supportPreview={supportAvailable} supportPanel={<SupportChatPanel />} />
     </>
   )
 }

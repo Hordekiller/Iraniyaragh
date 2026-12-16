@@ -6,6 +6,7 @@ import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { parseSupportChatMessage } from './support-chat-message';
 import { BALE_TEXT_CONSENT } from './support-chat-bale-text';
 import { SupportChatStaffController } from './support-chat-staff.controller';
+import { SupportChatAvailabilityController } from './support-chat-availability.controller';
 
 type Message = { id: string; createdAt: Date; content: string; sender: 'CUSTOMER' | 'OPERATOR' };
 
@@ -73,5 +74,5 @@ export class SupportChatController {
   }
 }
 
-@Module({ controllers: [SupportChatController, SupportChatStaffController] })
+@Module({ controllers: [SupportChatController, SupportChatStaffController, SupportChatAvailabilityController] })
 export class SupportChatModule {}

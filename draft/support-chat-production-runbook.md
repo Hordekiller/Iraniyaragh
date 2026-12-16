@@ -38,3 +38,20 @@ restore only prior app containers if needed. Keep pending notices, DB/cursor
 and backups intact; never replay an uncertain notification. Do not retain both
 old and new workers during a version switch. A regular backup/image rollout and
 a live configuration activation are distinct release checkpoints.
+
+## Website and transcript visibility
+GET /api/v1/support-chat/availability is anonymous and returns only a no-store
+boolean. Server-side SUPPORT_CHAT_LAUNCHER_COMMISSIONED defaults off: set it
+only on the API after the exact worker and both operator replies are confirmed,
+together with existing API chat and outbox flags. Leave all secrets off the web
+build and keep text forwarding disabled. The storefront hides the live panel
+on non-success/unavailable responses and always retains existing contact links.
+Before stopping the worker, unset the commissioned flag; connected browsers
+recheck when the tab becomes visible and once per minute.
+
+The transcript page is separate and never inherits the Bale bindings. Gate
+the server-only admin route explicitly, pass SUPPORT_CHAT_ADMIN_PREVIEW only
+to the authorized admin service for this existing route, and restrict transcript
+API access using its existing explicit staff allowlist. Verify authorized
+access plus denial for an unrelated staff account before exposing it; do not
+grant a role per phone or transfer the worker's token to admin.
