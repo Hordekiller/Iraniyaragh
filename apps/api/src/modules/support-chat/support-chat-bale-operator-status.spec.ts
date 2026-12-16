@@ -3,7 +3,6 @@ import { deliverOneOperatorStatus, operatorStatusReference, pairedPeer } from '.
 import { parseBaleUpdate } from './support-chat-bale-http';
 import { BaleThrottled } from './support-chat-bale-throttle';
 import type { PrismaService } from '../../database/prisma.service';
-import type { BaleOperator } from './support-chat-bale.adapter';
 
 const operators = [{ senderId: '17', chatId: '18' }, { senderId: '27', chatId: '28' }] as const;
 const reference = '123e4567-e89b-42d3-a456-426614174000';
