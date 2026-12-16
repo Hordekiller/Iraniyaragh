@@ -1,4 +1,5 @@
-import { mkdtemp, rm, stat, readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -49,8 +50,13 @@ it('derives IDs from an exact confirmed private challenge and stores the result 
     const path = join(local, 'pair.json');
     const second = { ...pair, operatorSenderId: '23', operatorChatId: '24' };
     await storeStagingPairs(path, 'TEST:NOT_REAL', [pair, second]);
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
-    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({ token: 'TEST:NOT_REAL', botId: '20', botUsername: handle, operators: [{ senderId: '21', chatId: '22' }, { senderId: '23', chatId: '24' }] });
+    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const metadata = await file.stat();
+      expect(metadata.isFile()).toBe(true);
+      expect(metadata.mode & 0o777).toBe(0o600);
+      expect(JSON.parse(await file.readFile('utf8'))).toEqual({ token: 'TEST:NOT_REAL', botId: '20', botUsername: handle, operators: [{ senderId: '21', chatId: '22' }, { senderId: '23', chatId: '24' }] });
+    } finally { await file.close(); }
     await expect(storeStagingPairs(path, 'TEST:SECOND', [pair, second])).rejects.toThrow();
   } finally { await rm(local, { recursive: true, force: true }); }
 });
