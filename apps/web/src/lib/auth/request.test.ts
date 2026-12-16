@@ -122,7 +122,7 @@ describe('jsonRequest', () => {
   });
 
   it('opts into keepalive only for the requested small authenticated JSON submission', async () => {
-    const mock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => okJson({ received: true }));
+    const mock = vi.fn<typeof fetch>(async () => okJson({ received: true }));
     stubFetch(mock);
     const path = '/api/v1/orders/test-owned-order/analytics';
     const json = { event: 'begin_checkout' };
@@ -138,7 +138,7 @@ describe('jsonRequest', () => {
   it('encodes form data without overriding the browser-generated multipart boundary', async () => {
     const form = new FormData();
     form.append('fixture', 'document');
-    const mock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => okJson({ uploaded: true }));
+    const mock = vi.fn<typeof fetch>(async () => okJson({ uploaded: true }));
     stubFetch(mock);
     await jsonRequest('/upload-fixture', { method: 'POST', formData: form });
     const init = mock.mock.calls[0][1];
