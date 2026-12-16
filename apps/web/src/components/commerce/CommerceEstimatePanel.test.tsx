@@ -10,7 +10,7 @@ const target = { version: 8, provinceId: province.id, cityId: 'karaj' }
 
 function estimate(shipping: ShippingEstimate, destination?: typeof target): ReturnType<typeof useCommerceEstimate> {
   return {
-    geography: { version: 8, provinces: [province] }, geographyFailed: false, failed: false,
+    geography: { version: 8, provinces: [province] }, geographyFailed: false, failed: false, pending: false,
     selectDestination: vi.fn(), retry: vi.fn(), retryGeography: vi.fn(), destination,
     value: { lines: [], shipping, promotion: { couponCode: null, couponError: null, applied: [], itemDiscount: money('0'), payable: money('0') } },
   }
@@ -44,13 +44,14 @@ describe('quantity price panel', () => {
   it('only offers returned price points and lets customers select a real threshold', () => {
     const choose = vi.fn()
     const { rerender } = render(<QuantityPricing choose={choose} />)
-    expect(screen.queryByRole('heading', { name: 'خرید تعدادی' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'تخفیف پلکانی' })).not.toBeInTheDocument()
     const line: CommerceEstimateLine = {
       variantId: 'sku-1', quantity: 1, publicUnitPrice: money('20000'), current: null,
       tiers: [{ quantity: 3, lineTotal: money('45000'), unitPrice: money('15000'), tierSaving: money('15000'),
         tradeSaving: money('15000'), trade: true }],
     }
     rerender(<QuantityPricing line={line} choose={choose} />)
+    expect(screen.getByRole('heading', { name: 'تخفیف پلکانی' })).toBeVisible()
     expect(screen.getByText(/عدد تا پلهٔ بعدی/u)).toHaveTextContent('۲')
     fireEvent.click(screen.getByRole('button', { name: /۳ عدد · همکاری/u }))
     expect(choose).toHaveBeenCalledOnce()

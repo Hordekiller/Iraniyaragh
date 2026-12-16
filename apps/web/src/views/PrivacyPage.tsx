@@ -45,6 +45,7 @@ export function PrivacyPage() {
         <p>
           تنها با انتخاب شما، Google Analytics بازدید صفحات عمومی را برای تحلیل عملکرد سایت دریافت می‌کند.
           نشانی‌های حساب، سبد خرید و تسویه‌حساب و پارامترهای نشانی برای این ابزار ارسال نمی‌شوند.
+          در صورت فعال بودن سنجش خرید و با رضایت برای سنجش خرید، شناسهٔ عمومی کالا، تعداد و شناسهٔ غیرمستقیم تراکنش برای سنجش خرید استفاده می‌شوند؛ اطلاعات شخصی یا مبلغ خرید ارسال نمی‌شود.
           می‌توانید تصمیم خود را هر زمان تغییر دهید.
         </p>
         <button type="button" onClick={openAnalyticsSettings} className="mt-3 rounded-lg border border-slate-300 px-4 py-2 font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-orange-600">تنظیم آمار بازدید</button>

@@ -20,6 +20,8 @@ import {
   AuthPrincipalService,
   type AuthPrincipalContext,
 } from '../auth/auth-principal.service';
+import { RateLimitService } from '../auth/rate-limit.service';
+import { OrderFunnelService } from './order-funnel.service';
 import { OrderReadController } from './order-read.controller';
 import { OrderReadService } from './order-read.service';
 
@@ -78,6 +80,8 @@ const orderService = {
   imports: [ApiFoundationModule],
   controllers: [OrderReadController],
   providers: [
+    { provide: OrderFunnelService, useValue: { record: vi.fn(), grant: vi.fn(), revoke: vi.fn() } },
+    { provide: RateLimitService, useValue: { enforce: vi.fn() } },
     { provide: OrderReadService, useValue: orderService },
     { provide: AuthPrincipalService, useValue: principalService },
     {
@@ -96,7 +100,7 @@ describe('OrderReadController HTTP authorization', () => {
   let baseUrl: string;
 
   beforeAll(async () => {
-    app = await NestFactory.create(OrderReadHttpTestModule, { logger: false });
+    app = await NestFactory.create(OrderReadHttpTestModule, { logger: false, abortOnError: false });
     app.setGlobalPrefix('api');
     app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
     app.useGlobalPipes(
@@ -173,6 +177,29 @@ describe('OrderReadController HTTP authorization', () => {
     const detail = await request('/api/v1/orders/admin/order-1', 'staff');
     expect(detail.status).toBe(200);
     expect(orderService.getAdminOrder).toHaveBeenCalledWith('order-1');
+  });
+
+  it('keeps analytics unavailable by default and requires customer authentication for capture', async () => {
+    vi.stubEnv('GA4_FUNNEL_ENABLED', 'false');
+    try {
+      const path = baseUrl + '/api/v1/orders/synthetic-order-123456789/analytics';
+      const post = (token?: string) => fetch(path, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      expect((await post()).status).toBe(401);
+      expect((await post('staff')).status).toBe(403);
+      expect((await post('customer')).status).toBe(404);
+      for (const action of ['grant', 'revoke']) {
+        expect((await fetch(baseUrl + '/api/v1/orders/analytics/consent/' + action, { method: 'POST' })).status).toBe(404);
+      }
+      const mock = app.get(OrderFunnelService);
+      expect(mock.record).not.toHaveBeenCalled();
+      expect(mock.grant).not.toHaveBeenCalled();
+      expect(mock.revoke).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('does not let a staff token enter customer-owned routes', async () => {

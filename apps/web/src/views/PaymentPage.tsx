@@ -1,3 +1,4 @@
+import { reportFunnelOrderSignal } from '../components/analytics/ecommerce'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -124,6 +125,7 @@ function PaymentContents({ returnMode }: { returnMode: boolean }) {
       return
     }
     inFlight.current = true
+    void reportFunnelOrderSignal(auth.request, order.id, 'begin_checkout')
     setBusyOrderId(id)
     setPaymentError(null)
     try {

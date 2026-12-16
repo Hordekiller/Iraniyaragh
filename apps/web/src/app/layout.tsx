@@ -4,6 +4,7 @@ import '../index.css'
 import { Storefront } from '../components/next/Storefront'
 import { publicOrigin, STORE_NAME } from '../server/policy'
 import { hasLiveBlog } from '../server/blog'
+import { analyticsRuntimeConfig } from '../components/analytics/analytics-policy'
 import { AnalyticsTracker } from '../components/analytics/AnalyticsTracker'
 import { SalesSourceTracker } from '../components/analytics/SalesSourceTracker'
 
@@ -27,5 +28,6 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, them
 
 export const dynamic = 'force-dynamic'
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="fa" dir="rtl"><body><Storefront hasBlog={await hasLiveBlog()}>{children}</Storefront><SalesSourceTracker /><AnalyticsTracker /></body></html>
+  const { funnel, measurementId, loadTag } = analyticsRuntimeConfig(process.env)
+  return <html lang="fa" dir="rtl"><body data-analytics-funnel={funnel ? 'enabled' : undefined} data-analytics-measurement-id={funnel ? measurementId : undefined}><Storefront hasBlog={await hasLiveBlog()}>{children}</Storefront><SalesSourceTracker />{loadTag && <AnalyticsTracker funnel={funnel} />}</body></html>
 }

@@ -71,6 +71,11 @@ describe('commerce estimates', () => {
       { quantity: 2, unitPrice: { amount: '8000', currency: 'IRR' }, lineTotal: { amount: '16000', currency: 'IRR' },
         tradeSaving: { amount: '4000', currency: 'IRR' }, tierSaving: { amount: '4000', currency: 'IRR' }, trade: true },
     ]);
+    const atThreshold = await service.estimate(estimate(2), 'user-a');
+    expect(atThreshold.lines[0]).toMatchObject({
+      quantity: 2, current: { quantity: 2, tierSaving: { amount: '4000' } },
+      tiers: [{ quantity: 2, tierSaving: { amount: '4000' } }],
+    });
     const cart = await service.estimate({ basket: { cart: true }, destination }, 'user-a');
     expect(db.cart.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { customerId: 'customer-a' } }));
     expect(cart.promotion).toMatchObject({ payable: { amount: '16000' }, applied: [{ tradeOnly: true }] });

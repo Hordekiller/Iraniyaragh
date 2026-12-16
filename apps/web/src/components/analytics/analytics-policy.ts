@@ -1,4 +1,16 @@
 export const ANALYTICS_MEASUREMENT_ID = 'G-ERHW21LZXZ'
+export function analyticsRuntimeConfig(env: Readonly<Record<string, string | undefined>>) {
+  const measurementId = env.GA4_FUNNEL_MEASUREMENT_ID
+  const staging = env.GA4_FUNNEL_STAGING_MODE === 'true'
+  const funnel = env.GA4_FUNNEL_ENABLED === 'true' && env.GA4_FUNNEL_PRIVACY_APPROVED === 'true' &&
+    typeof measurementId === 'string' && /^G-[A-Z0-9]{6,20}$/.test(measurementId) &&
+    (!staging || measurementId !== ANALYTICS_MEASUREMENT_ID)
+  return { funnel, measurementId: funnel ? measurementId : undefined, loadTag: !staging || funnel }
+}
+export function analyticsMeasurementId() {
+  const configured = typeof document !== 'undefined' && document.body?.dataset.analyticsMeasurementId
+  return typeof configured === 'string' && /^G-[A-Z0-9]{6,20}$/.test(configured) ? configured : ANALYTICS_MEASUREMENT_ID
+}
 export const CONSENT_KEY = 'iraniyaragh_analytics_consent'
 export const SETTINGS_EVENT = 'iraniyaragh:analytics-settings'
 export const CONSENT_EVENT = 'iraniyaragh:analytics-consent'
