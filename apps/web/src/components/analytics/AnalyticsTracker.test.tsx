@@ -13,7 +13,10 @@ beforeEach(() => {
   window.gtag = undefined
   document.getElementById('iraniyaragh-ga4')?.remove()
 })
-afterEach(() => document.getElementById('iraniyaragh-ga4')?.remove())
+afterEach(() => {
+  document.getElementById('iraniyaragh-ga4')?.remove()
+  delete document.body.dataset.analyticsMeasurementId
+})
 
 describe('AnalyticsTracker consent', () => {
   it('queues Google tag commands in the supported Arguments format after consent', async () => {
@@ -37,6 +40,23 @@ describe('AnalyticsTracker consent', () => {
     ])
     fireEvent.load(script)
     expect(commands.filter(command => command[0] === 'event')).toHaveLength(1)
+  })
+
+  it.each([
+    ['G-TEST123456', 'G-TEST123456'],
+    ['G-TEST123456&extra=1', ANALYTICS_MEASUREMENT_ID],
+  ])('keeps the approved Google host/path and one validated ID for %s', async (candidate, expected) => {
+    document.body.dataset.analyticsMeasurementId = candidate
+    render(<AnalyticsTracker />)
+    fireEvent.click(await screen.findByRole('button', { name: 'می‌پذیرم' }))
+    const url = await waitFor(() => {
+      const script = document.getElementById('iraniyaragh-ga4') as HTMLScriptElement | null
+      expect(script).not.toBeNull()
+      return new URL(script!.src)
+    })
+    expect(url.origin).toBe('https://www.googletagmanager.com')
+    expect(url.pathname).toBe('/gtag/js')
+    expect(Array.from(url.searchParams)).toEqual([['id', expected]])
   })
 
   it('loads no remote tag before consent or after rejection', async () => {

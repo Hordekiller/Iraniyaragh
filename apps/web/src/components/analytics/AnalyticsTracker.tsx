@@ -85,7 +85,10 @@ export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
     const script = document.createElement('script')
     script.id = 'iraniyaragh-ga4'
     script.async = true
-    script.src = 'https://www.googletagmanager.com/gtag/js?id=' + analyticsMeasurementId()
+    // Keep the exact audited runtime asset; only the validated public ID can vary.
+    const tag = new URL('https://www.googletagmanager.com/gtag/js?id=G-ERHW21LZXZ')
+    tag.searchParams.set('id', analyticsMeasurementId())
+    script.src = tag.href
     // Queue consent and send_page_view:false before gtag.js starts running.
     // Configuring only in onload allows its automatic initial page view to fire.
     if (configureTag(script)) queueMicrotask(() => setConfigured(true))
