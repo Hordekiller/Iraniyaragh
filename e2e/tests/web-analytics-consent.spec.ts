@@ -25,7 +25,7 @@ test('accepted public landing sends only a sanitized first referrer; checkout st
     const url = new URL(route.request().url())
     if (url.hostname === 'www.googletagmanager.com' && url.pathname === '/gtag/js') {
       await route.fulfill({ contentType: 'application/javascript', body: '/* local intercepted tag: no outbound requests */' })
-    } else if (url.hostname.endsWith('google-analytics.com')) {
+    } else if (url.hostname === 'google-analytics.com' || url.hostname.endsWith('.google-analytics.com')) {
       attemptedRemoteCollection++
       await route.abort()
     } else await route.fallback()
