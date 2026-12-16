@@ -40,14 +40,18 @@ old and new workers during a version switch. A regular backup/image rollout and
 a live configuration activation are distinct release checkpoints.
 
 ## Website and transcript visibility
-GET /api/v1/support-chat/availability is anonymous and returns only a no-store
-boolean. Server-side SUPPORT_CHAT_LAUNCHER_COMMISSIONED defaults off: set it
-only on the API after the exact worker and both operator replies are confirmed,
-together with existing API chat and outbox flags. Leave all secrets off the web
-build and keep text forwarding disabled. The storefront hides the live panel
-on non-success/unavailable responses and always retains existing contact links.
-Before stopping the worker, unset the commissioned flag; connected browsers
-recheck when the tab becomes visible and once per minute.
+The public contacts response carries the commissioned bit only when enabled.
+That response is never cached; default-off responses retain the existing
+contacts cache and payload. The storefront does not perform an extra probe,
+does not send credentials, and keeps the established same-origin contacts path.
+GET /api/v1/support-chat/availability remains an anonymous no-store operator
+probe and exposes only a boolean. Set SUPPORT_CHAT_LAUNCHER_COMMISSIONED on
+the API only after both operator replies are confirmed, with the existing API
+chat and outbox flags. Keep secrets off the web build and text forwarding off.
+Before stopping the worker, disable API intake and unset the commissioned
+flag. The storefront keeps its ordinary contact fallback for errors or absent
+availability and reuses the established single refresh when a tab becomes
+visible and once per minute.
 
 The transcript page is separate and never inherits the Bale bindings. Gate
 the server-only admin route explicitly, pass SUPPORT_CHAT_ADMIN_PREVIEW only

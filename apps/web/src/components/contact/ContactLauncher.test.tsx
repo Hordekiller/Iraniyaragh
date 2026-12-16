@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setHelperEnabled, setHelperOpen } from '../../lib/help-tour-state'
 import { jsonRequest } from '../../lib/auth/request'
 import { ContactLauncher } from './ContactLauncher'
-import { useSupportChatAvailability } from './use-support-chat-availability'
 
 vi.mock('../../lib/auth/request', () => ({ jsonRequest: vi.fn() }))
 const links = [
@@ -65,39 +64,43 @@ describe('ContactLauncher', () => {
   })
 })
 
+
 function RuntimeLauncher({ shop = false, preview = false }: { shop?: boolean; preview?: boolean }) {
-  const live = useSupportChatAvailability(shop, preview)
-  return <ContactLauncher supportPreview={(!shop && preview) || live} />
+  return <ContactLauncher supportPreview={!shop && preview} allowLiveSupport={!shop} />
 }
 
-it('switches from confirmed production chat to ordinary contacts on a failed check', async () => {
-  const availability = vi.fn()
-    .mockResolvedValueOnce(Response.json({ data: { enabled: true } }))
+it('reuses the existing anonymous request and falls back to ordinary contacts on a failed check', async () => {
+  vi.mocked(jsonRequest)
+    .mockResolvedValueOnce({ data: { links, supportChatAvailable: true } } as never)
     .mockRejectedValueOnce(new Error('offline'))
-  vi.stubGlobal('fetch', availability)
   render(<MemoryRouter><RuntimeLauncher /></MemoryRouter>)
   const trigger = await screen.findByRole('button', { name: 'راه‌های ارتباط با فروشگاه' })
-  await waitFor(() => expect(trigger).toHaveTextContent('پشتیبانی'))
-  expect(availability).toHaveBeenCalledWith('/api/v1/support-chat/availability',
-    expect.objectContaining({ credentials: 'omit', cache: 'no-store', redirect: 'error' }))
+  expect(trigger).toHaveTextContent('پشتیبانی')
+  expect(jsonRequest).toHaveBeenCalledTimes(1)
+  expect(jsonRequest).toHaveBeenCalledWith('/api/v1/catalog/storefront-contacts',
+    expect.objectContaining({ credentials: 'omit', timeoutMs: 4000 }))
   fireEvent(document, new Event('visibilitychange'))
   await waitFor(() => expect(trigger).toHaveTextContent('ارتباط با ما'))
+  expect(jsonRequest).toHaveBeenCalledTimes(2)
   fireEvent.click(trigger)
   expect(screen.getByRole('link', { name: 'تلفن' })).toHaveAttribute('href', 'tel:02112345678')
 })
 
-it.each([{ shop: true }, { preview: true }])('does not request production availability in shop or preview (%j)', async props => {
-  const availability = vi.fn()
-  vi.stubGlobal('fetch', availability)
+it.each([{ shop: true }, { preview: true }, {}])('keeps shop and preview/default modes on the existing single request (%j)', async props => {
+  if (props.shop) vi.mocked(jsonRequest).mockResolvedValueOnce({ data: { links, supportChatAvailable: true } } as never)
   render(<MemoryRouter><RuntimeLauncher {...props} /></MemoryRouter>)
   const trigger = await screen.findByRole('button', { name: 'راه‌های ارتباط با فروشگاه' })
   expect(trigger).toHaveTextContent(props.preview ? 'پشتیبانی' : 'ارتباط با ما')
-  expect(availability).not.toHaveBeenCalled()
+  expect(jsonRequest).toHaveBeenCalledTimes(1)
 })
 
-it('rejects a malformed production availability payload and retains contacts', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ data: { enabled: 'true' } })))
+it('rejects malformed availability and does not overlap refresh requests', async () => {
+  let finish: (value: never) => void = () => undefined
+  vi.mocked(jsonRequest).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   render(<MemoryRouter><RuntimeLauncher /></MemoryRouter>)
+  fireEvent(document, new Event('visibilitychange'))
+  expect(jsonRequest).toHaveBeenCalledTimes(1)
+  finish({ data: { links, supportChatAvailable: 'true' } } as never)
   const trigger = await screen.findByRole('button', { name: 'راه‌های ارتباط با فروشگاه' })
   expect(trigger).toHaveTextContent('ارتباط با ما')
 })

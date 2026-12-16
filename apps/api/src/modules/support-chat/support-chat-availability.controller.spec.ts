@@ -1,9 +1,14 @@
 import { type INestApplication, Module, VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { StorefrontContactsController } from '../catalog/storefront-contacts.controller';
+import { StorefrontContactsService } from '../catalog/storefront-contacts.service';
 import { SupportChatAvailabilityController } from './support-chat-availability.controller';
 
-@Module({ controllers: [SupportChatAvailabilityController] })
+@Module({
+  controllers: [SupportChatAvailabilityController, StorefrontContactsController],
+  providers: [{ provide: StorefrontContactsService, useValue: { readPublic: async () => ({ links: [] }) } }],
+})
 class AvailabilityTestModule {}
 
 let app: INestApplication;
@@ -38,4 +43,20 @@ it('returns only a no-store boolean without credentials and needs all exact prod
   }
   vi.stubEnv('NODE_ENV', 'staging');
   await request(false);
+});
+
+it('reuses the existing anonymous contacts response with no-store only for an active launcher', async () => {
+  const request = async () => await fetch((await app.getUrl()) + '/api/v1/catalog/storefront-contacts', { credentials: 'omit' });
+  vi.stubEnv('NODE_ENV', 'production');
+  for (const flag of gates) vi.stubEnv(flag, undefined);
+  const inactive = await request();
+  expect(inactive.status).toBe(200);
+  expect(inactive.headers.get('cache-control')).toBe('public, max-age=15, stale-while-revalidate=30');
+  expect(await inactive.json()).toEqual({ data: { links: [] } });
+  for (const flag of gates) vi.stubEnv(flag, 'true');
+  const active = await request();
+  expect(active.status).toBe(200);
+  expect(active.headers.get('cache-control')).toBe('no-store');
+  expect(active.headers.get('set-cookie')).toBeNull();
+  expect(await active.json()).toEqual({ data: { links: [], supportChatAvailable: true } });
 });

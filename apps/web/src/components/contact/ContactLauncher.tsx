@@ -19,8 +19,12 @@ function contactHref(link: StorefrontContactLink) {
   try { const url = new URL(link.value); return url.protocol === 'https:' ? url.href : null } catch { return null }
 }
 
-export function ContactLauncher({ supportPreview = false, supportPanel }: { supportPreview?: boolean; supportPanel?: ReactNode } = {}) {
+export function ContactLauncher({ supportPreview = false, allowLiveSupport = false, supportPanel }: {
+  supportPreview?: boolean; allowLiveSupport?: boolean; supportPanel?: ReactNode
+} = {}) {
   const [links, setLinks] = useState<StorefrontContactLink[]>([])
+  const [liveSupport, setLiveSupport] = useState(false)
+  const showSupport = supportPreview || (allowLiveSupport && liveSupport)
   const [openedAt, setOpenedAt] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -31,10 +35,20 @@ export function ContactLauncher({ supportPreview = false, supportPanel }: { supp
 
   useEffect(() => {
     let alive = true
-    const refresh = () => {
-      void jsonRequest<StorefrontContactsPublic>('/api/v1/catalog/storefront-contacts')
-        .then(response => { if (alive && Array.isArray(response.data.links)) setLinks(response.data.links) })
-        .catch(() => { /* leave the last known safe configuration visible */ })
+    let pending = false
+    const refresh = async () => {
+      if (pending) return
+      pending = true
+      try {
+        const response = await jsonRequest<StorefrontContactsPublic>('/api/v1/catalog/storefront-contacts', {
+          credentials: 'omit', timeoutMs: 4000,
+        })
+        if (!alive) return
+        if (Array.isArray(response.data.links)) setLinks(response.data.links)
+        setLiveSupport(Array.isArray(response.data.links) && response.data.supportChatAvailable === true)
+      } catch {
+        if (alive) setLiveSupport(false) // Keep previously loaded ordinary contact links.
+      } finally { pending = false }
     }
     refresh()
     const timer = window.setInterval(refresh, 60_000)
@@ -54,7 +68,7 @@ export function ContactLauncher({ supportPreview = false, supportPanel }: { supp
         requestAnimationFrame(() => { if (button.current?.getAttribute('aria-expanded') === 'false') button.current.focus() })
         return
       }
-      if (!supportPreview || event.key !== 'Tab' || !window.matchMedia('(max-width: 639px)').matches) return
+      if (!showSupport || event.key !== 'Tab' || !window.matchMedia('(max-width: 639px)').matches) return
       const panel = root.current?.querySelector('.support-hub')
       if (!panel) return
       const focusable = Array.from(panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled])')).filter(el => el.getClientRects().length > 0)
@@ -69,10 +83,10 @@ export function ContactLauncher({ supportPreview = false, supportPanel }: { supp
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
-  }, [open, supportPreview])
+  }, [open, showSupport])
 
   const published = links.filter(link => contactHref(link) !== null)
-  if ((!published.length && !supportPreview) || (helperEnabled && helperOpen)) return null
+  if ((!published.length && !showSupport) || (helperEnabled && helperOpen)) return null
 
   const close = () => { setOpenedAt(null); requestAnimationFrame(() => button.current?.focus()) }
   const channels = published.map(link => {
@@ -83,14 +97,14 @@ export function ContactLauncher({ supportPreview = false, supportPanel }: { supp
     </a>
   })
 
-  return <div ref={root} className={`contact-launcher ${supportPreview ? 'support-preview-launcher' : ''} ${/^\/products?\//u.test(pathname) ? 'contact-launcher-product' : ''}`}>
-    {supportPreview ? (open && <SupportHub close={close} panel={supportPanel} channels={channels.length ? <div className="support-hub-channels"><h3>راه‌های دیگر ارتباط</h3>{channels}</div> : null} />) :
+  return <div ref={root} className={`contact-launcher ${showSupport ? 'support-preview-launcher' : ''} ${/^\/products?\//u.test(pathname) ? 'contact-launcher-product' : ''}`}>
+    {showSupport ? (open && <SupportHub close={close} panel={supportPanel} channels={channels.length ? <div className="support-hub-channels"><h3>راه‌های دیگر ارتباط</h3>{channels}</div> : null} />) :
       <nav id="contact-launcher-menu" aria-label="راه‌های ارتباط با فروشگاه" aria-hidden={!open} className={`contact-popover ${open ? 'contact-popover-open' : ''}`}>
         <div className="contact-popover-heading"><span>ارتباط با ایرانی یراق</span><button type="button" aria-label="بستن راه‌های ارتباط" tabIndex={open ? 0 : -1} onClick={close}><X size={18} aria-hidden="true" /></button></div>
         <div className="contact-popover-list">{channels}</div>
       </nav>}
     <button ref={button} type="button" className="contact-launcher-button" aria-label="راه‌های ارتباط با فروشگاه" aria-controls="contact-launcher-menu" aria-expanded={open} onClick={() => setOpenedAt(open ? null : pathname)}>
-      {supportPreview ? <img src="/support-chat.webp" width={38} height={38} alt="" /> : <MessageCircle size={21} aria-hidden="true" />}<span>{supportPreview ? 'پشتیبانی' : 'ارتباط با ما'}</span>
+      {showSupport ? <img src="/support-chat.webp" width={38} height={38} alt="" /> : <MessageCircle size={21} aria-hidden="true" />}<span>{showSupport ? 'پشتیبانی' : 'ارتباط با ما'}</span>
     </button>
   </div>
 }

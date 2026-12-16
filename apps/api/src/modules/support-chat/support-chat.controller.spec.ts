@@ -21,9 +21,13 @@ it('enforces explicit text-only input and does not accept supplied identities', 
 it('does not access data when disabled', async () => {
   vi.stubEnv('SUPPORT_CHAT_ENABLED', 'false');
   const read = vi.fn();
-  const controller = new SupportChatController({ $queryRaw: read } as unknown as PrismaService);
-  await expect(controller.messages(principal)).rejects.toThrow('Not Found');
+  const transaction = vi.fn();
+  const controller = new SupportChatController({ $queryRaw: read, $transaction: transaction } as unknown as PrismaService);
+  await expect(controller.messages(principal)).rejects.toMatchObject({ status: 404 });
+  // A stale browser must not enqueue new messages after intake is switched off.
+  await expect(controller.append(principal, input)).rejects.toMatchObject({ status: 404 });
   expect(read).not.toHaveBeenCalled();
+  expect(transaction).not.toHaveBeenCalled();
 });
 
 it('creates an independent outbox record in the same transaction only when opted in', async () => {

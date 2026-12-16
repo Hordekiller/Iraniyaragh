@@ -31,7 +31,9 @@ describe('storefront contacts', () => {
   it('keeps admin write behind the controller and exposes only links publicly', async () => {
     const service = { readPublic: vi.fn(async () => ({ links: [link] })), readAdmin: vi.fn(async () => ({ version: 0, links: [link], updatedAt: null })), update: vi.fn(async () => ({ version: 1, links: [], updatedAt: null })) };
     const controller = new StorefrontContactsController(service as never);
-    expect(await controller.publicConfig()).toEqual({ data: { links: [link] } });
+    const response = { setHeader: vi.fn() };
+    expect(await controller.publicConfig(response)).toEqual({ data: { links: [link] } });
+    expect(response.setHeader).toHaveBeenCalledWith('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
     await controller.update({ userId: 'staff' } as never, { expectedVersion: 0, links: [] });
     expect(service.update).toHaveBeenCalledWith('staff', expect.anything(), { expectedVersion: 0, links: [] });
   });
