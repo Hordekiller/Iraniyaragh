@@ -1,0 +1,37 @@
+# Optional overlay. Never included by the normal deploy script.
+services:
+  bale-support-worker:
+    profiles: ['bale-production']
+    container_name: iranyaragh-bale-support-worker
+    image: ${IMAGE_REGISTRY:-ghcr.io/hordekiller}/iranyaragh/api:${IMAGE_TAG:?Set the exact deployed release commit SHA}
+    command: ['node', 'dist/src/modules/support-chat/support-chat-production-runner.js']
+    restart: 'on-failure:5'
+    init: true
+    read_only: true
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+    stop_grace_period: 35s
+    healthcheck:
+      disable: true
+    environment:
+      NODE_ENV: ${APP_ENVIRONMENT:-staging}
+      SUPPORT_CHAT_PROD_WORKER: ${SUPPORT_CHAT_PROD_WORKER:-false}
+      SUPPORT_CHAT_PROD_EXCLUSIVE_BOT: ${SUPPORT_CHAT_PROD_EXCLUSIVE_BOT:-false}
+      SUPPORT_CHAT_ENABLED: ${SUPPORT_CHAT_ENABLED:-false}
+      SUPPORT_CHAT_BALE_OUTBOX_ENABLED: ${SUPPORT_CHAT_BALE_OUTBOX_ENABLED:-false}
+      SUPPORT_CHAT_BALE_POLLING_ENABLED: ${SUPPORT_CHAT_BALE_POLLING_ENABLED:-false}
+      SUPPORT_CHAT_BALE_TEXT_ENABLED: 'false'
+      SUPPORT_CHAT_PROD_SECRET_FILE: /run/support-bale/private.json
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+    volumes:
+      - type: bind
+        source: ${SUPPORT_CHAT_PROD_SECRET_HOST_FILE:?Set the private owner-only production secret file}
+        target: /run/support-bale/private.json
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully

@@ -13,6 +13,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
 import { CreditModule } from './modules/credit/credit.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { CustomersModule } from './modules/customers/customers.module';
+import { SupportChatModule } from './modules/support-chat/support-chat.controller';
 import { HealthModule } from './modules/health/health.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { OrdersModule } from './modules/orders/orders.module';
@@ -58,6 +59,7 @@ import { LoyaltyModule } from './modules/loyalty/loyalty.module';
     PaymentsModule,
     ReturnsModule,
     CustomersModule,
+    SupportChatModule,
     CreditModule,
     InvoicesModule,
     NotificationsModule,

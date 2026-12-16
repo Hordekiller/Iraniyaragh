@@ -55807,6 +55807,88 @@
         ]
       }
     },
+    "/customers/me/support-chat": {
+      "get": {
+        "operationId": "SupportChatController_messages",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SupportChat"
+        ]
+      },
+      "post": {
+        "operationId": "SupportChatController_append",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SupportChat"
+        ]
+      }
+    },
+    "/support-chat/admin": {
+      "get": {
+        "operationId": "SupportChatStaffController_queue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SupportChatStaff"
+        ]
+      }
+    },
+    "/support-chat/admin/delivery-audit": {
+      "get": {
+        "operationId": "SupportChatStaffController_deliveryAudit",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SupportChatStaff"
+        ]
+      }
+    },
+    "/support-chat/admin/{threadId}": {
+      "get": {
+        "operationId": "SupportChatStaffController_messages",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SupportChatStaff"
+        ]
+      }
+    },
+    "/support-chat/admin/{threadId}/replies": {
+      "post": {
+        "operationId": "SupportChatStaffController_reply",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SupportChatStaff"
+        ]
+      }
+    },
     "/credit/admin/customers/{customerId}/orders/{orderId}/returns": {
       "get": {
         "operationId": "CreditReturnController_list",
