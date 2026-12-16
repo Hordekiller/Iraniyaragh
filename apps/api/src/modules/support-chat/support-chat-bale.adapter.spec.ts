@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../database/prisma.service';
+import { BaleThrottled } from './support-chat-bale-throttle';
 import { SupportChatBaleAdapter } from './support-chat-bale.adapter';
 import { requireSupportOperator } from './support-chat-staff.controller';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
@@ -66,4 +67,22 @@ it('admits only two explicitly configured site staff identities, not the legacy 
     vi.stubEnv('SUPPORT_CHAT_STAFF_OPERATOR_USER_IDS', invalid);
     expect(() => requireSupportOperator(account('staff-a'))).toThrow('Not Found');
   }
+});
+
+it('preserves uncertainty before passing a provider throttle to the worker, never resending the claim', async () => {
+  enable();
+  const events: string[] = [];
+  const throttle = new BaleThrottled(60_000);
+  const write = vi.fn(async sql => {
+    expect(String(sql)).toContain("'UNCERTAIN'");
+    events.push('uncertain');
+  });
+  const claim = vi.fn().mockResolvedValueOnce([{ id: 'notice-1' }]).mockResolvedValueOnce([]);
+  const tx = vi.fn(async callback => callback({ $executeRaw: vi.fn(), $queryRaw: claim }));
+  const sendNotification = vi.fn(async () => { events.push('send'); throw throttle; });
+  const adapter = new SupportChatBaleAdapter({ $transaction: tx, $executeRaw: write } as unknown as PrismaService, operator, { sendNotification });
+  await expect(adapter.deliverOne()).rejects.toBe(throttle);
+  expect(events).toEqual(['send', 'uncertain']);
+  await expect(adapter.deliverOne()).resolves.toBe('empty');
+  expect(sendNotification).toHaveBeenCalledOnce();
 });

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { BaleThrottled } from './support-chat-bale-throttle';
 import { genericSupportNotice } from './support-chat-bale-text';
 import type { PrismaService } from '../../database/prisma.service';
 
@@ -74,16 +75,26 @@ export class SupportChatBaleAdapter {
     if (!claimed) return 'empty';
 
     let providerMessageId: unknown;
+    let throttle: BaleThrottled | undefined;
     try {
       providerMessageId = await this.transport.sendNotification({
         chatId: this.operator.chatId,
         text: genericSupportNotice(claimed.reference ?? null),
       });
-    } catch { /* Provider might have accepted it; the outcome is uncertain. */ }
+    } catch (error) {
+      // Provider might have accepted it; the outcome is uncertain.
+      if (error instanceof BaleThrottled) throttle = error;
+    }
 
     if (!validId(providerMessageId)) {
-      await this.prisma.$executeRaw`UPDATE "SupportChatNotice" SET "state" = 'UNCERTAIN', "leaseId" = NULL
-        WHERE "id" = ${claimed.id} AND "state" = 'IN_FLIGHT' AND "leaseId" = ${leaseId}`;
+      try {
+        await this.prisma.$executeRaw`UPDATE "SupportChatNotice" SET "state" = 'UNCERTAIN', "leaseId" = NULL
+          WHERE "id" = ${claimed.id} AND "state" = 'IN_FLIGHT' AND "leaseId" = ${leaseId}`;
+      } catch (error) {
+        // Even a failed write preserves the stale-claim no-resend rule.
+        if (!throttle) throw error;
+      }
+      if (throttle) throw throttle;
       return 'uncertain';
     }
 

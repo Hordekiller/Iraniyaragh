@@ -59,3 +59,15 @@ to the authorized admin service for this existing route, and restrict transcript
 API access using its existing explicit staff allowlist. Verify authorized
 access plus denial for an unrelated staff account before exposing it; do not
 grant a role per phone or transfer the worker's token to admin.
+
+## Provider throttling
+An explicit 429 pauses the whole production worker before any new provider
+request (including identity checks, deliveries and polling). Respect a valid
+Retry-After; without a valid hint the worker exits normally, deliberately
+without an automatic failure restart. A claimed send that hits this path
+remains uncertain and is never retried. Never shorten a running cooldown by
+restarting, replacing or manually starting the worker. Cooldown is in-process,
+not persisted: following a host/container interruption, keep this integration
+disabled until the provider's cooldown is known to have elapsed and the
+operator has reconciled any uncertain deliveries. Do not infer a provider
+quota or enable additional pollers.

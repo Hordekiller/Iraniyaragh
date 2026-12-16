@@ -1,8 +1,9 @@
+import { BaleThrottled, parseBaleRetryAfter } from './support-chat-bale-throttle';
 import { validBaleNotice } from './support-chat-bale-text';
 import type { PrismaService } from '../../database/prisma.service';
 import type { AuthenticatedBaleReply } from './support-chat-bale.adapter';
 
-type Http = (url: string, init: RequestInit) => Promise<Pick<Response, 'ok' | 'json'>>;
+type Http = (url: string, init: RequestInit) => Promise<Pick<Response, 'ok' | 'json'> & Partial<Pick<Response, 'status' | 'headers' | 'body'>>>;
 type JsonObject = Record<string, unknown>;
 const object = (value: unknown): JsonObject | null =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : null;
@@ -13,7 +14,7 @@ const canPoll = () => process.env.SUPPORT_CHAT_ENABLED === 'true' &&
   process.env.SUPPORT_CHAT_BALE_POLLING_ENABLED === 'true';
 
 /** Injection only: application wiring deliberately supplies no actual fetch. */
-export function createBaleHttp(token: string, http: Http, { pairingOnly = false }: { pairingOnly?: boolean } = {}) {
+export function createBaleHttp(token: string, http: Http, { pairingOnly = false, productionThrottle = false }: { pairingOnly?: boolean; productionThrottle?: boolean } = {}) {
   if (!/^[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?$/.test(token) || token.length > 200) {
     throw new Error('Invalid support bot credential format.');
   }
@@ -31,10 +32,15 @@ export function createBaleHttp(token: string, http: Http, { pairingOnly = false 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+      if (productionThrottle && response.status === 429) {
+        void response.body?.cancel().catch(() => undefined);
+        throw new BaleThrottled(parseBaleRetryAfter(response.headers?.get('Retry-After')));
+      }
       const json = response.ok ? object(await response.json()) : null;
       if (json?.ok !== true) throw new Error();
       return json.result;
-    } catch {
+    } catch (error) {
+      if (productionThrottle && error instanceof BaleThrottled) throw error;
       // The token is in the HTTPS URL. Never return the original exception,
       // URL, HTTP response text, or underlying error cause to logs or callers.
       throw new Error('Bale API request did not complete successfully.');

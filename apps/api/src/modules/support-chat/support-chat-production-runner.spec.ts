@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseProductionSecret, productionSecretPath, runProductionCycles } from './support-chat-production-runner';
+import { BaleThrottled } from './support-chat-bale-throttle';
+import { parseProductionSecret, productionSecretPath, runProductionCycles, verifyProductionProvider } from './support-chat-production-runner';
 
 const secret = {
   token: 'TEST:NOT_REAL', botId: '123', botUsername: 'Iraniyaragh_bot',
@@ -55,4 +56,51 @@ describe('production Bale commissioning', () => {
     await runProductionCycles({ send: async () => undefined, poll: async () => 'waiting-for-map', signal: stop.signal, pause });
     expect(pause).toHaveBeenCalledTimes(1);
   });
+});
+
+it('holds the whole worker on a delivery or poll throttle, with one sequential cooldown', async () => {
+  for (const phase of ['send', 'poll']) {
+    const stop = new AbortController();
+    const events: string[] = [];
+    let throttled = false;
+    const run = async (target: string) => {
+      events.push(target);
+      if (target === phase && !throttled) {
+        throttled = true;
+        throw new BaleThrottled(125_000);
+      }
+    };
+    await runProductionCycles({
+      signal: stop.signal,
+      send: () => run('send'),
+      poll: async () => { await run('poll'); stop.abort(); return 'empty'; },
+      pause: async delay => { events.push(String(delay)); },
+    });
+    expect(events).toEqual(['send', ...(phase === 'poll' ? ['poll'] : []), '60000', '60000', '5000', 'send', 'poll']);
+  }
+});
+
+it('does not restart on a naked startup 429 and waits before rechecking a valid hint', async () => {
+  const signal = new AbortController().signal;
+  const noHint = vi.fn().mockRejectedValue(new BaleThrottled(null));
+  const pause = vi.fn(async () => undefined);
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    await expect(verifyProductionProvider(noHint, signal, pause)).resolves.toBe(false);
+    expect(noHint).toHaveBeenCalledOnce();
+    expect(pause).not.toHaveBeenCalled();
+    const events: string[] = [];
+    const verify = vi.fn().mockImplementationOnce(async () => {
+      events.push('verify'); throw new BaleThrottled(95_000);
+    }).mockImplementationOnce(async () => { events.push('verify'); });
+    await expect(verifyProductionProvider(verify, signal, async ms => { events.push(String(ms)); })).resolves.toBe(true);
+    expect(events).toEqual(['verify', '60000', '35000', 'verify']);
+  } finally { warning.mockRestore(); }
+});
+
+it('returns without another provider check if the worker shuts down during cooldown', async () => {
+  const stop = new AbortController();
+  const verify = vi.fn().mockRejectedValue(new BaleThrottled(95_000));
+  await expect(verifyProductionProvider(verify, stop.signal, async () => { stop.abort(); })).resolves.toBe(false);
+  expect(verify).toHaveBeenCalledOnce();
 });

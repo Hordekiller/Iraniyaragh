@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../database/prisma.service';
 import { createBaleHttp, parseBaleUpdate, pollBaleOnce } from './support-chat-bale-http';
+import { BaleThrottled, parseBaleRetryAfter } from './support-chat-bale-throttle';
 const token = 'TEST:FICTITIOUS';
 const bot = { id: 11, is_bot: true };
 const chat = { id: 22, type: 'private' };
@@ -57,4 +58,26 @@ it('skips competing pollers and advances durable offset only after committed rep
   expect(accept.mock.calls.map(args => args[0].eventId)).toEqual(['0', '1']);
   expect(execute).toHaveBeenCalledTimes(2);
   expect(execute.mock.calls[1].slice(1)).toEqual(['11', 1n]);
+});
+
+it('reads only a production 429 cooldown header, never the body or token', async () => {
+  enable();
+  const json = vi.fn().mockRejectedValue(new Error('private provider response'));
+  const cancel = vi.fn().mockResolvedValue(undefined);
+  const http = vi.fn().mockResolvedValue({ ok: false, status: 429, headers: new Headers({ 'Retry-After': '61' }), json, body: { cancel } });
+  await expect(createBaleHttp(token, http, { productionThrottle: true }).poll(0))
+    .rejects.toEqual(new BaleThrottled(61_000));
+  expect(json).not.toHaveBeenCalled();
+  expect(cancel).toHaveBeenCalledOnce();
+  await expect(createBaleHttp(token, http).poll(0)).rejects.toThrow(/^Bale API request did not complete successfully[.]$/);
+});
+
+it('parses only valid provider seconds or HTTP date hints', () => {
+  const now = Date.parse('Wed, 21 Oct 2015 07:27:00 GMT');
+  expect(parseBaleRetryAfter('Wed, 21 Oct 2015 07:28:00 GMT', now)).toBe(60_000);
+  expect(parseBaleRetryAfter('Wed, 21 Oct 2015 07:26:00 GMT', now)).toBe(0);
+  expect(parseBaleRetryAfter(' 12 ', now)).toBe(12_000);
+  for (const value of [null, '', '-1', '1.5', '12, 14', 'bad', '9999999999999999', 'Wed, 30 Feb 2015 07:28:00 GMT']) {
+    expect(parseBaleRetryAfter(value, now)).toBeNull();
+  }
 });
