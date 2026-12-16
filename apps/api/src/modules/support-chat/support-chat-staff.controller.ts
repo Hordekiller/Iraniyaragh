@@ -58,7 +58,12 @@ export class SupportChatStaffController {
         WHERE "conversationId" = ${threadId}
         ORDER BY "createdAt" DESC, "id" DESC LIMIT 50
       ) AS recent ORDER BY "createdAt" ASC, "id" ASC`;
-    return { data: { messages } };
+    const [snapshot] = process.env.SUPPORT_CHAT_CONTACT_REQUIRED === 'true'
+      ? await this.prisma.$queryRaw<{ name: string | null; mobile: string | null }[]>`
+        SELECT "contactName" AS name, "contactMobile" AS mobile FROM "SupportConversation" WHERE "id" = ${threadId}`
+      : [];
+    const contact = snapshot?.name && snapshot.mobile ? { name: snapshot.name, mobile: snapshot.mobile } : undefined;
+    return { data: { messages, ...(contact ? { contact } : {}) } };
   }
 
   @Post(':threadId/replies')

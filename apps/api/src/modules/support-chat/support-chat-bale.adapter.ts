@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { pairedPeer } from './support-chat-bale-operator-status';
 import { BaleThrottled } from './support-chat-bale-throttle';
-import { genericSupportNotice } from './support-chat-bale-text';
+import { BALE_TEXT_ROUTING_VERSION, productionSupportNotice } from './support-chat-bale-text';
 import type { PrismaService } from '../../database/prisma.service';
 
 export type BaleOperator = Readonly<{ senderId: string; chatId: string }>;
@@ -52,6 +53,8 @@ export class SupportChatBaleAdapter {
     private readonly prisma: PrismaService,
     readonly operator: BaleOperator,
     private readonly transport: BaleTransport,
+    private readonly textCutover: Date | null = null,
+    private readonly coordinationOperators: readonly [BaleOperator, BaleOperator] | null = null,
   ) {
     if (!validId(operator.senderId) || !validId(operator.chatId)) throw new Error('A confirmed private operator must be configured.');
   }
@@ -63,14 +66,23 @@ export class SupportChatBaleAdapter {
       // A stale claim might have sent already. Never place it back in READY.
       await tx.$executeRaw`UPDATE "SupportChatNotice" SET "state" = 'UNCERTAIN', "leaseId" = NULL
         WHERE "kind" = 'RECIPIENT' AND "state" = 'IN_FLIGHT' AND "claimedAt" < CURRENT_TIMESTAMP - INTERVAL '5 minutes'`;
-      return tx.$queryRaw<{ id: string; reference: string | null }[]>`
+      return tx.$queryRaw<{ id: string; reference: string | null; body: string | null; contactName: string | null; contactMobile: string | null }[]>`
         UPDATE "SupportChatNotice" SET "state" = 'IN_FLIGHT', "claimedAt" = CURRENT_TIMESTAMP,
           "leaseId" = ${leaseId}
         WHERE "id" = (SELECT "id" FROM "SupportChatNotice" WHERE "kind" = 'RECIPIENT' AND "state" = 'READY'
           AND "operatorSenderId" = ${this.operator.senderId} AND "operatorChatId" = ${this.operator.chatId}
           ORDER BY "createdAt", "id" LIMIT 1 FOR UPDATE SKIP LOCKED)
         RETURNING "id",
-          (SELECT m."conversationId" FROM "SupportChatMessage" AS m WHERE m."id" = "SupportChatNotice"."sourceMessageId") AS reference`;
+          (SELECT m."conversationId" FROM "SupportChatMessage" AS m WHERE m."id" = "SupportChatNotice"."sourceMessageId") AS reference,
+          (SELECT m."content" FROM "SupportChatMessage" AS m WHERE m."id" = "SupportChatNotice"."sourceMessageId"
+            AND m."sender" = 'CUSTOMER' AND m."baleTextRoutingVersion" = ${BALE_TEXT_ROUTING_VERSION}
+            AND m."createdAt" >= ${this.textCutover}::timestamp) AS body,
+          (SELECT c."contactName" FROM "SupportChatMessage" AS m JOIN "SupportConversation" AS c ON c."id" = m."conversationId"
+            WHERE m."id" = "SupportChatNotice"."sourceMessageId" AND m."sender" = 'CUSTOMER'
+              AND m."baleTextRoutingVersion" = ${BALE_TEXT_ROUTING_VERSION} AND m."createdAt" >= ${this.textCutover}::timestamp) AS "contactName",
+          (SELECT c."contactMobile" FROM "SupportChatMessage" AS m JOIN "SupportConversation" AS c ON c."id" = m."conversationId"
+            WHERE m."id" = "SupportChatNotice"."sourceMessageId" AND m."sender" = 'CUSTOMER'
+              AND m."baleTextRoutingVersion" = ${BALE_TEXT_ROUTING_VERSION} AND m."createdAt" >= ${this.textCutover}::timestamp) AS "contactMobile"`;
     });
     if (!claimed) return 'empty';
 
@@ -79,7 +91,8 @@ export class SupportChatBaleAdapter {
     try {
       providerMessageId = await this.transport.sendNotification({
         chatId: this.operator.chatId,
-        text: genericSupportNotice(claimed.reference ?? null),
+        text: productionSupportNotice(claimed.reference ?? null, this.textCutover ? claimed.body ?? null : null,
+          { name: claimed.contactName ?? null, mobile: claimed.contactMobile ?? null }),
       });
     } catch (error) {
       // Provider might have accepted it; the outcome is uncertain.
@@ -113,12 +126,14 @@ export class SupportChatBaleAdapter {
       !(input.eventId === '0' || validId(input.eventId)) || !validId(input.replyToProviderMessageId) || typeof input.text !== 'string' ||
       !input.text.trim() || input.text.length > 2000 || input.text.includes('\0')) return 'ignored';
     const content = input.text.trim();
+    const peer = this.coordinationOperators ? pairedPeer(this.coordinationOperators, this.operator) : null;
+    if (this.coordinationOperators && !peer) return 'ignored';
 
     return this.prisma.$transaction(async tx => {
-      const [mapping] = await tx.$queryRaw<{ conversationId: string }[]>`
-        SELECT m."conversationId" FROM "SupportChatNotice" AS n
+      const [mapping] = await tx.$queryRaw<{ conversationId: string; sourceMessageId: string }[]>`
+        SELECT m."conversationId", m."id" AS "sourceMessageId" FROM "SupportChatNotice" AS n
         JOIN "SupportChatMessage" AS m ON m."id" = n."sourceMessageId"
-        WHERE n."state" = 'DELIVERED' AND n."operatorSenderId" = ${this.operator.senderId}
+        WHERE n."state" = 'DELIVERED' AND n."kind" = 'RECIPIENT' AND m."sender" = 'CUSTOMER' AND n."operatorSenderId" = ${this.operator.senderId}
           AND n."operatorChatId" = ${this.operator.chatId} AND n."providerMessageId" = ${input.replyToProviderMessageId}`;
       if (!mapping) return 'unmapped';
       const consumed = await tx.$executeRaw`
@@ -126,10 +141,17 @@ export class SupportChatBaleAdapter {
         VALUES (${randomUUID()}, ${input.senderId}, ${input.chatId}, ${input.eventId})
         ON CONFLICT ("senderId", "chatId", "eventId") DO NOTHING`;
       if (consumed !== 1) return 'duplicate';
+      const replyMessageId = randomUUID();
+      if (peer) {
+        const won = await tx.$executeRaw`
+          INSERT INTO "SupportChatBaleOperatorStatus" ("sourceMessageId", "replyMessageId", "recipientSenderId", "recipientChatId")
+          VALUES (${mapping.sourceMessageId}, ${replyMessageId}, ${peer.senderId}, ${peer.chatId}) ON CONFLICT ("sourceMessageId") DO NOTHING`;
+        if (won !== 1) return 'duplicate';
+      }
       const key = 'bale:' + input.senderId + ':' + input.chatId + ':' + input.eventId;
       await tx.$executeRaw`
         INSERT INTO "SupportChatMessage" ("id", "conversationId", "clientKey", "content", "sender")
-        VALUES (${randomUUID()}, ${mapping.conversationId}, ${key}, ${content}, 'OPERATOR')`;
+        VALUES (${replyMessageId}, ${mapping.conversationId}, ${key}, ${content}, 'OPERATOR')`;
       return 'posted';
     });
   }

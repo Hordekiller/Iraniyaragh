@@ -1,4 +1,5 @@
 import { BaleThrottled, parseBaleRetryAfter } from './support-chat-bale-throttle';
+import { operatorStatusReference } from './support-chat-bale-operator-status';
 import { validBaleNotice } from './support-chat-bale-text';
 import type { PrismaService } from '../../database/prisma.service';
 import type { AuthenticatedBaleReply } from './support-chat-bale.adapter';
@@ -14,7 +15,15 @@ const canPoll = () => process.env.SUPPORT_CHAT_ENABLED === 'true' &&
   process.env.SUPPORT_CHAT_BALE_POLLING_ENABLED === 'true';
 
 /** Injection only: application wiring deliberately supplies no actual fetch. */
-export function createBaleHttp(token: string, http: Http, { pairingOnly = false, productionThrottle = false }: { pairingOnly?: boolean; productionThrottle?: boolean } = {}) {
+export function createBaleHttp(token: string, http: Http, {
+  pairingOnly = false, productionThrottle = false, supportTextRecipients = [], supportStatusRecipients = [], paidOrderChats,
+}: {
+  pairingOnly?: boolean;
+  productionThrottle?: boolean;
+  supportTextRecipients?: readonly string[];
+  supportStatusRecipients?: readonly string[];
+  paidOrderChats?: readonly [string, string];
+} = {}) {
   if (!/^[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?$/.test(token) || token.length > 200) {
     throw new Error('Invalid support bot credential format.');
   }
@@ -57,6 +66,15 @@ export function createBaleHttp(token: string, http: Http, { pairingOnly = false,
     return String(me.id);
   }
 
+  async function postPrivate(chatId: string, text: string) {
+    const result = object(await call('sendMessage', { chat_id: chatId, text }, 5000));
+    const postedChat = object(result?.chat);
+    if (!positiveId(result?.message_id) || !positiveId(postedChat?.id) || String(postedChat?.id) !== chatId || postedChat?.type !== 'private') {
+      throw new Error('Unexpected Bale delivery result.');
+    }
+    return String(result?.message_id);
+  }
+
   return {
     discoverDedicatedBot,
     async checkDedicatedBot(expectedBotId: string, expectedUsername: string) {
@@ -65,15 +83,25 @@ export function createBaleHttp(token: string, http: Http, { pairingOnly = false,
       }
     },
     async sendNotification({ chatId, text }: { chatId: string; text: string }) {
-      if (!/^[1-9][0-9]{0,19}$/.test(chatId) || !validBaleNotice(text)) {
+      const allows = (ids: readonly string[]) => productionThrottle && ids.length === 2 &&
+        ids[0] !== ids[1] && ids.includes(chatId);
+      if (!/^[1-9][0-9]{0,19}$/.test(chatId) ||
+          !(validBaleNotice(text, allows(supportTextRecipients)) ||
+            (allows(supportStatusRecipients) && operatorStatusReference(text)))) {
         throw new Error('Invalid outbound support notification.');
       }
-      const result = object(await call('sendMessage', { chat_id: chatId, text }, 5000));
-      const postedChat = object(result?.chat);
-      if (!positiveId(result?.message_id) || !positiveId(postedChat?.id) || String(postedChat?.id) !== chatId || postedChat?.type !== 'private') {
-        throw new Error('Unexpected Bale delivery result.');
+      return postPrivate(chatId, text);
+    },
+    async sendPaidOrderNotification({ chatId, text }: { chatId: string; text: string }) {
+      if (pairingOnly || !productionThrottle || process.env.NODE_ENV !== 'production' ||
+          process.env.SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED !== 'true' ||
+          process.env.SUPPORT_CHAT_BALE_PAID_ORDERS_DISCLOSURE_APPROVED !== 'true' ||
+          !paidOrderChats || paidOrderChats[0] === paidOrderChats[1] ||
+          !paidOrderChats.every(id => /^[1-9][0-9]{0,15}$/.test(id)) ||
+          !paidOrderChats.includes(chatId) || !text.startsWith('#سفارش_پرداخت_شده ') || text.length > 3900) {
+        throw new Error('Invalid private paid-order notification.');
       }
-      return String(result?.message_id);
+      return postPrivate(chatId, text);
     },
     async poll(offset: number, maxWaitMs?: number) {
       if ((pairingOnly && offset !== 0) || !safeInt(offset)) throw new Error('Invalid Bale update cursor.');
@@ -100,7 +128,7 @@ export function parseBaleUpdate(input: unknown, expectedBotId: string) {
     typeof msg.text !== 'string' || sender?.is_bot !== false || chat?.type !== 'private' ||
     !positiveId(chat.id) || !positiveId(sender.id) || !positiveId(original?.message_id) ||
     !positiveId(originalSender?.id) || originalSender?.is_bot !== true || String(originalSender.id) !== expectedBotId ||
-    originalChat?.type !== 'private' || originalChat?.id !== chat.id) return { eventId, reply: null };
+    originalChat?.type !== 'private' || originalChat?.id !== chat.id || operatorStatusReference(original?.text)) return { eventId, reply: null };
   return { eventId, reply: {
     eventId: String(eventId), senderId: String(sender.id), chatId: String(chat.id),
     chatType: 'private', replyToProviderMessageId: String(original?.message_id), text: msg.text,

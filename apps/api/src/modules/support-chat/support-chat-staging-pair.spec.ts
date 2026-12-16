@@ -28,7 +28,7 @@ it('validates provider identity and empty webhook with fixed-host injected HTTP 
   const api = createBaleHttp('TEST:NOT_REAL', fake, { pairingOnly: true });
   await expect(api.discoverDedicatedBot(handle)).resolves.toBe('20');
   await expect(api.poll(1)).rejects.toThrow('cursor');
-  await expect(api.sendNotification({ chatId: '22', text: 'پیام جدید پشتیبانی در وب‌سایت ایرانی یراق.' })).rejects.toThrow('disabled');
+  await expect(api.sendNotification({ chatId: '22', text: '#پشتیبانی\nپیام جدید پشتیبانی در وب‌سایت ایرانی یراق.' })).rejects.toThrow('disabled');
   expect(fake.mock.calls.map(args => args[0])).toEqual(['https://tapi.bale.ai/botTEST:NOT_REAL/getMe', 'https://tapi.bale.ai/botTEST:NOT_REAL/getWebhookInfo']);
 });
 

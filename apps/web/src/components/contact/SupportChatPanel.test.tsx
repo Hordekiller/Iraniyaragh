@@ -81,3 +81,30 @@ it('does not overlap transcript polls or show a delayed response for an old cust
     expect(screen.queryByText('گفتگوی قدیمی')).toBeNull()
   } finally { vi.useRealTimers() }
 })
+
+it('requires contact before composing and sends normally without a routing control', async () => {
+  const request = vi.fn().mockResolvedValueOnce({ data: {
+    messages: [], contact: { required: true, verifiedMobile: '+989100000000' },
+  } }).mockResolvedValueOnce({ data: { message: { id: 'm1', sender: 'CUSTOMER', content: 'راهنمای لولا' } } })
+  render(<AuthContext.Provider value={supportAuth(1, request)}><SupportChatPanel /></AuthContext.Provider>)
+  const phone = await screen.findByLabelText('شماره همراه تأییدشدهٔ حساب')
+  expect(phone).toHaveValue('+989100000000')
+  expect(screen.queryByRole('textbox', { name: 'پیام پشتیبانی' })).toBeNull()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  fireEvent.change(screen.getByLabelText('نام و نام خانوادگی'), { target: { value: 'کاربر آزمایشی' } })
+  fireEvent.change(phone, { target: { value: '09120000000' } })
+  expect(screen.getByRole('button', { name: 'شروع گفت‌وگو' })).toBeDisabled()
+  fireEvent.change(phone, { target: { value: '۰۹۱۰۰۰۰۰۰۰۰' } })
+  fireEvent.click(screen.getByRole('button', { name: 'شروع گفت‌وگو' }))
+  const textbox = screen.getByRole('textbox', { name: 'پیام پشتیبانی' })
+  expect(textbox).toBeEnabled()
+  fireEvent.change(textbox, { target: { value: 'راهنمای لولا' } })
+  fireEvent.click(screen.getByRole('button', { name: 'ثبت پیام' }))
+  expect(await screen.findByRole('listitem')).toHaveTextContent('راهنمای لولا')
+  expect(request.mock.calls[1][1]).toEqual({ json: {
+    clientKey: expect.any(String), content: 'راهنمای لولا',
+    contact: { name: 'کاربر آزمایشی', mobile: '+989100000000' },
+  } })
+  expect(screen.queryByLabelText('نام و نام خانوادگی')).toBeNull()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+})

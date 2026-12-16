@@ -9,6 +9,7 @@ import { getAccessToken } from '@/lib/auth/token-store';
 
 const base = '/support-chat/admin';
 type Thread = { id: string; latestAt: string };
+type Contact = { name: string; mobile: string };
 type Message = { id: string; content: string; createdAt: string; sender: 'CUSTOMER' | 'OPERATOR' };
 
 export function SupportChatStaffView() {
@@ -68,6 +69,7 @@ function SupportChatQueue({ replyAllowed }: { replyAllowed: boolean }) {
 function StaffThread({ id, replyAllowed }: { id: string; replyAllowed: boolean }) {
   const path = base + '/' + encodeURIComponent(id);
   const [messages, setMessages] = useState<Message[] | null>(null);
+  const [contact, setContact] = useState<Contact | null>(null);
   const [value, setValue] = useState('');
   const [feedback, setFeedback] = useState('');
   const [sending, setSending] = useState(false);
@@ -80,9 +82,10 @@ function StaffThread({ id, replyAllowed }: { id: string; replyAllowed: boolean }
     const controller = new AbortController();
     const token = getAccessToken();
     if (token) {
-      void apiFetch<{ messages: Message[] }>(path, { token, signal: controller.signal }).then(({ data }) => {
+      void apiFetch<{ messages: Message[]; contact?: Contact }>(path, { token, signal: controller.signal }).then(({ data }) => {
         if (controller.signal.aborted) return;
         setMessages(data.messages);
+        setContact(data.contact ?? null);
         setFeedback('');
       }).catch(() => { if (!controller.signal.aborted) setFeedback('پیام‌ها دریافت نشدند.'); });
     }
@@ -113,6 +116,7 @@ function StaffThread({ id, replyAllowed }: { id: string; replyAllowed: boolean }
       <Typography component="h2" variant="subtitle1">پیام‌های گفتگو <bdi>{id}</bdi></Typography>
       <Button disabled={sending} onClick={() => refresh(value => value + 1)}>تازه‌سازی پیام‌ها</Button>
     </Stack>
+    {contact && <Typography variant="body2">اطلاعات تماس گفتگو: {contact.name}، <bdi>{contact.mobile}</bdi></Typography>}
     <Stack component="ul" spacing={1} aria-label="پیام‌های گفتگو">
       {messages?.map(message => <Box component="li" key={message.id} sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
         <strong>{message.sender === 'CUSTOMER' ? 'مشتری: ' : 'پشتیبانی: '}</strong>{message.content}
