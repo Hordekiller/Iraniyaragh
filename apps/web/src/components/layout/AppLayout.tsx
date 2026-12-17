@@ -45,6 +45,10 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
     auth.state.phase === 'mobile' ||
     auth.state.phase === 'code' ||
     auth.state.phase === 'session-expired'
+  // Help must wait through the modal's exit animation, too.
+  const [loginPresent, setLoginPresent] = useState(loginOpen)
+  if (loginOpen && !loginPresent) setLoginPresent(true)
+  const suspendHelp = loginOpen || loginPresent
 
   return (
     <>
@@ -81,9 +85,9 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
         onOpenLogin={auth.open}
       />
       {!shopMode && <DoorOrderFloatingLink />}
-      <LoginDialog open={loginOpen} onClose={auth.close} />
-      {!shopMode && <GuidedTour />}
-      <PageHelper />
+      <LoginDialog open={loginOpen} onClose={auth.close} onExitComplete={() => setLoginPresent(false)} />
+      {!shopMode && <GuidedTour suspended={suspendHelp} />}
+      <PageHelper suspended={suspendHelp} />
       <ContactLauncher key={supportPreview ? 'support-preview' : location.pathname} supportPreview={supportPreview} allowLiveSupport={!shopMode} supportPanel={<SupportChatPanel />} />
     </>
   )

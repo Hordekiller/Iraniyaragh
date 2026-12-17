@@ -9,6 +9,7 @@ import { StoreBrandLogo } from '../brand/StoreBrandLogo'
 type LoginDialogProps = {
   open: boolean
   onClose: () => void
+  onExitComplete?: () => void
 }
 
 const RESEND_TICK_MS = 1000
@@ -46,7 +47,7 @@ function SessionExpiredPanel({ expiredReason, onRetry }: SessionExpiredPanelProp
   );
 }
 
-export function LoginDialog({ open, onClose }: LoginDialogProps) {
+export function LoginDialog({ open, onClose, onExitComplete }: LoginDialogProps) {
   const { state, controller } = useAuth()
   const [nowMs, setNowMs] = useState(() => Date.now())
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -91,6 +92,7 @@ export function LoginDialog({ open, onClose }: LoginDialogProps) {
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     controller.open()
+    dialogRef.current?.focus({ preventScroll: true })
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
@@ -109,7 +111,11 @@ export function LoginDialog({ open, onClose }: LoginDialogProps) {
       }
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
+      if (!dialogRef.current.contains(document.activeElement) || document.activeElement === dialogRef.current) {
+        event.preventDefault()
+        const next = event.shiftKey ? last : first
+        next.focus()
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault()
         last.focus()
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -177,7 +183,7 @@ export function LoginDialog({ open, onClose }: LoginDialogProps) {
   }
 
   return (
-    <AnimatePresence initial={!reduceMotion}>
+    <AnimatePresence initial={!reduceMotion} onExitComplete={onExitComplete}>
       {open && (
         <motion.div
           initial={{ opacity: 0 }}

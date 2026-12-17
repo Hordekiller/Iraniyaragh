@@ -14,14 +14,15 @@ import { useCart } from '../../state/cart-context'
 type LoginPhase = 'mobile' | 'code' | null
 
 /** The sign-in dialog covers the page, so the helper follows whichever of its two steps is showing. */
-function useLoginPhase(): LoginPhase {
+function useLoginPhase(suspended: boolean): LoginPhase {
   const [phase, setPhase] = useState<LoginPhase>(null)
   useEffect(() => {
+    if (suspended) return
     const read = () => setPhase(firstVisible('#login-otp-code') ? 'code' : firstVisible('#login-mobile') ? 'mobile' : null)
     read()
     const timer = window.setInterval(read, 300)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [suspended])
   return phase
 }
 
@@ -32,7 +33,7 @@ const resolve = (value: string | ((ctx: HelpContext) => string), ctx: HelpContex
  * explains that page and highlights its real buttons, and it keeps following when the
  * customer moves to the next page. It never clicks or submits anything.
  */
-export function PageHelper() {
+export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) {
   const open = useSyncExternalStore(subscribeHelper, getHelperOpen, getServerHelperOpen)
   const compact = useSyncExternalStore(subscribeCompact, getHelperCompact, getServerHelperCompact)
   const helpRequest = useSyncExternalStore(subscribeRequest, getHelpRequest, getServerHelpRequest)
@@ -40,6 +41,7 @@ export function PageHelper() {
   const launcher = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
+  const wasSuspended = useRef(suspended)
   const [handledRequest, setHandledRequest] = useState(0)
   const tourActive = useSyncExternalStore(subscribeTour, getTourState, getServerTourState) !== null
   const enabled = useHelperEnabled()
@@ -47,7 +49,7 @@ export function PageHelper() {
   const navigate = useNavigate()
   const auth = useAuth()
   const { state: cart } = useCart()
-  const loginPhase = useLoginPhase()
+  const loginPhase = useLoginPhase(suspended)
   const ctx: HelpContext = { signedIn: auth.state.phase === 'authenticated', cartCount: cart.cart.lines.reduce((sum, line) => sum + line.quantity, 0) }
 
   const guide: PageGuide = loginPhase ? LOGIN_GUIDES[loginPhase] : guideForPath(pathname)
@@ -64,17 +66,21 @@ export function PageHelper() {
   }
   const index = cursor.id === guideKey ? Math.min(cursor.index, Math.max(guide.items.length - 1, 0)) : 0
   const item: GuideItem | undefined = guide.items[index]
-  const selector = open && !tourActive && !showTasks ? item?.target : undefined
-  const { box, element } = useTargetBox(selector, guideKey)
+  const selector = open && !suspended && !tourActive && !showTasks ? item?.target : undefined
+  const { box } = useTargetBox(selector, guideKey)
 
   useEffect(() => {
-    if (!enabled || tourActive) return
+    const resumed = wasSuspended.current && !suspended
+    wasSuspended.current = suspended
+    if (suspended || !enabled || tourActive) return
+    // Keep focus on the restored modal opener when it is still available.
+    if (resumed && document.activeElement && document.activeElement !== document.body) return
     if (open) closeButton.current?.focus({ preventScroll: true })
     else if (restoreFocus.current) {
       restoreFocus.current = false
       launcher.current?.focus({ preventScroll: true })
     }
-  }, [open, compact, enabled, tourActive])
+  }, [open, compact, enabled, suspended, tourActive])
   const close = () => {
     restoreFocus.current = true
     setShowTasks(false)
@@ -86,7 +92,7 @@ export function PageHelper() {
     event.stopPropagation()
     close()
   }
-  if (tourActive || !enabled) return null
+  if (suspended || tourActive || !enabled) return null
   if (!open) {
     return <button ref={launcher} type="button" onClick={() => setHelperOpen(true)} aria-label="راهنمای این صفحه" aria-expanded={false}
       className={`page-helper-fab ${isProductPage ? 'page-helper-fab-product' : ''}`}>
@@ -96,8 +102,7 @@ export function PageHelper() {
 
   const stageIndex = guide.stage ? STAGES.findIndex(stage => stage.id === guide.stage) : -1
   const last = index >= guide.items.length - 1
-  // Do not offer a shortcut around cart guards or the guest sign-in step.
-  const next = guide.id === 'cart' && (!ctx.signedIn || element?.getAttribute('href') !== ROUTES.checkout) ? undefined : guide.next
+  const next = guide.next
   const notShown = Boolean(selector) && !box
   const inBottomHalf = box !== null && box.top + box.height / 2 > window.innerHeight / 2
   const go = (to: number) => setCursor({ id: guideKey, index: to })

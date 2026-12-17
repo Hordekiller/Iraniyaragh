@@ -10,7 +10,7 @@ import { useHelperEnabled } from '../../lib/use-helper-enabled'
 import { useAuth } from '../../state/auth-context'
 
 /** On-page guide: highlights the real button of the current step and never acts for the customer. */
-export function GuidedTour() {
+export function GuidedTour({ suspended = false }: { suspended?: boolean } = {}) {
   const tourState = useSyncExternalStore(subscribeTour, getTourState, getServerTourState)
   const auth = useAuth()
   const enabled = useHelperEnabled()
@@ -28,7 +28,7 @@ export function GuidedTour() {
   const stepIndex = current?.index ?? -1
   const step: TourStep | undefined = current?.step
   const onRightPage = !step?.onRoute || new RegExp(step.onRoute, 'u').test(pathname)
-  const selector = onRightPage ? step?.target : undefined
+  const selector = !suspended && onRightPage ? step?.target : undefined
 
   const { box, element } = useTargetBox(selector, stepIndex)
 
@@ -53,7 +53,7 @@ export function GuidedTour() {
     return () => document.removeEventListener('click', onClick, true)
   }, [step, element, go])
 
-  if (!enabled || !tour || !step || !current) return null
+  if (suspended || !enabled || !tour || !step || !current) return null
 
   const total = applicable.length
   const last = position === total - 1

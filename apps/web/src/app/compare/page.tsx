@@ -89,7 +89,7 @@ export default async function ComparePage({ searchParams }: Readonly<{ searchPar
     <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
       <h1 id="compare-heading" className="text-2xl font-black">مقایسه محصولات</h1>
       <div className="flex flex-wrap gap-x-4">
-        {products.length >= 2 && <Link className="inline-flex min-h-11 items-center rounded-lg bg-brand-50 px-3 text-sm font-bold text-brand-900 hover:bg-brand-100" href={comparisonHref(slugs, !differencesOnly)}>
+        {products.length >= 2 && <Link data-help="compare-differences" className="inline-flex min-h-11 items-center rounded-lg bg-brand-50 px-3 text-sm font-bold text-brand-900 hover:bg-brand-100" href={comparisonHref(slugs, !differencesOnly)}>
           {differencesOnly ? 'نمایش همه مشخصات' : 'فقط تفاوت‌ها'}
         </Link>}
         <Link className="inline-flex min-h-11 items-center font-bold text-brand-900 underline" href={ROUTES.catalog}>انتخاب از کاتالوگ</Link>

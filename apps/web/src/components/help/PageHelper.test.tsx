@@ -64,8 +64,11 @@ describe('PageHelper', () => {
     expect(screen.queryByTestId('helper-spotlight')).toBeNull()
   })
 
-  it('explains the next stage and can take the customer there', () => {
-    visible('data-help', 'cart-continue', 'a').setAttribute('href', '/checkout')
+  it('explains the next stage without navigating around the cart’s real Continue control', async () => {
+    const nativeContinue = visible('data-help', 'cart-continue', 'a')
+    nativeContinue.setAttribute('href', '/checkout')
+    const nativeClick = vi.fn()
+    nativeContinue.addEventListener('click', nativeClick)
     mount('/cart', 'authenticated', 2)
     fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
     for (const step of ['تعداد هر کالا', 'برداشتن کالا از سبد', 'بررسی جمع فعلی', 'ادامهٔ خرید']) {
@@ -73,9 +76,14 @@ describe('PageHelper', () => {
       expect(screen.getByText(new RegExp(`· ${step}`))).toBeInTheDocument()
     }
     expect(screen.getByText(/به مرحلهٔ نشانی و ارسال می‌برد/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /مرحلهٔ بعد: نشانی و ارسال/ }))
-    expect(screen.getByTestId('where')).toHaveTextContent('/checkout')
-    expect(screen.getByRole('heading', { name: 'نشانی و روش ارسال' })).toBeInTheDocument()
+    expect(await screen.findByTestId('helper-spotlight')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /مرحلهٔ بعد: نشانی و ارسال/ })).toBeNull()
+    // A formerly enabled Continue control can turn off after the spotlight’s
+    // last measured rectangle. The helper must never offer its own route.
+    nativeContinue.setAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'متوجه شدم' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/cart')
+    expect(nativeClick).not.toHaveBeenCalled()
   })
 
   it('guides the sign-in dialog while it is open and reads guest-only wording', async () => {
