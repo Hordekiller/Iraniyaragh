@@ -7,6 +7,7 @@ import { acceptBaleOperatorReply, expandOneBaleNotice, SupportChatBaleAdapter, t
 import { paidOrderBaleCutover, processOnePaidOrderBale } from './support-chat-bale-paid-order';
 import { deliverOneOperatorStatus } from './support-chat-bale-operator-status';
 import { baleTextCutover } from './support-chat-bale-text';
+import { baleOwnerOrder, baleOwnerTestRequested, baleOwnerWindow } from './support-chat-bale-owner-test';
 import { BaleThrottled } from './support-chat-bale-throttle';
 import { createBaleHttp, pollBaleOnce } from './support-chat-bale-http';
 
@@ -176,9 +177,11 @@ export function createBaleBackgroundDispatch(
 
 async function main() {
   const input = await loadProductionSecret(productionSecretPath(process.env));
-  let orderCutover = paidOrderBaleCutover(process.env);
+  const ownerWindow = baleOwnerWindow();
+  const ownerOrder = baleOwnerOrder();
+  let orderCutover = ownerOrder?.window.startsAt ?? paidOrderBaleCutover(process.env);
   const paidOrderChats = orderCutover ? [input.operators[0].chatId, input.operators[1].chatId] as const : undefined;
-  const textCutover = baleTextCutover();
+  const textCutover = baleOwnerTestRequested() ? null : baleTextCutover();
   const coordination = process.env.SUPPORT_CHAT_BALE_OPERATOR_COORDINATION === 'true';
   const stop = new AbortController();
   const shutdown = () => stop.abort();
@@ -192,7 +195,7 @@ async function main() {
       productionThrottle: true,
       paidOrderChats,
       supportStatusRecipients: coordination ? input.operators.map(operator => operator.chatId) : [],
-      supportTextRecipients: textCutover ? input.operators.map(operator => operator.chatId) : [],
+      supportTextRecipients: (textCutover || ownerWindow) ? input.operators.map(operator => operator.chatId) : [],
     });
     // Reject a wrong bot or an existing webhook. Exclusivity is a separate operator requirement.
     if (!await verifyProductionProvider(() => api.checkDedicatedBot(input.botId, input.botUsername), stop.signal)) return;
@@ -204,7 +207,7 @@ async function main() {
     }
     if (coordination) await prisma.$queryRaw`SELECT 1 FROM "SupportChatBaleOperatorStatus" LIMIT 1`;
     console.info('Production Bale worker prerequisites verified.');
-    const adapters = input.operators.map(operator => new SupportChatBaleAdapter(prisma, operator, api, textCutover, coordination ? input.operators : null));
+    const adapters = input.operators.map(operator => new SupportChatBaleAdapter(prisma, operator, api, textCutover, coordination ? input.operators : null, ownerWindow));
     await runProductionCycles({
       signal: stop.signal,
       send: createBaleDispatchCycle(async () => {
@@ -226,7 +229,7 @@ async function main() {
         if (!orderCutover) return false;
         try {
           const outcome = await processOnePaidOrderBale({ prisma, operators: input.operators, cutover: orderCutover,
-            send: api.sendPaidOrderNotification, signal: stop.signal });
+            send: api.sendPaidOrderNotification, signal: stop.signal, ownerOrder });
           if (outcome === 'uncertain') console.warn('Bale paid-order delivery uncertain; not resending.');
           return outcome === 'sent' || outcome === 'uncertain';
         } catch (error) {

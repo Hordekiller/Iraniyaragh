@@ -3639,6 +3639,7 @@ model BalePaidOrderDelivery {
   digest    String
   state     String
   updatedAt DateTime @default(now())
+  ownerTestScope String? @unique
 }
 
 model SupportChatBaleOperatorStatus {

@@ -1,6 +1,7 @@
 import { BaleThrottled, parseBaleRetryAfter } from './support-chat-bale-throttle';
 import { operatorStatusReference } from './support-chat-bale-operator-status';
 import { validBaleNotice } from './support-chat-bale-text';
+import { baleOwnerOrder, baleOwnerTestRequested, baleOwnerWindow, ownerWindowActive } from './support-chat-bale-owner-test';
 import type { PrismaService } from '../../database/prisma.service';
 import type { AuthenticatedBaleReply } from './support-chat-bale.adapter';
 
@@ -85,17 +86,19 @@ export function createBaleHttp(token: string, http: Http, {
     async sendNotification({ chatId, text }: { chatId: string; text: string }) {
       const allows = (ids: readonly string[]) => productionThrottle && ids.length === 2 &&
         ids[0] !== ids[1] && ids.includes(chatId);
+      const maySendBody = !baleOwnerTestRequested() || ownerWindowActive(baleOwnerWindow());
       if (!/^[1-9][0-9]{0,19}$/.test(chatId) ||
-          !(validBaleNotice(text, allows(supportTextRecipients)) ||
+          !(validBaleNotice(text, maySendBody && allows(supportTextRecipients)) ||
             (allows(supportStatusRecipients) && operatorStatusReference(text)))) {
         throw new Error('Invalid outbound support notification.');
       }
       return postPrivate(chatId, text);
     },
     async sendPaidOrderNotification({ chatId, text }: { chatId: string; text: string }) {
-      if (pairingOnly || !productionThrottle || process.env.NODE_ENV !== 'production' ||
-          process.env.SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED !== 'true' ||
-          process.env.SUPPORT_CHAT_BALE_PAID_ORDERS_DISCLOSURE_APPROVED !== 'true' ||
+      const enabled = baleOwnerTestRequested() ? ownerWindowActive(baleOwnerOrder()?.window ?? null) :
+        process.env.SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED === 'true' &&
+        process.env.SUPPORT_CHAT_BALE_PAID_ORDERS_DISCLOSURE_APPROVED === 'true';
+      if (pairingOnly || !productionThrottle || process.env.NODE_ENV !== 'production' || !enabled ||
           !paidOrderChats || paidOrderChats[0] === paidOrderChats[1] ||
           !paidOrderChats.every(id => /^[1-9][0-9]{0,15}$/.test(id)) ||
           !paidOrderChats.includes(chatId) || !text.startsWith('#سفارش_پرداخت_شده ') || text.length > 3900) {

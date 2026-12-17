@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { pairedPeer } from './support-chat-bale-operator-status';
 import { BaleThrottled } from './support-chat-bale-throttle';
-import { BALE_TEXT_ROUTING_VERSION, productionSupportNotice } from './support-chat-bale-text';
+import { commissioningMobile, ownerContactRoutingVersion, ownerWindowActive, readVerifiedOwnerContact,
+  type BaleOwnerWindow } from './support-chat-bale-owner-test';
+import { productionSupportNotice } from './support-chat-bale-text';
+import { baleSupportContactCurrent, baleSupportContactMarker } from './support-chat-bale-contact';
 import type { PrismaService } from '../../database/prisma.service';
 
 export type BaleOperator = Readonly<{ senderId: string; chatId: string }>;
@@ -55,6 +59,7 @@ export class SupportChatBaleAdapter {
     private readonly transport: BaleTransport,
     private readonly textCutover: Date | null = null,
     private readonly coordinationOperators: readonly [BaleOperator, BaleOperator] | null = null,
+    private readonly ownerWindow: BaleOwnerWindow | null = null,
   ) {
     if (!validId(operator.senderId) || !validId(operator.chatId)) throw new Error('A confirmed private operator must be configured.');
   }
@@ -62,37 +67,72 @@ export class SupportChatBaleAdapter {
   async deliverOne() {
     if (!enabled()) return 'disabled';
     const leaseId = randomUUID();
+    const owner = ownerWindowActive(this.ownerWindow) ? this.ownerWindow : null;
+    const ownerStart = owner?.startsAt ?? null;
+    const generalCutover = this.ownerWindow ? null : this.textCutover;
+    const generalProof = generalCutover ? Prisma.sql`EXISTS (
+      SELECT 1 FROM "SupportConversation" c JOIN "User" u ON u."id" = c."ownerId"
+      WHERE c."id" = m."conversationId" AND m."sender" = 'CUSTOMER'
+        AND m."createdAt" >= (${generalCutover}::timestamptz AT TIME ZONE 'UTC')
+        AND ${baleSupportContactCurrent}
+        AND m."baleTextRoutingVersion" = ${baleSupportContactMarker(Prisma.sql`m."id"`, generalCutover)}
+    )` : Prisma.sql`FALSE`;
     const [claimed] = await this.prisma.$transaction(async tx => {
       // A stale claim might have sent already. Never place it back in READY.
       await tx.$executeRaw`UPDATE "SupportChatNotice" SET "state" = 'UNCERTAIN', "leaseId" = NULL
         WHERE "kind" = 'RECIPIENT' AND "state" = 'IN_FLIGHT' AND "claimedAt" < CURRENT_TIMESTAMP - INTERVAL '5 minutes'`;
-      return tx.$queryRaw<{ id: string; reference: string | null; body: string | null; contactName: string | null; contactMobile: string | null }[]>`
-        UPDATE "SupportChatNotice" SET "state" = 'IN_FLIGHT', "claimedAt" = CURRENT_TIMESTAMP,
-          "leaseId" = ${leaseId}
-        WHERE "id" = (SELECT "id" FROM "SupportChatNotice" WHERE "kind" = 'RECIPIENT' AND "state" = 'READY'
-          AND "operatorSenderId" = ${this.operator.senderId} AND "operatorChatId" = ${this.operator.chatId}
-          ORDER BY "createdAt", "id" LIMIT 1 FOR UPDATE SKIP LOCKED)
-        RETURNING "id",
-          (SELECT m."conversationId" FROM "SupportChatMessage" AS m WHERE m."id" = "SupportChatNotice"."sourceMessageId") AS reference,
-          (SELECT m."content" FROM "SupportChatMessage" AS m WHERE m."id" = "SupportChatNotice"."sourceMessageId"
-            AND m."sender" = 'CUSTOMER' AND m."baleTextRoutingVersion" = ${BALE_TEXT_ROUTING_VERSION}
-            AND m."createdAt" >= ${this.textCutover}::timestamp) AS body,
-          (SELECT c."contactName" FROM "SupportChatMessage" AS m JOIN "SupportConversation" AS c ON c."id" = m."conversationId"
-            WHERE m."id" = "SupportChatNotice"."sourceMessageId" AND m."sender" = 'CUSTOMER'
-              AND m."baleTextRoutingVersion" = ${BALE_TEXT_ROUTING_VERSION} AND m."createdAt" >= ${this.textCutover}::timestamp) AS "contactName",
-          (SELECT c."contactMobile" FROM "SupportChatMessage" AS m JOIN "SupportConversation" AS c ON c."id" = m."conversationId"
-            WHERE m."id" = "SupportChatNotice"."sourceMessageId" AND m."sender" = 'CUSTOMER'
-              AND m."baleTextRoutingVersion" = ${BALE_TEXT_ROUTING_VERSION} AND m."createdAt" >= ${this.textCutover}::timestamp) AS "contactMobile"`;
+      return tx.$queryRaw<{
+        id: string; sourceMessageId: string | null; reference: string | null; generalEligible: boolean;
+        body: string | null; contactName: string | null; contactMobile: string | null; ownerRoutingVersion: string | null;
+      }[]>`
+        WITH claimed AS (
+          UPDATE "SupportChatNotice" SET "state" = 'IN_FLIGHT', "claimedAt" = CURRENT_TIMESTAMP,
+            "leaseId" = ${leaseId}
+          WHERE "id" = (SELECT "id" FROM "SupportChatNotice" WHERE "kind" = 'RECIPIENT' AND "state" = 'READY'
+            AND "operatorSenderId" = ${this.operator.senderId} AND "operatorChatId" = ${this.operator.chatId}
+            ORDER BY "createdAt", "id" LIMIT 1 FOR UPDATE SKIP LOCKED)
+          RETURNING "id", "sourceMessageId"
+        )
+        SELECT claimed."id", m."id" AS "sourceMessageId", m."conversationId" AS reference,
+          ${generalProof} AS "generalEligible", body."content" AS body,
+          body."contactName", body."contactMobile", body."ownerRoutingVersion"
+        FROM claimed
+        LEFT JOIN "SupportChatMessage" m ON m."id" = claimed."sourceMessageId"
+        LEFT JOIN LATERAL (
+          SELECT m."content", c."contactName", c."contactMobile", m."baleTextRoutingVersion" AS "ownerRoutingVersion"
+          FROM "SupportConversation" c WHERE c."id" = m."conversationId"
+            AND m."sender" = 'CUSTOMER'
+            AND m."createdAt" >= (${ownerStart}::timestamptz AT TIME ZONE 'UTC')
+            AND c."ownerId" = ${owner?.userId ?? null}::text
+            AND m."baleTextRoutingVersion" LIKE 'bale-owner-v1:%'
+            AND m."createdAt" < (${owner?.expiresAt ?? null}::timestamptz AT TIME ZONE 'UTC')
+            AND CURRENT_TIMESTAMP < ${owner?.expiresAt ?? null}::timestamptz
+            AND EXISTS (SELECT 1 FROM "User" u WHERE u."id" = c."ownerId" AND u."status" = 'ACTIVE'
+              AND u."isMobileVerified" AND u."mobileVerifiedAt" IS NOT NULL AND u."mobile" = c."contactMobile")
+        ) body ON TRUE`;
     });
     if (!claimed) return 'empty';
 
     let providerMessageId: unknown;
     let throttle: BaleThrottled | undefined;
     try {
+      let current = null;
+      if (ownerWindowActive(owner) && claimed.body && claimed.contactMobile) {
+        current = await readVerifiedOwnerContact(this.prisma, owner.userId);
+      }
+      const ownerTextAllowed = ownerWindowActive(owner) && current !== null &&
+        commissioningMobile(claimed.contactMobile) === current.mobile &&
+        claimed.ownerRoutingVersion === ownerContactRoutingVersion(owner, current);
+      // General claims hold no contact/body snapshot. Re-read the same lease and
+      // exact proof immediately before this recipient's dispatch. If the
+      // account or registration changed, only the usual reference is sent.
+      const general = generalCutover && claimed.generalEligible && claimed.sourceMessageId
+        ? await this.confirmGeneralNotice(claimed.id, leaseId, claimed.sourceMessageId, generalCutover) : null;
       providerMessageId = await this.transport.sendNotification({
         chatId: this.operator.chatId,
-        text: productionSupportNotice(claimed.reference ?? null, this.textCutover ? claimed.body ?? null : null,
-          { name: claimed.contactName ?? null, mobile: claimed.contactMobile ?? null }),
+        text: productionSupportNotice(claimed.reference ?? null, ownerTextAllowed ? claimed.body : general?.content ?? null,
+          { name: ownerTextAllowed ? claimed.contactName : general?.name ?? null,
+            mobile: ownerTextAllowed ? claimed.contactMobile : general?.mobile ?? null }),
       });
     } catch (error) {
       // Provider might have accepted it; the outcome is uncertain.
@@ -117,6 +157,23 @@ export class SupportChatBaleAdapter {
       UPDATE "SupportChatNotice" SET "state" = 'DELIVERED', "providerMessageId" = ${providerMessageId}, "leaseId" = NULL
       WHERE "id" = ${claimed.id} AND "state" = 'IN_FLIGHT' AND "leaseId" = ${leaseId}`;
     return updated === 1 ? 'delivered' : 'uncertain';
+  }
+
+  private async confirmGeneralNotice(id: string, leaseId: string, messageId: string, cutover: Date) {
+    const [notice] = await this.prisma.$queryRaw<{ content: string; name: string; mobile: string }[]>`
+      SELECT m."content", c."contactName" AS name, c."contactMobile" AS mobile
+      FROM "SupportChatNotice" n
+      JOIN "SupportChatMessage" m ON m."id" = n."sourceMessageId"
+      JOIN "SupportConversation" c ON c."id" = m."conversationId"
+      JOIN "User" u ON u."id" = c."ownerId"
+      WHERE n."id" = ${id} AND n."state" = 'IN_FLIGHT' AND n."leaseId" = ${leaseId}
+        AND n."kind" = 'RECIPIENT' AND n."operatorSenderId" = ${this.operator.senderId}
+        AND n."operatorChatId" = ${this.operator.chatId}
+        AND m."id" = ${messageId} AND m."sender" = 'CUSTOMER'
+        AND m."createdAt" >= (${cutover}::timestamptz AT TIME ZONE 'UTC')
+        AND ${baleSupportContactCurrent}
+        AND m."baleTextRoutingVersion" = ${baleSupportContactMarker(Prisma.sql`m."id"`, cutover)}`;
+    return notice ?? null;
   }
 
   /** Internal only: a future verified provider adapter must authenticate this update first. */

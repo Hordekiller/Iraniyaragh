@@ -86,7 +86,8 @@ it('compares UTC cutovers and freshness to stored timestamps without changing in
     for (const column of ['e."createdAt"', 'v."createdAt"', 'o."createdAt"']) {
       expect(statement).toContain(column + " >= (?::timestamptz AT TIME ZONE 'UTC')");
     }
-    expect(values).toEqual([expect.any(Date), expect.any(Date), cutoff]);
+    expect(statement).toContain('d."ownerTestScope" IS NOT DISTINCT FROM ?::text');
+    expect(values).toEqual([expect.any(Date), expect.any(Date), cutoff, null, expect.objectContaining({ values: [] })]);
     return [];
   });
   const prisma = { $transaction: async (work: (tx: unknown) => Promise<unknown>) => work({ $queryRaw: query }) } as unknown as PrismaService;
