@@ -78,6 +78,25 @@ it('uses only paired private recipients and retains the support-message text wal
   expect(http).toHaveBeenCalledOnce();
 });
 
+it('compares UTC cutovers and freshness to stored timestamps without changing indexed columns', async () => {
+  const cutoff = new Date('2026-12-16T00:00:00.000Z');
+  const query = vi.fn(async (sql: TemplateStringsArray, ...values: unknown[]) => {
+    const statement = sql.join('?');
+    expect(statement.match(/::timestamptz AT TIME ZONE 'UTC'/gu)).toHaveLength(3);
+    for (const column of ['e."createdAt"', 'v."createdAt"', 'o."createdAt"']) {
+      expect(statement).toContain(column + " >= (?::timestamptz AT TIME ZONE 'UTC')");
+    }
+    expect(values).toEqual([expect.any(Date), expect.any(Date), cutoff]);
+    return [];
+  });
+  const prisma = { $transaction: async (work: (tx: unknown) => Promise<unknown>) => work({ $queryRaw: query }) } as unknown as PrismaService;
+  const send = vi.fn();
+  await expect(processOnePaidOrderBale({ prisma, operators, cutover: cutoff, send,
+    signal: new AbortController().signal })).resolves.toBe('idle');
+  expect(query).toHaveBeenCalledOnce();
+  expect(send).not.toHaveBeenCalled();
+});
+
 it('claims before sending one part and never replays an uncertain attempt', async () => {
   const events: string[] = [];
   const query = vi.fn().mockResolvedValueOnce([{ id: 'opaque-order-1', nextPart: null, digest: null }]).mockResolvedValueOnce([]);

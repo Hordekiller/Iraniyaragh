@@ -95,6 +95,8 @@ export async function processOnePaidOrderBale({
   send: (notice: Part) => Promise<unknown>; signal: AbortSignal;
 }) {
   if (signal.aborted) return 'disabled';
+  // Prisma binds Dates as timestamptz, but our stored timestamps are UTC without a
+  // zone. Normalize bound values, not columns, to preserve index comparisons.
   const fresh = new Date(Date.now() - maxAgeMs);
   const claimed = await prisma.$transaction(async tx => {
     const [candidate] = await tx.$queryRaw<{ id: string; nextPart: number | null; digest: string | null }[]>`
@@ -104,9 +106,9 @@ export async function processOnePaidOrderBale({
       JOIN "Order" o ON o."id" = e."subjectId"
       LEFT JOIN "BalePaidOrderDelivery" d ON d."orderId" = o."id"
       WHERE e."kind" = 'CUSTOMER_ORDER_PAID'
-        AND e."status" IN ('PENDING','COMPLETED','FAILED') AND e."createdAt" >= ${fresh}
-        AND v."topic" = 'PAYMENT_VERIFIED' AND v."aggregateType" = 'payment' AND v."createdAt" >= ${fresh}
-        AND o."createdAt" >= ${cutover} AND o."status" = 'PAID'
+        AND e."status" IN ('PENDING','COMPLETED','FAILED') AND e."createdAt" >= (${fresh}::timestamptz AT TIME ZONE 'UTC')
+        AND v."topic" = 'PAYMENT_VERIFIED' AND v."aggregateType" = 'payment' AND v."createdAt" >= (${fresh}::timestamptz AT TIME ZONE 'UTC')
+        AND o."createdAt" >= (${cutover}::timestamptz AT TIME ZONE 'UTC') AND o."status" = 'PAID'
         AND p."status" = 'PAID' AND p."gatewayEnvironment" = 'live' AND p."amount" = o."grandTotal"
         AND p."refundedAmount" = 0 AND p."authority" <> '' AND p."referenceId" <> ''
         AND NOT EXISTS (SELECT 1 FROM "DoorOrder" w WHERE w."id" = o."id")
