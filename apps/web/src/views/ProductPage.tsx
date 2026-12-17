@@ -147,7 +147,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
         </p>
         <Link
           to={ROUTES.home}
-          className="inline-flex items-center gap-2 mt-6 h-11 px-6 rounded-full bg-[#0F172A] text-white font-bold"
+          className="inline-flex items-center gap-2 mt-6 h-11 px-6 rounded-full bg-slate-950 text-white font-bold"
         >
           <ArrowLeft size={16} /> بازگشت به فروشگاه
         </Link>
@@ -213,7 +213,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
         />
       )}
       <nav aria-label="مسیر محصول" className="text-xs text-slate-400 mb-4">
-        <Link to={ROUTES.home} className="hover:text-[#FF4D00]">
+        <Link to={ROUTES.home} className="hover:text-brand-700">
           خانه
         </Link>
         <span className="mx-1">/</span>
@@ -221,7 +221,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
           <>
             <Link
               to={ROUTES.category(product.category.slug)}
-              className="hover:text-[#FF4D00]"
+              className="hover:text-brand-700"
             >
               {product.category.name}
             </Link>
@@ -249,7 +249,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
                 productName={product.name} productSlug={product.slug} productImage={product.image}
                 variantId={selectedVariant?.id} quantity={selectedQuantity} hasGuide={Boolean(product.description)} />
               <CompareProductButton slug={product.slug} name={product.name} image={product.image} />
-              <button type="button" aria-label={wishlisted ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'} aria-pressed={wishlisted} onClick={() => { void setWishlisted(product.slug, !wishlisted).catch(() => show('ذخیرهٔ علاقه‌مندی انجام نشد؛ دوباره تلاش کنید یا فضای فهرست را بررسی کنید.')) }} className="flex size-11 shrink-0 items-center justify-center rounded-full border border-orange-200 text-orange-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700"><Heart size={21} fill={wishlisted ? 'currentColor' : 'none'} aria-hidden="true" /></button>
+              <button type="button" aria-label={wishlisted ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'} aria-pressed={wishlisted} onClick={() => { void setWishlisted(product.slug, !wishlisted).catch(() => show('ذخیرهٔ علاقه‌مندی انجام نشد؛ دوباره تلاش کنید یا فضای فهرست را بررسی کنید.')) }} className="flex size-11 shrink-0 items-center justify-center rounded-full border border-brand-200 text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"><Heart size={21} fill={wishlisted ? 'currentColor' : 'none'} aria-hidden="true" /></button>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -366,7 +366,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
                   data-help="add-to-cart"
                   onClick={() => void handleAdd()}
                   disabled={!available || cartBusy}
-                  className="min-w-0 flex-1 basis-0 h-12 rounded-xl bg-blue-900 px-2 text-sm leading-tight text-white font-black min-[360px]:whitespace-nowrap sm:basis-auto sm:text-base hover:bg-blue-950 disabled:bg-slate-300 disabled:cursor-not-allowed transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2"
+                  className="min-w-0 flex-1 basis-0 h-12 rounded-xl bg-blue-900 px-2 text-sm leading-tight text-white font-black min-[360px]:whitespace-nowrap sm:basis-auto sm:text-base hover:bg-blue-950 disabled:bg-slate-300 disabled:cursor-not-allowed transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
                 >
                   <span className="inline-flex items-center gap-2">
                     <ShoppingBag size={18} aria-hidden="true" className="hidden min-[400px]:inline" />

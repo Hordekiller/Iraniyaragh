@@ -252,14 +252,14 @@ export function QuantityStepper({
       <div
         role="group"
         aria-label={`تعداد${suffix}`}
-        className={`flex items-center gap-1 rounded-full p-1 ${small ? 'border border-slate-300' : 'border-2 border-[#0F172A]'}`}
+        className={`flex items-center gap-1 rounded-full p-1 ${small ? 'border border-slate-300' : 'border-2 border-slate-950'}`}
       >
         <button
           type="button"
           onClick={() => step(1)}
           disabled={disabled || unavailable || base >= max}
           aria-label={`افزایش تعداد${suffix}`}
-          className={`flex ${buttonSize} shrink-0 items-center justify-center rounded-full text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40 ${small ? 'bg-slate-950' : 'bg-[#0F172A]'} ${buttonFocus}`}
+          className={`flex ${buttonSize} shrink-0 items-center justify-center rounded-full text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40 bg-slate-950 ${buttonFocus}`}
         >
           <Plus size={small ? 15 : 18} aria-hidden="true" />
         </button>

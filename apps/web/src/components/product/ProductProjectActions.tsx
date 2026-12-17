@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Ellipsis, ListChecks, Ruler, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { MAX_CART_LINE_QUANTITY, type CreateCustomerProject, type CustomerProject, type CustomerProjectResponse, type CustomerProjectsResponse, type UpdateCustomerProject } from '@iranyaragh/contracts'
+import { getHelperOpen, getServerHelperOpen, subscribeHelper } from '../../lib/help-tour-state'
 import { AuthApiError } from '../../lib/auth/errors'
 import { toPersianDigits } from '../../lib/format'
 import { ROUTES } from '../../lib/routes'
@@ -144,10 +145,11 @@ function ProjectActions({ productName, productSlug, productImage, variantId, qua
     }
   }
 
+  const helpOpen = useSyncExternalStore(subscribeHelper, getHelperOpen, getServerHelperOpen)
   const close = () => { if (!busy) { dialog.current?.close(); setPanel(null) } }
 
   return <>
-    <button ref={trigger} type="button" aria-label="گزینه‌های محصول" aria-haspopup="dialog"
+    <button ref={trigger} data-help="product-project-actions" type="button" aria-label="گزینه‌های محصول" aria-haspopup="dialog"
       className="grid size-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-800 focus-visible:outline-2 focus-visible:outline-blue-800"
       onClick={() => { restoreFocus.current = true; setSaved(''); setPanel(pending ? 'lists' : 'actions') }}><Ellipsis aria-hidden="true" size={22} /></button>
     {opened && <dialog ref={dialog} aria-labelledby={heading} onCancel={event => { event.preventDefault(); close() }}
@@ -156,6 +158,13 @@ function ProjectActions({ productName, productSlug, productImage, variantId, qua
         <h2 id={heading} className="font-black">{panel === 'lists' ? 'افزودن به لیست خرید' : 'گزینه‌های محصول'}</h2>
         <button type="button" aria-label="بستن" onClick={close} disabled={busy} className={action}><X size={18} aria-hidden="true" /></button>
       </div>
+      {helpOpen && (!saved || panel === 'actions') && <ol className="mb-3 list-decimal space-y-1 rounded-xl bg-brand-50 py-3 ps-7 pe-3 text-xs leading-6 text-brand-950" aria-label="مراحل ذخیرهٔ این کالا">
+        {panel === 'actions' ? <li>برای نگه داشتن همین مدل و تعداد، «افزودن به لیست خرید» را بزنید. اگر خواست ابتدا وارد حساب شوید.</li> : <>
+          <li>مدل و تعداد بالای فرم را بررسی کنید.</li>
+          <li>یک لیست انتخاب کنید یا «ایجاد لیست جدید» و نام مورد نظر را وارد کنید.</li>
+          <li>«ذخیره در لیست» را بزنید. این کار کالا را به سبد اضافه نمی‌کند و خرید نیست.</li>
+        </>}
+      </ol>}
       {panel === 'actions' ? <div className="grid gap-2">
         <button type="button" disabled={!canSave} onClick={showLists} className={`${action} flex items-center gap-2 bg-blue-50`}>
           <ListChecks size={18} aria-hidden="true" /> افزودن به لیست خرید
@@ -170,18 +179,18 @@ function ProjectActions({ productName, productSlug, productImage, variantId, qua
         {message && <p role="alert" className="text-sm text-red-800">{message}</p>}
         {lists ? <>
           {lists.length > 0 && <label className="grid gap-1 text-sm font-bold">انتخاب لیست
-            <select className={action} value={selected} disabled={busy || Boolean(pending)} onChange={event => setSelected(event.target.value)}>
+            <select data-help="product-project-select" className={action} value={selected} disabled={busy || Boolean(pending)} onChange={event => setSelected(event.target.value)}>
               <option value="">ایجاد لیست جدید</option>
               {lists.map(list => <option key={list.id} value={list.id}>{list.title}</option>)}
             </select>
           </label>}
           {!selected && <label className="grid gap-1 text-sm font-bold">نام لیست جدید
-            <input className={action} maxLength={100} disabled={busy || Boolean(pending)} value={title} onChange={event => setTitle(event.target.value)} />
+            <input data-help="product-project-name" className={action} maxLength={100} disabled={busy || Boolean(pending)} value={title} onChange={event => setTitle(event.target.value)} />
           </label>}
           {lists.find(list => list.id === selected)?.items.some(row => row.variantId === variantId) && <p className="text-xs text-slate-600">تعداد همین مدل در لیست با تعداد جدید جایگزین می‌شود.</p>}
         </> : !message ? <p role="status" className="text-sm">در حال دریافت لیست‌ها…</p> :
           <button type="button" className={action} onClick={() => { setMessage(''); setRetryRead(value => value + 1) }}>دریافت دوبارهٔ لیست‌ها</button>}
-        <button type="submit" className={`${action} bg-blue-900 text-white`} disabled={busy || (!pending && (!lists || (!selected && !title.trim())))}>
+        <button type="submit" data-help="product-project-save" className={`${action} bg-blue-900 text-white`} disabled={busy || (!pending && (!lists || (!selected && !title.trim())))}>
           {busy ? 'در حال ذخیره…' : pending ? 'ارسال دوبارهٔ همان درخواست' : 'ذخیره در لیست'}
         </button>
       </form>}

@@ -127,7 +127,7 @@ export function CartPage() {
           <h1 className="mt-1 text-xl font-black text-slate-950 lg:text-2xl">
             سبد خرید
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-600">
             {toPersianDigits(itemCount)} کالا در {toPersianDigits(lines.length)}{' '}
             ردیف
           </p>
@@ -259,7 +259,7 @@ export function CartPage() {
                     </p>}
                     {next && !pending && (
                       <button type="button" onClick={() => void setQuantity(line.variantId, next.quantity).catch(() => undefined)}
-                        className="mt-1 min-h-10 rounded-lg bg-indigo-50 px-2 text-start text-xs font-bold leading-6 text-indigo-900 focus-visible:outline-2 focus-visible:outline-orange-600">
+                        className="mt-1 min-h-10 rounded-lg bg-indigo-50 px-2 text-start text-xs font-bold leading-6 text-indigo-900 focus-visible:outline-2 focus-visible:outline-brand-600">
                         {toPersianDigits(next.quantity - line.quantity)} عدد تا پلهٔ بعدی{next.trade ? ' همکاری' : ''}
                         {next.unitPrice ? ` · هر عدد ${formatToman(next.unitPrice.amount)}` : ` · جمع ردیف ${formatToman(next.lineTotal.amount)}`}
                       </button>
@@ -269,13 +269,13 @@ export function CartPage() {
                     type="button"
                     disabled={pending || state.phase === 'merging'}
                     onClick={() => void remove(line.variantId)}
-                    aria-label={`حذف ${line.title}`}
+                    data-help="cart-remove" aria-label={`حذف ${line.title}`}
                     className="h-9 w-9 shrink-0 rounded-full text-red-700 hover:bg-red-50 disabled:opacity-50"
                   >
                     <Trash2 className="mx-auto" size={17} aria-hidden="true" />
                   </button>
                 </div>
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                <div data-help="cart-quantity" className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                   <span className="text-xs text-slate-500">
                     موجودی قابل سفارش: {toPersianDigits(line.available)}
                   </span>
@@ -301,7 +301,7 @@ export function CartPage() {
           <DeliveryEstimate estimate={estimate} />
           <div className="rounded-[24px] bg-slate-950 p-5 text-white shadow-xl lg:sticky lg:top-28">
             <p className="text-xs font-bold text-amber-400">خلاصه سبد</p>
-            <h2 className="mt-1 text-lg font-black">مبلغ فعلی کالاها</h2>
+            <h2 data-help="cart-total" className="mt-1 text-lg font-black">مبلغ فعلی کالاها</h2>
             <dl className="mt-5 space-y-3 text-sm">
               <div className="flex justify-between gap-4 text-slate-300">
                 <dt>جمع کالاها</dt>
@@ -347,7 +347,7 @@ export function CartPage() {
                   // Never continue with a quantity the server has not confirmed or cannot supply.
                   if (overStock || saving) event.preventDefault()
                 }}
-                className={`mt-5 flex h-12 w-full items-center justify-center rounded-xl bg-gradient-to-l from-amber-400 to-orange-500 font-black text-slate-950 hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${overStock ? 'cursor-not-allowed opacity-50' : ''}`}
+                className={`mt-5 flex h-12 w-full items-center justify-center rounded-xl bg-brand-700 font-black text-white hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${overStock ? 'cursor-not-allowed opacity-50' : ''}`}
               >
                 ادامه فرایند خرید
               </Link>
@@ -357,7 +357,7 @@ export function CartPage() {
                 data-help="cart-continue"
                 onClick={() => void reload()}
                 disabled={state.phase === 'merging'}
-                className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-amber-400 to-orange-500 font-black text-slate-950 hover:brightness-105 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+                className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-700 font-black text-white hover:brightness-105 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
               >
                 <RefreshCw size={17} aria-hidden="true" />
                 تلاش دوباره برای اتصال سبد
@@ -367,7 +367,7 @@ export function CartPage() {
                 type="button"
                 data-help="cart-continue"
                 onClick={auth.open}
-                className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-amber-400 to-orange-500 font-black text-slate-950 hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+                className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-700 font-black text-white hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
               >
                 <LogIn size={17} aria-hidden="true" />
                 ورود با موبایل و ادامه خرید

@@ -40,11 +40,11 @@ export function SiteHeader({ searchQuery, onSearchChange, showSearch, onToggleSe
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xl border-b border-slate-100">
       <div className="max-w-[1280px] mx-auto px-4 lg:px-6">
         <div className="flex items-center gap-2 sm:gap-4 lg:gap-6 h-[72px] lg:h-[88px]">
-          <button type="button" onClick={openMenu} aria-label="باز کردن منوی فروشگاه" aria-expanded={menuOpen} aria-controls="store-navigation" aria-haspopup="dialog" className="group flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-orange-100 bg-orange-50 text-slate-900 transition-colors hover:border-orange-200 hover:text-[#C2410C] lg:border-slate-200 lg:bg-white lg:text-slate-800">
+          <button type="button" onClick={openMenu} aria-label="باز کردن منوی فروشگاه" aria-expanded={menuOpen} aria-controls="store-navigation" aria-haspopup="dialog" className="group flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-slate-900 transition-colors hover:border-brand-200 hover:text-brand-800 lg:border-slate-200 lg:bg-white lg:text-slate-800">
             <Menu size={22} strokeWidth={1.8} aria-hidden="true" />
           </button>
           {/* Logo */}
-          <Link to={ROUTES.home} aria-label="ایرانی یراق؛ صفحهٔ اصلی" className="flex min-w-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C]">
+          <Link to={ROUTES.home} aria-label="ایرانی یراق؛ صفحهٔ اصلی" className="flex min-w-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
             <StoreBrandLogo />
           </Link>
 
@@ -57,7 +57,7 @@ export function SiteHeader({ searchQuery, onSearchChange, showSearch, onToggleSe
           <div className="flex shrink-0 items-center gap-2 mr-auto lg:mr-0">
             <button onClick={onToggleSearch} aria-label="جستجو" aria-expanded={showSearch} aria-controls="mobile-header-search" className="lg:hidden w-11 h-11 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center"><Search size={18} aria-hidden="true" /></button>
             {HAS_SITE_PHONE && (
-              <a href={`tel:${SITE_PHONE}`} className="hidden h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-orange-200 bg-orange-50 px-4 text-[13px] font-bold text-orange-800 transition-colors hover:border-orange-300 hover:bg-orange-100 hover:text-orange-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 focus-visible:ring-offset-2 lg:inline-flex">
+              <a href={`tel:${SITE_PHONE}`} className="hidden h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-brand-200 bg-brand-50 px-4 text-[13px] font-bold text-brand-800 transition-colors hover:border-brand-300 hover:bg-brand-100 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2 lg:inline-flex">
                 <Phone size={16} className="shrink-0" aria-hidden="true" /> <span>تماس با فروشگاه</span>
               </a>
             )}
@@ -65,11 +65,11 @@ export function SiteHeader({ searchQuery, onSearchChange, showSearch, onToggleSe
               to={ROUTES.cart}
               data-help="cart-link"
               aria-label={`سبد خرید، ${toPersianDigits(itemCount)} کالا`}
-              className="relative w-11 h-11 rounded-full border border-[#FF4D00] bg-white text-[#FF4D00] flex items-center justify-center hover:bg-orange-50 lg:border-slate-200 lg:bg-slate-50 lg:text-slate-600 lg:hover:bg-white lg:hover:border-[#FF4D00]/30 lg:hover:text-[#FF4D00] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2"
+              className="relative w-11 h-11 rounded-full border border-brand-700 bg-white text-brand-700 flex items-center justify-center hover:bg-brand-50 lg:border-slate-200 lg:bg-slate-50 lg:text-slate-600 lg:hover:bg-white lg:hover:border-brand-700/30 lg:hover:text-brand-700 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
             >
               <ShoppingBag size={18} aria-hidden="true" />
               {itemCount > 0 && (
-                <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF4D00] text-white text-[10px] font-black flex items-center justify-center">
+                <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-700 text-white text-[10px] font-black flex items-center justify-center">
                   {toPersianDigits(itemCount)}
                 </span>
               )}
@@ -80,8 +80,8 @@ export function SiteHeader({ searchQuery, onSearchChange, showSearch, onToggleSe
         </div>
 
         <nav aria-label="ناوبری اصلی" className="hidden lg:flex min-h-12 items-center gap-7 border-t border-slate-100 text-[13px] font-medium text-slate-600">
-          <button type="button" onClick={openMenu} aria-expanded={menuOpen} aria-controls="store-navigation" aria-haspopup="dialog" className="flex min-h-12 items-center gap-2 border-l border-slate-200 pl-6 font-bold text-orange-800 transition-colors hover:text-orange-950"><Menu size={18} aria-hidden="true" /> دسته‌بندی کالاها <ChevronDown size={14} aria-hidden="true" /></button>
-          {(shopMode ? [{ to: ROUTES.shop, label: 'فروشگاه' }, { to: ROUTES.categories, label: 'دسته‌بندی‌ها' }, { to: ROUTES.cart, label: 'سبد خرید' }, { to: ROUTES.wishlist, label: 'علاقه‌مندی‌ها' }, { to: ROUTES.account, label: 'حساب کاربری' }] : [{ to: ROUTES.home, label: 'خانه' }, { to: ROUTES.shop, label: 'فروشگاه' }, { to: ROUTES.customDoors, label: 'درب سفارشی' }, { to: ROUTES.help, label: 'پشتیبانی' }, { to: ROUTES.account, label: 'حساب کاربری' }, ...(hasBlog ? [{ to: ROUTES.blog, label: 'مقالات و راهنماها' }] : [])]).map(item => <NavLink key={item.to} to={item.to} end={item.to !== ROUTES.blog} className={({ isActive }) => `inline-flex min-h-12 items-center border-b-2 transition-colors hover:text-orange-800 ${isActive ? 'border-orange-700 font-bold text-orange-800' : 'border-transparent'}`}>{item.label}</NavLink>)}
+          <button type="button" onClick={openMenu} aria-expanded={menuOpen} aria-controls="store-navigation" aria-haspopup="dialog" className="flex min-h-12 items-center gap-2 border-l border-slate-200 pl-6 font-bold text-brand-800 transition-colors hover:text-brand-950"><Menu size={18} aria-hidden="true" /> دسته‌بندی کالاها <ChevronDown size={14} aria-hidden="true" /></button>
+          {(shopMode ? [{ to: ROUTES.shop, label: 'فروشگاه' }, { to: ROUTES.categories, label: 'دسته‌بندی‌ها' }, { to: ROUTES.cart, label: 'سبد خرید' }, { to: ROUTES.wishlist, label: 'علاقه‌مندی‌ها' }, { to: ROUTES.account, label: 'حساب کاربری' }] : [{ to: ROUTES.home, label: 'خانه' }, { to: ROUTES.shop, label: 'فروشگاه' }, { to: ROUTES.customDoors, label: 'درب سفارشی' }, { to: ROUTES.help, label: 'پشتیبانی' }, { to: ROUTES.account, label: 'حساب کاربری' }, ...(hasBlog ? [{ to: ROUTES.blog, label: 'مقالات و راهنماها' }] : [])]).map(item => <NavLink key={item.to} to={item.to} end={item.to !== ROUTES.blog} className={({ isActive }) => `inline-flex min-h-12 items-center border-b-2 transition-colors hover:text-brand-800 ${isActive ? 'border-brand-700 font-bold text-brand-800' : 'border-transparent'}`}>{item.label}</NavLink>)}
           <span className="mr-auto text-[11px] text-slate-500">فروشگاه تخصصی ابزار و یراق‌آلات</span>
         </nav>
 

@@ -10,7 +10,7 @@ import type { AuthenticatedJsonRequest } from '../../state/auth-context'
 import { CartContext } from '../../state/cart-context'
 
 const route = '/api/v1/cart/trade-quick-order'
-const primaryAction = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-950 px-4 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 disabled:opacity-50'
+const primaryAction = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-950 px-4 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-50'
 const stateLabels = {
   READY: 'آمادهٔ افزودن',
   SKU_UNAVAILABLE: 'کد نامعتبر یا غیرقابل فروش',
@@ -100,7 +100,7 @@ export function TradeQuickOrder({ request }: { request: AuthenticatedJsonRequest
       <textarea id="trade-quick-skus" aria-describedby="trade-quick-sku-help" rows={4} maxLength={16000}
         dir="auto" required disabled={Boolean(busy || command)} value={raw}
         onChange={event => { setRaw(event.target.value); setReview(null); setError(''); setDone(false) }}
-        className="block w-full resize-y rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-2 focus:outline-orange-700" />
+        className="block w-full resize-y rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-2 focus:outline-brand-700" />
       <button type="submit" className={primaryAction} disabled={Boolean(busy || command) || !raw.trim()}>
         {busy === 'preview' ? 'در حال بررسی…' : 'بررسی قیمت و موجودی'}
       </button>

@@ -139,7 +139,7 @@ export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; s
         <label className="flex min-h-11 items-center gap-2 text-sm"><input name="available" type="checkbox" value="true" defaultChecked={query.available === 'true'} />فقط موجود</label>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input name="discounted" type="checkbox" value="true" defaultChecked={query.discounted === 'true'} />کاهش قیمت واقعی</label>
         {Object.entries(query).filter(([key, value]) => typeof value === 'string' && key === 'ids').map(([key, value]) => <input key={key} type="hidden" name={key} value={String(value)} />)}
-        <button type="submit" className="min-h-11 rounded-xl bg-orange-700 px-4 font-bold text-white">اعمال فیلتر</button><Link className="inline-flex min-h-11 items-center text-sm underline" href={data.basePath}>پاک کردن</Link>
+        <button type="submit" className="min-h-11 rounded-xl bg-brand-700 px-4 font-bold text-white">اعمال فیلتر</button><Link className="inline-flex min-h-11 items-center text-sm underline" href={data.basePath}>پاک کردن</Link>
       </form>
       <p className="text-sm text-slate-600">{data.result.meta.total.toLocaleString('fa-IR')} کالا</p>
       <section className="mt-5" aria-labelledby="collection-products-title"><h2 id="collection-products-title" className="sr-only">کالاهای {data.title}</h2>{data.result.items.length ? <ProductGrid products={data.result.items} /> : <p>کالایی با این شرایط یافت نشد.</p>}</section>
@@ -151,7 +151,7 @@ export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; s
         <h2 id="category-guides-title" className="mb-2 text-lg font-bold text-slate-900">راهنماهای {data.title}</h2>
         <ul className="grid gap-x-6 sm:grid-cols-2">
           {guides.map(guide => <li key={guide} className="min-w-0">
-            <Link href={`/blog/${guide}`} prefetch={false} className="inline-flex min-h-11 items-center py-2 text-sm font-medium leading-6 text-orange-800 underline underline-offset-4">{guideLabels[guide]}</Link>
+            <Link href={`/blog/${guide}`} prefetch={false} className="inline-flex min-h-11 items-center py-2 text-sm font-medium leading-6 text-brand-800 underline underline-offset-4">{guideLabels[guide]}</Link>
           </li>)}
         </ul>
       </section>}

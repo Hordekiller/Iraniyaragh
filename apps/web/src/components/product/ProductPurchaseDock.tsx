@@ -52,7 +52,7 @@ export function ProductPurchaseDock({ children }: { children: ReactNode }) {
           aria-pressed={panel === 'price'}
           aria-controls="product-price-panel"
           onClick={() => setPanel('price')}
-          className={`relative flex min-h-11 items-center justify-center gap-2 rounded-full px-3 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 ${panel === 'price' ? 'text-orange-800' : 'text-slate-600'}`}
+          className={`relative flex min-h-11 items-center justify-center gap-2 rounded-full px-3 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 ${panel === 'price' ? 'text-brand-800' : 'text-slate-600'}`}
         >
           <ShoppingBag size={16} aria-hidden="true" /> قیمت و خرید
         </button>
@@ -61,7 +61,7 @@ export function ProductPurchaseDock({ children }: { children: ReactNode }) {
           aria-pressed={panel === 'menu'}
           aria-controls="product-menu-panel"
           onClick={() => setPanel('menu')}
-          className={`relative flex min-h-11 items-center justify-center gap-2 rounded-full px-3 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 ${panel === 'menu' ? 'text-orange-800' : 'text-slate-600'}`}
+          className={`relative flex min-h-11 items-center justify-center gap-2 rounded-full px-3 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 ${panel === 'menu' ? 'text-brand-800' : 'text-slate-600'}`}
         >
           <Menu size={16} aria-hidden="true" /> منوی سایت
         </button>

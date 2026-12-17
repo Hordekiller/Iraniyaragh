@@ -26,7 +26,7 @@ const rial = (amount: string) =>
   `${new Intl.NumberFormat('fa-IR').format(BigInt(amount))} ریال`
 const amountOnly = (amount: string) => new Intl.NumberFormat('fa-IR').format(BigInt(amount))
 const button =
-  'rounded-xl border border-slate-200 px-4 py-3 font-bold disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600'
+  'rounded-xl border border-slate-200 px-4 py-3 font-bold disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600'
 export function AccountInvoicesPage() {
   const { state, restored, open, identityVersion } = useAuth()
   const { id } = useParams<{ id: string }>()
@@ -123,7 +123,7 @@ function InvoiceContent({
     <div className="mx-auto max-w-[1040px] px-4 py-8 lg:px-6">
       <Link
         to={ROUTES.account}
-        className="font-bold text-slate-700 hover:text-orange-700"
+        className="font-bold text-slate-700 hover:text-brand-700"
       >
         بازگشت به حساب
       </Link>
@@ -156,6 +156,7 @@ function InvoiceContent({
       <button
         type="button"
         disabled={loading}
+        data-help="invoice-reload"
         onClick={onReload}
         className={`${button} mb-4`}
       >
@@ -441,7 +442,8 @@ function CustomerInvoicePdf({
     <div className="flex flex-col items-end gap-2">
       <button
         type="button"
-        className="rounded-xl bg-orange-700 px-5 py-3 font-bold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600 focus-visible:ring-offset-2"
+        className="rounded-xl bg-brand-700 px-5 py-3 font-bold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+        data-help="invoice-pdf"
         onClick={() => void handleDownload()}
         disabled={busy}
       >
@@ -453,7 +455,7 @@ function CustomerInvoicePdf({
           download={saved.filename}
           target="_blank"
           rel="noopener"
-          className="rounded-xl border border-orange-700 px-4 py-2 text-sm font-bold text-orange-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600"
+          className="rounded-xl border border-brand-700 px-4 py-2 text-sm font-bold text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
         >
           ذخیرهٔ فایل فاکتور
         </a>

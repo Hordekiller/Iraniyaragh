@@ -8,7 +8,7 @@ const labels: Record<LoyaltyEntryView['kind'], string> = {
   PURCHASE: 'امتیاز خرید', PURCHASE_REVERSAL: 'اصلاح امتیاز خرید پس از بازپرداخت',
   REFERRAL: 'امتیاز معرفی دوست', REFERRAL_REVERSAL: 'اصلاح امتیاز معرفی دوستی',
 }
-const button = 'min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 disabled:opacity-50'
+const button = 'min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 disabled:opacity-50'
 const number = (value: string) => toPersianDigits(value)
 
 export function LoyaltyPanel() {

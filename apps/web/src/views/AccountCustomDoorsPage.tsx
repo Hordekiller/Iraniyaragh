@@ -293,7 +293,7 @@ function CustomerDoorOrders({ id }: { id?: string }) {
                   </p>
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-orange-800">
+                  <p className="text-sm font-bold text-brand-800">
                     {DOOR_STATUS_LABELS[item.status]}
                   </p>
                   <p className="mt-2 text-sm">
@@ -337,7 +337,7 @@ function CustomerDoorOrders({ id }: { id?: string }) {
       {order && quote && (
         <>
           <div className="mb-6 rounded-3xl bg-slate-950 p-6 text-white">
-            <p className="text-xs text-orange-300">سفارش ساخت درب</p>
+            <p className="text-xs text-brand-300">سفارش ساخت درب</p>
             <h2 className="mt-3 text-xl font-black">{order.number}</h2>
             <p className="mt-3">{DOOR_STATUS_LABELS[order.status]}</p>
             <p className="mt-2 text-xs text-slate-300">
@@ -397,7 +397,7 @@ function CustomerDoorOrders({ id }: { id?: string }) {
                   <button
                     type="button"
                     disabled={busy || uncertain}
-                    className={`${doorButton} bg-orange-700 text-white`}
+                    className={`${doorButton} bg-brand-700 text-white`}
                     onClick={() =>
                       void run("accept", { expectedVersion: order.version })
                     }
@@ -416,7 +416,7 @@ function CustomerDoorOrders({ id }: { id?: string }) {
                       uncertain ||
                       order.payments.some((p) => p.status === "PENDING")
                     }
-                    className={`${doorButton} bg-orange-700 text-white`}
+                    className={`${doorButton} bg-brand-700 text-white`}
                     onClick={() => void run("payment", undefined)}
                   >
                     پرداخت کامل سفارش
@@ -508,7 +508,7 @@ function CustomerDoorOrders({ id }: { id?: string }) {
               {order.records.map((record) => (
                 <li
                   key={record.id}
-                  className="border-r-2 border-orange-200 pr-4"
+                  className="border-r-2 border-brand-200 pr-4"
                 >
                   <p className="text-sm leading-7">{record.message}</p>
                   <time
@@ -566,7 +566,7 @@ function CustomerDoorOrders({ id }: { id?: string }) {
               ))}
             </ul>
             {editable && (
-              <label className="door-no-print block cursor-pointer rounded-xl text-sm focus-within:ring-2 focus-within:ring-orange-700">
+              <label className="door-no-print block cursor-pointer rounded-xl text-sm focus-within:ring-2 focus-within:ring-brand-700">
                 افزودن تصویر یا PDF، حداکثر هشت مگابایت
                 <input
                   type="file"

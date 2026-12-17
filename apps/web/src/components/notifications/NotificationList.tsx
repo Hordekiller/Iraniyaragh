@@ -17,7 +17,7 @@ export function NotificationList({ items, onToggle, onNavigate }: Props) {
         const content = (
           <>
             <span className="flex items-center gap-2 text-sm font-black text-slate-900">
-              {!item.read && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[#FF4D00]" />}
+              {!item.read && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand-700" />}
               {item.title}
               {!item.read && <span className="sr-only">(خوانده‌نشده)</span>}
             </span>
@@ -26,11 +26,11 @@ export function NotificationList({ items, onToggle, onNavigate }: Props) {
           </>
         )
         return (
-          <li key={item.id} className={`flex items-start gap-2 px-4 py-3 ${item.read ? 'bg-white' : 'bg-orange-50/60'}`}>
+          <li key={item.id} className={`flex items-start gap-2 px-4 py-3 ${item.read ? 'bg-white' : 'bg-brand-50/60'}`}>
             {href ? (
-              <Link to={href} onClick={() => onNavigate(item)} className="min-w-0 flex-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">{content}</Link>
+              <Link to={href} onClick={() => onNavigate(item)} className="min-w-0 flex-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">{content}</Link>
             ) : <div className="min-w-0 flex-1">{content}</div>}
-            <button type="button" onClick={() => onToggle(item)} className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold text-[#9A3412] hover:bg-orange-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">
+            <button type="button" onClick={() => onToggle(item)} className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold text-brand-800 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">
               {item.read ? 'علامت‌گذاری به‌عنوان نخوانده' : 'علامت‌گذاری به‌عنوان خوانده'}
             </button>
           </li>

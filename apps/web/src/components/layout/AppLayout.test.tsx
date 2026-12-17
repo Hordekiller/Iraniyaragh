@@ -1,3 +1,4 @@
+import { setHelperEnabled } from '../../lib/help-tour-state'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
@@ -44,6 +45,32 @@ describe('AppLayout', () => {
     expect(screen.queryByText(/کد پستی/)).not.toBeInTheDocument()
     expect(screen.getByText('اطلاعات تماس فروشگاه هنوز منتشر نشده است.')).toBeInTheDocument()
     expect(screen.queryByText(/ارسال رایگان برای خرید بالای/)).not.toBeInTheDocument()
+  })
+
+  it('exposes contextual help on a commerce route when enabled', () => {
+    setHelperEnabled(true)
+    try {
+      render(
+        <MemoryRouter initialEntries={['/cart']}>
+          <ToastProvider>
+            <AuthProvider {...testAuthProps(new MemorySessionStore())}>
+              <CartProvider api={commerceStub()}>
+                <CatalogProvider api={new CatalogFixtureClient({ delayMs: 0 })}>
+                  <Routes>
+                    <Route element={<AppLayout />}>
+                      <Route path="/cart" element={<span>cart outlet</span>} />
+                    </Route>
+                  </Routes>
+                </CatalogProvider>
+              </CartProvider>
+            </AuthProvider>
+          </ToastProvider>
+        </MemoryRouter>,
+      )
+      expect(screen.getByRole('button', { name: 'راهنمای این صفحه' })).toBeVisible()
+    } finally {
+      setHelperEnabled(null)
+    }
   })
 
   it('opens the shared login dialog from an anonymous commerce route', async () => {

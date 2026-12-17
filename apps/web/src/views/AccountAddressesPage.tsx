@@ -49,7 +49,7 @@ function AddressEditor() {
     editor.change(remaining.map((item, i) => ({ ...item, isDefault: i === defaultIndex })))
   }
   return <div className="mx-auto max-w-[900px] px-4 py-8 lg:px-6">
-    <Link to={ROUTES.account} className="inline-flex items-center gap-2 text-sm font-bold text-slate-600 hover:text-orange-700"><ArrowRight size={16} aria-hidden="true" /> بازگشت به حساب</Link>
+    <Link to={ROUTES.account} className="inline-flex items-center gap-2 text-sm font-bold text-slate-600 hover:text-brand-700"><ArrowRight size={16} aria-hidden="true" /> بازگشت به حساب</Link>
     <h1 className="mt-4 text-2xl font-black text-slate-950">دفتر نشانی‌ها</h1>
     <p className="mt-2 text-sm text-slate-500">نشانی‌های ذخیره‌شده برای سفارش‌های بعدی استفاده می‌شوند. تغییر این فهرست، نشانی سفارش‌های قبلی را تغییر نمی‌دهد.</p>
     <AccountNavigation />
@@ -62,11 +62,11 @@ function AddressEditor() {
           <AddressField label="عنوان نشانی" value={address.label} onChange={(value) => changeAddress(index, 'label', value)} maxLength={60} />
           <AddressField label="نام تحویل‌گیرنده" value={address.receiverName} onChange={(value) => changeAddress(index, 'receiverName', value)} maxLength={120} />
           <AddressField label="موبایل تحویل‌گیرنده" value={address.mobile} onChange={(value) => changeAddress(index, 'mobile', value)} maxLength={20} dir="ltr" />
-          <label className="block text-sm font-bold text-slate-700">استان<select required value={IRAN_PROVINCES.find((province) => IRAN_PROVINCE_CODES[province] === address.provinceCode) ?? ''} onChange={(event) => { const province = event.target.value as (typeof IRAN_PROVINCES)[number]; changeAddress(index, 'provinceCode', IRAN_PROVINCE_CODES[province] ?? '') }} className="mt-2 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 font-normal focus:border-orange-600 focus:outline-none focus:ring-2 focus:ring-orange-100"><option value="">انتخاب استان</option>{IRAN_PROVINCES.map((province) => <option key={province} value={province}>{province}</option>)}</select></label>
+          <label className="block text-sm font-bold text-slate-700">استان<select required value={IRAN_PROVINCES.find((province) => IRAN_PROVINCE_CODES[province] === address.provinceCode) ?? ''} onChange={(event) => { const province = event.target.value as (typeof IRAN_PROVINCES)[number]; changeAddress(index, 'provinceCode', IRAN_PROVINCE_CODES[province] ?? '') }} className="mt-2 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 font-normal focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"><option value="">انتخاب استان</option>{IRAN_PROVINCES.map((province) => <option key={province} value={province}>{province}</option>)}</select></label>
           <AddressField label="شهر" value={address.city} onChange={(value) => changeAddress(index, 'city', value)} maxLength={100} />
           <AddressField label="کد پستی" value={address.postalCode ?? ''} onChange={(value) => changeAddress(index, 'postalCode', value)} maxLength={20} required={false} />
           <label className="sm:col-span-2 block text-sm font-bold text-slate-700">نشانی کامل
-            <textarea required maxLength={400} rows={3} value={address.addressLine} onChange={(event) => changeAddress(index, 'addressLine', event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal focus:border-orange-600 focus:outline-none focus:ring-2 focus:ring-orange-100" />
+            <textarea required maxLength={400} rows={3} value={address.addressLine} onChange={(event) => changeAddress(index, 'addressLine', event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100" />
           </label>
           <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
             <label className="inline-flex items-center gap-2 text-sm font-bold"><input type="radio" name="default-address" checked={address.isDefault} onChange={() => editor.change(addresses.map((item, i) => ({ ...item, isDefault: i === index })))} /> نشانی پیش‌فرض</label>
@@ -75,15 +75,15 @@ function AddressEditor() {
         </div>
       </fieldset>)}
       <div className="flex flex-wrap gap-3">
-        <button type="button" disabled={locked || addresses.length >= 20} onClick={addAddress} className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-300 px-4 font-bold disabled:opacity-50"><Plus size={16} aria-hidden="true" /> افزودن نشانی</button>
-        <button type="submit" disabled={saving || loading || conflict} className="h-11 rounded-xl bg-slate-950 px-5 font-bold text-white disabled:opacity-60">{saving ? 'در حال ذخیره…' : 'ذخیره نشانی‌ها'}</button>
+        <button type="button" disabled={locked || addresses.length >= 20} data-help="account-address-add" onClick={addAddress} className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-300 px-4 font-bold disabled:opacity-50"><Plus size={16} aria-hidden="true" /> افزودن نشانی</button>
+        <button type="submit" data-help="account-address-save" disabled={saving || loading || conflict} className="h-11 rounded-xl bg-slate-950 px-5 font-bold text-white disabled:opacity-60">{saving ? 'در حال ذخیره…' : 'ذخیره نشانی‌ها'}</button>
       </div>
     </form>}
   </div>
 }
 
 function AddressField({ label, value, onChange, maxLength, dir, required = true }: { label: string; value: string; onChange: (value: string) => void; maxLength: number; dir?: 'ltr'; required?: boolean }) {
-  return <label className="block text-sm font-bold text-slate-700">{label}<input required={required} maxLength={maxLength} dir={dir} value={value} onChange={(event) => onChange(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-slate-300 px-3 font-normal focus:border-orange-600 focus:outline-none focus:ring-2 focus:ring-orange-100" /></label>
+  return <label className="block text-sm font-bold text-slate-700">{label}<input required={required} maxLength={maxLength} dir={dir} value={value} onChange={(event) => onChange(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-slate-300 px-3 font-normal focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100" /></label>
 }
 
 function AccountRequired({ onOpen }: { onOpen: () => void }) {

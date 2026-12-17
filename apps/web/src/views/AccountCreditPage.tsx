@@ -29,7 +29,7 @@ function CreditPanel() {
     return () => { current = false }
   }, [request, offset, reload])
   return <div className="mx-auto max-w-[1040px] px-4 py-8 lg:px-6">
-    <Link to={ROUTES.account} className="font-bold text-slate-700 hover:text-orange-700">بازگشت به حساب</Link>
+    <Link to={ROUTES.account} className="font-bold text-slate-700 hover:text-brand-700">بازگشت به حساب</Link>
     <h1 className="mt-4 text-2xl font-black text-slate-950">صورتحساب و بدهی من</h1>
     <p className="mt-2 text-sm text-slate-600">ماندهٔ خریدهای اعتباری ثبت‌شده و اسناد بدهی حساب شما</p>
     <AccountNavigation />
