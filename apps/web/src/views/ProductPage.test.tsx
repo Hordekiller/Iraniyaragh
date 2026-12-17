@@ -1,6 +1,6 @@
 import type { CommerceEstimateInput, Money } from '@iranyaragh/contracts'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../components/feedback/Toast'
 import { MemorySessionStore } from '../lib/auth/session-store'
@@ -41,7 +41,17 @@ function renderPage(store = signedInStore(), commerce = commerceStub()) {
   )
 }
 
-function renderPageWithProduct(product: CatalogProduct, query = '') {
+function PageHistoryControls() {
+  const navigate = useNavigate()
+  const { search } = useLocation()
+  return <>
+    <output data-testid="product-variant-query">{search}</output>
+    <button type="button" onClick={() => void navigate(-1)}>آزمون بازگشت مرورگر</button>
+    <button type="button" onClick={() => void navigate(1)}>آزمون جلو مرورگر</button>
+  </>
+}
+
+function renderPageWithProduct(product: CatalogProduct, query = '', serverStructuredData = false) {
   const stub: CatalogApi = {
     getProductBySlug: vi.fn(async () => product),
     listCategories: vi.fn(async () => []),
@@ -61,7 +71,8 @@ function renderPageWithProduct(product: CatalogProduct, query = '') {
               <AuthProvider {...testAuthProps(signedInStore())}>
                 <CatalogProvider api={stub}>
                   <CartProvider api={commerceStub()}>
-                    <ProductPage initialProduct={product} />
+                    {serverStructuredData && <PageHistoryControls />}
+                    <ProductPage initialProduct={product} serverStructuredData={serverStructuredData} />
                   </CartProvider>
                 </CatalogProvider>
               </AuthProvider>
@@ -365,6 +376,30 @@ describe('ProductPage rich description', () => {
 
 
 describe('variant URLs', () => {
+  it('selects by the committed URL across Back and Forward without replacing the purchase dock or gallery', async () => {
+    const base = drillWithDescription(null)
+    const first = { ...base.variants[0], id: 'first', sku: 'TEST-FIRST', title: 'مدل اول آزمایشی' }
+    const second = { ...first, id: 'second', sku: 'TEST-SECOND', title: 'مدل دوم آزمایشی',
+      stockStatus: 'OUT_OF_STOCK' as const, price: { amount: '220000', currency: 'IRR' as const } }
+    renderPageWithProduct({ ...base, variants: [first, second] }, '?variant=first', true)
+    const dock = screen.getByRole('region', { name: 'کنترل‌های خرید و ناوبری محصول' })
+    const gallery = screen.getByRole('img', { name: /^دریل$/ })
+    expect(await screen.findByText('TEST-FIRST')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: second.title }))
+    expect(await screen.findByText('TEST-SECOND')).toBeVisible()
+    expect(screen.getByTestId('product-variant-query')).toHaveTextContent('?variant=second')
+    expect(screen.getByRole('button', { name: second.title })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^ناموجود$/ })).toBeDisabled()
+    expect(screen.getByRole('region', { name: 'کنترل‌های خرید و ناوبری محصول' })).toBe(dock)
+    expect(screen.getByRole('img', { name: /^دریل$/ })).toBe(gallery)
+    fireEvent.click(screen.getByRole('button', { name: 'آزمون بازگشت مرورگر' }))
+    expect(await screen.findByText('TEST-FIRST')).toBeVisible()
+    expect(screen.getByTestId('product-variant-query')).toHaveTextContent('?variant=first')
+    fireEvent.click(screen.getByRole('button', { name: 'آزمون جلو مرورگر' }))
+    expect(await screen.findByText('TEST-SECOND')).toBeVisible()
+    expect(screen.getByTestId('product-variant-query')).toHaveTextContent('?variant=second')
+  })
+
   it('shows the SKU, stock and verified discount of the selected variant only', async () => {
     const base = fixtureAllProducts.find(item => item.slug === 'ronix-2210-hammer-drill')!
     const original = { ...base.variants[0], sku: 'SKU-VERIFIED', title: 'مدل با تخفیف' }

@@ -133,8 +133,9 @@ test('web: saved description keeps inline and responsive styling inside its cont
   expect(data.find(value => value['@type'] === 'Product').description).not.toMatch(/display:grid|@media/u);
 });
 
-test('web: multi-variant products retain one complete server Product offer after hydration', async ({ page }) => {
-  await prisma.productVariant.create({ data: { productId, sku: `SEO-BROWSER-${run}-MULTI`, skuKey: `SEO-BROWSER-${run}-MULTI`.toUpperCase(), combinationSignature: `seo-test-${run}`, title: 'تنوع دوم آزمایشی سئو', salePrice: 250000n, status: 'ACTIVE', isActive: true } });
+test('web: multi-variant products retain one complete server Product offer after hydration', async ({ page }, testInfo) => {
+  const secondSku = `SEO-BROWSER-${run}-MULTI`;
+  const second = await prisma.productVariant.create({ data: { productId, sku: secondSku, skuKey: `SEO-BROWSER-${run}-MULTI`.toUpperCase(), combinationSignature: `seo-test-${run}`, title: 'تنوع دوم آزمایشی سئو', salePrice: 250000n, status: 'ACTIVE', isActive: true } });
   const hydrated = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/guest-cart' && response.request().method() === 'GET' && response.ok());
   await page.goto(`${realWeb}/products/${slug}`, { waitUntil: 'domcontentloaded' });
   await hydrated;
@@ -145,6 +146,61 @@ test('web: multi-variant products retain one complete server Product offer after
   expect(products).toHaveLength(1);
   expect(products[0]).toMatchObject({ sku: `SEO-BROWSER-${run}`, offers: { '@type': 'Offer', price: '150000', priceCurrency: 'IRR', url: `${canonical}/products/${slug}` } });
   expect(products[0]).not.toHaveProperty('aggregateRating');
+
+  // Use the real shop-mode shell and keep this browser check read-only.
+  const mobile = testInfo.project.name === 'web-mobile';
+  await page.route('**/api/v1/catalog/storefront-contacts', route => route.fulfill({
+    json: { data: { links: [], supportChatAvailable: true } },
+  }));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('link', { name: 'بازگشت به سایت اصلی' })).toBeVisible();
+  const launcher = page.getByRole('button', { name: 'راه‌های ارتباط با فروشگاه' });
+  await expect(launcher).toHaveCount(1);
+  await expect(launcher.locator('img')).toHaveAttribute('src', '/support-chat.webp');
+  const dock = page.getByRole('region', { name: 'کنترل‌های خرید و ناوبری محصول' });
+  await expect(dock).toHaveCSS('position', mobile ? 'fixed' : 'static');
+  if (mobile) {
+    const dockBounds = await dock.boundingBox();
+    const launcherBounds = await launcher.boundingBox();
+    expect(dockBounds!.y).toBeGreaterThan(launcherBounds!.y + launcherBounds!.height);
+  }
+  const select = page.getByRole('button', { name: 'تنوع دوم آزمایشی سئو' });
+  // Put the control in the viewport before recording the offset so Playwright
+  // does not cause the scrolling that this test is trying to detect.
+  await select.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const before = await page.evaluate(() => window.scrollY);
+  if (mobile) expect(before).toBeGreaterThan(100);
+  await select.click();
+  await expect(page).toHaveURL(url => url.searchParams.get('variant') === second.id);
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(secondSku, { exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before - 20);
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(before + 20);
+  const variantSchema = () => page.locator('script[type="application/ld+json"]').allTextContents().then(nodes =>
+    nodes.flatMap(text => JSON.parse(text)).filter(value => value['@type'] === 'Product'));
+  await expect.poll(variantSchema).toEqual([expect.objectContaining({ sku: secondSku })]);
+  await page.goBack();
+  await expect(page).toHaveURL(url => !url.searchParams.has('variant'));
+  await expect(select).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByText(`SEO-BROWSER-${run}`, { exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(url => url.searchParams.get('variant') === second.id);
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(secondSku, { exact: true })).toBeVisible();
+
+  await page.goto(`${realWeb}/products/${slug}?variant=${encodeURIComponent(second.id)}`, { waitUntil: 'domcontentloaded' });
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(variantSchema).toEqual([expect.objectContaining({ sku: secondSku })]);
+
+  if (mobile) {
+    // The sticky header link is already visible at this offset: clicking it
+    // tests ordinary route navigation, not a Playwright auto-scroll to a link.
+    await select.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+    await page.getByRole('link', { name: 'ایرانی یراق؛ صفحهٔ اصلی', exact: true }).click();
+    await expect(page).toHaveURL(new URL('/', realWeb).href);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  }
 });
 
 test('web: legacy URLs redirect once and unknown or unpublished products return actual 404', async ({ request }) => {
@@ -259,7 +315,7 @@ test('web: product mobile dock defaults to purchase and switches one surface wit
   await expect(price).toBeVisible();
   await expect(menu).not.toBeVisible();
   await expect(choices).not.toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = testInfo.project.name === 'web-mobile';
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('button', { name: 'قیمت و خرید', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(price).toBeVisible();

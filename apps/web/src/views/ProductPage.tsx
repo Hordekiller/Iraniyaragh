@@ -1,7 +1,7 @@
 'use client'
 import { viewFunnelItem } from '../components/analytics/ecommerce'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -56,7 +56,10 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
   const { slug = '' } = useParams<{ slug: string }>()
   const wishlisted = useSyncExternalStore(subscribeWishlist, () => wishlistSlugs().includes(slug), () => false)
 
-  const [product, setProduct] = useState<CatalogProduct | null>(initialProduct ?? null)
+  const [fetchedProduct, setProduct] = useState<CatalogProduct | null>(null)
+  // Query-only Next navigation can deliver a new server catalog snapshot for the same product.
+  const product = initialProduct?.slug === slug ? initialProduct : fetchedProduct
+  const [variantPending, startVariantChange] = useTransition()
   const [loading, setLoading] = useState(!initialProduct)
   const [notFound, setNotFound] = useState(false)
   const [selectedVariantId, setSelectedVariantId] = useState((requestedCatalogVariant(initialProduct?.variants ?? [], requestedVariantId) ?? defaultCatalogVariant(initialProduct?.variants ?? []))?.id ?? '')
@@ -94,10 +97,11 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
     }
   }, [api, slug, initialProduct, requestedVariantId])
 
-  const selectedVariant =
-    product?.variants.find((variant) => variant.id === selectedVariantId) ??
-    product?.variants[0] ??
-    null
+  const variants = product?.variants ?? []
+  // The committed URL owns the selection in production, including browser Back and Forward.
+  const selectedVariant = serverStructuredData
+    ? requestedCatalogVariant(variants, requestedVariantId) ?? defaultCatalogVariant(variants)
+    : variants.find((variant) => variant.id === selectedVariantId) ?? variants[0] ?? null
   const inCart = selectedVariant ? isInCart(selectedVariant.id) : false
   const qty = selectedVariant ? quantityOf(selectedVariant.id) : 0
   const cartLine = selectedVariant
@@ -156,6 +160,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
   }
 
   const cartBusy =
+    variantPending ||
     cartState.phase === 'idle' ||
     cartState.phase === 'loading' ||
     cartState.phase === 'merging' ||
@@ -166,7 +171,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
   const stockStatus = selectedVariant?.stockStatus ?? product.stockStatus
 
   async function handleAdd() {
-    if (!available || !selectedVariant) return
+    if (!available || !selectedVariant || variantPending) return
     try {
       const added = await add(selectedVariant.id, chosenQuantity)
       if (added) {
@@ -293,7 +298,17 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
                       key={variant.id}
                       type="button"
                       aria-pressed={variant.id === selectedVariant?.id}
-                      onClick={() => { setSelectedVariantId(variant.id); if (serverStructuredData) void navigate(variantUrl(ROUTES.product(product.slug), variant.id)) }}
+                      aria-disabled={variantPending || undefined}
+                      onClick={() => {
+                        if (variantPending) return
+                        if (!serverStructuredData) {
+                          setSelectedVariantId(variant.id)
+                        } else if (requestedVariantId !== variant.id) {
+                          startVariantChange(() => {
+                            void navigate(variantUrl(ROUTES.product(product.slug), variant.id), { preventScrollReset: true })
+                          })
+                        }
+                      }}
                       className={`rounded-xl border px-3 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${variant.id === selectedVariant?.id ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700'} disabled:cursor-not-allowed disabled:opacity-40`}
                     >
                       {label}
@@ -353,6 +368,7 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
                   onRemove={inCart ? () => setQuantity(selectedVariant.id, 0) : undefined}
                   describeError={commerceErrorMessage}
                   disabled={
+                    variantPending ||
                     cartState.phase === 'idle' ||
                     cartState.phase === 'loading' ||
                     cartState.phase === 'merging' ||
@@ -370,8 +386,10 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
                 >
                   <span className="inline-flex items-center gap-2">
                     <ShoppingBag size={18} aria-hidden="true" className="hidden min-[400px]:inline" />
-                    {cartBusy
-                      ? 'در حال آماده‌سازی سبد…'
+                    {variantPending
+                      ? 'در حال تغییر تنوع…'
+                      : cartBusy
+                        ? 'در حال آماده‌سازی سبد…'
                       : !selectedVariant
                         ? 'تنوع قابل فروش موجود نیست'
                         : available

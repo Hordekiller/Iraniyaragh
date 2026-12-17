@@ -24,8 +24,14 @@ export function Storefront({ children, hasBlog = false }: { children: ReactNode;
   const navigator = useMemo<Navigator>(() => ({
     createHref: to => typeof to === 'string' ? to : createPath(to),
     go: delta => window.history.go(delta),
-    push: (to, state) => router.push((typeof to === 'string' ? to : createPath(to)) + (state?.scrollToCategories ? '#categories' : '')),
-    replace: to => router.replace(typeof to === 'string' ? to : createPath(to)),
+    push: (to, state, options) => router.push(
+      (typeof to === 'string' ? to : createPath(to)) + (state?.scrollToCategories ? '#categories' : ''),
+      options?.preventScrollReset ? { scroll: false } : undefined,
+    ),
+    replace: (to, _state, options) => router.replace(
+      typeof to === 'string' ? to : createPath(to),
+      options?.preventScrollReset ? { scroll: false } : undefined,
+    ),
   }), [router])
   return <Router location={{ pathname, search: search ? `?${search}` : '', hash: '' }} navigator={navigator}>
     <NavigationScrollReset />
