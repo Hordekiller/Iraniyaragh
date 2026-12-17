@@ -45,6 +45,10 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
     auth.state.phase === 'mobile' ||
     auth.state.phase === 'code' ||
     auth.state.phase === 'session-expired'
+  // Help must wait through the modal's exit animation, too.
+  const [loginPresent, setLoginPresent] = useState(loginOpen)
+  if (loginOpen && !loginPresent) setLoginPresent(true)
+  const suspendHelp = loginOpen || loginPresent
 
   return (
     <>
@@ -55,7 +59,7 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
         پرش به محتوای اصلی
       </a>
       <TopBar />
-      {shopMode && <div className="border-b border-orange-100 bg-orange-50 px-4 py-1 text-left text-xs"><Link to={ROUTES.home} className="inline-flex min-h-9 items-center font-bold text-orange-900 underline-offset-4 hover:underline">بازگشت به سایت اصلی</Link></div>}
+      {shopMode && <div className="border-b border-brand-100 bg-brand-50 px-4 py-1 text-left text-xs"><Link to={ROUTES.home} className="inline-flex min-h-9 items-center font-bold text-brand-900 underline-offset-4 hover:underline">بازگشت به سایت اصلی</Link></div>}
       <SiteHeader
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -81,9 +85,9 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
         onOpenLogin={auth.open}
       />
       {!shopMode && <DoorOrderFloatingLink />}
-      <LoginDialog open={loginOpen} onClose={auth.close} />
-      {!shopMode && <GuidedTour />}
-      {!shopMode && <PageHelper />}
+      <LoginDialog open={loginOpen} onClose={auth.close} onExitComplete={() => setLoginPresent(false)} />
+      {!shopMode && <GuidedTour suspended={suspendHelp} />}
+      <PageHelper suspended={suspendHelp} />
       <ContactLauncher key={supportPreview ? 'support-preview' : location.pathname} supportPreview={supportPreview} allowLiveSupport supportPanel={<SupportChatPanel />} />
     </>
   )

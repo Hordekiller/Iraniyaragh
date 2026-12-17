@@ -63,16 +63,16 @@ function AuthenticatedBell() {
         aria-label={unread > 0 ? `اعلان‌ها، ${toPersianDigits(unread)} خوانده‌نشده` : 'اعلان‌ها'}
         aria-expanded={open}
         aria-controls="customer-notifications-panel"
-        className="relative flex size-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-[#FF4D00]/30 hover:bg-white hover:text-[#FF4D00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2"
+        className="relative flex size-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-brand-700/30 hover:bg-white hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
       >
         <Bell size={18} aria-hidden="true" />
-        {unread > 0 && <span aria-hidden="true" className="absolute -top-1 -left-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#C2410C] px-1 text-[10px] font-black text-white">{unread > 99 ? '+۹۹' : toPersianDigits(unread)}</span>}
+        {unread > 0 && <span aria-hidden="true" className="absolute -top-1 -left-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand-800 px-1 text-[10px] font-black text-white">{unread > 99 ? '+۹۹' : toPersianDigits(unread)}</span>}
       </button>
       {open && (
         <div id="customer-notifications-panel" role="region" aria-label="اعلان‌ها" className="fixed inset-x-3 top-[76px] z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 sm:w-[360px]">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <h2 className="text-sm font-black text-slate-900">اعلان‌ها</h2>
-            <button type="button" onClick={markAll} disabled={unread === 0} className="rounded-lg px-2 py-1 text-xs font-bold text-[#9A3412] hover:bg-orange-50 disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">همه را خوانده‌شده کن</button>
+            <button type="button" onClick={markAll} disabled={unread === 0} className="rounded-lg px-2 py-1 text-xs font-bold text-brand-800 hover:bg-brand-50 disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">همه را خوانده‌شده کن</button>
           </div>
           <div className="max-h-[60vh] overflow-y-auto" aria-live="polite">
             {error && <p role="alert" className="p-4 text-sm text-red-800">اعلان‌ها دریافت نشدند. <button type="button" onClick={loadList} className="font-bold underline">تلاش دوباره</button></p>}
@@ -80,7 +80,7 @@ function AuthenticatedBell() {
             {!error && items?.length === 0 && <p className="p-6 text-center text-sm text-slate-600">اعلانی وجود ندارد.</p>}
             {!error && items && items.length > 0 && <NotificationList items={items} onToggle={toggle} onNavigate={navigate} />}
           </div>
-          <Link to={ROUTES.notifications} onClick={() => setOpen(false)} className="block border-t border-slate-100 px-4 py-3 text-center text-xs font-bold text-[#9A3412] hover:bg-orange-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF4D00]">مشاهدهٔ همهٔ اعلان‌ها</Link>
+          <Link to={ROUTES.notifications} onClick={() => setOpen(false)} className="block border-t border-slate-100 px-4 py-3 text-center text-xs font-bold text-brand-800 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-700">مشاهدهٔ همهٔ اعلان‌ها</Link>
         </div>
       )}
     </div>

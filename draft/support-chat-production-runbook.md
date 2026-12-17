@@ -106,8 +106,10 @@ and delivery primary keys. Do not add a production index without evidence.
 ### Optional support text and contact intake (candidate only)
 
 The normal notification remains reference-only and carries the fixed
-`#پشتیبانی` tag. To test support text, apply
-`20261216123000_support_chat_contact_snapshot` first. Gate the API and worker with
+`#پشتیبانی` tag. Keep general forwarding disabled until
+`20261217123000_bale_support_contact_binding` (and its predecessors) has applied and
+both the API and singleton worker have been upgraded to the contact-bound
+release. Gate the API and worker with
 `SUPPORT_CHAT_CONTACT_REQUIRED=true`, `SUPPORT_CHAT_BALE_TEXT_FORWARDING=true`,
 `SUPPORT_CHAT_BALE_TEXT_DISCLOSURE_APPROVED=true` and an explicit, fresh UTC
 `SUPPORT_CHAT_BALE_TEXT_NOT_BEFORE` (ISO 8601 with milliseconds and Z).
@@ -119,17 +121,25 @@ operators. Do not enable the retired `SUPPORT_CHAT_BALE_TEXT_ENABLED` flag.
 
 The chat has its normal send action, with no checkbox or provider text in the
 composer. The server alone records a routing policy version for new messages
-when the configured gates and cutover are active; no historical consent or
-delivery decision is fabricated or backfilled. Use synthetic conversations to
+when the configured gates and cutover are active. A changed verified mobile
+requires re-entering the customer's name and matching current phone. The new
+marker binds the exact message to the approved cutoff, registered name and
+verified phone at capture. Each recipient's claim and immediate pre-send
+check confirm the same current active, non-deleted account and contact, including the phone's
+verification generation. Missing or changed proof, including all old v1
+general markers, always sends reference-only. Do not edit or backfill old
+markers. Use synthetic conversations to
 verify both operators can independently reply via Bale Reply to the original
 support notice and each reply reaches only its intended thread. When any gate
 is missing, before cutover, on recognizable credentials or when text cannot be
 bounded/sanitized, only the reference is sent. The site stores the complete
 original text and the verified mobile and provided name in its private support
 data. The approved private support notification may include the verified contact name and mobile only alongside an eligible current message. Redaction is best-effort.
-To roll back, gracefully stop the worker, disable forwarding in both environments
-and restart with reference-only notices. Do not backdate the next cutover.
-Provider systems may retain previously delivered messages.
+To roll back, gracefully stop the worker, disable general forwarding in both
+environments (before starting any older image), and restart with reference-only
+notices. Do not backdate the next cutover. A provider request already handed off
+cannot be recalled if contact changes after the final check. No paid-order flags
+or owner-only canary gates are changed by this migration.
 
 ### Optional Bale operator coordination
 

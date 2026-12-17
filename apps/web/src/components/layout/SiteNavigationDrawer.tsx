@@ -43,8 +43,8 @@ function CategoryBranch({ category, childrenByParent, ancestors, onNavigate }: {
   const children = childrenByParent.get(category.id) ?? []
   return (
     <li>
-      <Link to={ROUTES.category(category.slug)} onClick={onNavigate} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-[13px] leading-6 text-slate-600 transition-colors hover:bg-orange-50 hover:text-orange-800">
-        <span aria-hidden="true" className="h-1 w-1 shrink-0 rounded-full bg-orange-700/60" />
+      <Link to={ROUTES.category(category.slug)} onClick={onNavigate} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-[13px] leading-6 text-slate-600 transition-colors hover:bg-brand-50 hover:text-brand-800">
+        <span aria-hidden="true" className="h-1 w-1 shrink-0 rounded-full bg-brand-700/60" />
         {category.name}
       </Link>
       {children.length > 0 && <ul className="mr-3 border-r border-slate-200 pr-2">
@@ -146,25 +146,25 @@ export function SiteNavigationDrawer({ onClose }: { onClose: () => void }) {
               <p className="mt-1 text-xs text-slate-500">همراهِ پروژه‌های شما</p>
             </div>
           </div>
-          <button type="button" autoFocus onClick={onClose} aria-label="بستن منوی فروشگاه" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 text-slate-500 transition-colors hover:border-orange-200 hover:bg-orange-50 hover:text-orange-800"><X size={20} aria-hidden="true" /></button>
+          <button type="button" autoFocus onClick={onClose} aria-label="بستن منوی فروشگاه" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 text-slate-500 transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-800"><X size={20} aria-hidden="true" /></button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="relative isolate overflow-hidden bg-slate-950 px-5 py-5 text-white sm:px-7 sm:py-6">
             <span aria-hidden="true" className="pointer-events-none absolute -left-12 -top-24 -z-10 h-64 w-64 rounded-full border-[36px] border-white/5" />
-            <p className="flex items-center gap-2 text-[11px] font-bold text-orange-200"><span className="h-1.5 w-1.5 rounded-full bg-orange-400" aria-hidden="true" /> انتخاب راحت‌تر، از همین‌جا</p>
+            <p className="flex items-center gap-2 text-[11px] font-bold text-brand-200"><span className="h-1.5 w-1.5 rounded-full bg-brand-400" aria-hidden="true" /> انتخاب راحت‌تر، از همین‌جا</p>
             <p className="mt-2 text-xl font-black sm:text-2xl">هر پروژه، ابزار خودش را می‌خواهد.</p>
             <p className="mt-2 text-xs leading-6 text-slate-300">دسته‌بندی مورد نظرتان را انتخاب کنید و به کالاها برسید.</p>
           </div>
 
           <section aria-labelledby="navigation-categories-title" className="px-5 pb-6 pt-6 sm:px-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 id="navigation-categories-title" className="flex items-center gap-2 text-sm font-black"><LayoutGrid size={18} className="text-orange-700" aria-hidden="true" /> دسته‌بندی کالاها</h3>
+              <h3 id="navigation-categories-title" className="flex items-center gap-2 text-sm font-black"><LayoutGrid size={18} className="text-brand-700" aria-hidden="true" /> دسته‌بندی کالاها</h3>
               {categories !== null && <span className="text-[11px] text-slate-500">{toPersianDigits(categories.filter(category => category.parentId === null).length)} دسته اصلی</span>}
             </div>
             <div className="relative mt-4">
               <Search size={17} aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input type="search" aria-label="جستجو در دسته‌بندی‌ها" value={query} onChange={event => setQuery(event.target.value)} placeholder="دنبال چه دسته‌ای می‌گردید؟" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-11 pl-3 text-sm transition-colors placeholder:text-slate-500 focus:border-orange-700 focus:bg-white" />
+              <input type="search" aria-label="جستجو در دسته‌بندی‌ها" value={query} onChange={event => setQuery(event.target.value)} placeholder="دنبال چه دسته‌ای می‌گردید؟" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-11 pl-3 text-sm transition-colors placeholder:text-slate-500 focus:border-brand-700 focus:bg-white" />
             </div>
 
             {failed ? (
@@ -184,10 +184,10 @@ export function SiteNavigationDrawer({ onClose }: { onClose: () => void }) {
                     {roots.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
                   </select>
                   <div aria-label="دسته‌های اصلی" className="hidden max-h-[420px] space-y-1 overflow-y-auto p-1 md:block">
-                    {roots.map((category, index) => <button key={category.id} type="button" aria-pressed={selected.id === category.id} aria-controls="navigation-category-content" onClick={() => setSelectedId(category.id)} className={`group flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-right text-[13px] font-bold transition-colors ${selected.id === category.id ? 'bg-white text-orange-800 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:bg-white hover:text-slate-900'}`}>
-                      <span aria-hidden="true" className={`text-[10px] font-medium tabular-nums ${selected.id === category.id ? 'text-orange-700' : 'text-slate-500'}`}>{toPersianDigits(String(index + 1).padStart(2, '0'))}</span>
+                    {roots.map((category, index) => <button key={category.id} type="button" aria-pressed={selected.id === category.id} aria-controls="navigation-category-content" onClick={() => setSelectedId(category.id)} className={`group flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-right text-[13px] font-bold transition-colors ${selected.id === category.id ? 'bg-white text-brand-800 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:bg-white hover:text-slate-900'}`}>
+                      <span aria-hidden="true" className={`text-[10px] font-medium tabular-nums ${selected.id === category.id ? 'text-brand-700' : 'text-slate-600'}`}>{toPersianDigits(String(index + 1).padStart(2, '0'))}</span>
                       <span className="flex-1">{category.name}</span>
-                      <ChevronLeft size={15} aria-hidden="true" className={selected.id === category.id ? 'text-orange-700' : 'text-slate-400'} />
+                      <ChevronLeft size={15} aria-hidden="true" className={selected.id === category.id ? 'text-brand-700' : 'text-slate-400'} />
                     </button>)}
                   </div>
                 </div>
@@ -197,19 +197,19 @@ export function SiteNavigationDrawer({ onClose }: { onClose: () => void }) {
                       <p className="text-[10px] font-bold text-slate-500">کاوش در دسته‌بندی</p>
                       <h4 className="mt-1 text-lg font-black">{selected.name}</h4>
                     </div>
-                    <Link to={ROUTES.category(selected.slug)} onClick={onClose} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-50 px-3 text-xs font-bold text-orange-800 transition-colors hover:bg-orange-100">مشاهده همه <ArrowLeft size={15} aria-hidden="true" /></Link>
+                    <Link to={ROUTES.category(selected.slug)} onClick={onClose} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-50 px-3 text-xs font-bold text-brand-800 transition-colors hover:bg-brand-100">مشاهده همه <ArrowLeft size={15} aria-hidden="true" /></Link>
                   </div>
                   {children.length > 0 ? <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     {children.map(child => <div key={child.id} className="self-start rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-                      <Link to={ROUTES.category(child.slug)} onClick={onClose} className="flex min-h-11 items-center justify-between gap-2 rounded-lg px-1 text-sm font-bold text-slate-900 hover:text-orange-800">{child.name}<ChevronLeft size={15} className="shrink-0 text-orange-700" aria-hidden="true" /></Link>
+                      <Link to={ROUTES.category(child.slug)} onClick={onClose} className="flex min-h-11 items-center justify-between gap-2 rounded-lg px-1 text-sm font-bold text-slate-900 hover:text-brand-800">{child.name}<ChevronLeft size={15} className="shrink-0 text-brand-700" aria-hidden="true" /></Link>
                       {(childrenByParent.get(child.id) ?? []).length > 0 && <ul className="mt-1 border-t border-slate-200/70 pt-1">
                         {(childrenByParent.get(child.id) ?? []).map(category => <CategoryBranch key={category.id} category={category} childrenByParent={childrenByParent} ancestors={new Set([selected.id, child.id])} onNavigate={onClose} />)}
                       </ul>}
                     </div>)}
-                  </div> : <Link to={ROUTES.category(selected.slug)} onClick={onClose} className="group mt-4 flex min-h-36 items-center gap-4 rounded-2xl bg-slate-50 p-5 transition-colors hover:bg-orange-50">
-                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-orange-700"><Package size={26} strokeWidth={1.5} aria-hidden="true" /></span>
+                  </div> : <Link to={ROUTES.category(selected.slug)} onClick={onClose} className="group mt-4 flex min-h-36 items-center gap-4 rounded-2xl bg-slate-50 p-5 transition-colors hover:bg-brand-50">
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-brand-700"><Package size={26} strokeWidth={1.5} aria-hidden="true" /></span>
                     <span><span className="block text-sm font-black">کالاهای {selected.name}</span><span className="mt-2 block text-xs leading-6 text-slate-500">مشاهده، مقایسه و انتخاب کالا</span></span>
-                    <ArrowLeft size={18} className="mr-auto shrink-0 text-orange-700" aria-hidden="true" />
+                    <ArrowLeft size={18} className="mr-auto shrink-0 text-brand-700" aria-hidden="true" />
                   </Link>}
                 </div>
               </div>
@@ -219,20 +219,20 @@ export function SiteNavigationDrawer({ onClose }: { onClose: () => void }) {
           <nav aria-label="صفحه‌های فروشگاه" className="border-t border-slate-100 px-5 py-6 sm:px-7">
             <h3 className="text-sm font-black">دسترسی سریع</h3>
             <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {navigationLinks.map(({ to, label, detail, icon: Icon }) => <Link key={to} to={to} onClick={onClose} aria-current={pathname === to ? 'page' : undefined} className={`group flex items-center gap-3 rounded-2xl border p-3 transition-colors sm:p-4 ${pathname === to ? 'border-orange-200 bg-orange-50' : 'border-slate-200 hover:border-orange-200 hover:bg-orange-50/60'}`}>
-                <Icon size={20} strokeWidth={1.7} aria-hidden="true" className="shrink-0 text-orange-800" />
+              {navigationLinks.map(({ to, label, detail, icon: Icon }) => <Link key={to} to={to} onClick={onClose} aria-current={pathname === to ? 'page' : undefined} className={`group flex items-center gap-3 rounded-2xl border p-3 transition-colors sm:p-4 ${pathname === to ? 'border-brand-200 bg-brand-50' : 'border-slate-200 hover:border-brand-200 hover:bg-brand-50/60'}`}>
+                <Icon size={20} strokeWidth={1.7} aria-hidden="true" className="shrink-0 text-brand-800" />
                 <span><span className="block text-xs font-bold sm:text-[13px]">{label}</span><span className="mt-1 block text-[10px] leading-5 text-slate-500 sm:text-[11px]">{detail}</span></span>
               </Link>)}
             </div>
           </nav>
         </div>
 
-        <nav aria-label="راهنمای فروشگاه" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[11px] text-slate-500 sm:px-7">
+        <nav aria-label="راهنمای فروشگاه" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[11px] text-slate-600 sm:px-7">
           <span className="font-bold text-slate-700">با خیال راحت انتخاب کنید.</span>
           <div className="flex items-center gap-4">
-            <Link to={ROUTES.help} onClick={onClose} className="inline-flex min-h-11 items-center hover:text-orange-800">راهنمای مشتری</Link>
-            <Link to={ROUTES.terms} onClick={onClose} className="inline-flex min-h-11 items-center hover:text-orange-800">شرایط خرید</Link>
-            <Link to={ROUTES.privacy} onClick={onClose} className="inline-flex min-h-11 items-center hover:text-orange-800">حریم خصوصی</Link>
+            <Link to={ROUTES.help} onClick={onClose} className="inline-flex min-h-11 items-center hover:text-brand-800">راهنمای مشتری</Link>
+            <Link to={ROUTES.terms} onClick={onClose} className="inline-flex min-h-11 items-center hover:text-brand-800">شرایط خرید</Link>
+            <Link to={ROUTES.privacy} onClick={onClose} className="inline-flex min-h-11 items-center hover:text-brand-800">حریم خصوصی</Link>
           </div>
         </nav>
       </div>

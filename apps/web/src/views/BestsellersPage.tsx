@@ -35,11 +35,11 @@ export function BestsellersPage() {
   return (
     <div className="max-w-[1280px] mx-auto px-4 lg:px-6 py-6">
       <nav aria-label="مسیر پرفروش‌ها" className="text-xs text-slate-400 mb-3">
-        <Link to={ROUTES.home} className="hover:text-[#FF4D00]">
+        <Link to={ROUTES.home} className="hover:text-brand-700">
           خانه
         </Link>
         <span className="mx-1">/</span>
-        <Link to={ROUTES.search} className="hover:text-[#FF4D00]">
+        <Link to={ROUTES.search} className="hover:text-brand-700">
           کالاها
         </Link>
         <span className="mx-1">/</span>

@@ -87,12 +87,12 @@ export default async function ComparePage({ searchParams }: Readonly<{ searchPar
 
   return <div className="mx-auto max-w-[1280px] px-4 py-7 lg:px-6">
     <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-      <h1 className="text-2xl font-black">مقایسه محصولات</h1>
+      <h1 id="compare-heading" className="text-2xl font-black">مقایسه محصولات</h1>
       <div className="flex flex-wrap gap-x-4">
-        {products.length >= 2 && <Link className="inline-flex min-h-11 items-center rounded-lg bg-orange-50 px-3 text-sm font-bold text-orange-900 hover:bg-orange-100" href={comparisonHref(slugs, !differencesOnly)}>
+        {products.length >= 2 && <Link data-help="compare-differences" className="inline-flex min-h-11 items-center rounded-lg bg-brand-50 px-3 text-sm font-bold text-brand-900 hover:bg-brand-100" href={comparisonHref(slugs, !differencesOnly)}>
           {differencesOnly ? 'نمایش همه مشخصات' : 'فقط تفاوت‌ها'}
         </Link>}
-        <Link className="inline-flex min-h-11 items-center font-bold text-orange-900 underline" href={ROUTES.catalog}>انتخاب از کاتالوگ</Link>
+        <Link className="inline-flex min-h-11 items-center font-bold text-brand-900 underline" href={ROUTES.catalog}>انتخاب از کاتالوگ</Link>
       </div>
     </div>
     {unavailable.length > 0 && <div className="mb-4 text-sm text-slate-700">
@@ -103,7 +103,7 @@ export default async function ComparePage({ searchParams }: Readonly<{ searchPar
     {categoriesDiffer && <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
       این کالاها دسته‌بندی یکسانی ندارند. ویژگی‌های فنی هر دسته جداگانه نمایش داده می‌شوند.
     </p>}
-    {products.length > 0 && <div tabIndex={0} role="region" aria-label="جدول مقایسه محصولات" className="overflow-x-auto rounded-xl border border-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700">
+    {products.length > 0 && <div tabIndex={0} role="region" aria-label="جدول مقایسه محصولات" className="overflow-x-auto rounded-xl border border-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">
       <table className="w-full border-separate border-spacing-0 text-start text-sm">
         <thead>
           <tr>
@@ -124,7 +124,7 @@ export default async function ComparePage({ searchParams }: Readonly<{ searchPar
         <tbody>
           {visibleRows.map(row => <tr key={row.key}>
             <th scope="row" className={`${rowHeadingClass} border-t`}>{row.name}</th>
-            {row.values.map((value, index) => <td key={products[index].product.id} className={`border-e border-t border-slate-200 p-3 align-top last:border-e-0 ${row.different ? 'bg-orange-50 font-semibold text-orange-950' : 'text-slate-700'}`}>{value || 'ثبت نشده'}</td>)}
+            {row.values.map((value, index) => <td key={products[index].product.id} className={`border-e border-t border-slate-200 p-3 align-top last:border-e-0 ${row.different ? 'bg-brand-50 font-semibold text-brand-950' : 'text-slate-700'}`}>{value || 'ثبت نشده'}</td>)}
           </tr>)}
           {!visibleRows.length && <tr><td colSpan={products.length + 1} className="border-t border-slate-200 p-4 text-slate-700">تفاوتی در مشخصات قابل مقایسه ثبت نشده است.</td></tr>}
         </tbody>

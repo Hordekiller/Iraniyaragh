@@ -4,7 +4,7 @@ import type { CommerceEstimateLine } from '@iranyaragh/contracts'
 import { formatToman, toPersianDigits } from '../../lib/format'
 import type { useCommerceEstimate } from './useCommerceEstimate'
 
-const destinationInput = 'min-h-11 min-w-0 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-orange-600'
+const destinationInput = 'min-h-11 min-w-0 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-600'
 
 export function DeliveryEstimate({ estimate }: { estimate: ReturnType<typeof useCommerceEstimate> }) {
   const id = useId()
@@ -80,7 +80,7 @@ export function QuantityPricing({ line, choose, disabled }: { line?: CommerceEst
       {line.tiers.map(tier => <li key={tier.quantity}>
         <button type="button" disabled={disabled} onClick={() => choose(tier.quantity)}
           aria-current={tier.quantity === line.quantity && Boolean(line.current) ? 'true' : undefined}
-          className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded px-1 py-2 text-start text-xs hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-orange-600 disabled:opacity-50">
+          className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded px-1 py-2 text-start text-xs hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand-600 disabled:opacity-50">
           <span className="font-bold text-slate-900">{toPersianDigits(tier.quantity)} عدد{tier.trade ? ' · همکاری' : ''}{tier.quantity === line.quantity && line.current ? ' · فعال' : ''}</span>
           <span className="font-bold text-indigo-800">{tier.unitPrice ? `هر عدد ${formatToman(tier.unitPrice.amount)}` : formatToman(tier.lineTotal.amount)}</span>
           <span className="basis-full text-slate-600">صرفه‌جویی پلکانی {formatToman(tier.tierSaving.amount)}</span>

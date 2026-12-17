@@ -260,7 +260,7 @@ function PaymentContents({ returnMode }: { returnMode: boolean }) {
         details={`سفارش ${order.number} · ${formatToman(order.totals.total.amount)}`}
         action={
           <div className="flex flex-col gap-3">
-            <button type="button" onClick={() => setReload((value) => value + 1)} className={primaryButton}>
+            <button type="button" data-help="payment-recheck" onClick={() => setReload((value) => value + 1)} className={primaryButton}>
               <RefreshCw size={16} /> بررسی دوباره وضعیت
             </button>
             <Link to={ROUTES.order(order.id)} className={primaryButton}>جزئیات سفارش</Link>

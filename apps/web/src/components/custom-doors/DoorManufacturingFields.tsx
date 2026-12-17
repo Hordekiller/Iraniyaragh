@@ -73,7 +73,7 @@ export function DoorManufacturingFields({
         <legend className="text-sm font-bold">مدل دستگیره</legend>
         <div className="mt-2 grid grid-cols-2 gap-3">
           {(["L", "45"] as const).map((handleModel) => (
-            <label key={handleModel} className={`cursor-pointer rounded-xl border p-3 text-center text-sm ${value.handleModel === handleModel ? "border-orange-600 bg-orange-50" : "border-slate-200"}`}>
+            <label key={handleModel} className={`cursor-pointer rounded-xl border p-3 text-center text-sm ${value.handleModel === handleModel ? "border-brand-600 bg-brand-50" : "border-slate-200"}`}>
               <input type="radio" name="door-handle-model" className="sr-only" checked={value.handleModel === handleModel} onChange={() => onChange({ ...value, handleModel })} />
               <img src={handleImages?.[handleModel] ?? `/images/doors/handle-${handleModel === "L" ? "l" : "45"}.svg`} alt={`تصویر دستگیره ${handleModel === "L" ? "L" : "۴۵ درجه"}`} className="mx-auto mb-2 h-20 w-full object-contain" />
               دستگیره {handleModel === "L" ? "L" : "۴۵ درجه"}

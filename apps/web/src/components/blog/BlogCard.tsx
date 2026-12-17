@@ -9,7 +9,7 @@ export function BlogCard({ post, priority = false }: { post: BlogPublicSummary; 
     </Link>}
     <div className="flex flex-1 flex-col p-5">
       <h2 className="text-base font-black leading-7 text-slate-900">
-        <Link href={`/blog/${encodeURIComponent(post.slug)}`} className="hover:text-[#C2410C] focus-visible:underline">{post.title}</Link>
+        <Link href={`/blog/${encodeURIComponent(post.slug)}`} className="hover:text-brand-800 focus-visible:underline">{post.title}</Link>
       </h2>
       <p className="mt-2 line-clamp-3 text-sm leading-7 text-slate-600">{post.excerpt}</p>
       <p className="mt-auto pt-4 text-xs text-slate-500">

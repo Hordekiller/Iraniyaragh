@@ -15,7 +15,7 @@ export function VariantSelect({ variants, value, onChange }: VariantSelectProps)
       <select
         value={value}
         onChange={event => onChange(event.target.value)}
-        className="mt-1 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]"
+        className="mt-1 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
       >
         <option value="" disabled>انتخاب کنید</option>
         {variants.map(variant => (

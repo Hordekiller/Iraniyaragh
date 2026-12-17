@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   openGraph: { type: 'website', locale: 'fa_IR', siteName: STORE_NAME },
   icons: { icon: [{ url: '/brand/favicon.ico', sizes: 'any', type: 'image/x-icon' }, { url: '/brand/favicon-192.png', sizes: '192x192', type: 'image/png' }], apple: [{ url: '/brand/apple-touch-icon.png?v=20261104', sizes: '180x180', type: 'image/png' }] },
 }
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#0f172a' }
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#101827' }
 
 export const dynamic = 'force-dynamic'
 export default async function RootLayout({ children }: { children: ReactNode }) {

@@ -27,7 +27,7 @@ export default async function Page({ searchParams }: Props) {
   const path = page > 1 ? `/blog?page=${page}` : '/blog'
   return <div className="max-w-[1280px] mx-auto px-4 lg:px-6 py-6">
     <nav aria-label="مسیر صفحه" className="text-xs text-slate-500 mb-3"><Link href="/">خانه</Link> / <span aria-current="page">مقالات</span></nav>
-    <h1 className="font-black text-slate-900 text-xl">{title}{page > 1 ? ` — صفحهٔ ${page}` : ''}</h1>
+    <h1 id="blog-heading" className="font-black text-slate-900 text-xl">{title}{page > 1 ? ` — صفحهٔ ${page}` : ''}</h1>
     <p className="mt-2 max-w-3xl text-sm leading-7 text-slate-600">{description}</p>
     <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{list.items.map((post, index) => <BlogCard key={post.slug} post={post} priority={index === 0 && page === 1} />)}</div>
     <nav aria-label="صفحه‌بندی مقاله‌ها" className="mt-8 flex gap-6">

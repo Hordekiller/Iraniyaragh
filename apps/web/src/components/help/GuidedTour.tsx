@@ -10,7 +10,7 @@ import { useHelperEnabled } from '../../lib/use-helper-enabled'
 import { useAuth } from '../../state/auth-context'
 
 /** On-page guide: highlights the real button of the current step and never acts for the customer. */
-export function GuidedTour() {
+export function GuidedTour({ suspended = false }: { suspended?: boolean } = {}) {
   const tourState = useSyncExternalStore(subscribeTour, getTourState, getServerTourState)
   const auth = useAuth()
   const enabled = useHelperEnabled()
@@ -28,7 +28,7 @@ export function GuidedTour() {
   const stepIndex = current?.index ?? -1
   const step: TourStep | undefined = current?.step
   const onRightPage = !step?.onRoute || new RegExp(step.onRoute, 'u').test(pathname)
-  const selector = onRightPage ? step?.target : undefined
+  const selector = !suspended && onRightPage ? step?.target : undefined
 
   const { box, element } = useTargetBox(selector, stepIndex)
 
@@ -53,7 +53,7 @@ export function GuidedTour() {
     return () => document.removeEventListener('click', onClick, true)
   }, [step, element, go])
 
-  if (!enabled || !tour || !step || !current) return null
+  if (suspended || !enabled || !tour || !step || !current) return null
 
   const total = applicable.length
   const last = position === total - 1
@@ -71,15 +71,15 @@ export function GuidedTour() {
       className="fixed inset-x-0 mx-auto w-[min(92vw,420px)] rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl"
     >
       <div className="flex items-start justify-between gap-3">
-        <p className="text-xs font-bold text-orange-800">{tour.title} · مرحلهٔ {(position + 1).toLocaleString('fa-IR')} از {total.toLocaleString('fa-IR')}</p>
+        <p className="text-xs font-bold text-brand-800">{tour.title} · مرحلهٔ {(position + 1).toLocaleString('fa-IR')} از {total.toLocaleString('fa-IR')}</p>
         <button type="button" onClick={stopTour} aria-label="بستن راهنما" className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"><X size={18} aria-hidden="true" /></button>
       </div>
       <h2 className="mt-1 text-base font-black">{step.title}</h2>
       <p className={`mt-2 text-sm leading-7 ${showMissing ? 'rounded-2xl bg-amber-50 p-3 text-amber-900' : 'text-slate-700'}`}>{text}</p>
-      {!onRightPage && step.goto && <button type="button" onClick={() => navigate(step.goto!.to)} className="mt-3 inline-flex min-h-11 items-center rounded-full bg-slate-900 px-5 text-sm font-bold text-white hover:bg-orange-800">{step.goto.label}</button>}
+      {!onRightPage && step.goto && <button type="button" onClick={() => navigate(step.goto!.to)} className="mt-3 inline-flex min-h-11 items-center rounded-full bg-slate-900 px-5 text-sm font-bold text-white hover:bg-brand-800">{step.goto.label}</button>}
       <div className="mt-4 flex items-center justify-between gap-2">
         <button type="button" onClick={() => go(-1)} disabled={position === 0} className="min-h-11 rounded-full border border-slate-300 px-5 text-sm font-bold disabled:opacity-40">قبلی</button>
-        <button type="button" onClick={() => go(1)} className="min-h-11 rounded-full bg-orange-700 px-6 text-sm font-black text-white hover:bg-orange-800">{last ? 'پایان' : 'بعدی'}</button>
+        <button type="button" onClick={() => go(1)} className="min-h-11 rounded-full bg-brand-700 px-6 text-sm font-black text-white hover:bg-brand-800">{last ? 'پایان' : 'بعدی'}</button>
       </div>
     </section>
   </>

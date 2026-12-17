@@ -8,7 +8,7 @@ import { useAuth, type AuthenticatedJsonRequest } from '../state/auth-context'
 
 const path = '/api/v1/customers/me/trade'
 const labels = { PENDING: 'در انتظار بررسی', APPROVED: 'تأیید شده', REJECTED: 'رد شده', REVOKED: 'دسترسی لغو شده' }
-const actionClass = 'inline-flex min-h-11 items-center rounded-xl bg-slate-950 px-5 font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 disabled:opacity-50'
+const actionClass = 'inline-flex min-h-11 items-center rounded-xl bg-slate-950 px-5 font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 disabled:opacity-50'
 
 export function TradeAccountPage() {
   const { state, restored, request, identityVersion, open } = useAuth()
@@ -96,13 +96,13 @@ function TradeApplication({ request }: { request: AuthenticatedJsonRequest }) {
     {error && <p role="alert" className="mb-4 text-sm text-red-800">{error}</p>}
     {!ready && (error ? <button type="button" className={actionClass} onClick={reload}>تلاش دوباره</button> : <p role="status">در حال دریافت وضعیت همکاری…</p>)}
     {ready && trade && <p role="status" className="text-sm leading-8"><strong>{trade.businessName}</strong> · {labels[trade.status]}</p>}
-    {ready && trade?.status !== 'PENDING' && trade?.status !== 'APPROVED' && <form onSubmit={event => void submit(event)} className="max-w-lg space-y-3">
+    {ready && trade?.status !== 'PENDING' && trade?.status !== 'APPROVED' && <form data-help="trade-application-form" onSubmit={event => void submit(event)} className="max-w-lg space-y-3">
       <p className="text-sm leading-7 text-slate-700">برای بررسی حساب همکاری، نام کارگاه یا کسب‌وکار خود را وارد کنید.</p>
       <label className="block text-sm font-bold">نام کسب‌وکار
         <input value={name} maxLength={120} required disabled={sending || Boolean(pending)}
           onChange={event => setName(event.target.value)} className="mt-2 block min-h-11 w-full rounded-xl border border-slate-300 px-3" />
       </label>
-      <button type="submit" className={actionClass} disabled={sending || !name.trim()}>
+      <button type="submit" data-help="trade-application-submit" className={actionClass} disabled={sending || !name.trim()}>
         {sending ? 'در حال ارسال…' : pending ? 'ارسال دوبارهٔ همان درخواست' : 'ثبت درخواست بررسی'}
       </button>
     </form>}

@@ -25,7 +25,7 @@ export function HomeBanners({ banners, loading = false }: { banners: HomepageBan
             <BannerLink
               href={banner.href}
               label={`${banner.title}؛ ${banner.ctaLabel}`}
-              className="group relative block aspect-[16/9] overflow-hidden rounded-2xl bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2 sm:aspect-[2/1]"
+              className="group relative block aspect-[16/9] overflow-hidden rounded-2xl bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2 sm:aspect-[2/1]"
             >
               <picture>
                 {banner.mobileImage && <source media="(max-width: 639px)" srcSet={banner.mobileImage.url} />}
@@ -42,7 +42,7 @@ export function HomeBanners({ banners, loading = false }: { banners: HomepageBan
               <span className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/75 via-black/40 to-transparent p-4 pt-12 text-white">
                 <span className="text-base font-black sm:text-lg">{banner.title}</span>
                 {banner.subtitle && <span className="text-xs text-slate-100 sm:text-sm">{banner.subtitle}</span>}
-                <span className="mt-1 inline-flex self-start rounded-full bg-[#C2410C] px-3 py-1 text-xs font-bold">{banner.ctaLabel}</span>
+                <span className="mt-1 inline-flex self-start rounded-full bg-brand-800 px-3 py-1 text-xs font-bold">{banner.ctaLabel}</span>
               </span>
             </BannerLink>
           </li>

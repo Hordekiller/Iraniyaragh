@@ -16,7 +16,7 @@ import { useAuth, type AuthenticatedJsonRequest } from '../state/auth-context'
 import { useCart } from '../state/cart-context'
 
 const endpoint = '/api/v1/customers/me/projects'
-const button = 'inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 disabled:opacity-50'
+const button = 'inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 disabled:opacity-50'
 type Action =
   | { kind: 'save'; input: SaveCustomerProject }
   | { kind: 'create'; input: CreateCustomerProject }
@@ -151,23 +151,23 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
   return <div className="space-y-5">
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
     {pending && <button type="button" className={button} disabled={busy} onClick={() => void run(pending.action)}>ارسال دوبارهٔ همان درخواست</button>}
-    {confirmedCart && <p role="status" className="text-sm text-emerald-800">اقلام پروژه به سبد اضافه شدند. <Link to={ROUTES.cart} className="font-bold underline">مشاهده سبد خرید</Link></p>}
+    {confirmedCart && <p role="status" className="text-sm text-emerald-800">اقلام پروژه به سبد اضافه شدند. <Link data-help="project-open-cart" to={ROUTES.cart} className="font-bold underline">مشاهده سبد خرید</Link></p>}
     <section className="rounded-2xl border border-blue-100 bg-blue-50 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-black text-slate-950">لیست‌های خرید من</h2>
           <p className="mt-1 text-sm text-slate-700">مدل و تعداد قطعات هر پروژه را ذخیره کنید و برای خرید بعدی دوباره به سبد بفرستید.</p>
         </div>
-        <button type="button" className={`${button} bg-white`} disabled={frozen} onClick={() => setCreating(value => !value)}>لیست جدید</button>
+        <button type="button" className={`${button} bg-white`} data-help="project-create" disabled={frozen} onClick={() => setCreating(value => !value)}>لیست جدید</button>
       </div>
       {creating && <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={event => {
         event.preventDefault()
         if (!frozen && newTitle.trim()) void run({ kind: 'create', input: { title: newTitle.trim(), items: [] } })
       }}>
         <label className="text-sm font-bold">نام لیست جدید
-          <input value={newTitle} maxLength={100} required disabled={frozen} onChange={event => setNewTitle(event.target.value)} className="mt-1 block min-h-11 rounded-lg border border-slate-300 bg-white px-3" />
+          <input data-help="project-create-name" value={newTitle} maxLength={100} required disabled={frozen} onChange={event => setNewTitle(event.target.value)} className="mt-1 block min-h-11 rounded-lg border border-slate-300 bg-white px-3" />
         </label>
-        <button type="submit" className={`${button} bg-blue-900 text-white`} disabled={frozen || !newTitle.trim()}>ساخت لیست</button>
+        <button type="submit" className={`${button} bg-blue-900 text-white`} data-help="project-create-submit" disabled={frozen || !newTitle.trim()}>ساخت لیست</button>
       </form>}
     </section>
     <section className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -177,9 +177,9 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
         if (!frozen && name.trim()) void run({ kind: 'save', input: { title: name.trim(), cartVersion: cart.state.cart.version } })
       }}>
         <label className="text-sm font-bold">نام پروژه
-          <input value={name} maxLength={100} required disabled={frozen} onChange={event => setName(event.target.value)} className="mt-1 block min-h-11 rounded-lg border border-slate-300 px-3" />
+          <input data-help="project-save-name" value={name} maxLength={100} required disabled={frozen} onChange={event => setName(event.target.value)} className="mt-1 block min-h-11 rounded-lg border border-slate-300 px-3" />
         </label>
-        <button type="submit" className={button} disabled={frozen || !name.trim()}>ذخیرهٔ اقلام سبد</button>
+        <button type="submit" className={button} data-help="project-save-submit" disabled={frozen || !name.trim()}>ذخیرهٔ اقلام سبد</button>
       </form> : <p className="mt-2 text-sm leading-7 text-slate-700">برای ذخیرهٔ پروژه، ابتدا کالاهای آن را به <Link to={ROUTES.cart} className="font-bold underline">سبد خرید</Link> اضافه کنید.</p>}
     </section>
     {projects ? <>
@@ -199,7 +199,7 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
             {editing.items.map(item => <li key={item.variantId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <label className="flex items-center gap-2">{item.title}
                 <input type="number" min={1} max={MAX_CART_LINE_QUANTITY} step={1} required
-                  aria-label={`تعداد ${item.title}`} value={item.quantity || ''} disabled={frozen}
+                  data-help="project-edit-quantity" aria-label={`تعداد ${item.title}`} value={item.quantity || ''} disabled={frozen}
                   className="min-h-11 w-20 rounded-lg border border-slate-300 px-2" onChange={event => setEditing({ ...editing, items: editing.items.map(line => line.variantId === item.variantId ? { ...line, quantity: Number(event.target.value) } : line) })} />
               </label>
               <button type="button" className={button} disabled={frozen} aria-label={`حذف ${item.title} از لیست`}
@@ -207,12 +207,12 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
             </li>)}
           </ul>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className={button} disabled={frozen}>ذخیرهٔ تغییرات</button>
+            <button type="submit" className={button} data-help="project-edit-save" disabled={frozen}>ذخیرهٔ تغییرات</button>
             <button type="button" className={button} onClick={() => setEditing(null)} disabled={frozen}>انصراف</button>
           </div>
         </form> : <>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-black text-slate-950">{project.title}</h2>
+            <h2 data-help="project-saved-heading" className="font-black text-slate-950">{project.title}</h2>
             <span className="text-xs text-slate-600">{toPersianDigits(project.items.length)} ردیف کالا</span>
           </div>
           {project.items.length === 0 && <p className="text-xs text-slate-700">از گزینه‌های صفحهٔ محصول، مدل و تعداد را به این لیست اضافه کنید.</p>}
@@ -223,20 +223,20 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
             </li>)}
           </ul>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={`${button} bg-blue-900 text-white`} disabled={frozen || !canAddToCart(cart.state, project)} aria-expanded={reviewId === project.id}
+            <button type="button" className={`${button} bg-blue-900 text-white`} disabled={frozen || !canAddToCart(cart.state, project)} data-help="project-review" aria-expanded={reviewId === project.id}
               onClick={() => setReviewId(value => value === project.id ? null : project.id)}>بررسی برای خرید مجدد</button>
             <span className="self-center text-xs text-slate-600">قیمت و موجودی در سبد بررسی می‌شود؛ لیست بعد از خرید باقی می‌ماند.</span>
-            <button type="button" className={button} disabled={frozen} onClick={() => { setRemoving(null); setDuplicate(null); setEditing(project) }}>ویرایش لیست</button>
+            <button type="button" className={button} disabled={frozen} data-help="project-edit" onClick={() => { setRemoving(null); setDuplicate(null); setEditing(project) }}>ویرایش لیست</button>
             <button type="button" className={button} disabled={frozen} onClick={() => { setRemoving(null); setDuplicate({ id: project.id, title: '' }) }}>تکثیر لیست</button>
             <button type="button" className={button} disabled={frozen} onClick={() => { setDuplicate(null); setRemoving(project) }}>حذف لیست</button>
           </div>
-          {reviewId === project.id && <section aria-label="بررسی خرید مجدد" className="space-y-2 rounded-xl border border-blue-100 bg-blue-50 p-3">
+          {reviewId === project.id && <section data-help="project-quote" aria-label="بررسی خرید مجدد" className="space-y-2 rounded-xl border border-blue-100 bg-blue-50 p-3">
             <p aria-live="polite" className="text-sm font-bold">
               {quote.value ? <>برآورد اقلام لیست، بدون ارسال: {formatToman(quote.value.promotion.payable.amount)}</>
                 : quote.pending ? 'در حال دریافت برآورد قیمت…' : 'برآورد قیمت در دسترس نیست؛ قیمت قطعی در سبد بررسی می‌شود.'}
             </p>
             <p className="text-xs text-slate-700">افزودن اقلام، خرید را ثبت نمی‌کند. قیمت و موجودی نهایی را در سبد ببینید.</p>
-            <button type="button" className={`${button} bg-white`} disabled={frozen || !canAddToCart(cart.state, project)} onClick={() => void run({ kind: 'cart', id: project.id, input: { expectedVersion: project.version } })}>افزودن اقلام به سبد</button>
+            <button type="button" className={`${button} bg-white`} disabled={frozen || !canAddToCart(cart.state, project)} data-help="project-add-cart" onClick={() => void run({ kind: 'cart', id: project.id, input: { expectedVersion: project.version } })}>افزودن اقلام به سبد</button>
           </section>}
           {duplicate?.id === project.id && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
             event.preventDefault()

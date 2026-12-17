@@ -31,7 +31,7 @@ export function NotificationsPage() {
   if (!authenticated) return (
     <main className="mx-auto max-w-3xl px-4 py-16 text-center">
       <h1 className="text-xl font-black text-slate-900">برای مشاهدهٔ اعلان‌ها وارد شوید</h1>
-      <button type="button" onClick={auth.open} className="mt-4 rounded-xl bg-[#C2410C] px-5 py-3 font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2">ورود</button>
+      <button type="button" onClick={auth.open} className="mt-4 rounded-xl bg-brand-800 px-5 py-3 font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2">ورود</button>
     </main>
   )
 
@@ -49,8 +49,8 @@ export function NotificationsPage() {
       <CartReminderControls key={auth.identityVersion} />
       <InboxCampaignConsent key={auth.identityVersion} />
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-black text-slate-900">اعلان‌ها{unread > 0 && <span className="mr-2 text-sm font-bold text-[#C2410C]">{toPersianDigits(unread)} خوانده‌نشده</span>}</h1>
-        <button type="button" onClick={markAll} disabled={unread === 0} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-800 disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">همه را خوانده‌شده کن</button>
+        <h1 className="text-xl font-black text-slate-900">اعلان‌ها{unread > 0 && <span className="mr-2 text-sm font-bold text-brand-800">{toPersianDigits(unread)} خوانده‌نشده</span>}</h1>
+        <button type="button" onClick={markAll} disabled={unread === 0} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-800 disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">همه را خوانده‌شده کن</button>
       </div>
       <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
         {error && <p role="alert" className="p-4 text-sm text-red-800">اعلان‌ها دریافت نشدند. <button type="button" onClick={() => load()} className="font-bold underline">تلاش دوباره</button></p>}
@@ -58,7 +58,7 @@ export function NotificationsPage() {
         {!error && items?.length === 0 && <p className="p-8 text-center text-sm text-slate-600">هنوز اعلانی ندارید. تغییر وضعیت سفارش و پرداخت اینجا نمایش داده می‌شود.</p>}
         {items && items.length > 0 && <NotificationList items={items} onToggle={item => void toggle(item)} onNavigate={item => { if (!item.read) void toggle(item) }} />}
       </div>
-      {cursor && <button type="button" onClick={() => load(cursor)} className="mt-4 w-full rounded-xl border border-slate-200 py-3 text-sm font-bold text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">نمایش قدیمی‌تر</button>}
+      {cursor && <button type="button" onClick={() => load(cursor)} className="mt-4 w-full rounded-xl border border-slate-200 py-3 text-sm font-bold text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">نمایش قدیمی‌تر</button>}
       <p className="mt-6 text-center text-xs text-slate-500"><Link to="/orders" className="underline">پیگیری سفارش‌ها</Link></p>
     </main>
   )

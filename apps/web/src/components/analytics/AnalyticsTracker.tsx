@@ -159,8 +159,8 @@ export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
     {choice === 'pending' && <aside role="dialog" aria-label="انتخاب آمار بازدید" className="fixed inset-x-3 bottom-3 z-[100] mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-4 text-right text-sm leading-7 text-slate-800 shadow-xl" dir="rtl">
       <p>برای سنجش بازدیدهای عمومی سایت از Google Analytics استفاده می‌کنیم. فقط با رضایت شما فعال می‌شود؛ مسیرهای حساب، سبد خرید و تسویه‌حساب ثبت نمی‌شوند. {funnel && 'با پذیرش، بازدید کالا، شروع خرید و خرید تأییدشده نیز بدون مبلغ، نشانی، اطلاعات تماس یا شناسهٔ حساب اندازه‌گیری می‌شوند.'}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => saveChoice('accepted')} className="rounded-lg bg-slate-900 px-4 py-2 font-bold text-white focus-visible:outline-2 focus-visible:outline-orange-600">می‌پذیرم</button>
-        <button type="button" onClick={() => saveChoice('rejected')} className="rounded-lg border border-slate-300 px-4 py-2 font-bold focus-visible:outline-2 focus-visible:outline-orange-600">رد می‌کنم</button>
+        <button type="button" onClick={() => saveChoice('accepted')} className="rounded-lg bg-slate-900 px-4 py-2 font-bold text-white focus-visible:outline-2 focus-visible:outline-brand-600">می‌پذیرم</button>
+        <button type="button" onClick={() => saveChoice('rejected')} className="rounded-lg border border-slate-300 px-4 py-2 font-bold focus-visible:outline-2 focus-visible:outline-brand-600">رد می‌کنم</button>
       </div>
     </aside>}
   </>
