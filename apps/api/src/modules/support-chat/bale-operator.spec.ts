@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { type INestApplication, Module, VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import Redis from 'ioredis';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AllExceptionsFilter } from '../../common/all-exceptions.filter';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
@@ -104,6 +104,9 @@ describe('Bale API over loopback HTTP only', () => {
   let base: string;
   let redis: Redis | undefined;
   const fixture = redisFixture();
+  // The standalone owner-window smoke uses its own Vitest config.
+  // Each test must prove its own database calls regardless of config defaults.
+  beforeEach(() => vi.clearAllMocks());
   const request = (path: string, token?: string, init?: string, options: Record<string, string> = {}) =>
     fetch(base + path, { method: init ? 'POST' : path === '/session' ? 'DELETE' : 'GET',
       headers: { origin, 'user-agent': 'bale-synthetic', ...(init && { 'content-type': 'application/json' }),
