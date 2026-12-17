@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { pairedPeer } from './support-chat-bale-operator-status';
 import { BaleThrottled } from './support-chat-bale-throttle';
+import { ownerWindowActive, type BaleOwnerWindow } from './support-chat-bale-owner-test';
 import { BALE_TEXT_ROUTING_VERSION, productionSupportNotice } from './support-chat-bale-text';
 import type { PrismaService } from '../../database/prisma.service';
 
@@ -55,6 +56,7 @@ export class SupportChatBaleAdapter {
     private readonly transport: BaleTransport,
     private readonly textCutover: Date | null = null,
     private readonly coordinationOperators: readonly [BaleOperator, BaleOperator] | null = null,
+    private readonly ownerWindow: BaleOwnerWindow | null = null,
   ) {
     if (!validId(operator.senderId) || !validId(operator.chatId)) throw new Error('A confirmed private operator must be configured.');
   }
@@ -62,27 +64,37 @@ export class SupportChatBaleAdapter {
   async deliverOne() {
     if (!enabled()) return 'disabled';
     const leaseId = randomUUID();
+    const owner = ownerWindowActive(this.ownerWindow) ? this.ownerWindow : null;
+    const cutover = owner?.startsAt ?? this.textCutover;
+    const routingVersion = owner?.routingVersion ?? (this.textCutover ? BALE_TEXT_ROUTING_VERSION : null);
     const [claimed] = await this.prisma.$transaction(async tx => {
       // A stale claim might have sent already. Never place it back in READY.
       await tx.$executeRaw`UPDATE "SupportChatNotice" SET "state" = 'UNCERTAIN', "leaseId" = NULL
         WHERE "kind" = 'RECIPIENT' AND "state" = 'IN_FLIGHT' AND "claimedAt" < CURRENT_TIMESTAMP - INTERVAL '5 minutes'`;
       return tx.$queryRaw<{ id: string; reference: string | null; body: string | null; contactName: string | null; contactMobile: string | null }[]>`
-        UPDATE "SupportChatNotice" SET "state" = 'IN_FLIGHT', "claimedAt" = CURRENT_TIMESTAMP,
-          "leaseId" = ${leaseId}
-        WHERE "id" = (SELECT "id" FROM "SupportChatNotice" WHERE "kind" = 'RECIPIENT' AND "state" = 'READY'
-          AND "operatorSenderId" = ${this.operator.senderId} AND "operatorChatId" = ${this.operator.chatId}
-          ORDER BY "createdAt", "id" LIMIT 1 FOR UPDATE SKIP LOCKED)
-        RETURNING "id",
-          (SELECT m."conversationId" FROM "SupportChatMessage" AS m WHERE m."id" = "SupportChatNotice"."sourceMessageId") AS reference,
-          (SELECT m."content" FROM "SupportChatMessage" AS m WHERE m."id" = "SupportChatNotice"."sourceMessageId"
-            AND m."sender" = 'CUSTOMER' AND m."baleTextRoutingVersion" = ${BALE_TEXT_ROUTING_VERSION}
-            AND m."createdAt" >= ${this.textCutover}::timestamp) AS body,
-          (SELECT c."contactName" FROM "SupportChatMessage" AS m JOIN "SupportConversation" AS c ON c."id" = m."conversationId"
-            WHERE m."id" = "SupportChatNotice"."sourceMessageId" AND m."sender" = 'CUSTOMER'
-              AND m."baleTextRoutingVersion" = ${BALE_TEXT_ROUTING_VERSION} AND m."createdAt" >= ${this.textCutover}::timestamp) AS "contactName",
-          (SELECT c."contactMobile" FROM "SupportChatMessage" AS m JOIN "SupportConversation" AS c ON c."id" = m."conversationId"
-            WHERE m."id" = "SupportChatNotice"."sourceMessageId" AND m."sender" = 'CUSTOMER'
-              AND m."baleTextRoutingVersion" = ${BALE_TEXT_ROUTING_VERSION} AND m."createdAt" >= ${this.textCutover}::timestamp) AS "contactMobile"`;
+        WITH claimed AS (
+          UPDATE "SupportChatNotice" SET "state" = 'IN_FLIGHT', "claimedAt" = CURRENT_TIMESTAMP,
+            "leaseId" = ${leaseId}
+          WHERE "id" = (SELECT "id" FROM "SupportChatNotice" WHERE "kind" = 'RECIPIENT' AND "state" = 'READY'
+            AND "operatorSenderId" = ${this.operator.senderId} AND "operatorChatId" = ${this.operator.chatId}
+            ORDER BY "createdAt", "id" LIMIT 1 FOR UPDATE SKIP LOCKED)
+          RETURNING "id", "sourceMessageId"
+        )
+        SELECT claimed."id", m."conversationId" AS reference, body."content" AS body,
+          body."contactName", body."contactMobile"
+        FROM claimed
+        LEFT JOIN "SupportChatMessage" m ON m."id" = claimed."sourceMessageId"
+        LEFT JOIN LATERAL (
+          SELECT m."content", c."contactName", c."contactMobile"
+          FROM "SupportConversation" c WHERE c."id" = m."conversationId"
+            AND m."sender" = 'CUSTOMER' AND m."baleTextRoutingVersion" = ${routingVersion}::text
+            AND m."createdAt" >= (${cutover}::timestamptz AT TIME ZONE 'UTC')
+            AND (${owner?.userId ?? null}::text IS NULL OR (
+              c."ownerId" = ${owner?.userId ?? null}::text
+              AND m."createdAt" < (${owner?.expiresAt ?? null}::timestamptz AT TIME ZONE 'UTC')
+              AND CURRENT_TIMESTAMP < ${owner?.expiresAt ?? null}::timestamptz
+            ))
+        ) body ON TRUE`;
     });
     if (!claimed) return 'empty';
 
@@ -91,7 +103,8 @@ export class SupportChatBaleAdapter {
     try {
       providerMessageId = await this.transport.sendNotification({
         chatId: this.operator.chatId,
-        text: productionSupportNotice(claimed.reference ?? null, this.textCutover ? claimed.body ?? null : null,
+        text: productionSupportNotice(claimed.reference ?? null,
+          (ownerWindowActive(owner) || (!this.ownerWindow && this.textCutover)) ? claimed.body ?? null : null,
           { name: claimed.contactName ?? null, mobile: claimed.contactMobile ?? null }),
       });
     } catch (error) {
