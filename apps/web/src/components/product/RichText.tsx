@@ -36,7 +36,7 @@ export function RichText({ html, className, style, ...rest }: RichTextProps) {
         '[&_li]:mt-1',
         '[&_blockquote]:mt-3 [&_blockquote]:border-r-4 [&_blockquote]:border-slate-200 [&_blockquote]:pr-4 [&_blockquote]:text-slate-500',
         '[&_hr]:mt-4 [&_hr]:border-slate-200',
-        '[&_a]:text-[#FF4D00] [&_a]:underline [&_a]:hover:text-[#E54400]',
+        '[&_a]:text-brand-700 [&_a]:underline [&_a]:hover:text-brand-800',
         '[&_table]:mt-4 [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_table]:text-sm',
         '[&_th]:border [&_th]:border-slate-200 [&_th]:px-2 [&_th]:py-1 [&_th]:font-bold [&_th]:text-start',
         '[&_td]:border [&_td]:border-slate-200 [&_td]:px-2 [&_td]:py-1',

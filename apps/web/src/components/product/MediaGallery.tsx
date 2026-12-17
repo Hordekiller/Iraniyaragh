@@ -180,7 +180,7 @@ export function MediaGallery({
             <button
               type="button"
               onClick={() => setVideoFailedId(null)}
-              className="mt-4 h-10 px-5 rounded-full bg-[#0F172A] text-white text-sm font-bold hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2"
+              className="mt-4 h-10 px-5 rounded-full bg-slate-950 text-white text-sm font-bold hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
             >
               تلاش دوباره
             </button>
@@ -215,7 +215,7 @@ export function MediaGallery({
         )}
 
         {isInitialPrimary && badge && (
-          <span className="absolute top-4 left-4 px-3 py-1.5 rounded-full bg-[#C2410C] text-white text-xs font-black">
+          <span className="absolute top-4 left-4 px-3 py-1.5 rounded-full bg-brand-800 text-white text-xs font-black">
             {badge}
           </span>
         )}
@@ -226,7 +226,7 @@ export function MediaGallery({
           type="button"
           onClick={prev}
           aria-label="تصویر قبلی"
-          className="absolute top-1/2 right-3 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 shadow flex items-center justify-center text-slate-900 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2 motion-reduce:transition-none"
+          className="absolute top-1/2 right-3 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 shadow flex items-center justify-center text-slate-900 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2 motion-reduce:transition-none"
         >
           <ChevronRight size={20} aria-hidden="true" />
         </button>
@@ -236,7 +236,7 @@ export function MediaGallery({
           type="button"
           onClick={next}
           aria-label="تصویر بعدی"
-          className="absolute top-1/2 left-3 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 shadow flex items-center justify-center text-slate-900 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2 motion-reduce:transition-none"
+          className="absolute top-1/2 left-3 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 shadow flex items-center justify-center text-slate-900 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2 motion-reduce:transition-none"
         >
           <ChevronLeft size={20} aria-hidden="true" />
         </button>
@@ -270,7 +270,7 @@ export function MediaGallery({
                 onClick={() => select(index)}
                 aria-pressed={isActive}
                 aria-label={label}
-                className={`relative shrink-0 w-[72px] h-14 rounded-xl overflow-hidden bg-white border-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2 motion-reduce:transition-none ${isActive ? "border-[#FF4D00]" : "border-slate-200 hover:border-slate-400"}`}
+                className={`relative shrink-0 w-[72px] h-14 rounded-xl overflow-hidden bg-white border-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2 motion-reduce:transition-none ${isActive ? "border-brand-700" : "border-slate-200 hover:border-slate-400"}`}
               >
                 <img
                   src={pickBestSource(imageItem)!.url}

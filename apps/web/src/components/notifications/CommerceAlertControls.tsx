@@ -5,7 +5,7 @@ import type { CommerceAlertPreferences, CommerceWatchKind } from '@iranyaragh/co
 import { useAuth } from '../../state/auth-context'
 
 const endpoint = '/api/v1/notifications/commerce'
-const buttonClass = 'min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 disabled:opacity-50'
+const buttonClass = 'min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 disabled:opacity-50'
 type Change = { target: string; input: { enabled: boolean; kind?: CommerceWatchKind }; key: string }
 
 function useAlertPreferences() {

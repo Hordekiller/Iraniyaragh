@@ -66,8 +66,8 @@ export function HeroSlider({ banners, headingLevel = 1 }: { banners?: HomepageBa
     <div aria-live={rotating ? 'off' : 'polite'} aria-atomic="true" className="relative px-6 pb-28 pt-12 sm:px-12 lg:px-16 lg:pt-20">
       <Heading className="max-w-2xl text-3xl font-black leading-snug sm:text-4xl lg:text-5xl">{slide.title}</Heading>
       {slide.subtitle && <p className="mt-5 max-w-lg text-base leading-8 text-white">{slide.subtitle}</p>}
-      {slide.href.startsWith('/') ? <Link to={slide.href} className="mt-7 inline-flex min-h-12 items-center gap-3 rounded-xl bg-orange-700 px-6 py-3 font-bold text-white hover:bg-orange-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">{slide.ctaLabel}<ArrowLeft size={18} aria-hidden="true" /></Link>
-        : <a href={slide.href} rel="noopener noreferrer" className="mt-7 inline-flex min-h-12 items-center gap-3 rounded-xl bg-orange-700 px-6 py-3 font-bold text-white hover:bg-orange-800">{slide.ctaLabel}<ArrowLeft size={18} aria-hidden="true" /></a>}
+      {slide.href.startsWith('/') ? <Link to={slide.href} className="mt-7 inline-flex min-h-12 items-center gap-3 rounded-xl bg-brand-700 px-6 py-3 font-bold text-white hover:bg-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">{slide.ctaLabel}<ArrowLeft size={18} aria-hidden="true" /></Link>
+        : <a href={slide.href} rel="noopener noreferrer" className="mt-7 inline-flex min-h-12 items-center gap-3 rounded-xl bg-brand-700 px-6 py-3 font-bold text-white hover:bg-brand-800">{slide.ctaLabel}<ArrowLeft size={18} aria-hidden="true" /></a>}
     </div>
     {slides.length > 1 && <div className="absolute inset-x-0 bottom-6 flex flex-wrap items-center justify-between gap-3 px-6 sm:px-12">
       <div className="flex items-center gap-2">

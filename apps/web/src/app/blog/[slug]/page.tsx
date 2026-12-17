@@ -36,7 +36,7 @@ export default async function Page({ params, searchParams }: Props) {
     {post.sources.length > 0 && <section aria-labelledby="blog-sources" className="mt-10 border-t border-slate-200 pt-6">
       <h2 id="blog-sources" className="text-base font-black text-slate-900">منابع</h2>
       <ol className="mt-3 list-decimal space-y-2 pr-5 text-sm leading-7">
-        {post.sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer" className="text-[#C2410C] underline">{source.title}</a> <span className="text-xs text-slate-500">(بازدید: {formatTimestamp(source.accessedAt)})</span></li>)}
+        {post.sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer" className="text-brand-800 underline">{source.title}</a> <span className="text-xs text-slate-500">(بازدید: {formatTimestamp(source.accessedAt)})</span></li>)}
       </ol>
     </section>}
     {post.tags.length > 0 && <ul aria-label="برچسب‌ها" className="mt-8 flex flex-wrap gap-2 text-xs">{post.tags.map(tag => <li key={tag} className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{tag}</li>)}</ul>}

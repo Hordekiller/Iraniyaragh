@@ -16,7 +16,7 @@ import { useAuth, type AuthenticatedJsonRequest } from '../state/auth-context'
 import { useCart } from '../state/cart-context'
 
 const endpoint = '/api/v1/customers/me/projects'
-const button = 'inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 disabled:opacity-50'
+const button = 'inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 disabled:opacity-50'
 type Action =
   | { kind: 'save'; input: SaveCustomerProject }
   | { kind: 'create'; input: CreateCustomerProject }

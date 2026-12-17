@@ -23,7 +23,7 @@ function Section({ section, id }: { section: HelpSection; id: string }) {
     {section.paragraphs?.map(text => <p key={text} className="mt-3 text-sm leading-7 text-slate-700">{text}</p>)}
     {section.steps && <ol className="mt-3 grid gap-2 text-sm leading-7 text-slate-700">
       {section.steps.map((step, index) => <li key={step} className="flex gap-3">
-        <span aria-hidden="true" className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-black text-orange-900">{(index + 1).toLocaleString('fa-IR')}</span>
+        <span aria-hidden="true" className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-black text-brand-900">{(index + 1).toLocaleString('fa-IR')}</span>
         <span>{step}</span>
       </li>)}
     </ol>}
@@ -67,12 +67,12 @@ export function HelpPage() {
           { to: ROUTES.helpTopic('returns-support'), label: 'راهنمای مرجوعی کالا', hint: 'مراحل پیگیری و شرایط اعلام‌شده' },
         ].map(({ to, label, hint }) => (
           <li key={to}>
-            <Link to={to} className="group flex h-full min-h-12 items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 hover:border-orange-200 hover:bg-orange-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C]">
+            <Link to={to} className="group flex h-full min-h-12 items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 hover:border-brand-200 hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
               <span className="min-w-0">
                 <span className="block text-sm font-bold text-slate-900">{label}</span>
                 <span className="mt-1 block text-xs leading-5 text-slate-600">{hint}</span>
               </span>
-              <ArrowLeft size={16} aria-hidden="true" className="shrink-0 text-orange-800" />
+              <ArrowLeft size={16} aria-hidden="true" className="shrink-0 text-brand-800" />
             </Link>
           </li>
         ))}
@@ -82,10 +82,10 @@ export function HelpPage() {
       <h2 className="text-base font-black text-slate-900">موضوع‌های راهنما</h2>
       <ol className="mt-4 grid gap-3 sm:grid-cols-2">
         {HELP_TOPICS.map((topic, index) => <li key={topic.slug}>
-          <Link to={ROUTES.helpTopic(topic.slug)} className="group flex h-full items-start gap-3 rounded-2xl border border-slate-200 p-4 transition-colors hover:border-orange-200 hover:bg-orange-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C]">
-            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-100 text-sm font-black text-orange-900">{(index + 1).toLocaleString('fa-IR')}</span>
+          <Link to={ROUTES.helpTopic(topic.slug)} className="group flex h-full items-start gap-3 rounded-2xl border border-slate-200 p-4 transition-colors hover:border-brand-200 hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
+            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-black text-brand-900">{(index + 1).toLocaleString('fa-IR')}</span>
             <span className="min-w-0 flex-1"><span className="block text-sm font-black text-slate-900">{topic.title}</span><span className="mt-1 block text-xs leading-6 text-slate-600">{topic.summary}</span></span>
-            <ArrowLeft size={16} aria-hidden="true" className="mt-1 shrink-0 text-orange-800" />
+            <ArrowLeft size={16} aria-hidden="true" className="mt-1 shrink-0 text-brand-800" />
           </Link>
         </li>)}
       </ol>
@@ -107,19 +107,19 @@ export function HelpTopicPage({ slug: slugProp }: { slug?: string } = {}) {
   const related = topic.related.map(helpTopic).filter((item): item is HelpTopic => item !== undefined)
   return <article className="mx-auto max-w-[860px] px-4 py-12 lg:px-6 lg:py-16">
     <nav aria-label="مسیر صفحه" className="text-xs text-slate-500">
-      <Link to={ROUTES.help} className="font-bold hover:text-orange-800">مرکز راهنمای مشتری</Link>
+      <Link to={ROUTES.help} className="font-bold hover:text-brand-800">مرکز راهنمای مشتری</Link>
       <span aria-hidden="true"> / </span><span aria-current="page">{topic.title}</span>
     </nav>
     <header className="mt-4">
-      <p className="text-xs font-bold text-orange-800">راهنمای {(index + 1).toLocaleString('fa-IR')} از {HELP_TOPICS.length.toLocaleString('fa-IR')}</p>
+      <p className="text-xs font-bold text-brand-800">راهنمای {(index + 1).toLocaleString('fa-IR')} از {HELP_TOPICS.length.toLocaleString('fa-IR')}</p>
       <h1 className="mt-1 text-xl font-black text-slate-900 lg:text-2xl">{topic.title}</h1>
       <p className="mt-3 text-sm leading-7 text-slate-600">{topic.summary}</p>
-      {tour && <div className="mt-4 rounded-3xl border border-orange-200 bg-orange-50 p-4">
-        <p className="text-sm font-black text-orange-950">راهنمای روی صفحه</p>
-        <p className="mt-1 text-sm leading-7 text-orange-950">با یک راهنمای مرحله‌به‌مرحله، دکمه‌های واقعی فروشگاه را روی خود صفحه می‌بینید و محل هر دکمه هایلایت می‌شود. راهنما به‌جای شما کلیک یا ثبت نمی‌کند.</p>
-        <button type="button" onClick={() => { startTour(tour.id); void navigate(tour.start) }} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-orange-700 px-5 text-sm font-black text-white hover:bg-orange-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C]"><MousePointerClick size={16} aria-hidden="true" />نمایش روی صفحه: {tour.title}</button>
+      {tour && <div className="mt-4 rounded-3xl border border-brand-200 bg-brand-50 p-4">
+        <p className="text-sm font-black text-brand-950">راهنمای روی صفحه</p>
+        <p className="mt-1 text-sm leading-7 text-brand-950">با یک راهنمای مرحله‌به‌مرحله، دکمه‌های واقعی فروشگاه را روی خود صفحه می‌بینید و محل هر دکمه هایلایت می‌شود. راهنما به‌جای شما کلیک یا ثبت نمی‌کند.</p>
+        <button type="button" onClick={() => { startTour(tour.id); void navigate(tour.start) }} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-700 px-5 text-sm font-black text-white hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"><MousePointerClick size={16} aria-hidden="true" />نمایش روی صفحه: {tour.title}</button>
       </div>}
-      <Link to={topic.action.to} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white hover:bg-orange-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C]">
+      <Link to={topic.action.to} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
         {topic.action.label}<ArrowLeft size={16} aria-hidden="true" />
       </Link>
     </header>
@@ -133,7 +133,7 @@ export function HelpTopicPage({ slug: slugProp }: { slug?: string } = {}) {
     {related.length > 0 && <nav aria-label="راهنماهای مرتبط" className="mt-8">
       <h2 className="text-base font-black text-slate-900">راهنماهای مرتبط</h2>
       <ul className="mt-3 flex flex-wrap gap-2">
-        {related.map(item => <li key={item.slug}><Link to={ROUTES.helpTopic(item.slug)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-4 text-sm font-bold hover:border-orange-200 hover:bg-orange-50">{item.title}</Link></li>)}
+        {related.map(item => <li key={item.slug}><Link to={ROUTES.helpTopic(item.slug)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-4 text-sm font-bold hover:border-brand-200 hover:bg-brand-50">{item.title}</Link></li>)}
       </ul>
     </nav>}
     <div className="mt-10"><SupplierContactCard /></div>

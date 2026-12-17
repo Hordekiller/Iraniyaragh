@@ -24,7 +24,7 @@ export function DoorSummary({
             ? "محاسبه خودکار؛ قیمت و مشخصات هنگام ثبت، دوباره در سرور بررسی می‌شود."
             : "این سفارش نیازمند بررسی مدیر است؛ پرداخت پس از تأیید قیمت نهایی فعال می‌شود."}
       </p>
-      <dl className="mt-5 rounded-2xl border border-orange-200 bg-orange-50 p-4 sm:p-5">
+      <dl className="mt-5 rounded-2xl border border-brand-200 bg-brand-50 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <dt className="text-sm font-bold text-slate-700">
             {approved

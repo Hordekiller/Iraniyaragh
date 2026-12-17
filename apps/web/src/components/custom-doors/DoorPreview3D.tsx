@@ -282,7 +282,7 @@ export function DoorPreview3D({
         <span className="flex gap-2">
           <button
             type="button"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-bold focus-visible:ring-2 focus-visible:ring-orange-700"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-bold focus-visible:ring-2 focus-visible:ring-brand-700"
             onClick={() => setOpen((v) => !v)}
             aria-pressed={open}
           >
@@ -290,7 +290,7 @@ export function DoorPreview3D({
           </button>
           <button
             type="button"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-bold focus-visible:ring-2 focus-visible:ring-orange-700"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-bold focus-visible:ring-2 focus-visible:ring-brand-700"
             onClick={() => setAngle((a) => (a > 0 ? -28 : 28))}
           >
             چرخش

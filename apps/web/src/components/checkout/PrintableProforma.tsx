@@ -6,7 +6,7 @@ import type { CartView, ShippingQuote } from '@iranyaragh/contracts'
 import { checkoutPreviewTotal, checkoutQuoteBreakdown } from '../../lib/checkout-preview-total'
 import { formatTimestamp, formatToman, toPersianDigits } from '../../lib/format'
 
-const button = 'min-h-11 rounded-xl border border-slate-300 px-4 font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700'
+const button = 'min-h-11 rounded-xl border border-slate-300 px-4 font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700'
 
 function isCurrentProforma(cart: CartView, quote: ShippingQuote, currentCart: CartView, now = Date.now()) {
   return cart.id !== null && cart.id === currentCart.id && cart.version === currentCart.version &&

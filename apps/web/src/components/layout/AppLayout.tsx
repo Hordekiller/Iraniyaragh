@@ -55,7 +55,7 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
         پرش به محتوای اصلی
       </a>
       <TopBar />
-      {shopMode && <div className="border-b border-orange-100 bg-orange-50 px-4 py-1 text-left text-xs"><Link to={ROUTES.home} className="inline-flex min-h-9 items-center font-bold text-orange-900 underline-offset-4 hover:underline">بازگشت به سایت اصلی</Link></div>}
+      {shopMode && <div className="border-b border-brand-100 bg-brand-50 px-4 py-1 text-left text-xs"><Link to={ROUTES.home} className="inline-flex min-h-9 items-center font-bold text-brand-900 underline-offset-4 hover:underline">بازگشت به سایت اصلی</Link></div>}
       <SiteHeader
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}

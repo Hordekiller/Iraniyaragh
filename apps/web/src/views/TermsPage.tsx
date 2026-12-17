@@ -113,7 +113,7 @@ export function TermsPage() {
           نحوهٔ نگهداری و استفاده از اطلاعات شخصی شما در صفحهٔ{' '}
           <Link
             to={ROUTES.privacy}
-            className="font-bold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]"
+            className="font-bold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
           >
             حریم خصوصی
           </Link>{' '}

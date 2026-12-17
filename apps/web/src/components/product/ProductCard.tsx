@@ -96,8 +96,8 @@ export function PurchaseButtons({ product, showQuickBuy = true, showPricing = fa
       </p>}
       {selected && product.variants.length > 1 && <p className="text-sm font-bold text-slate-800">{formatToman(selected.price.amount)}</p>}
       <div className="flex gap-2">
-        <button type="button" onClick={() => void submit(false)} disabled={!canPurchase} className="min-h-11 min-w-0 flex-[3] rounded-xl bg-[#FF4D00] px-1 text-[11px] font-black text-white hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">افزودن به سبد</button>
-        {showQuickBuy && <button type="button" onClick={() => void submit(true)} disabled={!canPurchase} className="min-h-11 min-w-0 flex-[2] rounded-xl bg-orange-50 px-1 text-[11px] font-black text-[#9A3412] hover:bg-orange-100 disabled:cursor-not-allowed disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">خرید سریع</button>}
+        <button type="button" onClick={() => void submit(false)} disabled={!canPurchase} className="min-h-11 min-w-0 flex-[3] rounded-xl bg-brand-700 px-1 text-[11px] font-black text-white hover:bg-brand-800 disabled:cursor-not-allowed disabled:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">افزودن به سبد</button>
+        {showQuickBuy && <button type="button" onClick={() => void submit(true)} disabled={!canPurchase} className="min-h-11 min-w-0 flex-[2] rounded-xl bg-brand-50 px-1 text-[11px] font-black text-brand-800 hover:bg-brand-100 disabled:cursor-not-allowed disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">خرید سریع</button>}
       </div>
     </div>
   )
@@ -170,7 +170,7 @@ function QuickCatalogPurchase({ product, home = false }: { product: CatalogProdu
   return <>
     <button ref={trigger} type="button" aria-label={home ? `افزودن به سبد خرید: ${product.name}` : `خرید سریع ${product.name}`}
       aria-haspopup={product.variants.length > 1 ? 'dialog' : undefined} aria-busy={loading} disabled={loading || !available}
-      onClick={() => void start()} className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-2 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 disabled:opacity-60 ${home ? 'bg-[#C2410C] text-xs text-white hover:bg-[#9A3412] sm:text-sm' : 'mt-2 border border-orange-200 bg-orange-50 text-sm text-orange-950 hover:bg-orange-100'}`}>
+      onClick={() => void start()} className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-2 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-60 ${home ? 'bg-brand-800 text-xs text-white hover:bg-brand-800 sm:text-sm' : 'mt-2 border border-brand-200 bg-brand-50 text-sm text-brand-950 hover:bg-brand-100'}`}>
       {home && <ShoppingCart size={15} aria-hidden="true" className="shrink-0" />}
       {loading ? 'در حال بررسی…' : home ? 'افزودن به سبد خرید' : 'خرید سریع'}
     </button>
@@ -179,7 +179,7 @@ function QuickCatalogPurchase({ product, home = false }: { product: CatalogProdu
       <h2 id={title} className="text-lg font-black">{choice.name}</h2>
       <p className="mb-4 mt-1 text-sm text-slate-700">مدل موردنظر را انتخاب کنید.</p>
       <PurchaseButtons product={choice} showQuickBuy={false} showPricing={!home} successMessage={home ? HOME_ADD_MESSAGE : undefined} onAdded={() => dialog.current?.close()} />
-      <button type="button" onClick={() => dialog.current?.close()} className="mt-3 min-h-11 rounded-lg px-3 text-sm font-bold text-slate-800 underline focus-visible:outline-2 focus-visible:outline-orange-700">بستن</button>
+      <button type="button" onClick={() => dialog.current?.close()} className="mt-3 min-h-11 rounded-lg px-3 text-sm font-bold text-slate-800 underline focus-visible:outline-2 focus-visible:outline-brand-700">بستن</button>
     </dialog>}
   </>
 }
@@ -201,22 +201,22 @@ export function ProductCard({ product, variant = 'default', homeQuickAdd = false
   const shownPrice = product.priceAvailable === false ? 'قیمت در دسترس نیست' : `${product.isStartingPrice ? 'از ' : ''}${formatToman(product.price.amount)}`
 
   return (
-    <article data-shop-product={product.id} className={`group flex h-full min-w-0 flex-col overflow-hidden rounded-[20px] border bg-white transition hover:shadow-lg motion-reduce:transition-none ${variant === 'offer' ? 'border-orange-200 hover:border-orange-300' : 'border-slate-100 hover:border-slate-200'}`}>
+    <article data-shop-product={product.id} className={`group flex h-full min-w-0 flex-col overflow-hidden rounded-[20px] border bg-white transition hover:shadow-lg motion-reduce:transition-none ${variant === 'offer' ? 'border-brand-200 hover:border-brand-300' : 'border-slate-100 hover:border-slate-200'}`}>
       {wishlistError && <p role="alert" className="p-2 text-xs text-red-800">ذخیرهٔ علاقه‌مندی انجام نشد؛ دوباره تلاش کنید.</p>}
       <div className={`relative aspect-square overflow-hidden bg-slate-100 ${shop ? 'm-2 rounded-2xl lg:m-0 lg:rounded-none' : ''} lg:aspect-[4/3] lg:bg-white`}>
-        <Link to={href} aria-label={`مشاهده تصویر ${product.name}`} className="block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF4D00]">
+        <Link to={href} aria-label={`مشاهده تصویر ${product.name}`} className="block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-700">
           <img src={product.image} alt={product.name} width={400} height={400} decoding="async" loading="lazy" className={`h-full w-full object-contain p-3 transition duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100 lg:p-2 ${soldOut ? 'opacity-60' : ''}`} />
         </Link>
-        {shopMode && <button type="button" aria-label={`${wishlisted ? 'حذف از' : 'افزودن به'} علاقه‌مندی‌ها: ${product.name}`} aria-pressed={wishlisted} onClick={() => { setWishlistError(false); void setWishlisted(product.slug, !wishlisted).catch(() => setWishlistError(true)) }} className="absolute bottom-2 left-2 flex size-11 items-center justify-center rounded-full bg-white/95 text-orange-800 shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700"><Heart size={19} aria-hidden="true" fill={wishlisted ? 'currentColor' : 'none'} /></button>}
-        {discount !== null && <span className="absolute top-2 left-2 rounded-full bg-[#C2410C] px-2 py-1 text-[10px] font-black text-white lg:px-2.5 lg:text-[11px]">{toPersianDigits(discount)}٪ تخفیف</span>}
+        {shopMode && <button type="button" aria-label={`${wishlisted ? 'حذف از' : 'افزودن به'} علاقه‌مندی‌ها: ${product.name}`} aria-pressed={wishlisted} onClick={() => { setWishlistError(false); void setWishlisted(product.slug, !wishlisted).catch(() => setWishlistError(true)) }} className="absolute bottom-2 left-2 flex size-11 items-center justify-center rounded-full bg-white/95 text-brand-800 shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"><Heart size={19} aria-hidden="true" fill={wishlisted ? 'currentColor' : 'none'} /></button>}
+        {discount !== null && <span className="absolute top-2 left-2 rounded-full bg-brand-800 px-2 py-1 text-[10px] font-black text-white lg:px-2.5 lg:text-[11px]">{toPersianDigits(discount)}٪ تخفیف</span>}
         {campaign && <span className={`absolute bottom-2 right-2 rounded-full px-2 py-1 text-[10px] font-black text-white lg:px-2.5 lg:text-[11px] ${campaign.scheduled ? 'bg-slate-700' : 'bg-emerald-700'}`}>{campaign.label}</span>}
-        {product.badge && !(discount !== null && product.badge.includes('تخفیف')) && <span className="absolute top-2 right-2 rounded-full bg-[#C2410C] px-2 py-1 text-[10px] font-black text-white lg:px-2.5 lg:text-[11px]">{product.badge}</span>}
+        {product.badge && !(discount !== null && product.badge.includes('تخفیف')) && <span className="absolute top-2 right-2 rounded-full bg-brand-800 px-2 py-1 text-[10px] font-black text-white lg:px-2.5 lg:text-[11px]">{product.badge}</span>}
       </div>
 
       <div className={`flex min-w-0 flex-1 flex-col ${shop ? 'p-2 pt-1' : 'p-3'} lg:p-4`}>
         <div className="hidden min-h-4 text-xs font-bold text-slate-500 lg:block">{product.brand}</div>
         <h3 className={`line-clamp-2 min-h-10 text-[13px] font-bold leading-5 text-slate-900 ${shop ? 'text-start' : 'text-center'} lg:text-start`}>
-          <Link to={href} className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">{product.name}</Link>
+          <Link to={href} className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">{product.name}</Link>
         </h3>
         {product.rating != null && product.reviews > 0 && <div className="mt-1.5 flex flex-wrap items-center gap-1 text-xs"><RatingStars value={product.rating} size={11} /><span className="relative font-bold text-slate-900">{toPersianDigits(product.rating)}<span className="sr-only"> از ۵ ستاره</span></span><span className="text-slate-600">({toPersianDigits(product.reviews)})</span></div>}
 
@@ -229,15 +229,15 @@ export function ProductCard({ product, variant = 'default', homeQuickAdd = false
         </div>}
 
         {shop ? (
-          <div className="mt-auto flex min-h-12 items-center justify-between gap-1 rounded-xl bg-orange-50 p-1.5 lg:hidden">
+          <div className="mt-auto flex min-h-12 items-center justify-between gap-1 rounded-xl bg-brand-50 p-1.5 lg:hidden">
             <span className="min-w-0 text-[12px] font-black text-slate-900">{shownPrice}</span>
-            <Link to={href} aria-label={`مشاهده ${product.name}`} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#FF4D00] text-white hover:bg-[#C2410C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2"><Store size={20} aria-hidden="true" /></Link>
+            <Link to={href} aria-label={`مشاهده ${product.name}`} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white hover:bg-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"><Store size={20} aria-hidden="true" /></Link>
           </div>
         ) : (
           <div className="flex flex-1 flex-col lg:hidden">
             <div className={`mt-2 flex items-center justify-center gap-1 text-[10px] font-bold ${STOCK_CLASS[product.stockStatus].split(' ').find(c => c.startsWith('text-'))}`}><span className={`size-2 rounded-full ${soldOut || product.stockStatus === 'UNKNOWN' ? 'bg-slate-400' : product.stockStatus === 'LOW_STOCK' ? 'bg-amber-500' : 'bg-emerald-600'}`} aria-hidden="true" />{STOCK_LABEL[product.stockStatus]}</div>
             <div className="mt-2 text-center"><strong className="block text-[15px] font-black text-slate-900">{shownPrice}</strong>{oldToman != null && <span className="text-xs text-slate-500 line-through">{formatToman(oldToman)}</span>}</div>
-            {!homeQuickAdd && (fallbackPurchase ? <div className="mt-auto pt-2"><Link to={href} className="flex min-h-11 items-center justify-center rounded-xl bg-[#FF4D00] px-2 text-center text-[11px] font-black text-white hover:bg-[#C2410C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]">مشاهده محصول</Link></div> : <PurchaseButtons product={product} />)}
+            {!homeQuickAdd && (fallbackPurchase ? <div className="mt-auto pt-2"><Link to={href} className="flex min-h-11 items-center justify-center rounded-xl bg-brand-700 px-2 text-center text-[11px] font-black text-white hover:bg-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">مشاهده محصول</Link></div> : <PurchaseButtons product={product} />)}
           </div>
         )}
 
@@ -246,7 +246,7 @@ export function ProductCard({ product, variant = 'default', homeQuickAdd = false
           <div className={`mt-2 grid gap-1.5 ${canQuickAdd ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-1'}`}>
             {canQuickAdd && <QuickCatalogPurchase product={product} home />}
             <Link to={href} aria-label={`دیدن محصول: ${product.name}`}
-              className="flex min-h-11 min-w-0 items-center justify-center rounded-lg border border-orange-200 bg-white px-1 py-1 text-center text-xs font-bold leading-tight text-orange-900 hover:bg-orange-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 sm:text-sm">
+              className="flex min-h-11 min-w-0 items-center justify-center rounded-lg border border-brand-200 bg-white px-1 py-1 text-center text-xs font-bold leading-tight text-brand-900 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 sm:text-sm">
               دیدن محصول
             </Link>
           </div>

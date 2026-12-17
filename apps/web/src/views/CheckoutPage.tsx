@@ -430,7 +430,7 @@ function CheckoutContents() {
                 {matchingProvince && !form.cityId && <p id="checkout-city-help" className="mt-1 text-xs text-slate-600">
                   {form.city ? `شهر نشانی ذخیره‌شده «${form.city}» است. شهر مقصد را از فهرست تأیید کنید.` : 'شهر را برای بررسی شرایط ارسال انتخاب کنید.'}
                 </p>}
-                {geographyFailed && <button type="button" className="mt-1 min-h-11 text-sm text-orange-900 underline"
+                {geographyFailed && <button type="button" className="mt-1 min-h-11 text-sm text-brand-900 underline"
                   onClick={() => setGeographyReload(retry => retry + 1)}>تلاش دوباره برای دریافت فهرست شهرها</button>}
               </Field>
               <Field id="postalCode" label="کد پستی" error={errors.postalCode}>
@@ -604,7 +604,7 @@ function CheckoutContents() {
               data-help="checkout-place-order"
               onClick={() => void handleCreate()}
               disabled={!preview || !quote || busy !== null}
-              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-amber-400 to-orange-500 font-black text-slate-950 disabled:cursor-not-allowed disabled:opacity-40"
+              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-700 font-black text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Check size={18} />
               {busy === 'create' ? 'در حال ثبت سفارش…' : unconfirmed ? 'بررسی دوباره ثبت سفارش' : 'ثبت سفارش'}

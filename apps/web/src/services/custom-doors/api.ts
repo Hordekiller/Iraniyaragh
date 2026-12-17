@@ -92,7 +92,7 @@ export function doorRial(amount: string | null): string {
     : `${new Intl.NumberFormat("fa-IR").format(BigInt(amount))} ریال`;
 }
 export const doorButton =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-orange-700";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-brand-700";
 
 export type DoorSubmission = {
   key: string;

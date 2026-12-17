@@ -80,7 +80,7 @@ export function PageHelper() {
         style={{ zIndex: 90, bottom: 'calc(var(--mobile-nav-height, 0px) + max(8px, env(safe-area-inset-bottom)))' }}
         className="fixed inset-x-0 mx-auto flex w-[min(94vw,440px)] items-center gap-2 rounded-full border border-slate-200 bg-white py-1 ps-4 pe-1 text-slate-900 shadow-xl">
         <p className="min-w-0 flex-1 truncate text-xs font-bold">{item ? `${item.title}${notShown ? ' — اکنون دیده نمی‌شود' : ''}` : guide.title}</p>
-        {item && guide.items.length > 1 && <button type="button" onClick={() => go(last ? 0 : index + 1)} className="min-h-11 rounded-full bg-orange-700 px-4 text-xs font-black text-white">{last ? 'از اول' : 'بعدی'}</button>}
+        {item && guide.items.length > 1 && <button type="button" onClick={() => go(last ? 0 : index + 1)} className="min-h-11 rounded-full bg-brand-700 px-4 text-xs font-black text-white">{last ? 'از اول' : 'بعدی'}</button>}
         <button type="button" onClick={() => setHelperCompact(false)} aria-label="بزرگ کردن راهنما" className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100"><Maximize2 size={16} aria-hidden="true" /></button>
         <button type="button" onClick={() => { setHelperCompact(false); setHelperOpen(false) }} aria-label="بستن راهنما" className="flex h-11 w-11 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"><X size={16} aria-hidden="true" /></button>
       </section>
@@ -95,22 +95,22 @@ export function PageHelper() {
       <div className="flex items-start justify-between gap-3">
         <ol aria-label="مراحل خرید" className="flex min-w-0 flex-1 flex-wrap gap-1 text-[10px] font-bold">
           {STAGES.map((stage, i) => <li key={stage.id} aria-current={i === stageIndex ? 'step' : undefined}
-            className={`rounded-full px-2 py-1 ${i === stageIndex ? 'bg-orange-700 text-white' : i < stageIndex ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700'}`}>{stage.label}</li>)}
+            className={`rounded-full px-2 py-1 ${i === stageIndex ? 'bg-brand-700 text-white' : i < stageIndex ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700'}`}>{stage.label}</li>)}
         </ol>
         <button type="button" onClick={() => setHelperCompact(true)} aria-label="کوچک کردن راهنما" className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"><Minimize2 size={17} aria-hidden="true" /></button>
         <button type="button" onClick={() => setHelperOpen(false)} aria-label="بستن راهنما" className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"><X size={18} aria-hidden="true" /></button>
       </div>
       <h2 className="mt-3 text-base font-black">{guide.title}</h2>
       <p className="mt-1 text-sm leading-7 text-slate-700">{resolve(guide.summary, ctx)}</p>
-      {item && <div className="mt-3 rounded-2xl border border-orange-200 bg-orange-50 p-3">
-        <p className="text-xs font-bold text-orange-900">{(index + 1).toLocaleString('fa-IR')} از {guide.items.length.toLocaleString('fa-IR')} · {item.title}</p>
-        <p className={`mt-1 text-sm leading-7 ${notShown ? 'rounded-xl bg-amber-100 p-2 text-amber-950' : 'text-orange-950'}`}>{notShown ? (item.missing ?? 'این بخش اکنون روی صفحه دیده نمی‌شود.') : resolve(item.text, ctx)}</p>
+      {item && <div className="mt-3 rounded-2xl border border-brand-200 bg-brand-50 p-3">
+        <p className="text-xs font-bold text-brand-900">{(index + 1).toLocaleString('fa-IR')} از {guide.items.length.toLocaleString('fa-IR')} · {item.title}</p>
+        <p className={`mt-1 text-sm leading-7 ${notShown ? 'rounded-xl bg-amber-100 p-2 text-amber-950' : 'text-brand-950'}`}>{notShown ? (item.missing ?? 'این بخش اکنون روی صفحه دیده نمی‌شود.') : resolve(item.text, ctx)}</p>
       </div>}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         {guide.items.length > 0 && <button type="button" onClick={() => go(index - 1)} disabled={index === 0} className="min-h-11 rounded-full border border-slate-300 px-5 text-sm font-bold disabled:opacity-40">قبلی</button>}
-        {guide.items.length > 0 && !last && <button type="button" onClick={() => go(index + 1)} className="min-h-11 rounded-full bg-orange-700 px-6 text-sm font-black text-white hover:bg-orange-800">بعدی</button>}
-        {(last || guide.items.length === 0) && guide.next && <button type="button" onClick={() => navigate(guide.next!.to)} className="min-h-11 rounded-full bg-orange-700 px-5 text-sm font-black text-white hover:bg-orange-800">مرحلهٔ بعد: {guide.next.label}</button>}
-        {(last || guide.items.length === 0) && !guide.next && <button type="button" onClick={() => setHelperOpen(false)} className="min-h-11 rounded-full bg-orange-700 px-6 text-sm font-black text-white hover:bg-orange-800">متوجه شدم</button>}
+        {guide.items.length > 0 && !last && <button type="button" onClick={() => go(index + 1)} className="min-h-11 rounded-full bg-brand-700 px-6 text-sm font-black text-white hover:bg-brand-800">بعدی</button>}
+        {(last || guide.items.length === 0) && guide.next && <button type="button" onClick={() => navigate(guide.next!.to)} className="min-h-11 rounded-full bg-brand-700 px-5 text-sm font-black text-white hover:bg-brand-800">مرحلهٔ بعد: {guide.next.label}</button>}
+        {(last || guide.items.length === 0) && !guide.next && <button type="button" onClick={() => setHelperOpen(false)} className="min-h-11 rounded-full bg-brand-700 px-6 text-sm font-black text-white hover:bg-brand-800">متوجه شدم</button>}
       </div>
       <p className="mt-3 text-xs leading-6 text-slate-500">با رفتن به صفحهٔ بعد، راهنما همان صفحه را توضیح می‌دهد. راهنما به‌جای شما کلیک یا ثبت نمی‌کند. <Link to={ROUTES.help} className="font-bold underline">مرکز راهنما</Link></p>
     </section>

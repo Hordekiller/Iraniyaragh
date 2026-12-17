@@ -34,7 +34,7 @@ export function AccountNavigation() {
             <p className="mb-3 text-xs font-black text-slate-500">{group.label}</p>
             <div className="flex flex-wrap gap-2">
               {group.links.map(([to, title]) => (
-                <NavLink key={to} to={to} end className={({ isActive }) => `inline-flex min-h-11 items-center rounded-xl border px-3 py-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600 ${isActive ? 'border-orange-600 bg-orange-50 text-orange-900' : 'border-slate-200 bg-white text-slate-700 hover:border-orange-400 hover:text-orange-800'}`}>
+                <NavLink key={to} to={to} end className={({ isActive }) => `inline-flex min-h-11 items-center rounded-xl border px-3 py-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${isActive ? 'border-brand-600 bg-brand-50 text-brand-900' : 'border-slate-200 bg-white text-slate-700 hover:border-brand-400 hover:text-brand-800'}`}>
                   {title}
                 </NavLink>
               ))}

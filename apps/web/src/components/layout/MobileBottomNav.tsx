@@ -64,7 +64,7 @@ export function MobileBottomNav({ onOpenLogin, embedded = false }: MobileBottomN
           <div className="pointer-events-auto grid grid-cols-5 rounded-2xl border border-white/80 bg-white/95 px-1 py-2 shadow-[0_12px_36px_rgba(15,23,42,0.18)] backdrop-blur-xl">
             {links.map(({ to, label, icon: Icon, active }) => (
               <Link key={to} to={to} aria-current={active ? 'page' : undefined}
-                className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-center text-[10px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 lg:text-xs ${active ? 'bg-orange-50 text-[#C2410C]' : 'text-slate-700 hover:bg-orange-50'}`}>
+                className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-center text-[10px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 lg:text-xs ${active ? 'bg-brand-50 text-brand-800' : 'text-slate-700 hover:bg-brand-50'}`}>
                 <Icon size={20} aria-hidden="true" />
                 <span>{label}</span>
               </Link>
@@ -81,7 +81,7 @@ export function MobileBottomNav({ onOpenLogin, embedded = false }: MobileBottomN
       <div className={embedded ? 'mx-auto w-full max-w-[480px]' : 'mx-auto max-w-[480px] px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]'}>
         <div className={`pointer-events-auto grid grid-cols-5 px-1 py-2 ${embedded ? 'rounded-2xl' : 'rounded-full border border-white/80 bg-white/85 shadow-[0_12px_36px_rgba(15,23,42,0.18)] backdrop-blur-xl'}`}>
           {items.map(item => { const { label, icon: Icon, active, action } = item; const short = 'short' in item ? item.short : undefined; return <button type="button" key={label} onClick={action} aria-label={short && !label.includes(short) ? `${short} (${label})` : label} aria-current={active ? 'page' : undefined}
-            className={`flex min-h-12 min-w-11 flex-col items-center justify-center gap-1 rounded-full px-0.5 py-2 text-[10px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 ${active ? 'bg-orange-50 text-[#C2410C]' : 'text-slate-600 hover:bg-orange-50'}`}>
+            className={`flex min-h-12 min-w-11 flex-col items-center justify-center gap-1 rounded-full px-0.5 py-2 text-[10px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 ${active ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-brand-50'}`}>
             <Icon size={21} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" />
             <span>{short ?? label}</span>
           </button> })}

@@ -8,7 +8,7 @@ import { useAuth, type AuthenticatedJsonRequest } from '../state/auth-context'
 
 const path = '/api/v1/customers/me/trade'
 const labels = { PENDING: 'در انتظار بررسی', APPROVED: 'تأیید شده', REJECTED: 'رد شده', REVOKED: 'دسترسی لغو شده' }
-const actionClass = 'inline-flex min-h-11 items-center rounded-xl bg-slate-950 px-5 font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700 disabled:opacity-50'
+const actionClass = 'inline-flex min-h-11 items-center rounded-xl bg-slate-950 px-5 font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 disabled:opacity-50'
 
 export function TradeAccountPage() {
   const { state, restored, request, identityVersion, open } = useAuth()

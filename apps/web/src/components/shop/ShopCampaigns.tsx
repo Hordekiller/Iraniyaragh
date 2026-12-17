@@ -13,5 +13,5 @@ export function ShopCampaigns({ title, limit }: { title: string; limit: number }
     (!item.endsAt || Date.parse(item.endsAt) > now),
   ).slice(0, limit)
   if (!campaigns.length) return null
-  return <section className="mt-10"><h2 className="text-xl font-black">{title}</h2><p className="mt-2 text-sm text-slate-600">شرایط جشنواره و تخفیف نهایی در سبد خرید بررسی می‌شود.</p><div className="mt-4 grid gap-3 sm:grid-cols-2">{campaigns.map(item => <article key={item.id} className="rounded-2xl border border-orange-200 bg-orange-50 p-5"><h3 className="font-bold">{item.name}</h3>{item.badgeText && <p className="mt-2 text-sm">{item.badgeText}</p>}</article>)}</div></section>
+  return <section className="mt-10"><h2 className="text-xl font-black">{title}</h2><p className="mt-2 text-sm text-slate-600">شرایط جشنواره و تخفیف نهایی در سبد خرید بررسی می‌شود.</p><div className="mt-4 grid gap-3 sm:grid-cols-2">{campaigns.map(item => <article key={item.id} className="rounded-2xl border border-brand-200 bg-brand-50 p-5"><h3 className="font-bold">{item.name}</h3>{item.badgeText && <p className="mt-2 text-sm">{item.badgeText}</p>}</article>)}</div></section>
 }

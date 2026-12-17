@@ -418,7 +418,7 @@ function Configurator() {
         aria-labelledby="custom-door-title"
       >
         <div className="p-6 md:p-10">
-          <p className="text-sm font-bold text-orange-300">
+          <p className="text-sm font-bold text-brand-300">
             اندازه شما، ساخت ایرانی یراق
           </p>
           <h2
@@ -436,7 +436,7 @@ function Configurator() {
           </p>
           <a
             href="#door-configurator"
-            className={`${doorButton} mt-6 border-orange-400 bg-orange-500 text-slate-950`}
+            className={`${doorButton} mt-6 border-brand-400 bg-brand-500 text-slate-950`}
           >
             شروع سفارش <ArrowLeft size={17} aria-hidden="true" />
           </a>
@@ -445,7 +445,7 @@ function Configurator() {
           <DoorOpen
             size={74}
             strokeWidth={1}
-            className="text-orange-300"
+            className="text-brand-300"
             aria-hidden="true"
           />
           <p className="text-sm text-slate-300">
@@ -470,7 +470,7 @@ function Configurator() {
             >
               <StepIcon
                 size={22}
-                className="text-orange-700"
+                className="text-brand-700"
                 aria-hidden="true"
               />
               {String(title)}
@@ -487,7 +487,7 @@ function Configurator() {
       >
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-bold text-orange-800">
+            <p className="text-xs font-bold text-brand-800">
               پیکربندی اختصاصی
             </p>
             <h2
@@ -506,7 +506,7 @@ function Configurator() {
             <li
               key={title}
               aria-current={stage === i ? "step" : undefined}
-              className={`flex-1 rounded-xl border p-3 text-center font-bold ${stage === i ? "border-orange-300 bg-orange-50 text-orange-900" : "border-slate-200 text-slate-500"}`}
+              className={`flex-1 rounded-xl border p-3 text-center font-bold ${stage === i ? "border-brand-300 bg-brand-50 text-brand-900" : "border-slate-200 text-slate-500"}`}
             >
               {i + 1}. {title}
             </li>
@@ -559,7 +559,7 @@ function Configurator() {
                         key={t}
                         aria-pressed={type === t}
                         onClick={() => setType(t)}
-                        className={`${doorButton} ${type === t ? "border-orange-600 bg-orange-50 text-orange-900" : ""}`}
+                        className={`${doorButton} ${type === t ? "border-brand-600 bg-brand-50 text-brand-900" : ""}`}
                       >
                         {t === "FORMLEX" ? "فریم‌لس" : "دکوفیکس"}
                       </button>
@@ -573,7 +573,7 @@ function Configurator() {
                           type="button"
                           key={m.id}
                           onClick={() => choose(m)}
-                          className="overflow-hidden rounded-2xl border border-slate-200 text-right transition-colors hover:border-orange-500"
+                          className="overflow-hidden rounded-2xl border border-slate-200 text-right transition-colors hover:border-brand-500"
                         >
                           {m.imageUrl ? (
                             <img
@@ -766,7 +766,7 @@ function Configurator() {
                     <DoorSummary quote={quote} />
                   </div>
                   <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-5">
-                    <label className="block cursor-pointer rounded-xl text-sm font-bold focus-within:ring-2 focus-within:ring-orange-700">
+                    <label className="block cursor-pointer rounded-xl text-sm font-bold focus-within:ring-2 focus-within:ring-brand-700">
                       تصویر یا فایل مرجع (اختیاری)
                       <input
                         type="file"
@@ -802,7 +802,7 @@ function Configurator() {
                         type="button"
                         data-help="door-submit"
                         onClick={() => void submit(false)}
-                        className={`${doorButton} bg-orange-700 text-white`}
+                        className={`${doorButton} bg-brand-700 text-white`}
                       >
                         {auth.state.phase === "authenticated"
                           ? "ثبت سفارش و بررسی نهایی سرور"

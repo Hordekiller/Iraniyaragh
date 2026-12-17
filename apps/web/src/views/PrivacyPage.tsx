@@ -48,7 +48,7 @@ export function PrivacyPage() {
           در صورت فعال بودن سنجش خرید و با رضایت برای سنجش خرید، شناسهٔ عمومی کالا، تعداد و شناسهٔ غیرمستقیم تراکنش برای سنجش خرید استفاده می‌شوند؛ اطلاعات شخصی یا مبلغ خرید ارسال نمی‌شود.
           می‌توانید تصمیم خود را هر زمان تغییر دهید.
         </p>
-        <button type="button" onClick={openAnalyticsSettings} className="mt-3 rounded-lg border border-slate-300 px-4 py-2 font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-orange-600">تنظیم آمار بازدید</button>
+        <button type="button" onClick={openAnalyticsSettings} className="mt-3 rounded-lg border border-slate-300 px-4 py-2 font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-600">تنظیم آمار بازدید</button>
       </section>
 
       <section aria-labelledby="privacy-storage">
@@ -106,7 +106,7 @@ export function PrivacyPage() {
           شرایط پرداخت، تحویل و سایر موارد مرتبط با خرید در صفحهٔ{' '}
           <Link
             to={ROUTES.terms}
-            className="font-bold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00]"
+            className="font-bold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
           >
             قوانین و شرایط فروش
           </Link>{' '}

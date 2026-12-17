@@ -68,10 +68,10 @@ export function AccountMenu({ onOpenLogin }: AccountMenuProps) {
         aria-expanded={authenticated ? menuOpen : undefined}
         aria-haspopup={authenticated ? 'menu' : undefined}
         aria-controls={authenticated ? 'account-menu' : undefined}
-        className={`w-11 h-11 rounded-full border flex items-center justify-center transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2 ${
+        className={`w-11 h-11 rounded-full border flex items-center justify-center transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2 ${
           authenticated
-            ? 'bg-[#C2410C] text-white border-[#C2410C] hover:bg-[#A83509]'
-            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-white hover:border-[#FF4D00]/30 hover:text-[#FF4D00]'
+            ? 'bg-brand-800 text-white border-brand-800 hover:bg-brand-800'
+            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-white hover:border-brand-700/30 hover:text-brand-700'
         }`}
       >
         <UserRound size={18} />
@@ -90,7 +90,7 @@ export function AccountMenu({ onOpenLogin }: AccountMenuProps) {
             aria-label="گزینه‌های حساب کاربری"
           >
             <div className="px-3 py-2 mb-1">
-              <div className="text-[13px] font-black text-[#0F172A]">حساب کاربری</div>
+              <div className="text-[13px] font-black text-slate-950">حساب کاربری</div>
             </div>
             <div className="h-px bg-slate-100" />
             <Link
@@ -98,7 +98,7 @@ export function AccountMenu({ onOpenLogin }: AccountMenuProps) {
               to={ROUTES.account}
               onClick={() => setMenuOpen(false)}
               role="menuitem"
-              className="mt-1 flex w-full items-center gap-2 px-3 py-2.5 rounded-xl text-[13px] font-bold text-slate-700 hover:bg-slate-50 transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2"
+              className="mt-1 flex w-full items-center gap-2 px-3 py-2.5 rounded-xl text-[13px] font-bold text-slate-700 hover:bg-slate-50 transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
             >
               <UserRound size={16} /> حساب کاربری
             </Link>
@@ -106,7 +106,7 @@ export function AccountMenu({ onOpenLogin }: AccountMenuProps) {
               to={ROUTES.orders}
               onClick={() => setMenuOpen(false)}
               role="menuitem"
-              className="flex w-full items-center gap-2 px-3 py-2.5 rounded-xl text-[13px] font-bold text-slate-700 hover:bg-slate-50 transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2"
+              className="flex w-full items-center gap-2 px-3 py-2.5 rounded-xl text-[13px] font-bold text-slate-700 hover:bg-slate-50 transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
             >
               <Package size={16} /> سفارش‌های من
             </Link>

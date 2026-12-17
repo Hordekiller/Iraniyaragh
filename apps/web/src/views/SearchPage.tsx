@@ -153,7 +153,7 @@ export function SearchPage() {
       >
         <Link
           to={ROUTES.home}
-          className="inline-flex min-h-11 items-center hover:text-orange-800"
+          className="inline-flex min-h-11 items-center hover:text-brand-800"
         >
           خانه
         </Link>
@@ -170,7 +170,7 @@ export function SearchPage() {
           aria-hidden="true"
           className="pointer-events-none absolute left-0 top-0 -z-10 size-48 rounded-full border-[44px] border-white/5"
         />
-        <p className="flex items-center gap-2 text-xs font-bold text-orange-200">
+        <p className="flex items-center gap-2 text-xs font-bold text-brand-200">
           <Search size={17} aria-hidden="true" /> جستجو در فروشگاه ایرانی یراق
         </p>
         <h1
@@ -202,7 +202,7 @@ export function SearchPage() {
             </div>
             <Link
               to={ROUTES.categories}
-              className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-orange-800 hover:underline"
+              className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-brand-800 hover:underline"
             >
               همه دسته‌بندی‌ها <ArrowLeft size={17} aria-hidden="true" />
             </Link>
@@ -213,9 +213,9 @@ export function SearchPage() {
                 <Link
                   key={category.id}
                   to={ROUTES.category(category.slug)}
-                  className="group flex min-h-20 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 hover:border-orange-300 hover:shadow-sm focus-visible:outline-orange-600"
+                  className="group flex min-h-20 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 hover:border-brand-300 hover:shadow-sm focus-visible:outline-brand-600"
                 >
-                  <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-orange-50 text-orange-800">
+                  <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand-50 text-brand-800">
                     {category.image ? (
                       <img
                         src={category.image}
@@ -230,7 +230,7 @@ export function SearchPage() {
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-black text-slate-900 group-hover:text-orange-800">
+                    <span className="block font-black text-slate-900 group-hover:text-brand-800">
                       {category.name}
                     </span>
                     <span className="text-xs text-slate-500">
@@ -240,7 +240,7 @@ export function SearchPage() {
                   <ArrowLeft
                     size={17}
                     aria-hidden="true"
-                    className="text-orange-700"
+                    className="text-brand-700"
                   />
                 </Link>
               ))}
@@ -251,7 +251,7 @@ export function SearchPage() {
         <section aria-labelledby="results-title" className="mt-8">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-bold text-orange-800">نتایج جستجو</p>
+              <p className="text-xs font-bold text-brand-800">نتایج جستجو</p>
               <h2
                 id="results-title"
                 className="mt-1 text-lg font-black text-slate-900 sm:text-xl"
@@ -279,7 +279,7 @@ export function SearchPage() {
                 onChange={(event) =>
                   updateParam("category", event.target.value)
                 }
-                className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-orange-600"
+                className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-brand-600"
               >
                 <option value="">همه دسته‌بندی‌ها</option>
                 {categories
@@ -296,7 +296,7 @@ export function SearchPage() {
               <select
                 value={sortBy}
                 onChange={(event) => updateParam("sort", event.target.value)}
-                className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-orange-600"
+                className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-brand-600"
               >
                 {SORT_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -305,25 +305,25 @@ export function SearchPage() {
                 ))}
               </select>
             </label>
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-700 hover:border-orange-300">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-700 hover:border-brand-300">
               <input
                 type="checkbox"
                 checked={available}
                 onChange={(event) =>
                   updateParam("available", event.target.checked ? "1" : "")
                 }
-                className="accent-orange-700"
+                className="accent-brand-700"
               />{" "}
               فقط کالاهای موجود
             </label>
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-700 hover:border-orange-300">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-700 hover:border-brand-300">
               <input
                 type="checkbox"
                 checked={discounted}
                 onChange={(event) =>
                   updateParam("discounted", event.target.checked ? "1" : "")
                 }
-                className="accent-orange-700"
+                className="accent-brand-700"
               />{" "}
               دارای تخفیف
             </label>
@@ -332,28 +332,28 @@ export function SearchPage() {
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span>فیلترهای فعال:</span>
               {brand && (
-                <button type="button" onClick={() => updateParam("brand", "")} className="min-h-11 rounded-full bg-orange-50 px-3 text-orange-900 hover:underline">
+                <button type="button" onClick={() => updateParam("brand", "")} className="min-h-11 rounded-full bg-brand-50 px-3 text-brand-900 hover:underline">
                   حذف فیلتر برند
                 </button>
               )}
               {categoryId && (
-                <span className="rounded-full bg-orange-50 px-3 py-1.5 text-orange-900">
+                <span className="rounded-full bg-brand-50 px-3 py-1.5 text-brand-900">
                   {categories.find((category) => category.id === categoryId)
                     ?.name ?? "دسته انتخاب‌شده"}
                 </span>
               )}
               {available && (
-                <span className="rounded-full bg-orange-50 px-3 py-1.5 text-orange-900">
+                <span className="rounded-full bg-brand-50 px-3 py-1.5 text-brand-900">
                   موجود
                 </span>
               )}
               {discounted && (
-                <span className="rounded-full bg-orange-50 px-3 py-1.5 text-orange-900">
+                <span className="rounded-full bg-brand-50 px-3 py-1.5 text-brand-900">
                   تخفیف‌دار
                 </span>
               )}
               {sortBy !== "relevance" && (
-                <span className="rounded-full bg-orange-50 px-3 py-1.5 text-orange-900">
+                <span className="rounded-full bg-brand-50 px-3 py-1.5 text-brand-900">
                   {
                     SORT_OPTIONS.find((option) => option.value === sortBy)
                       ?.label
@@ -363,7 +363,7 @@ export function SearchPage() {
               <button
                 type="button"
                 onClick={() => setParams({ q: term })}
-                className="min-h-9 rounded-lg px-2 font-bold text-orange-800 hover:underline"
+                className="min-h-9 rounded-lg px-2 font-bold text-brand-800 hover:underline"
               >
                 حذف فیلترها
               </button>
@@ -424,14 +424,14 @@ export function SearchPage() {
                   <button
                     type="button"
                     onClick={() => setParams({ q: term })}
-                    className="min-h-11 rounded-xl bg-orange-50 px-4 text-sm font-bold text-orange-800 hover:bg-orange-100"
+                    className="min-h-11 rounded-xl bg-brand-50 px-4 text-sm font-bold text-brand-800 hover:bg-brand-100"
                   >
                     نمایش بدون فیلتر
                   </button>
                 )}
                 <Link
                   to={ROUTES.categories}
-                  className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-4 text-sm font-bold text-slate-700 hover:border-orange-300"
+                  className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-4 text-sm font-bold text-slate-700 hover:border-brand-300"
                 >
                   دیدن دسته‌بندی‌ها
                 </Link>
@@ -452,7 +452,7 @@ export function SearchPage() {
                 type="button"
                 disabled={page <= 1}
                 onClick={() => movePage(page - 1)}
-                className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-800 hover:border-orange-300 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-800 hover:border-brand-300 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronRight size={16} aria-hidden="true" /> قبلی
               </button>
@@ -464,7 +464,7 @@ export function SearchPage() {
                 type="button"
                 disabled={page >= result.meta.pages}
                 onClick={() => movePage(page + 1)}
-                className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-800 hover:border-orange-300 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-800 hover:border-brand-300 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 بعدی <ChevronLeft size={16} aria-hidden="true" />
               </button>

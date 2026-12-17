@@ -38,7 +38,7 @@ function SessionExpiredPanel({ expiredReason, onRetry }: SessionExpiredPanelProp
       <button
         type="button"
         onClick={onRetry}
-        className="w-full h-11 rounded-2xl bg-[#C2410C] text-white font-black text-[15px] hover:bg-[#A83509] transition"
+        className="w-full h-11 rounded-2xl bg-brand-800 text-white font-black text-[15px] hover:bg-brand-800 transition"
       >
         ورود دوباره
       </button>
@@ -204,7 +204,7 @@ export function LoginDialog({ open, onClose }: LoginDialogProps) {
               <button
                 onClick={handleClose}
                 aria-label="بستن"
-                className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200 transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D00] focus-visible:ring-offset-2"
+                className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200 transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
               >
                 <X size={17} />
               </button>
@@ -214,10 +214,10 @@ export function LoginDialog({ open, onClose }: LoginDialogProps) {
 
             <div className="px-6 pb-7 pt-3">
               <div className="flex flex-col items-center text-center mb-6">
-                <div className="w-14 h-14 rounded-2xl bg-[#FF4D00]/10 flex items-center justify-center text-[#FF4D00] mb-3">
+                <div className="w-14 h-14 rounded-2xl bg-brand-700/10 flex items-center justify-center text-brand-700 mb-3">
                   {state.phase === 'code' ? <KeyRound size={26} /> : <Smartphone size={26} />}
                 </div>
-                <h2 id="login-dialog-title" className="text-lg font-black text-[#0F172A]">
+                <h2 id="login-dialog-title" className="text-lg font-black text-slate-950">
                   {state.phase === 'code' ? 'کد تایید را وارد کنید' : 'ورود با شماره موبایل'}
                 </h2>
                 <p className="text-[13px] text-slate-500 mt-1 leading-6">
@@ -287,14 +287,14 @@ export function LoginDialog({ open, onClose }: LoginDialogProps) {
                         value={state.mobile}
                         onChange={e => controller.setMobile(e.target.value)}
                         placeholder={MOBILE_PLACEHOLDER}
-                        className="w-full h-[52px] px-4 bg-slate-50 border border-slate-200 rounded-2xl text-center text-[17px] font-bold tracking-widest text-[#0F172A] placeholder:text-slate-300 placeholder:text-[13px] placeholder:font-medium placeholder:tracking-normal focus:outline-none focus:border-[#FF4D00]/50 focus:bg-white focus:ring-4 focus:ring-[#FF4D00]/10 transition"
+                        className="w-full h-[52px] px-4 bg-slate-50 border border-slate-200 rounded-2xl text-center text-[17px] font-bold tracking-widest text-slate-950 placeholder:text-slate-300 placeholder:text-[13px] placeholder:font-medium placeholder:tracking-normal focus:outline-none focus:border-brand-700/50 focus:bg-white focus:ring-4 focus:ring-brand-700/10 transition"
                       />
                     </div>
                     <button
                       type="submit"
                       data-help="login-send-code"
                       disabled={!canSubmitMobile || state.busy}
-                      className="mt-4 w-full h-12 rounded-2xl bg-[#C2410C] text-white font-black text-[15px] flex items-center justify-center gap-2 hover:bg-[#A83509] disabled:opacity-40 disabled:cursor-not-allowed transition"
+                      className="mt-4 w-full h-12 rounded-2xl bg-brand-800 text-white font-black text-[15px] flex items-center justify-center gap-2 hover:bg-brand-800 disabled:opacity-40 disabled:cursor-not-allowed transition"
                     >
                       {state.busy ? (
                         <>
@@ -330,13 +330,13 @@ export function LoginDialog({ open, onClose }: LoginDialogProps) {
                       value={state.code}
                       onChange={e => controller.setCode(e.target.value)}
                       placeholder="••••••"
-                      className="w-full h-[60px] bg-slate-50 border border-slate-200 rounded-2xl text-center text-[24px] font-black tracking-[0.5em] text-[#0F172A] placeholder:text-slate-300 focus:outline-none focus:border-[#FF4D00]/50 focus:bg-white focus:ring-4 focus:ring-[#FF4D00]/10 transition"
+                      className="w-full h-[60px] bg-slate-50 border border-slate-200 rounded-2xl text-center text-[24px] font-black tracking-[0.5em] text-slate-950 placeholder:text-slate-300 focus:outline-none focus:border-brand-700/50 focus:bg-white focus:ring-4 focus:ring-brand-700/10 transition"
                     />
                     <button
                       type="submit"
                       data-help="login-verify"
                       disabled={!canSubmitCode || state.busy}
-                      className="mt-4 w-full h-12 rounded-2xl bg-[#C2410C] text-white font-black text-[15px] flex items-center justify-center gap-2 hover:bg-[#A83509] disabled:opacity-40 disabled:cursor-not-allowed transition"
+                      className="mt-4 w-full h-12 rounded-2xl bg-brand-800 text-white font-black text-[15px] flex items-center justify-center gap-2 hover:bg-brand-800 disabled:opacity-40 disabled:cursor-not-allowed transition"
                     >
                       {state.busy ? (
                         <>
@@ -354,7 +354,7 @@ export function LoginDialog({ open, onClose }: LoginDialogProps) {
                       <button
                         type="button"
                         onClick={() => controller.resetChallenge()}
-                        className="flex items-center gap-1 text-[12.5px] font-bold text-slate-500 hover:text-[#C2410C] transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C] focus-visible:ring-offset-2 rounded-md"
+                        className="flex items-center gap-1 text-[12.5px] font-bold text-slate-500 hover:text-brand-800 transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800 focus-visible:ring-offset-2 rounded-md"
                       >
                         <ArrowRight size={15} /> تغییر شماره
                       </button>
@@ -363,7 +363,7 @@ export function LoginDialog({ open, onClose }: LoginDialogProps) {
                         data-help="login-resend"
                         onClick={() => void controller.resend()}
                         disabled={resendLocked || rateLimitLocked || state.busy}
-                        className="text-[12.5px] font-bold text-[#C2410C] hover:underline disabled:text-slate-400 disabled:no-underline disabled:cursor-not-allowed transition"
+                        className="text-[12.5px] font-bold text-brand-800 hover:underline disabled:text-slate-400 disabled:no-underline disabled:cursor-not-allowed transition"
                       >
                         {resendLocked || rateLimitLocked ? `ارسال مجدد (${formatCountdown(cooldownMs)})` : 'ارسال مجدد کد'}
                       </button>
