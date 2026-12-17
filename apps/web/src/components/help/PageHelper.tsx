@@ -38,6 +38,7 @@ export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) 
   const compact = useSyncExternalStore(subscribeCompact, getHelperCompact, getServerHelperCompact)
   const helpRequest = useSyncExternalStore(subscribeRequest, getHelpRequest, getServerHelpRequest)
   const [showTasks, setShowTasks] = useState(false)
+  const panel = useRef<HTMLElement>(null)
   const launcher = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
@@ -66,8 +67,8 @@ export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) 
   }
   const index = cursor.id === guideKey ? Math.min(cursor.index, Math.max(guide.items.length - 1, 0)) : 0
   const item: GuideItem | undefined = guide.items[index]
-  const selector = open && !suspended && !tourActive && !showTasks ? item?.target : undefined
-  const { box } = useTargetBox(selector, guideKey)
+  const selector = enabled && open && !suspended && !tourActive && !showTasks ? item?.target : undefined
+  const { box } = useTargetBox(selector, `${guideKey}:${index}:${open}`, panel)
 
   useEffect(() => {
     const resumed = wasSuspended.current && !suspended
@@ -105,14 +106,21 @@ export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) 
   const next = guide.next
   const notShown = Boolean(selector) && !box
   const inBottomHalf = box !== null && box.top + box.height / 2 > window.innerHeight / 2
+  const topOffset = 'max(16px, env(safe-area-inset-top))'
+  const maxPanelHeight = `min(70dvh, calc(100dvh - ${dockHeight} - 2rem))`
+  // Leave room for the target's spotlight and its real control in either dock.
+  const availablePanelHeight = box && (inBottomHalf
+    ? `calc(${Math.max(0, box.top - 8)}px - ${topOffset})`
+    : `calc(100dvh - ${Math.max(0, box.top + box.height + 8)}px - ${helperBottom})`)
+  const dockStyle = inBottomHalf ? { top: topOffset } : { bottom: helperBottom }
   const go = (to: number) => setCursor({ id: guideKey, index: to })
 
   if (compact) {
     return <>
       {box && <div aria-hidden="true" data-testid="helper-spotlight" style={{ position: 'fixed', top: box.top, left: box.left, width: box.width, height: box.height, pointerEvents: 'none', zIndex: 85, borderRadius: 14, boxShadow: '0 0 0 9999px rgba(15,23,42,0.35), 0 0 0 3px var(--color-brand-500, #168aff)' }} />}
-      <section dir="rtl" onKeyDown={onEscape} role="region" aria-label="راهنمای این صفحه" aria-live="polite" data-testid="helper-compact"
-        style={{ zIndex: 90, bottom: helperBottom }}
-        className="fixed inset-x-0 mx-auto flex lg:!bottom-4 w-[min(94vw,440px)] items-center gap-2 rounded-full border border-slate-200 bg-white py-1 ps-4 pe-1 text-slate-900 shadow-xl">
+      <section ref={panel} dir="rtl" onKeyDown={onEscape} role="region" aria-label="راهنمای این صفحه" aria-live="polite" data-testid="helper-compact"
+        style={{ zIndex: 90, ...dockStyle }}
+        className={`fixed inset-x-0 mx-auto flex w-[min(94vw,440px)] items-center gap-2 rounded-full border border-slate-200 bg-white py-1 ps-4 pe-1 text-slate-900 shadow-xl ${inBottomHalf ? '' : 'lg:!bottom-4'}`}>
         <p className="min-w-0 flex-1 truncate text-xs font-bold">{item ? `${item.title}${notShown ? ' — اکنون دیده نمی‌شود' : ''}` : guide.title}</p>
         {item && guide.items.length > 1 && <button type="button" onClick={() => go(last ? 0 : index + 1)} className="min-h-11 rounded-full bg-brand-700 px-4 text-xs font-black text-white">{last ? 'از اول' : 'بعدی'}</button>}
         <button type="button" onClick={() => setHelperCompact(false)} aria-label="بزرگ کردن راهنما" className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100"><Maximize2 size={16} aria-hidden="true" /></button>
@@ -123,9 +131,9 @@ export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) 
 
   return <>
     {box && <div aria-hidden="true" data-testid="helper-spotlight" style={{ position: 'fixed', top: box.top, left: box.left, width: box.width, height: box.height, pointerEvents: 'none', zIndex: 85, borderRadius: 14, boxShadow: '0 0 0 9999px rgba(15,23,42,0.6), 0 0 0 3px var(--color-brand-500, #168aff)' }} />}
-    <section dir="rtl" onKeyDown={onEscape} role="region" aria-label="راهنمای این صفحه" aria-live="polite"
-      style={{ zIndex: 90, maxHeight: `min(70dvh, calc(100dvh - ${dockHeight} - 2rem))`, overflowY: 'auto', ...(inBottomHalf ? { top: 'max(16px, env(safe-area-inset-top))' } : { bottom: helperBottom }) }}
-      className={`fixed inset-x-0 mx-auto w-[min(94vw,440px)] rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl lg:!max-h-[70vh] ${inBottomHalf ? '' : 'lg:!bottom-4'}`}>
+    <section ref={panel} dir="rtl" onKeyDown={onEscape} role="region" aria-label="راهنمای این صفحه" aria-live="polite"
+      style={{ zIndex: 90, maxHeight: availablePanelHeight ? `min(${maxPanelHeight}, ${availablePanelHeight})` : maxPanelHeight, overflowY: 'auto', ...dockStyle }}
+      className={`fixed inset-x-0 mx-auto w-[min(94vw,440px)] rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl ${box ? '' : 'lg:!max-h-[70vh]'} ${inBottomHalf ? '' : 'lg:!bottom-4'}`}>
       <div className="flex items-start justify-between gap-3">
         <ol aria-label="مراحل خرید" className="flex min-w-0 flex-1 flex-wrap gap-1 text-[10px] font-bold">
           {STAGES.map((stage, i) => <li key={stage.id} aria-current={i === stageIndex ? 'step' : undefined}

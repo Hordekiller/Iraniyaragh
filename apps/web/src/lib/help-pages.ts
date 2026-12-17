@@ -229,7 +229,7 @@ export const PAGE_GUIDES: readonly PageGuide[] = [
     id: 'account', match: /^\/account$/u, title: 'حساب کاربری', summary: 'پروفایل، سفارش‌ها، نشانی‌ها و امنیت حساب.',
     items: [
       { target: '#account-mobile', title: 'پروفایل', text: 'نام را ویرایش و «ذخیره پروفایل» را بزنید. شمارهٔ موبایل تأییدشده قابل تغییر نیست.', missing: 'برای دیدن حساب ابتدا وارد شوید.' },
-      { target: 'a[href="/orders"]', title: 'مشاهده سفارش‌ها', text: 'پیگیری پرداخت و ارسال.', missing: 'پس از ورود دیده می‌شود.' },
+      { target: '[data-help="account-orders"]', title: 'مشاهده سفارش‌ها', text: 'پیگیری پرداخت و ارسال.', missing: 'پس از ورود دیده می‌شود.' },
       { target: 'a[href="/account/addresses"]', title: 'مدیریت نشانی‌ها', text: 'نشانی‌های ذخیره‌شده برای خرید بعدی.', missing: 'پس از ورود دیده می‌شود.' },
       { target: 'a[href="/account/security"]', title: 'مدیریت نشست‌ها', text: 'بستن نشست‌های ناشناس.', missing: 'پس از ورود دیده می‌شود.' },
     ],

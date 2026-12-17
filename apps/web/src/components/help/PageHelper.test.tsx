@@ -93,6 +93,90 @@ describe('PageHelper', () => {
     expect(await screen.findByRole('heading', { name: 'ورود با موبایل' })).toBeInTheDocument()
   })
 
+  it('keeps profile orders highlighted if the panel overlaps during a dock change', () => {
+    vi.useFakeTimers()
+    try {
+      const profile = visible('id', 'account-mobile', 'input')
+      const orders = visible('data-help', 'account-orders', 'a')
+      orders.setAttribute('href', '/orders')
+      const otherOverlay = document.createElement('div')
+      document.body.append(otherOverlay)
+      let blockedByOther = false
+      let ordersTop = 430
+      profile.getBoundingClientRect = () => new DOMRect(50, 500, 80, 44)
+      orders.getBoundingClientRect = () => new DOMRect(50, ordersTop, 80, 44)
+      vi.stubGlobal('innerHeight', 640)
+      vi.stubGlobal('innerWidth', 390)
+      const hitStack = (_x: number, y: number) => {
+        if (y > 500) return [profile]
+        if (blockedByOther) return [otherOverlay, orders]
+        const helper = screen.queryByRole('region', { name: 'راهنمای این صفحه' })
+        return y < 320 && helper && !helper.classList.contains('lg:!bottom-4') ? [helper, orders] : [orders]
+      }
+      const getPoint = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
+      const getPoints = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint')
+      Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: (x: number, y: number) => hitStack(x, y)[0] })
+      Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: hitStack })
+      try {
+        mount('/account', 'authenticated')
+        fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
+        expect(screen.getByTestId('helper-spotlight')).toHaveStyle({ top: '494px' })
+        fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+        expect(screen.getByText(/· مشاهده سفارش‌ها/)).toBeInTheDocument()
+        expect(screen.getByTestId('helper-spotlight')).toHaveStyle({ top: '424px' })
+        // Layout moves the same link across the midpoint while the panel is
+        // still docked above it. A self-hit must not make the target disappear.
+        ordersTop = 260
+        act(() => { vi.advanceTimersByTime(300) })
+        expect(screen.getByTestId('helper-spotlight')).toHaveStyle({ top: '254px' })
+
+        blockedByOther = true
+        act(() => { vi.advanceTimersByTime(300) })
+        expect(screen.queryByTestId('helper-spotlight')).toBeNull()
+      } finally {
+        if (getPoint) Object.defineProperty(document, 'elementFromPoint', getPoint)
+        else Reflect.deleteProperty(document, 'elementFromPoint')
+        if (getPoints) Object.defineProperty(document, 'elementsFromPoint', getPoints)
+        else Reflect.deleteProperty(document, 'elementsFromPoint')
+      }
+    } finally {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
+  })
+
+  it('scrolls to profile orders only once per step even when another layer briefly hides the target', () => {
+    vi.useFakeTimers()
+    const point = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
+    try {
+      const orders = visible('data-help', 'account-orders', 'a')
+      orders.setAttribute('href', '/orders')
+      const otherOverlay = document.createElement('div')
+      let covered = false
+      orders.getBoundingClientRect = () => new DOMRect(50, window.innerHeight - 65, 80, 40)
+      Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => covered ? otherOverlay : orders })
+      mount('/account', 'authenticated')
+      fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
+      fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
+      covered = true
+      act(() => { vi.advanceTimersByTime(300) })
+      expect(screen.queryByTestId('helper-spotlight')).toBeNull()
+      covered = false
+      act(() => { vi.advanceTimersByTime(300) })
+      expect(screen.getByTestId('helper-spotlight')).toBeInTheDocument()
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
+
+      fireEvent.click(screen.getByRole('button', { name: 'قبلی' }))
+      fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(2)
+    } finally {
+      if (point) Object.defineProperty(document, 'elementFromPoint', point)
+      else Reflect.deleteProperty(document, 'elementFromPoint')
+      vi.useRealTimers()
+    }
+  })
+
   it('stays closed state across a re-render and can be dismissed', () => {
     mount('/')
     fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
