@@ -9,7 +9,16 @@ export function firstVisible(selector: string): HTMLElement | null {
   let nodes: NodeListOf<HTMLElement>
   try { nodes = document.querySelectorAll<HTMLElement>(selector) } catch { return null }
   for (const node of nodes) {
+    if (node.closest(':disabled, [aria-disabled="true"], [aria-hidden="true"], [hidden], [inert]')) continue
+    const style = window.getComputedStyle(node)
+    if (style.visibility !== 'visible' || style.pointerEvents === 'none') continue
     const rect = node.getBoundingClientRect()
+    const x = rect.left + rect.width / 2
+    const y = rect.top + rect.height / 2
+    if (x >= 0 && x < window.innerWidth && y >= 0 && y < window.innerHeight && typeof document.elementFromPoint === 'function') {
+      const foremost = document.elementFromPoint(x, y)
+      if (foremost && foremost !== node && !node.contains(foremost)) continue
+    }
     if (rect.width > 0 && rect.height > 0 && node.getClientRects().length > 0) return node
   }
   return null

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../../state/auth-context'
 import { CartContext, type CartContextValue } from '../../state/cart-context'
 import { setHelperCompact, setHelperEnabled, setHelperOpen, startTour, stopTour } from '../../lib/help-tour-state'
+import { isPrivateJourneyPath } from '../../lib/private-journey-path'
 import { guideForPath, LOGIN_GUIDES, PAGE_GUIDES } from '../../lib/help-pages'
 import { ROUTES, ROUTE_PATHS } from '../../lib/routes'
 import { HelpHint } from './HelpHint'
@@ -46,6 +47,8 @@ describe('PageHelper', () => {
     mount('/products/door-handle')
     fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
     fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    expect(screen.getByText(/· انتخاب یا اصلاح تعداد/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
     expect(screen.getByText(/افزودن به سبد خرید/)).toBeInTheDocument()
     expect(await screen.findByTestId('helper-spotlight')).toBeInTheDocument()
     expect(screen.getByText('صفحهٔ کالا', { selector: 'li' })).toHaveAttribute('aria-current', 'step')
@@ -55,15 +58,20 @@ describe('PageHelper', () => {
     mount('/products/door-handle')
     fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
     fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    expect(screen.getByText(/· انتخاب یا اصلاح تعداد/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
     expect(screen.getByText(/اگر به جای این دکمه کنترل تعداد/)).toBeInTheDocument()
     expect(screen.queryByTestId('helper-spotlight')).toBeNull()
   })
 
   it('explains the next stage and can take the customer there', () => {
-    visible('data-help', 'cart-continue', 'a')
+    visible('data-help', 'cart-continue', 'a').setAttribute('href', '/checkout')
     mount('/cart', 'authenticated', 2)
     fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
-    fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    for (const step of ['تعداد هر کالا', 'برداشتن کالا از سبد', 'بررسی جمع فعلی', 'ادامهٔ خرید']) {
+      fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+      expect(screen.getByText(new RegExp(`· ${step}`))).toBeInTheDocument()
+    }
     expect(screen.getByText(/به مرحلهٔ نشانی و ارسال می‌برد/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /مرحلهٔ بعد: نشانی و ارسال/ }))
     expect(screen.getByTestId('where')).toHaveTextContent('/checkout')
@@ -83,6 +91,79 @@ describe('PageHelper', () => {
     fireEvent.click(screen.getByRole('button', { name: 'بستن راهنما' }))
     expect(screen.queryByRole('region', { name: 'راهنمای این صفحه' })).toBeNull()
     expect(screen.getByRole('button', { name: 'راهنمای این صفحه' })).toBeInTheDocument()
+  })
+})
+
+describe('contextual help', () => {
+  it.each([
+    ['/compare', 'compare'], ['/blog/', 'blog'], ['/blog/a', 'blog-post'],
+    ['/product/one', 'product'], ['/account/invoices/x', 'invoice-detail'],
+    ['/account/custom-doors/x', 'my-doors'], ['/unsupported/path', 'generic'],
+  ])('classifies %s as %s', (path, id) => {
+    expect(guideForPath(path).id).toBe(id)
+  })
+
+  it('walks an authenticated visitor from list creation to review without mutating data', async () => {
+    const create = visible('data-help', 'project-create')
+    const name = visible('data-help', 'project-create-name', 'input')
+    const review = visible('data-help', 'project-review')
+    const clickCreate = vi.fn(), clickReview = vi.fn()
+    create.addEventListener('click', clickCreate)
+    review.addEventListener('click', clickReview)
+    mount('/account/projects', 'authenticated')
+    fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
+    expect(screen.getByText(/· ساخت لیست خالی/)).toBeVisible()
+    expect(await screen.findByTestId('helper-spotlight')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    expect(screen.getByText(/· انتخاب نام لیست/)).toBeVisible()
+    expect(name).toHaveValue('')
+    for (let index = 0; index < 8; index++) fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    expect(screen.getByText(/· بررسی برای خرید مجدد/)).toBeVisible()
+    expect(clickCreate).not.toHaveBeenCalled()
+    expect(clickReview).not.toHaveBeenCalled()
+  })
+
+  it('does not expose a checkout shortcut when the real cart link is disabled', () => {
+    const link = visible('data-help', 'cart-continue', 'a')
+    link.setAttribute('href', '/checkout')
+    link.setAttribute('aria-disabled', 'true')
+    mount('/cart', 'authenticated', 2)
+    fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
+    for (let index = 0; index < 4; index++) fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    expect(screen.queryByRole('button', { name: /مرحلهٔ بعد: نشانی و ارسال/ })).toBeNull()
+  })
+
+  it('only marks the current stage on a direct link and restores focus on Escape', () => {
+    mount('/payment/order/result')
+    fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
+    const active = screen.getAllByRole('listitem').filter(el => el.hasAttribute('aria-current'))
+    expect(active).toHaveLength(1)
+    expect(active[0]).toHaveTextContent('پرداخت')
+    const close = screen.getByRole('button', { name: 'بستن راهنما' })
+    expect(close).toHaveFocus()
+    fireEvent.keyDown(close, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'راهنمای این صفحه' })).toHaveFocus()
+  })
+
+  it('defaults to this page, then offers optional task navigation', () => {
+    mount('/blog/example')
+    fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
+    expect(screen.getByRole('heading', { name: 'خواندن مقاله' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'مقایسهٔ کالاها' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'راهنمای کارهای دیگر' }))
+    fireEvent.click(screen.getByRole('link', { name: 'مقایسهٔ کالاها' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/compare')
+    expect(screen.getByRole('heading', { name: 'مقایسهٔ کالاها' })).toBeVisible()
+  })
+
+  it('never spotlights a disabled action', () => {
+    visible('data-help', 'add-to-cart').setAttribute('disabled', '')
+    mount('/products/door-handle')
+    fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
+    fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    expect(screen.getByText(/· افزودن به سبد خرید/)).toBeInTheDocument()
+    expect(screen.queryByTestId('helper-spotlight')).toBeNull()
   })
 })
 
@@ -114,6 +195,8 @@ describe('quiet access', () => {
     expect(screen.getByTestId('helper-compact')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'صفحهٔ کالا' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    expect(screen.getByTestId('helper-compact')).toHaveTextContent('انتخاب یا اصلاح تعداد')
+    fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
     expect(screen.getByTestId('helper-compact')).toHaveTextContent('افزودن به سبد خرید')
     fireEvent.click(screen.getByRole('button', { name: 'بزرگ کردن راهنما' }))
     expect(screen.getByRole('heading', { name: 'صفحهٔ کالا' })).toBeInTheDocument()
@@ -132,6 +215,36 @@ describe('page guide coverage', () => {
     const concrete = (path: string) => path.replace(':slug', 'x').replace(':id', 'x')
     for (const path of Object.values(ROUTE_PATHS)) expect(guideForPath(concrete(path)).id, path).not.toBe('generic')
     expect(guideForPath(ROUTES.paymentResult('x')).id).toBe('payment')
+  })
+
+  it('covers actual Next pages and the private catch-all whitelist', () => {
+    const pages = (directory: string, segments: string[] = []): string[] =>
+      readdirSync(directory).flatMap(name => {
+        if (name.startsWith('.') || name.startsWith('_')) return []
+        const full = join(directory, name)
+        if (statSync(full).isDirectory()) {
+          if (name === '[...path]') return [] // Tested against the actual whitelist below.
+          const segment = name.startsWith('[') ? 'fixture' : name
+          return pages(full, [...segments, segment])
+        }
+        return name === 'page.tsx' ? ['/' + segments.join('/')] : []
+      })
+    const concrete = (path: string) => path.replace(/:[^/]+/gu, 'fixture')
+    const privatePaths = Object.values(ROUTE_PATHS).map(concrete)
+      .filter(path => isPrivateJourneyPath(path.split('/').slice(1)))
+    expect(privatePaths).toHaveLength(21)
+    const actualPaths = pages(join(__dirname, '..', '..', 'app'))
+    expect(actualPaths).toHaveLength(18)
+    expect(actualPaths).toContain('/compare')
+    expect(actualPaths).toContain('/blog/fixture')
+    for (const path of new Set([...actualPaths, ...privatePaths])) {
+      const guide = guideForPath(path)
+      expect(guide.id, path).not.toBe('generic')
+      expect(guide.items.length, path).toBeGreaterThan(0)
+    }
+    for (const path of ['/health', '/api/v1/example', '/account/unknown', '/not-a-page']) {
+      expect(guideForPath(path).items, path).toHaveLength(0)
+    }
   })
 
   it('only points at hooks that exist in the storefront source', () => {

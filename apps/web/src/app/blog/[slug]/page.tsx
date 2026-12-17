@@ -23,7 +23,7 @@ export default async function Page({ params, searchParams }: Props) {
   return <article className="mx-auto max-w-[820px] px-4 py-8 lg:px-6">
     <nav aria-label="مسیر صفحه" className="mb-4 text-xs text-slate-500"><Link href="/">خانه</Link> / <Link href="/blog">مقالات</Link> / <span aria-current="page">{post.title}</span></nav>
     <header>
-      <h1 className="text-2xl font-black leading-[1.9] text-slate-900 lg:text-3xl">{post.title}</h1>
+      <h1 id="blog-article-heading" className="text-2xl font-black leading-[1.9] text-slate-900 lg:text-3xl">{post.title}</h1>
       <p className="mt-3 text-base leading-8 text-slate-700">{post.excerpt}</p>
       <p className="mt-4 text-xs text-slate-500">
         نویسنده: <Link href="/about">{SITE_NAME}</Link> · انتشار: <time dateTime={post.publishedAt}>{formatTimestamp(post.publishedAt)}</time>

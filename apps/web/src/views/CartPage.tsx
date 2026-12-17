@@ -269,13 +269,13 @@ export function CartPage() {
                     type="button"
                     disabled={pending || state.phase === 'merging'}
                     onClick={() => void remove(line.variantId)}
-                    aria-label={`حذف ${line.title}`}
+                    data-help="cart-remove" aria-label={`حذف ${line.title}`}
                     className="h-9 w-9 shrink-0 rounded-full text-red-700 hover:bg-red-50 disabled:opacity-50"
                   >
                     <Trash2 className="mx-auto" size={17} aria-hidden="true" />
                   </button>
                 </div>
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                <div data-help="cart-quantity" className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                   <span className="text-xs text-slate-500">
                     موجودی قابل سفارش: {toPersianDigits(line.available)}
                   </span>
@@ -301,7 +301,7 @@ export function CartPage() {
           <DeliveryEstimate estimate={estimate} />
           <div className="rounded-[24px] bg-slate-950 p-5 text-white shadow-xl lg:sticky lg:top-28">
             <p className="text-xs font-bold text-amber-400">خلاصه سبد</p>
-            <h2 className="mt-1 text-lg font-black">مبلغ فعلی کالاها</h2>
+            <h2 data-help="cart-total" className="mt-1 text-lg font-black">مبلغ فعلی کالاها</h2>
             <dl className="mt-5 space-y-3 text-sm">
               <div className="flex justify-between gap-4 text-slate-300">
                 <dt>جمع کالاها</dt>

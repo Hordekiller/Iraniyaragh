@@ -83,7 +83,7 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
       {!shopMode && <DoorOrderFloatingLink />}
       <LoginDialog open={loginOpen} onClose={auth.close} />
       {!shopMode && <GuidedTour />}
-      {!shopMode && <PageHelper />}
+      <PageHelper />
       <ContactLauncher key={supportPreview ? 'support-preview' : location.pathname} supportPreview={supportPreview} allowLiveSupport={!shopMode} supportPanel={<SupportChatPanel />} />
     </>
   )

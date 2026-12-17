@@ -156,6 +156,7 @@ function InvoiceContent({
       <button
         type="button"
         disabled={loading}
+        data-help="invoice-reload"
         onClick={onReload}
         className={`${button} mb-4`}
       >
@@ -442,6 +443,7 @@ function CustomerInvoicePdf({
       <button
         type="button"
         className="rounded-xl bg-brand-700 px-5 py-3 font-bold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+        data-help="invoice-pdf"
         onClick={() => void handleDownload()}
         disabled={busy}
       >

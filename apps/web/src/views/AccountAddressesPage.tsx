@@ -75,8 +75,8 @@ function AddressEditor() {
         </div>
       </fieldset>)}
       <div className="flex flex-wrap gap-3">
-        <button type="button" disabled={locked || addresses.length >= 20} onClick={addAddress} className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-300 px-4 font-bold disabled:opacity-50"><Plus size={16} aria-hidden="true" /> افزودن نشانی</button>
-        <button type="submit" disabled={saving || loading || conflict} className="h-11 rounded-xl bg-slate-950 px-5 font-bold text-white disabled:opacity-60">{saving ? 'در حال ذخیره…' : 'ذخیره نشانی‌ها'}</button>
+        <button type="button" disabled={locked || addresses.length >= 20} data-help="account-address-add" onClick={addAddress} className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-300 px-4 font-bold disabled:opacity-50"><Plus size={16} aria-hidden="true" /> افزودن نشانی</button>
+        <button type="submit" data-help="account-address-save" disabled={saving || loading || conflict} className="h-11 rounded-xl bg-slate-950 px-5 font-bold text-white disabled:opacity-60">{saving ? 'در حال ذخیره…' : 'ذخیره نشانی‌ها'}</button>
       </div>
     </form>}
   </div>
