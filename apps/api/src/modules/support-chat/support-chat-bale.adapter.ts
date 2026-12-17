@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { pairedPeer } from './support-chat-bale-operator-status';
 import { BaleThrottled } from './support-chat-bale-throttle';
-import { ownerWindowActive, type BaleOwnerWindow } from './support-chat-bale-owner-test';
+import { commissioningMobile, ownerContactRoutingVersion, ownerWindowActive, readVerifiedOwnerContact,
+  type BaleOwnerWindow } from './support-chat-bale-owner-test';
 import { BALE_TEXT_ROUTING_VERSION, productionSupportNotice } from './support-chat-bale-text';
 import type { PrismaService } from '../../database/prisma.service';
 
@@ -66,12 +67,12 @@ export class SupportChatBaleAdapter {
     const leaseId = randomUUID();
     const owner = ownerWindowActive(this.ownerWindow) ? this.ownerWindow : null;
     const cutover = owner?.startsAt ?? this.textCutover;
-    const routingVersion = owner?.routingVersion ?? (this.textCutover ? BALE_TEXT_ROUTING_VERSION : null);
+    const routingVersion = this.textCutover ? BALE_TEXT_ROUTING_VERSION : null;
     const [claimed] = await this.prisma.$transaction(async tx => {
       // A stale claim might have sent already. Never place it back in READY.
       await tx.$executeRaw`UPDATE "SupportChatNotice" SET "state" = 'UNCERTAIN', "leaseId" = NULL
         WHERE "kind" = 'RECIPIENT' AND "state" = 'IN_FLIGHT' AND "claimedAt" < CURRENT_TIMESTAMP - INTERVAL '5 minutes'`;
-      return tx.$queryRaw<{ id: string; reference: string | null; body: string | null; contactName: string | null; contactMobile: string | null }[]>`
+      return tx.$queryRaw<{ id: string; reference: string | null; body: string | null; contactName: string | null; contactMobile: string | null; ownerRoutingVersion: string | null }[]>`
         WITH claimed AS (
           UPDATE "SupportChatNotice" SET "state" = 'IN_FLIGHT', "claimedAt" = CURRENT_TIMESTAMP,
             "leaseId" = ${leaseId}
@@ -81,18 +82,21 @@ export class SupportChatBaleAdapter {
           RETURNING "id", "sourceMessageId"
         )
         SELECT claimed."id", m."conversationId" AS reference, body."content" AS body,
-          body."contactName", body."contactMobile"
+          body."contactName", body."contactMobile", body."ownerRoutingVersion"
         FROM claimed
         LEFT JOIN "SupportChatMessage" m ON m."id" = claimed."sourceMessageId"
         LEFT JOIN LATERAL (
-          SELECT m."content", c."contactName", c."contactMobile"
+          SELECT m."content", c."contactName", c."contactMobile", m."baleTextRoutingVersion" AS "ownerRoutingVersion"
           FROM "SupportConversation" c WHERE c."id" = m."conversationId"
-            AND m."sender" = 'CUSTOMER' AND m."baleTextRoutingVersion" = ${routingVersion}::text
+            AND m."sender" = 'CUSTOMER'
             AND m."createdAt" >= (${cutover}::timestamptz AT TIME ZONE 'UTC')
-            AND (${owner?.userId ?? null}::text IS NULL OR (
+            AND ((${owner?.userId ?? null}::text IS NULL AND m."baleTextRoutingVersion" = ${routingVersion}::text) OR (
               c."ownerId" = ${owner?.userId ?? null}::text
+              AND m."baleTextRoutingVersion" LIKE 'bale-owner-v1:%'
               AND m."createdAt" < (${owner?.expiresAt ?? null}::timestamptz AT TIME ZONE 'UTC')
               AND CURRENT_TIMESTAMP < ${owner?.expiresAt ?? null}::timestamptz
+              AND EXISTS (SELECT 1 FROM "User" u WHERE u."id" = c."ownerId" AND u."status" = 'ACTIVE'
+                AND u."isMobileVerified" AND u."mobileVerifiedAt" IS NOT NULL AND u."mobile" = c."contactMobile")
             ))
         ) body ON TRUE`;
     });
@@ -101,10 +105,17 @@ export class SupportChatBaleAdapter {
     let providerMessageId: unknown;
     let throttle: BaleThrottled | undefined;
     try {
+      let current = null;
+      if (ownerWindowActive(owner) && claimed.body && claimed.contactMobile) {
+        current = await readVerifiedOwnerContact(this.prisma, owner.userId);
+      }
+      const ownerTextAllowed = ownerWindowActive(owner) && current !== null &&
+        commissioningMobile(claimed.contactMobile) === current.mobile &&
+        claimed.ownerRoutingVersion === ownerContactRoutingVersion(owner, current);
       providerMessageId = await this.transport.sendNotification({
         chatId: this.operator.chatId,
         text: productionSupportNotice(claimed.reference ?? null,
-          (ownerWindowActive(owner) || (!this.ownerWindow && this.textCutover)) ? claimed.body ?? null : null,
+          (ownerTextAllowed || (!this.ownerWindow && this.textCutover)) ? claimed.body ?? null : null,
           { name: claimed.contactName ?? null, mobile: claimed.contactMobile ?? null }),
       });
     } catch (error) {

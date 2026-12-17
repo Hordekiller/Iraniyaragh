@@ -5,7 +5,8 @@ import { CurrentPrincipal, RequireAuthentication, RequireLiveSession } from '../
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { parseSupportChatMessage } from './support-chat-message';
 import { BALE_TEXT_ROUTING_VERSION, baleTextCutover, safeBaleBody } from './support-chat-bale-text';
-import { baleOwnerTestRequested, ownerWindowActive, ownerWindowFor } from './support-chat-bale-owner-test';
+import { baleOwnerTestRequested, commissioningMobile, ownerContactRoutingVersion, ownerWindowActive,
+  ownerWindowFor, verifiedOwnerContact } from './support-chat-bale-owner-test';
 import { SupportChatStaffController } from './support-chat-staff.controller';
 import { SupportChatAvailabilityController } from './support-chat-availability.controller';
 
@@ -45,12 +46,20 @@ export class SupportChatController {
       JOIN "SupportConversation" AS c ON c."id" = m."conversationId"
       WHERE c."ownerId" = ${principal.userId}
       ORDER BY m."createdAt" DESC, m."id" DESC LIMIT 50`;
-    const required = contactRequired() || ownerWindowFor(principal.userId) !== null;
-    const [current] = required ? await this.prisma.$queryRaw<{ mobile: string | null; registered: boolean }[]>`
-      SELECT CASE WHEN u."isMobileVerified" THEN u."mobile" END AS mobile, (c."contactName" IS NOT NULL) AS registered
+    const ownerWindow = ownerWindowFor(principal.userId);
+    const required = contactRequired() || ownerWindow !== null;
+    const [current] = required ? await this.prisma.$queryRaw<{
+      mobile: string | null; registered: boolean; contactMobile: string | null; isMobileVerified: boolean;
+      mobileVerifiedAt: Date | null; status: string;
+    }[]>`
+      SELECT CASE WHEN u."isMobileVerified" THEN u."mobile" END AS mobile, (c."contactName" IS NOT NULL) AS registered,
+        c."contactMobile", u."isMobileVerified", u."mobileVerifiedAt", u."status"
       FROM "User" u LEFT JOIN "SupportConversation" c ON c."ownerId" = u."id" WHERE u."id" = ${principal.userId}` : [];
+    const verified = ownerWindow ? verifiedOwnerContact(current) : null;
+    const currentRegistration = current?.registered && (!ownerWindow ||
+      (verified && commissioningMobile(current.contactMobile) === verified.mobile));
     return { data: { messages: rows.reverse(),
-      ...(required ? { contact: { required: !current?.registered, verifiedMobile: current?.mobile ?? null } } : {}) } };
+      ...(required ? { contact: { required: !currentRegistration, verifiedMobile: ownerWindow ? verified?.mobile ?? null : current?.mobile ?? null } } : {}) } };
   }
 
   @Post()
@@ -60,18 +69,38 @@ export class SupportChatController {
     const payload = body as Record<string, unknown> | null;
     const hasContact = payload && Object.hasOwn(payload, 'contact');
     const copy = hasContact ? Object.fromEntries(Object.entries(payload).filter(([key]) => key !== 'contact')) : body;
-    const required = contactRequired() || ownerWindowFor(principal.userId) !== null;
+    const ownerWindow = ownerWindowFor(principal.userId);
+    const required = contactRequired() || ownerWindow !== null;
     if (hasContact && !required) throw new BadRequestException('Support contact intake is disabled.');
     const contact = hasContact ? parseContact(payload.contact) : null;
     const { clientKey, content } = parseSupportChatMessage(copy);
-    const ownerWindow = ownerWindowFor(principal.userId);
     const cutover = baleOwnerTestRequested() ? null : baleTextCutover();
     const message = await this.prisma.$transaction(async tx => {
       await tx.$executeRaw`INSERT INTO "SupportConversation" ("id", "ownerId")
         VALUES (${randomUUID()}, ${principal.userId}) ON CONFLICT ("ownerId") DO NOTHING`;
       const [thread] = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "SupportConversation" WHERE "ownerId" = ${principal.userId} FOR UPDATE`;
-      if (required) {
+      let verifiedForOwner: ReturnType<typeof verifiedOwnerContact> = null;
+      if (ownerWindow) {
+        const [current] = await tx.$queryRaw<{
+          mobile: string | null; isMobileVerified: boolean; mobileVerifiedAt: Date | null; status: string;
+          contactName: string | null; contactMobile: string | null;
+        }[]>`
+          SELECT u."mobile", u."isMobileVerified", u."mobileVerifiedAt", u."status", c."contactName", c."contactMobile"
+          FROM "User" u JOIN "SupportConversation" c ON c."ownerId" = u."id"
+          WHERE c."id" = ${thread.id} AND u."id" = ${ownerWindow.userId} FOR UPDATE OF u`;
+        const verified = verifiedOwnerContact(current);
+        const registered = current?.contactName && verified && commissioningMobile(current.contactMobile) === verified.mobile;
+        if (!verified || (contact && commissioningMobile(contact.mobile) !== verified.mobile) || (!registered && !contact)) {
+          throw new BadRequestException('Confirm the verified account mobile and enter your name.');
+        }
+        // Our transaction already holds the conversation row lock. After a
+        // change, only explicit reconfirmation can replace the stale snapshot.
+        if (!registered && contact) await tx.$executeRaw`
+          UPDATE "SupportConversation" SET "contactName" = ${contact.name}, "contactMobile" = ${verified.mobile}
+          WHERE "id" = ${thread.id} AND "ownerId" = ${ownerWindow.userId}`;
+        verifiedForOwner = verified;
+      } else if (required) {
         const [owner] = await tx.$queryRaw<{ mobile: string | null; verified: boolean; registered: boolean }[]>`
           SELECT u."mobile", u."isMobileVerified" AS verified, (c."contactName" IS NOT NULL) AS registered
           FROM "User" u JOIN "SupportConversation" c ON c."ownerId" = u."id" WHERE c."id" = ${thread.id}`;
@@ -95,7 +124,8 @@ export class SupportChatController {
         AND "createdAt" >= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - INTERVAL '1 minute'`;
       if (counts.count >= 8n) throw new HttpException('Wait before sending another message.', 429);
       const now = Date.now();
-      const routingVersion = ownerWindowActive(ownerWindow, now) && safeBaleBody(content) ? ownerWindow.routingVersion
+      const routingVersion = ownerWindowActive(ownerWindow, now) && verifiedForOwner && safeBaleBody(content)
+        ? ownerContactRoutingVersion(ownerWindow, verifiedForOwner)
         : !ownerWindow && cutover && cutover.getTime() <= now ? BALE_TEXT_ROUTING_VERSION : null;
       const [created] = await tx.$queryRaw<Message[]>`
         INSERT INTO "SupportChatMessage" ("id", "conversationId", "clientKey", "content", "sender", "baleTextRoutingVersion", "createdAt")

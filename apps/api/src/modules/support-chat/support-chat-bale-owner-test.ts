@@ -1,7 +1,36 @@
 import { createHash } from 'node:crypto';
+import { normalizeIranianMobile } from '../auth/mobile';
+import type { PrismaService } from '../../database/prisma.service';
 
 export type BaleOwnerWindow = Readonly<{ userId: string; startsAt: Date; expiresAt: Date; routingVersion: string }>;
 export type BaleOwnerOrder = Readonly<{ window: BaleOwnerWindow; orderId: string; amountRial: bigint }>;
+type VerifiedOwnerContact = Readonly<{ mobile: string; verifiedAt: Date }>;
+type OwnerContactRow = Readonly<{
+  mobile: string | null; isMobileVerified: boolean; mobileVerifiedAt: Date | null; status: string;
+}>;
+
+export function commissioningMobile(value: unknown): string | null {
+  return typeof value === 'string' && value.length <= 32 ? normalizeIranianMobile(value)?.value ?? null : null;
+}
+
+export function verifiedOwnerContact(row: OwnerContactRow | null | undefined): VerifiedOwnerContact | null {
+  const mobile = commissioningMobile(row?.mobile);
+  return row?.status === 'ACTIVE' && row.isMobileVerified && row.mobileVerifiedAt &&
+    Number.isFinite(row.mobileVerifiedAt.getTime()) && mobile ? { mobile, verifiedAt: row.mobileVerifiedAt } : null;
+}
+
+export const ownerContactSelection = { mobile: true, isMobileVerified: true, mobileVerifiedAt: true, status: true } as const;
+
+export async function readVerifiedOwnerContact(prisma: Pick<PrismaService,'user'>, userId: string) {
+  return verifiedOwnerContact(await prisma.user.findUnique({ where: { id: userId }, select: ownerContactSelection }));
+}
+
+/** Distinct from the ledger's window identifier: an old chat body must not
+ * inherit a newly registered or reverified number in the same window. */
+export function ownerContactRoutingVersion(window: BaleOwnerWindow, contact: VerifiedOwnerContact) {
+  return 'bale-owner-v1:' + createHash('sha256')
+    .update(JSON.stringify([window.routingVersion, contact.mobile, contact.verifiedAt.toISOString()])).digest('hex');
+}
 
 export const baleOwnerTestRequested = (env = process.env) => env.SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED === 'true';
 const id = /^[A-Za-z0-9_-]{12,128}$/u;
