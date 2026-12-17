@@ -95,6 +95,8 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
 # the TLS one smoke-tested. `/nginx-health` is deliberately not declared here --
 # the real snippets already define it, and nginx rejects a duplicate location.
 cat >"${WORKDIR}/default.conf" <<EOF
+include /etc/nginx/snippets/bale-operator-frames.conf;
+
 server {
     listen ${HTTP_PORT};
     server_name _;

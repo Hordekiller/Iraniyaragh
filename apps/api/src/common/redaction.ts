@@ -1,5 +1,5 @@
 const SENSITIVE_KEY_PATTERN =
-  /(password|passwd|secret|token|authorization|credential|api[-_]?key|otp|client[-_]?secret|refresh[-_]?token|private[-_]?key|pin|jwt|bearer|cookie|set[-_]?cookie)/i;
+  /(password|passwd|secret|token|authorization|credential|api[-_]?key|otp|client[-_]?secret|refresh[-_]?token|private[-_]?key|pin|jwt|bearer|cookie|set[-_]?cookie|init[-_]?data|verification[-_]?key|operator[-_]?key|session[-_]?key)/i;
 const BLOCKED_CONTAINER_PATTERN =
   /^(?:headers?|query|body|request|response|raw)$/i;
 const URL_KEY_PATTERN = /(?:url|uri)$/i;

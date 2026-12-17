@@ -40,14 +40,23 @@ const SERVER_CONFIG_URLS = new Map([
   [fileURLToPath(new URL('../src/server/policy.ts', import.meta.url)), new Set(['http://localhost:3000'])],
 ]);
 const ENAMAD_FOOTER_FILE = fileURLToPath(new URL('../src/components/layout/SiteFooter.tsx', import.meta.url));
+// The only exception for the authenticated operator flow: one official launch
+// SDK on the credential-free landing document, never in the data-bearing panel.
+const OPERATOR_LAUNCH = fileURLToPath(new URL('../src/app/bale/operator/route.ts', import.meta.url));
+const BALE_BRIDGE = 'https://tapi.bale.ai/miniapp.js';
 const ANALYTICS_TRACKER_FILE = fileURLToPath(new URL('../src/components/analytics/AnalyticsTracker.tsx', import.meta.url));
 const ANALYTICS_TAG_URL = 'https://www.googletagmanager.com/gtag/js?id=G-ERHW21LZXZ';
 
 function remoteUrls(file, content) {
   const matches = [];
+  let bridge = false;
   const re = new RegExp(REMOTE_URL_SRC.source, 'g');
   let match = null;
   while ((match = re.exec(content)) !== null) {
+    if (!bridge && file === OPERATOR_LAUNCH && match[0] === BALE_BRIDGE) {
+      bridge = true;
+      continue;
+    }
     if (SERVER_CONFIG_URLS.get(file)?.has(match[0])) continue;
     if (file === ENAMAD_FOOTER_FILE && ENAMAD_FOOTER_URLS.has(match[0])) continue;
     if (file === ANALYTICS_TRACKER_FILE && match[0] === ANALYTICS_TAG_URL) continue;
@@ -94,4 +103,4 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log('Runtime asset policy passed: only the approved Enamad seal and consent-gated Analytics tag may be remote.');
+console.log('Runtime asset policy passed: only the approved Enamad seal, consent-gated Analytics tag and isolated Bale launch bridge may be remote.');

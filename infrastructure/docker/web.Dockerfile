@@ -20,6 +20,8 @@ FROM nginx:1.27-alpine AS runtime
 COPY infrastructure/nginx/storefront.conf /etc/nginx/conf.d/default.conf
 # Shared `add_header` set; see the file for why it cannot live inline only.
 COPY infrastructure/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY infrastructure/nginx/bale-operator-frames.conf /etc/nginx/snippets/bale-operator-frames.conf
+COPY infrastructure/nginx/bale-operator-document.conf /etc/nginx/snippets/bale-operator-document.conf
 # The request routing, shared by the HTTP and HTTPS server blocks.
 COPY infrastructure/nginx/storefront-locations.conf /etc/nginx/snippets/storefront-locations.conf
 # The build-time check's throwaway pair, at the path the check points Nginx at.

@@ -1,3 +1,4 @@
+import { BaleOperatorModule } from './bale-operator.controller';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, HttpException, Module, NotFoundException, Post } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
@@ -56,8 +57,9 @@ export class SupportChatController {
         c."contactMobile", u."isMobileVerified", u."mobileVerifiedAt", u."status"
       FROM "User" u LEFT JOIN "SupportConversation" c ON c."ownerId" = u."id" WHERE u."id" = ${principal.userId}` : [];
     const verified = ownerWindow ? verifiedOwnerContact(current) : null;
-    const currentRegistration = current?.registered && (!ownerWindow ||
-      (verified && commissioningMobile(current.contactMobile) === verified.mobile));
+    const currentRegistration = current?.registered === true && (ownerWindow
+      ? verified !== null && commissioningMobile(current.contactMobile) === verified.mobile
+      : current.isMobileVerified && current.mobile !== null && current.contactMobile === current.mobile);
     return { data: { messages: rows.reverse(),
       ...(required ? { contact: { required: !currentRegistration, verifiedMobile: ownerWindow ? verified?.mobile ?? null : current?.mobile ?? null } } : {}) } };
   }
@@ -102,14 +104,14 @@ export class SupportChatController {
         verifiedForOwner = verified;
       } else if (required) {
         const [owner] = await tx.$queryRaw<{ mobile: string | null; verified: boolean; registered: boolean }[]>`
-          SELECT u."mobile", u."isMobileVerified" AS verified, (c."contactName" IS NOT NULL) AS registered
-          FROM "User" u JOIN "SupportConversation" c ON c."ownerId" = u."id" WHERE c."id" = ${thread.id}`;
+          SELECT u."mobile", u."isMobileVerified" AS verified, (u."isMobileVerified" AND c."contactName" IS NOT NULL AND c."contactMobile" = u."mobile") AS registered
+          FROM "User" u JOIN "SupportConversation" c ON c."ownerId" = u."id" WHERE c."id" = ${thread.id} FOR SHARE OF u`;
         if (!owner?.verified || !owner.mobile || (contact && contact.mobile !== owner.mobile) || (!owner.registered && !contact)) {
           throw new BadRequestException('Confirm the verified account mobile and enter your name.');
         }
         if (!owner.registered && contact) await tx.$executeRaw`
           UPDATE "SupportConversation" SET "contactName" = ${contact.name}, "contactMobile" = ${owner.mobile}
-          WHERE "id" = ${thread.id} AND "contactName" IS NULL`;
+          WHERE "id" = ${thread.id} AND ("contactName" IS NULL OR "contactMobile" IS DISTINCT FROM ${owner.mobile})`;
       }
       const [existing] = await tx.$queryRaw<Message[]>`
         SELECT "id", "content", "sender", "createdAt" FROM "SupportChatMessage"
@@ -141,5 +143,5 @@ export class SupportChatController {
   }
 }
 
-@Module({ controllers: [SupportChatController, SupportChatStaffController, SupportChatAvailabilityController] })
+@Module({ imports: [BaleOperatorModule], controllers: [SupportChatController, SupportChatStaffController, SupportChatAvailabilityController] })
 export class SupportChatModule {}
