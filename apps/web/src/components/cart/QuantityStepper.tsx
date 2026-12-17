@@ -259,7 +259,7 @@ export function QuantityStepper({
           onClick={() => step(1)}
           disabled={disabled || unavailable || base >= max}
           aria-label={`افزایش تعداد${suffix}`}
-          className={`flex ${buttonSize} shrink-0 items-center justify-center rounded-full text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40 ${small ? 'bg-slate-950' : 'bg-slate-950'} ${buttonFocus}`}
+          className={`flex ${buttonSize} shrink-0 items-center justify-center rounded-full text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40 bg-slate-950 ${buttonFocus}`}
         >
           <Plus size={small ? 15 : 18} aria-hidden="true" />
         </button>
