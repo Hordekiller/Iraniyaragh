@@ -1,3 +1,5 @@
+import { baleOwnerTestRequested } from './support-chat-bale-owner-test';
+
 export const BALE_NOTICE = '#پشتیبانی\nپیام جدید پشتیبانی در وب‌سایت ایرانی یراق.';
 const referencePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const referenceLabel = '\nشناسهٔ گفتگو در صف پشتیبانی سایت: ';
@@ -31,7 +33,7 @@ export function validBaleNotice(text: string, allowBody = false): boolean {
 
 export function baleTextCutover(env = process.env): Date | null {
   const value = env.SUPPORT_CHAT_BALE_TEXT_NOT_BEFORE;
-  if (env.SUPPORT_CHAT_BALE_TEXT_FORWARDING !== 'true' || env.SUPPORT_CHAT_BALE_TEXT_DISCLOSURE_APPROVED !== 'true' ||
+  if (baleOwnerTestRequested(env) || env.SUPPORT_CHAT_BALE_TEXT_FORWARDING !== 'true' || env.SUPPORT_CHAT_BALE_TEXT_DISCLOSURE_APPROVED !== 'true' ||
       env.SUPPORT_CHAT_CONTACT_REQUIRED !== 'true' ||
       env.SUPPORT_CHAT_ENABLED !== 'true' ||
       env.SUPPORT_CHAT_BALE_OUTBOX_ENABLED !== 'true' ||

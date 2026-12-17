@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
 import type { BaleOperator } from './support-chat-bale.adapter';
 import { BaleThrottled } from './support-chat-bale-throttle';
+import { baleOwnerTestRequested, commissioningMobile, ownerContactRoutingVersion, ownerWindowActive,
+  readVerifiedOwnerContact, type BaleOwnerOrder } from './support-chat-bale-owner-test';
 
 type Source = {
   number: string; shippingMethod: string; shippingMethodTitle: string; addressSnapshot: unknown;
@@ -23,7 +26,7 @@ function simple(value: unknown): string {
 
 export function paidOrderBaleCutover(env: NodeJS.ProcessEnv, now = Date.now()) {
   const value = env.SUPPORT_CHAT_BALE_PAID_ORDERS_CUTOVER ?? '';
-  if (env.NODE_ENV !== 'production' || env.SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED !== 'true' ||
+  if (baleOwnerTestRequested(env) || env.NODE_ENV !== 'production' || env.SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED !== 'true' ||
       env.SUPPORT_CHAT_BALE_PAID_ORDERS_DISCLOSURE_APPROVED !== 'true' ||
       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value)) return null;
   const time = Date.parse(value);
@@ -88,19 +91,50 @@ export function paidOrderBaleParts(source: Source): string[] | null {
   return sections.map((part, i) => title + '\nبخش ' + (i + 1) + '/' + sections.length + '\n' + part);
 }
 
+function snapshotMobile(input: unknown) {
+  return typeof input === 'object' && input !== null && !Array.isArray(input) &&
+    Object.hasOwn(input, 'mobile') ? commissioningMobile((input as { mobile?: unknown }).mobile) : null;
+}
+
+function consistentPickup(source: Source, amountRial: bigint) {
+  return source.shippingMethod === 'pickup' && source.shipping === 0n && source.grandTotal === amountRial &&
+    source.items.length > 0 && source.items.every(row => Number.isSafeInteger(row.quantity) && row.quantity > 0 &&
+      row.unitPrice >= 0n && row.total === row.unitPrice * BigInt(row.quantity)) &&
+    source.subtotal === source.items.reduce((sum,row) => sum + row.total,0n) && source.discount >= 0n &&
+    source.subtotal + source.shipping - source.discount === source.grandTotal;
+}
+
 export async function processOnePaidOrderBale({
-  prisma, operators, cutover, send, signal,
+  prisma, operators, cutover, send, signal, ownerOrder = null,
 }: {
   prisma: PrismaService; operators: readonly [BaleOperator, BaleOperator]; cutover: Date;
-  send: (notice: Part) => Promise<unknown>; signal: AbortSignal;
+  send: (notice: Part) => Promise<unknown>; signal: AbortSignal; ownerOrder?: BaleOwnerOrder | null;
 }) {
-  if (signal.aborted) return 'disabled';
+  if (signal.aborted || (ownerOrder && (!ownerWindowActive(ownerOrder.window) ||
+    cutover.getTime() !== ownerOrder.window.startsAt.getTime())) ||
+    (baleOwnerTestRequested() && !ownerOrder)) return 'disabled';
   // Prisma binds Dates as timestamptz, but our stored timestamps are UTC without a
   // zone. Normalize bound values, not columns, to preserve index comparisons.
   const fresh = new Date(Date.now() - maxAgeMs);
+  const scope = ownerOrder?.window.routingVersion ?? null;
   const claimed = await prisma.$transaction(async tx => {
-    const [candidate] = await tx.$queryRaw<{ id: string; nextPart: number | null; digest: string | null }[]>`
-      SELECT o."id", d."nextPart", d."digest"
+    const ownerPredicate = ownerOrder ? Prisma.sql`
+      AND o."id" = ${ownerOrder.orderId}
+      AND o."grandTotal" = ${ownerOrder.amountRial}
+      AND o."shippingMethod" = 'pickup'
+      AND EXISTS (SELECT 1 FROM "Customer" c WHERE c."id" = o."customerId" AND c."status" = 'ACTIVE' AND c."userId" = ${ownerOrder.window.userId})
+      AND CURRENT_TIMESTAMP >= ${ownerOrder.window.startsAt}::timestamptz
+      AND CURRENT_TIMESTAMP < ${ownerOrder.window.expiresAt}::timestamptz
+      AND v."createdAt" < (${ownerOrder.window.expiresAt}::timestamptz AT TIME ZONE 'UTC')
+      AND v."createdAt" >= (${ownerOrder.window.startsAt}::timestamptz AT TIME ZONE 'UTC')
+      AND o."createdAt" < (${ownerOrder.window.expiresAt}::timestamptz AT TIME ZONE 'UTC')
+      AND e."createdAt" < (${ownerOrder.window.expiresAt}::timestamptz AT TIME ZONE 'UTC')
+      AND e."createdAt" >= (${ownerOrder.window.startsAt}::timestamptz AT TIME ZONE 'UTC')
+      AND NOT EXISTS (SELECT 1 FROM "BalePaidOrderDelivery" seen
+        WHERE seen."ownerTestScope" = ${scope}::text AND seen."orderId" <> o."id")
+      ` : Prisma.empty;
+    const [candidate] = await tx.$queryRaw<{ id: string; paymentId: string; nextPart: number | null; digest: string | null }[]>`
+      SELECT o."id", p."id" AS "paymentId", d."nextPart", d."digest"
       FROM "OutboxEffect" e JOIN "OutboxEvent" v ON v."id" = e."eventId"
       JOIN "Payment" p ON p."id" = v."aggregateId" AND p."orderId" = e."subjectId"
       JOIN "Order" o ON o."id" = e."subjectId"
@@ -112,7 +146,8 @@ export async function processOnePaidOrderBale({
         AND p."status" = 'PAID' AND p."gatewayEnvironment" = 'live' AND p."amount" = o."grandTotal"
         AND p."refundedAmount" = 0 AND p."authority" <> '' AND p."referenceId" <> ''
         AND NOT EXISTS (SELECT 1 FROM "DoorOrder" w WHERE w."id" = o."id")
-        AND (d."orderId" IS NULL OR d."state" = 'READY')
+        AND (d."orderId" IS NULL OR (d."state" = 'READY' AND d."ownerTestScope" IS NOT DISTINCT FROM ${scope}::text))
+        ${ownerPredicate}
       ORDER BY e."createdAt", e."id" LIMIT 1 FOR UPDATE OF o SKIP LOCKED`;
     if (!candidate) return null;
     const source = await tx.order.findUnique({
@@ -122,6 +157,15 @@ export async function processOnePaidOrderBale({
           orderBy: { ordinal: 'asc' }, select: { sku: true, productTitle: true, variantTitle: true, quantity: true, unitPrice: true, total: true },
         } },
     });
+    let ownerContactTag = null;
+    if (ownerOrder) {
+      // The order account alone is not consent for another recipient. Do not
+      // claim, format or enqueue even a reference if this exact pickup is not self.
+      if (!source || !consistentPickup(source, ownerOrder.amountRial)) return null;
+      const verified = await readVerifiedOwnerContact(tx, ownerOrder.window.userId);
+      if (!verified || snapshotMobile(source.addressSnapshot) !== verified.mobile) return null;
+      ownerContactTag = ownerContactRoutingVersion(ownerOrder.window, verified);
+    }
     const text = source ? paidOrderBaleParts(source) : null;
     const parts = text ? operators.flatMap(({ chatId }) => text.map(part => ({ chatId, text: part }))) : null;
     const digest = parts ? createHash('sha256').update(JSON.stringify([candidate.id, operators, parts])).digest('hex') : '';
@@ -130,16 +174,38 @@ export async function processOnePaidOrderBale({
     const valid = part && (!candidate.digest || candidate.digest === digest);
     const state = valid ? 'CLAIMED' : 'BLOCKED';
     const count = await tx.$executeRaw`
-      INSERT INTO "BalePaidOrderDelivery" ("orderId", "nextPart", "digest", "state")
-      VALUES (${candidate.id}, ${n}, ${digest}, ${state})
+      INSERT INTO "BalePaidOrderDelivery" ("orderId", "nextPart", "digest", "state", "ownerTestScope")
+      VALUES (${candidate.id}, ${n}, ${digest}, ${state}, ${scope})
       ON CONFLICT ("orderId") DO UPDATE SET "state" = EXCLUDED."state", "updatedAt" = CURRENT_TIMESTAMP
-      WHERE "BalePaidOrderDelivery"."state" = 'READY' AND "BalePaidOrderDelivery"."nextPart" = ${n}`;
-    return valid && count === 1 ? { id: candidate.id, n, part, last: n + 1 === parts?.length } : null;
+      WHERE "BalePaidOrderDelivery"."state" = 'READY' AND "BalePaidOrderDelivery"."nextPart" = ${n}
+        AND "BalePaidOrderDelivery"."ownerTestScope" IS NOT DISTINCT FROM EXCLUDED."ownerTestScope"`;
+    return valid && count === 1
+      ? { id: candidate.id, paymentId: candidate.paymentId, n, part, last: n + 1 === parts?.length, ownerContactTag }
+      : null;
   });
   if (!claimed) return 'idle';
   let result: unknown;
   let throttle: BaleThrottled | undefined;
-  try { if (!signal.aborted) result = await send(claimed.part); }
+  try {
+    let ownerStillVerified = !ownerOrder;
+    if (ownerOrder && !signal.aborted && ownerWindowActive(ownerOrder.window)) {
+      // Re-read the same committed pickup and paid attempt. Revalidate the
+      // owner's currently verified destination immediately before any part.
+      const current = await prisma.order.findFirst({
+        where: { id: claimed.id, status: 'PAID', shippingMethod: 'pickup', shipping: 0n, grandTotal: ownerOrder.amountRial,
+          customer: { status: 'ACTIVE', userId: ownerOrder.window.userId },
+          payments: { some: { id: claimed.paymentId, status: 'PAID', gatewayEnvironment: 'live',
+            amount: ownerOrder.amountRial, refundedAmount: 0n, authority: { not: '' }, referenceId: { not: '' } } } },
+        select: { addressSnapshot: true },
+      });
+      const verified = current ? await readVerifiedOwnerContact(prisma, ownerOrder.window.userId) : null;
+      ownerStillVerified = !!current && !!verified && snapshotMobile(current.addressSnapshot) === verified.mobile &&
+        ownerContactRoutingVersion(ownerOrder.window, verified) === claimed.ownerContactTag;
+    }
+    if (!signal.aborted && ownerStillVerified && (!ownerOrder || ownerWindowActive(ownerOrder.window))) {
+      result = await send(claimed.part);
+    }
+  }
   catch (error) { if (error instanceof BaleThrottled) throttle = error; }
   const confirmed = typeof result === 'string' && /^[1-9][0-9]{0,19}$/.test(result);
   try {
