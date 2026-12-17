@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, HttpException, Module, NotFoundException, Post } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { CurrentPrincipal, RequireAuthentication, RequireLiveSession } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { parseSupportChatMessage } from './support-chat-message';
-import { BALE_TEXT_ROUTING_VERSION, baleTextCutover, safeBaleBody } from './support-chat-bale-text';
+import { baleTextCutover, safeBaleBody } from './support-chat-bale-text';
+import { baleSupportContactCurrent, baleSupportContactMarker, currentSupportMobile,
+  hasCurrentSupportContact, type SupportContactRow } from './support-chat-bale-contact';
 import { baleOwnerTestRequested, commissioningMobile, ownerContactRoutingVersion, ownerWindowActive,
   ownerWindowFor, verifiedOwnerContact } from './support-chat-bale-owner-test';
 import { SupportChatStaffController } from './support-chat-staff.controller';
@@ -48,18 +51,16 @@ export class SupportChatController {
       ORDER BY m."createdAt" DESC, m."id" DESC LIMIT 50`;
     const ownerWindow = ownerWindowFor(principal.userId);
     const required = contactRequired() || ownerWindow !== null;
-    const [current] = required ? await this.prisma.$queryRaw<{
-      mobile: string | null; registered: boolean; contactMobile: string | null; isMobileVerified: boolean;
-      mobileVerifiedAt: Date | null; status: string;
-    }[]>`
-      SELECT CASE WHEN u."isMobileVerified" THEN u."mobile" END AS mobile, (c."contactName" IS NOT NULL) AS registered,
-        c."contactMobile", u."isMobileVerified", u."mobileVerifiedAt", u."status"
+    const [current] = required ? await this.prisma.$queryRaw<SupportContactRow[]>`
+      SELECT u."mobile", u."isMobileVerified", u."mobileVerifiedAt", u."status", u."deletedAt", c."contactName", c."contactMobile"
       FROM "User" u LEFT JOIN "SupportConversation" c ON c."ownerId" = u."id" WHERE u."id" = ${principal.userId}` : [];
     const verified = ownerWindow ? verifiedOwnerContact(current) : null;
-    const currentRegistration = current?.registered && (!ownerWindow ||
-      (verified && commissioningMobile(current.contactMobile) === verified.mobile));
+    const verifiedMobile = ownerWindow ? verified?.mobile ?? null : currentSupportMobile(current);
+    const currentRegistration = ownerWindow
+      ? Boolean(current?.contactName && verified && commissioningMobile(current.contactMobile) === verified.mobile)
+      : hasCurrentSupportContact(current, verifiedMobile);
     return { data: { messages: rows.reverse(),
-      ...(required ? { contact: { required: !currentRegistration, verifiedMobile: ownerWindow ? verified?.mobile ?? null : current?.mobile ?? null } } : {}) } };
+      ...(required ? { contact: { required: !currentRegistration, verifiedMobile } } : {}) } };
   }
 
   @Post()
@@ -101,15 +102,20 @@ export class SupportChatController {
           WHERE "id" = ${thread.id} AND "ownerId" = ${ownerWindow.userId}`;
         verifiedForOwner = verified;
       } else if (required) {
-        const [owner] = await tx.$queryRaw<{ mobile: string | null; verified: boolean; registered: boolean }[]>`
-          SELECT u."mobile", u."isMobileVerified" AS verified, (c."contactName" IS NOT NULL) AS registered
-          FROM "User" u JOIN "SupportConversation" c ON c."ownerId" = u."id" WHERE c."id" = ${thread.id}`;
-        if (!owner?.verified || !owner.mobile || (contact && contact.mobile !== owner.mobile) || (!owner.registered && !contact)) {
+        // The thread row is already held exclusively; keep the verified account
+        // contact stable through registration and the message/outbox commit.
+        const [owner] = await tx.$queryRaw<SupportContactRow[]>`
+          SELECT u."mobile", u."isMobileVerified", u."mobileVerifiedAt", u."status", u."deletedAt", c."contactName", c."contactMobile"
+          FROM "User" u JOIN "SupportConversation" c ON c."ownerId" = u."id"
+          WHERE c."id" = ${thread.id} AND u."id" = ${principal.userId} FOR SHARE OF u`;
+        const mobile = currentSupportMobile(owner);
+        const registered = hasCurrentSupportContact(owner, mobile);
+        if (!mobile || (contact && contact.mobile !== mobile) || (!registered && !contact)) {
           throw new BadRequestException('Confirm the verified account mobile and enter your name.');
         }
-        if (!owner.registered && contact) await tx.$executeRaw`
-          UPDATE "SupportConversation" SET "contactName" = ${contact.name}, "contactMobile" = ${owner.mobile}
-          WHERE "id" = ${thread.id} AND "contactName" IS NULL`;
+        if (!registered && contact) await tx.$executeRaw`
+          UPDATE "SupportConversation" SET "contactName" = ${contact.name}, "contactMobile" = ${mobile}
+          WHERE "id" = ${thread.id} AND "ownerId" = ${principal.userId}`;
       }
       const [existing] = await tx.$queryRaw<Message[]>`
         SELECT "id", "content", "sender", "createdAt" FROM "SupportChatMessage"
@@ -124,12 +130,20 @@ export class SupportChatController {
         AND "createdAt" >= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - INTERVAL '1 minute'`;
       if (counts.count >= 8n) throw new HttpException('Wait before sending another message.', 429);
       const now = Date.now();
-      const routingVersion = ownerWindowActive(ownerWindow, now) && verifiedForOwner && safeBaleBody(content)
-        ? ownerContactRoutingVersion(ownerWindow, verifiedForOwner)
-        : !ownerWindow && cutover && cutover.getTime() <= now ? BALE_TEXT_ROUTING_VERSION : null;
+      const id = randomUUID();
+      const safe = (ownerWindow || cutover) && safeBaleBody(content);
+      const routingVersion = ownerWindowActive(ownerWindow, now) && verifiedForOwner && safe
+        ? Prisma.sql`${ownerContactRoutingVersion(ownerWindow, verifiedForOwner)}::text`
+        : required && !ownerWindow && safe && cutover && cutover.getTime() <= now
+          ? Prisma.sql`(
+            SELECT ${baleSupportContactMarker(id, cutover)}
+            FROM "SupportConversation" c JOIN "User" u ON u."id" = c."ownerId"
+            WHERE c."id" = ${thread.id} AND u."id" = ${principal.userId} AND ${baleSupportContactCurrent}
+          )`
+          : Prisma.sql`NULL::text`;
       const [created] = await tx.$queryRaw<Message[]>`
         INSERT INTO "SupportChatMessage" ("id", "conversationId", "clientKey", "content", "sender", "baleTextRoutingVersion", "createdAt")
-        VALUES (${randomUUID()}, ${thread.id}, ${clientKey}, ${content}, 'CUSTOMER', ${routingVersion}, CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+        VALUES (${id}, ${thread.id}, ${clientKey}, ${content}, 'CUSTOMER', ${routingVersion}, CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
         RETURNING "id", "content", "sender", "createdAt"`;
       if (process.env.SUPPORT_CHAT_BALE_OUTBOX_ENABLED === 'true') {
         await tx.$executeRaw`INSERT INTO "SupportChatNotice" ("id", "sourceMessageId")

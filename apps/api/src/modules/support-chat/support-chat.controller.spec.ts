@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../database/prisma.service';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { BALE_TEXT_ROUTING_VERSION } from './support-chat-bale-text';
+import { currentSupportMobile } from './support-chat-bale-contact';
 import { SupportChatController } from './support-chat.controller';
 import { parseSupportChatMessage } from './support-chat-message';
 
@@ -63,12 +64,23 @@ it('rejects missing and spoofed pre-chat contacts before a message or notice can
   vi.stubEnv('SUPPORT_CHAT_CONTACT_REQUIRED', 'true');
   const write = vi.fn();
   const raw = vi.fn().mockResolvedValueOnce([{ id: 'thread-1' }])
-    .mockResolvedValueOnce([{ verified: true, mobile: '09120000000', registered: false }]);
+    .mockResolvedValueOnce([{ isMobileVerified: true, mobile: '09120000000', mobileVerifiedAt: new Date(), status: 'ACTIVE', deletedAt: null, contactName: null, contactMobile: null }]);
   const controller = new SupportChatController({ $transaction: async (cb: (tx: object) => unknown) => cb({ $executeRaw: write, $queryRaw: raw }) } as unknown as PrismaService);
   await expect(controller.append(principal, input)).rejects.toThrow('Confirm');
   raw.mockResolvedValueOnce([{ id: 'thread-1' }])
-    .mockResolvedValueOnce([{ verified: true, mobile: '09120000000', registered: false }]);
+    .mockResolvedValueOnce([{ isMobileVerified: true, mobile: '09120000000', mobileVerifiedAt: new Date(), status: 'ACTIVE', deletedAt: null, contactName: null, contactMobile: null }]);
   await expect(controller.append(principal, { ...input, contact: { name: 'مشتری آزمایشی', mobile: '09120000001' } })).rejects.toThrow('Confirm');
   expect(raw).toHaveBeenCalledTimes(4);
   expect(write).toHaveBeenCalledTimes(2); // initial transaction insert only, rolled back by PostgreSQL
+});
+
+it('does not trust an active status alone if a contact projection shows a deletion timestamp', () => {
+  const snapshot = {
+    status: 'ACTIVE', mobile: '+989000000001', contactMobile: '+989000000001', contactName: 'کاربر آزمایشی',
+    isMobileVerified: true, mobileVerifiedAt: new Date(), deletedAt: null,
+  };
+  expect(currentSupportMobile(snapshot)).toBe(snapshot.mobile);
+  // PostgreSQL's lifecycle CHECK excludes this combination. Guard it anyway
+  // so an inconsistent projection cannot authorize contact intake.
+  expect(currentSupportMobile({ ...snapshot, deletedAt: new Date() })).toBeNull();
 });
