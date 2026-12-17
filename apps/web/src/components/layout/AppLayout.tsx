@@ -88,7 +88,7 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
       <LoginDialog open={loginOpen} onClose={auth.close} onExitComplete={() => setLoginPresent(false)} />
       {!shopMode && <GuidedTour suspended={suspendHelp} />}
       <PageHelper suspended={suspendHelp} />
-      <ContactLauncher key={supportPreview ? 'support-preview' : location.pathname} supportPreview={supportPreview} allowLiveSupport={!shopMode} supportPanel={<SupportChatPanel />} />
+      <ContactLauncher key={supportPreview ? 'support-preview' : location.pathname} supportPreview={supportPreview} allowLiveSupport supportPanel={<SupportChatPanel />} />
     </>
   )
 }

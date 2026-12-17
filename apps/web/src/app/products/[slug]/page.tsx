@@ -30,7 +30,7 @@ export default async function Page({ params, searchParams }: Props) {
   const selected = requestedCatalogVariant(item.variants, query.variant)
   const schema = productJsonLd(item, reviews, selected?.id)
   const canIndex = indexable && validVariantQuery(item.variants, query)
-  return <>{canIndex && <JsonLd data={[...(schema ? [schema] : []), breadcrumb(crumbs)]} />}<ProductIsland key={`${item.id}:${selected?.id ?? ''}`} product={item} reviews={reviews} />
+  return <>{canIndex && <JsonLd data={[...(schema ? [schema] : []), breadcrumb(crumbs)]} />}<ProductIsland key={item.id} product={item} reviews={reviews} />
     {canIndex && <ProductBuyingGuide slug={item.slug} />}
     {complements.length > 0 && <section aria-labelledby="product-complements" className="mx-auto max-w-[1280px] px-4 pb-10 lg:px-6">
       <h2 id="product-complements" className="mb-4 text-lg font-black text-slate-900">محصولات مکمل</h2>
