@@ -140,3 +140,8 @@ describe("safeErrorMessage", () => {
     ).not.toContain("abcdefghijklmnopqrstuvwxyz123456");
   });
 });
+
+it("redacts Mini App launch and session credentials before any logging", () => {
+  expect(redact({ initData: "unsafe", verificationKeyHex: "unsafe", sessionKey: "unsafe", operatorKey: "unsafe" }))
+    .toEqual({ initData: REDACTED, verificationKeyHex: REDACTED, sessionKey: REDACTED, operatorKey: REDACTED });
+});
