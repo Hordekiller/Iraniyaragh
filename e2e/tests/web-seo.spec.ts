@@ -315,7 +315,7 @@ test('web: product mobile dock defaults to purchase and switches one surface wit
   await expect(price).toBeVisible();
   await expect(menu).not.toBeVisible();
   await expect(choices).not.toBeVisible();
-  const mobile = testInfo.project.name === 'web-mobile';
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('button', { name: 'قیمت و خرید', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(price).toBeVisible();
