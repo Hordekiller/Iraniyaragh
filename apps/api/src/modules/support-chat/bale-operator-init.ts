@@ -68,7 +68,7 @@ export async function readPanelConfig(env = process.env): Promise<PanelConfig | 
 // once-decoded string values, never reserialized JSON or initDataUnsafe.
 function launchFields(raw: string) {
   const fields = new Map<string, string>();
-  const decode = (part: string) => decodeURIComponent(part.replace(/\+/gu, ' '));
+  const decode = (part: string) => decodeURIComponent(part.replaceAll('+', ' '));
   for (const field of raw.split('&')) {
     const split = field.indexOf('=');
     if (split < 1 || fields.size >= 24) return null;
@@ -80,6 +80,13 @@ function launchFields(raw: string) {
   return fields;
 }
 
+// The signed field names are ASCII. Preserve code-unit order independently
+// of the server locale; a language-aware collation can change signature bytes.
+function compareLaunchKeys(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
 export function verifyBaleLaunch(body: unknown, config: PanelConfig, now = Date.now()) {
   try {
     if (!record(body) || Object.keys(body).length !== 1 || typeof body.initData !== 'string' ||
@@ -88,7 +95,7 @@ export function verifyBaleLaunch(body: unknown, config: PanelConfig, now = Date.
     const hash = fields?.get('hash');
     if (!fields || !hash || !/^[0-9a-fA-F]{64}$/u.test(hash)) return null;
     fields.delete('hash');
-    const check = [...fields.keys()].sort().map(key => key + '=' + fields.get(key)).join('\n');
+    const check = [...fields.keys()].sort(compareLaunchKeys).map(key => key + '=' + fields.get(key)).join('\n');
     if (!timingSafeEqual(hmac(config.key, check), Buffer.from(hash, 'hex'))) return null;
     const stamp = fields.get('auth_date') ?? '';
     const query = fields.get('query_id');

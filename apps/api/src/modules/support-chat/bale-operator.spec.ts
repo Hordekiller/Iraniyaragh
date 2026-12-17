@@ -47,6 +47,38 @@ it('authenticates exactly two distinct sender IDs and a fresh, canonical signatu
   expect(parsePanelConfig(privateConfig, new Date(now + 1000).toISOString(), now)).toBeNull();
 });
 
+it('matches a golden launch proof with ASCII key order and exact form decoding', () => {
+  const at = 1_800_000_000_000;
+  const verifier = parsePanelConfig({
+    ...privateConfig,
+    verificationKeyHex: '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f',
+  }, new Date(at - 60_000).toISOString(), at)!;
+  // Fixed fixture: key order 0key, Z, _key, auth_date, query_id, user, z9.
+  // Independently computed digest; no use of either implementation to sign it.
+  const hash = '3fe071828a172367f121e3017790ef9e5b349693e11faf678f996e3fdb9c8b9a';
+  const user = encodeURIComponent('{"id":101,"first_name":"نام + نمونه"}');
+  const raw = 'z9=%2B&_key=with+space&query_id=golden%2B+proof&user=' + user +
+    '&Z=capital%2Bplus&auth_date=1800000000&0key=zero&hash=' + hash;
+  expect(verifyBaleLaunch({ initData: raw }, verifier, at)?.slot).toBe(1);
+  expect(verifyBaleLaunch({ initData: raw.split('&').reverse().join('&') }, verifier, at)?.slot).toBe(1);
+  expect(verifyBaleLaunch({ initData: raw.replace('with+space', 'with%20space') }, verifier, at)?.slot).toBe(1);
+  expect(verifyBaleLaunch({ initData: raw.replace('z9=%2B', 'z9=+') }, verifier, at)).toBeNull();
+});
+
+it('preserves signatures from the previous canonical form across key and value cases', () => {
+  const examples: Record<string, string>[] = [
+    { A: 'uppercase', a: 'lowercase', _a: '_first', '1': 'numeric key' },
+    { A0: 'one+two', a0: 'one two', z: 'آزمون', '_0': '%2B' },
+    { s: '  three   spaces  ', x_y: 'x+y+z', '2A': '=', X_: 'a&b' },
+  ];
+  for (const extra of examples) {
+    // proof() uses the prior default sort and URLSearchParams serialization.
+    const raw = proof(101, extra);
+    expect(verifyBaleLaunch({ initData: raw }, config, now)?.slot).toBe(1);
+    expect(verifyBaleLaunch({ initData: raw.split('&').reverse().join('&') }, config, now)?.slot).toBe(1);
+  }
+});
+
 it('rejects unauthenticated, ambiguous, malformed, stale, future and other chat launches', () => {
   const good = proof();
   const invalid = [
