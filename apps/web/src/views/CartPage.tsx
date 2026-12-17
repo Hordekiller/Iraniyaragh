@@ -127,7 +127,7 @@ export function CartPage() {
           <h1 className="mt-1 text-xl font-black text-slate-950 lg:text-2xl">
             سبد خرید
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-600">
             {toPersianDigits(itemCount)} کالا در {toPersianDigits(lines.length)}{' '}
             ردیف
           </p>

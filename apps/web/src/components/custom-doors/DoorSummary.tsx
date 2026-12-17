@@ -75,7 +75,7 @@ export function DoorSummary({
             <p className="mt-4 text-sm leading-7 text-slate-600">پس از تأیید مشخصات و قیمت قطعی، مبلغ نهایی یکجا پرداخت می‌شود.</p>
       <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
               <div>
-                <dt className="inline text-slate-500">واحد: </dt>
+                <dt className="inline text-slate-600">واحد: </dt>
                 <dd className="inline font-bold">
                   {line.unitTotal === null && approved && line.total !== null
                     ? "مبلغ در جمع ردیف ثبت شده است"
@@ -83,7 +83,7 @@ export function DoorSummary({
                 </dd>
               </div>
               <div>
-                <dt className="inline text-slate-500">جمع ردیف: </dt>
+                <dt className="inline text-slate-600">جمع ردیف: </dt>
                 <dd className="inline font-bold">{doorRial(line.total)}</dd>
               </div>
             </dl>

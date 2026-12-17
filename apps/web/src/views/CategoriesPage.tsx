@@ -84,7 +84,7 @@ export function CategoriesPage({ initialCategories }: { initialCategories?: Cata
       <section aria-labelledby="categories-results-title" className="mt-7 sm:mt-9">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="categories-results-title" className="text-base font-black text-slate-900 sm:text-lg">{term ? 'نتیجهٔ جستجوی دسته‌ها' : 'همه دسته‌بندی‌ها'}</h2>
-          {categories && !failed && <p aria-live="polite" className="text-xs text-slate-500">{toPersianDigits(visible.length)} {term ? 'دسته پیدا شد' : 'دسته اصلی'}</p>}
+          {categories && !failed && <p aria-live="polite" className="text-xs text-slate-600">{toPersianDigits(visible.length)} {term ? 'دسته پیدا شد' : 'دسته اصلی'}</p>}
         </div>
 
         {failed ? <div role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm leading-7 text-red-800">

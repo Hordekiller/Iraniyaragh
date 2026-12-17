@@ -185,7 +185,7 @@ export function SiteNavigationDrawer({ onClose }: { onClose: () => void }) {
                   </select>
                   <div aria-label="دسته‌های اصلی" className="hidden max-h-[420px] space-y-1 overflow-y-auto p-1 md:block">
                     {roots.map((category, index) => <button key={category.id} type="button" aria-pressed={selected.id === category.id} aria-controls="navigation-category-content" onClick={() => setSelectedId(category.id)} className={`group flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-right text-[13px] font-bold transition-colors ${selected.id === category.id ? 'bg-white text-brand-800 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:bg-white hover:text-slate-900'}`}>
-                      <span aria-hidden="true" className={`text-[10px] font-medium tabular-nums ${selected.id === category.id ? 'text-brand-700' : 'text-slate-500'}`}>{toPersianDigits(String(index + 1).padStart(2, '0'))}</span>
+                      <span aria-hidden="true" className={`text-[10px] font-medium tabular-nums ${selected.id === category.id ? 'text-brand-700' : 'text-slate-600'}`}>{toPersianDigits(String(index + 1).padStart(2, '0'))}</span>
                       <span className="flex-1">{category.name}</span>
                       <ChevronLeft size={15} aria-hidden="true" className={selected.id === category.id ? 'text-brand-700' : 'text-slate-400'} />
                     </button>)}
@@ -227,7 +227,7 @@ export function SiteNavigationDrawer({ onClose }: { onClose: () => void }) {
           </nav>
         </div>
 
-        <nav aria-label="راهنمای فروشگاه" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[11px] text-slate-500 sm:px-7">
+        <nav aria-label="راهنمای فروشگاه" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[11px] text-slate-600 sm:px-7">
           <span className="font-bold text-slate-700">با خیال راحت انتخاب کنید.</span>
           <div className="flex items-center gap-4">
             <Link to={ROUTES.help} onClick={onClose} className="inline-flex min-h-11 items-center hover:text-brand-800">راهنمای مشتری</Link>

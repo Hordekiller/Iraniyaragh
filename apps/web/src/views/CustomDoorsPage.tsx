@@ -506,7 +506,7 @@ function Configurator() {
             <li
               key={title}
               aria-current={stage === i ? "step" : undefined}
-              className={`flex-1 rounded-xl border p-3 text-center font-bold ${stage === i ? "border-brand-300 bg-brand-50 text-brand-900" : "border-slate-200 text-slate-500"}`}
+              className={`flex-1 rounded-xl border p-3 text-center font-bold ${stage === i ? "border-brand-300 bg-brand-50 text-brand-900" : "border-slate-200 text-slate-600"}`}
             >
               {i + 1}. {title}
             </li>
