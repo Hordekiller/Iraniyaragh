@@ -144,8 +144,8 @@ export class SupportChatBaleAdapter {
       const replyMessageId = randomUUID();
       if (peer) {
         const won = await tx.$executeRaw`
-          INSERT INTO "SupportChatBaleOperatorStatus" ("sourceMessageId", "replyMessageId", "recipientSenderId", "recipientChatId")
-          VALUES (${mapping.sourceMessageId}, ${replyMessageId}, ${peer.senderId}, ${peer.chatId}) ON CONFLICT ("sourceMessageId") DO NOTHING`;
+          INSERT INTO "SupportChatBaleOperatorStatus" ("sourceMessageId", "replyMessageId", "recipientSenderId", "recipientChatId", "createdAt")
+          VALUES (${mapping.sourceMessageId}, ${replyMessageId}, ${peer.senderId}, ${peer.chatId}, CURRENT_TIMESTAMP AT TIME ZONE 'UTC') ON CONFLICT ("sourceMessageId") DO NOTHING`;
         if (won !== 1) return 'duplicate';
       }
       const key = 'bale:' + input.senderId + ':' + input.chatId + ':' + input.eventId;
