@@ -165,6 +165,9 @@ test('web: multi-variant products retain one complete server Product offer after
     expect(dockBounds!.y).toBeGreaterThan(launcherBounds!.y + launcherBounds!.height);
   }
   const select = page.getByRole('button', { name: 'تنوع دوم آزمایشی سئو' });
+  const selectedSku = (sku: string) => page
+    .locator('span:has(> span:text-is("کد کالا")) > bdi')
+    .and(page.getByText(sku, { exact: true }));
   // Put the control in the viewport before recording the offset so Playwright
   // does not cause the scrolling that this test is trying to detect.
   await select.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
@@ -173,7 +176,7 @@ test('web: multi-variant products retain one complete server Product offer after
   await select.click();
   await expect(page).toHaveURL(url => url.searchParams.get('variant') === second.id);
   await expect(select).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText(secondSku, { exact: true })).toBeVisible();
+  await expect(selectedSku(secondSku)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before - 20);
   expect(await page.evaluate(() => window.scrollY)).toBeLessThan(before + 20);
   const variantSchema = () => page.locator('script[type="application/ld+json"]').allTextContents().then(nodes =>
@@ -182,11 +185,11 @@ test('web: multi-variant products retain one complete server Product offer after
   await page.goBack();
   await expect(page).toHaveURL(url => !url.searchParams.has('variant'));
   await expect(select).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByText(`SEO-BROWSER-${run}`, { exact: true })).toBeVisible();
+  await expect(selectedSku(`SEO-BROWSER-${run}`)).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL(url => url.searchParams.get('variant') === second.id);
   await expect(select).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText(secondSku, { exact: true })).toBeVisible();
+  await expect(selectedSku(secondSku)).toBeVisible();
 
   await page.goto(`${realWeb}/products/${slug}?variant=${encodeURIComponent(second.id)}`, { waitUntil: 'domcontentloaded' });
   await expect(select).toHaveAttribute('aria-pressed', 'true');
