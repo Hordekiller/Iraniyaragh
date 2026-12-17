@@ -177,6 +177,33 @@ describe('PageHelper', () => {
     }
   })
 
+  it.each([
+    ['/orders', 'data-help', 'orders-list', /روی هر سفارش بزنید/],
+    ['/cart', 'data-help', 'cart-items', /نام، کد و مدل هر ردیف/],
+    ['/compare', 'aria-label', 'جدول مقایسه محصولات', /مشخصات ردیف‌های یکسان/],
+  ] as const)('keeps help controls usable on %s when a large target fills the viewport', (path, attribute, target, instructions) => {
+    vi.stubGlobal('innerWidth', 390)
+    vi.stubGlobal('innerHeight', 640)
+    try {
+      const list = visible(attribute, target, 'div')
+      list.getBoundingClientRect = () => new DOMRect(16, -20, 358, 680)
+      mount(path, 'authenticated', 2)
+      fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
+      if (path === '/compare') fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+      expect(screen.getByText(instructions)).toBeVisible()
+      expect.soft(screen.queryByTestId('helper-spotlight')).toBeNull()
+      expect.soft(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+      const panel = screen.getByRole('region', { name: 'راهنمای این صفحه' })
+      expect(panel.style.maxHeight).toBe('min(70dvh, calc(100dvh - var(--mobile-nav-height, 0px) - 2rem))')
+      fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+      expect(screen.queryByText(instructions)).toBeNull()
+      fireEvent.keyDown(screen.getByRole('button', { name: 'بستن راهنما' }), { key: 'Escape' })
+      expect(screen.getByRole('button', { name: 'راهنمای این صفحه' })).toHaveFocus()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('stays closed state across a re-render and can be dismissed', () => {
     mount('/')
     fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))

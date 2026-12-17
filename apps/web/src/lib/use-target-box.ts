@@ -4,6 +4,7 @@ export interface TargetBox { top: number; left: number; width: number; height: n
 interface Measured { selector: string; resetKey: unknown; box: TargetBox | null; element: HTMLElement | null }
 
 const PAD = 6
+const REVEAL_MARGIN = 80
 
 export function firstVisible(selector: string, ownOverlay?: HTMLElement | null): HTMLElement | null {
   let nodes: NodeListOf<HTMLElement>
@@ -61,7 +62,13 @@ export function useTargetBox(selector: string | undefined, resetKey?: unknown, o
         // Once this step first finds a target, hiding/revealing it must not
         // steal the customer's scroll position or restart a running scroll.
         attempt.completed = true
-        if (rect.top < 80 || rect.bottom > window.innerHeight - 80) {
+        const viewportHeight = window.innerHeight
+        const intersectsViewport = rect.bottom > 0 && rect.top < viewportHeight
+        const fitsRevealZone = rect.height <= viewportHeight - 2 * REVEAL_MARGIN
+        const needsReveal = rect.top < REVEAL_MARGIN || rect.bottom > viewportHeight - REVEAL_MARGIN
+        // A visible section larger than the reveal zone cannot be made to fit.
+        // Leave its scroll position alone so the shopper keeps what they were reading.
+        if (needsReveal && (!intersectsViewport || fitsRevealZone)) {
           const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
           found.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
         }

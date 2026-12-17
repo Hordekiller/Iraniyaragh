@@ -13,6 +13,11 @@ import { useCart } from '../../state/cart-context'
 
 type LoginPhase = 'mobile' | 'code' | null
 
+// Reserve usable reading and control space before docking around a target.
+const MIN_PANEL_HEIGHT = 160
+const SPOTLIGHT_GAP = 8
+const SAFE_MARGIN = 16
+
 /** The sign-in dialog covers the page, so the helper follows whichever of its two steps is showing. */
 function useLoginPhase(suspended: boolean): LoginPhase {
   const [phase, setPhase] = useState<LoginPhase>(null)
@@ -55,7 +60,8 @@ export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) 
 
   const guide: PageGuide = loginPhase ? LOGIN_GUIDES[loginPhase] : guideForPath(pathname)
   const isProductPage = /^\/products?\//u.test(pathname)
-  const dockHeight = isProductPage ? 'var(--product-dock-height, 14rem)' : 'var(--mobile-nav-height, 0px)'
+  const dockProperty = isProductPage ? '--product-dock-height' : '--mobile-nav-height'
+  const dockHeight = `var(${dockProperty}, ${isProductPage ? '14rem' : '0px'})`
   const helperBottom = `calc(${dockHeight} + max(8px, env(safe-area-inset-bottom)))`
   const guideKey = loginPhase ? guide.id : pathname
   const [cursor, setCursor] = useState<{ id: string; index: number }>({ id: guideKey, index: 0 })
@@ -105,22 +111,32 @@ export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) 
   const last = index >= guide.items.length - 1
   const next = guide.next
   const notShown = Boolean(selector) && !box
-  const inBottomHalf = box !== null && box.top + box.height / 2 > window.innerHeight / 2
+  const viewportHeight = window.innerHeight
+  const rootStyle = box && window.innerWidth < 1024 ? document.documentElement.style : null
+  const dockPixels = rootStyle ? Number.parseFloat(rootStyle.getPropertyValue(dockProperty)) : 0
+  const mobileDock = Number.isFinite(dockPixels) ? Math.max(0, dockPixels)
+    : isProductPage ? 14 * (Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16) : 0
+  const topHasRoom = box !== null && box.top >= MIN_PANEL_HEIGHT + SAFE_MARGIN + SPOTLIGHT_GAP
+  const bottomHasRoom = box !== null && viewportHeight - box.top - box.height >= MIN_PANEL_HEIGHT + SAFE_MARGIN + SPOTLIGHT_GAP + mobileDock
+  // Oversized targets are still present, but their spotlight must not shrink
+  // the guide to zero. Keep regular instructions and fall back to the normal dock.
+  const spotlight = topHasRoom || bottomHasRoom ? box : null
+  const dockAbove = spotlight !== null && topHasRoom
+    && (!bottomHasRoom || spotlight.top + spotlight.height / 2 > viewportHeight / 2)
   const topOffset = 'max(16px, env(safe-area-inset-top))'
   const maxPanelHeight = `min(70dvh, calc(100dvh - ${dockHeight} - 2rem))`
-  // Leave room for the target's spotlight and its real control in either dock.
-  const availablePanelHeight = box && (inBottomHalf
-    ? `calc(${Math.max(0, box.top - 8)}px - ${topOffset})`
-    : `calc(100dvh - ${Math.max(0, box.top + box.height + 8)}px - ${helperBottom})`)
-  const dockStyle = inBottomHalf ? { top: topOffset } : { bottom: helperBottom }
+  const availablePanelHeight = spotlight && (dockAbove
+    ? `calc(${spotlight.top - SPOTLIGHT_GAP}px - ${topOffset})`
+    : `calc(100dvh - ${Math.max(0, spotlight.top + spotlight.height + SPOTLIGHT_GAP)}px - ${helperBottom})`)
+  const dockStyle = dockAbove ? { top: topOffset } : { bottom: helperBottom }
   const go = (to: number) => setCursor({ id: guideKey, index: to })
 
   if (compact) {
     return <>
-      {box && <div aria-hidden="true" data-testid="helper-spotlight" style={{ position: 'fixed', top: box.top, left: box.left, width: box.width, height: box.height, pointerEvents: 'none', zIndex: 85, borderRadius: 14, boxShadow: '0 0 0 9999px rgba(15,23,42,0.35), 0 0 0 3px var(--color-brand-500, #168aff)' }} />}
+      {spotlight && <div aria-hidden="true" data-testid="helper-spotlight" style={{ position: 'fixed', top: spotlight.top, left: spotlight.left, width: spotlight.width, height: spotlight.height, pointerEvents: 'none', zIndex: 85, borderRadius: 14, boxShadow: '0 0 0 9999px rgba(15,23,42,0.35), 0 0 0 3px var(--color-brand-500, #168aff)' }} />}
       <section ref={panel} dir="rtl" onKeyDown={onEscape} role="region" aria-label="راهنمای این صفحه" aria-live="polite" data-testid="helper-compact"
         style={{ zIndex: 90, ...dockStyle }}
-        className={`fixed inset-x-0 mx-auto flex w-[min(94vw,440px)] items-center gap-2 rounded-full border border-slate-200 bg-white py-1 ps-4 pe-1 text-slate-900 shadow-xl ${inBottomHalf ? '' : 'lg:!bottom-4'}`}>
+        className={`fixed inset-x-0 mx-auto flex w-[min(94vw,440px)] items-center gap-2 rounded-full border border-slate-200 bg-white py-1 ps-4 pe-1 text-slate-900 shadow-xl ${dockAbove ? '' : 'lg:!bottom-4'}`}>
         <p className="min-w-0 flex-1 truncate text-xs font-bold">{item ? `${item.title}${notShown ? ' — اکنون دیده نمی‌شود' : ''}` : guide.title}</p>
         {item && guide.items.length > 1 && <button type="button" onClick={() => go(last ? 0 : index + 1)} className="min-h-11 rounded-full bg-brand-700 px-4 text-xs font-black text-white">{last ? 'از اول' : 'بعدی'}</button>}
         <button type="button" onClick={() => setHelperCompact(false)} aria-label="بزرگ کردن راهنما" className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100"><Maximize2 size={16} aria-hidden="true" /></button>
@@ -130,10 +146,10 @@ export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) 
   }
 
   return <>
-    {box && <div aria-hidden="true" data-testid="helper-spotlight" style={{ position: 'fixed', top: box.top, left: box.left, width: box.width, height: box.height, pointerEvents: 'none', zIndex: 85, borderRadius: 14, boxShadow: '0 0 0 9999px rgba(15,23,42,0.6), 0 0 0 3px var(--color-brand-500, #168aff)' }} />}
+    {spotlight && <div aria-hidden="true" data-testid="helper-spotlight" style={{ position: 'fixed', top: spotlight.top, left: spotlight.left, width: spotlight.width, height: spotlight.height, pointerEvents: 'none', zIndex: 85, borderRadius: 14, boxShadow: '0 0 0 9999px rgba(15,23,42,0.6), 0 0 0 3px var(--color-brand-500, #168aff)' }} />}
     <section ref={panel} dir="rtl" onKeyDown={onEscape} role="region" aria-label="راهنمای این صفحه" aria-live="polite"
-      style={{ zIndex: 90, maxHeight: availablePanelHeight ? `min(${maxPanelHeight}, ${availablePanelHeight})` : maxPanelHeight, overflowY: 'auto', ...dockStyle }}
-      className={`fixed inset-x-0 mx-auto w-[min(94vw,440px)] rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl ${box ? '' : 'lg:!max-h-[70vh]'} ${inBottomHalf ? '' : 'lg:!bottom-4'}`}>
+      style={{ zIndex: 90, maxHeight: availablePanelHeight ? `min(${maxPanelHeight}, max(${MIN_PANEL_HEIGHT}px, ${availablePanelHeight}))` : maxPanelHeight, overflowY: 'auto', ...dockStyle }}
+      className={`fixed inset-x-0 mx-auto w-[min(94vw,440px)] rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl ${spotlight ? '' : 'lg:!max-h-[70vh]'} ${dockAbove ? '' : 'lg:!bottom-4'}`}>
       <div className="flex items-start justify-between gap-3">
         <ol aria-label="مراحل خرید" className="flex min-w-0 flex-1 flex-wrap gap-1 text-[10px] font-bold">
           {STAGES.map((stage, i) => <li key={stage.id} aria-current={i === stageIndex ? 'step' : undefined}
