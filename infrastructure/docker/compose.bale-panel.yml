@@ -1,0 +1,18 @@
+# Optional production overlay for the API only. Never mount the bot token here.
+services:
+  api:
+    environment:
+      SUPPORT_CHAT_ENABLED: ${SUPPORT_CHAT_ENABLED:?Use the same explicit chat flag as the production worker}
+      SUPPORT_CHAT_CONTACT_REQUIRED: ${SUPPORT_CHAT_CONTACT_REQUIRED:?Use the same explicit contact flag as the production worker}
+      SUPPORT_CHAT_BALE_OPERATOR_COORDINATION: ${SUPPORT_CHAT_BALE_OPERATOR_COORDINATION:?Use the same explicit coordination flag as the production worker}
+      SUPPORT_CHAT_BALE_OUTBOX_ENABLED: ${SUPPORT_CHAT_BALE_OUTBOX_ENABLED:?Use the same explicit outbox flag as the production worker}
+      SUPPORT_CHAT_BALE_PANEL_ENABLED: ${SUPPORT_CHAT_BALE_PANEL_ENABLED:-false}
+      SUPPORT_CHAT_BALE_PANEL_CUTOVER: ${SUPPORT_CHAT_BALE_PANEL_CUTOVER:-}
+      SUPPORT_CHAT_BALE_PANEL_SECRET_FILE: /run/bale-panel/panel.json
+    volumes:
+      - type: bind
+        source: ${SUPPORT_CHAT_BALE_PANEL_SECRET_HOST_FILE:?Set the private API-only derived verifier path}
+        target: /run/bale-panel/panel.json
+        read_only: true
+        bind:
+          create_host_path: false

@@ -3574,12 +3574,14 @@ model SupportChatMessage {
   createdAt      DateTime              @default(now())
   baleTextConsent String?
   baleTextRoutingVersion String?
+  balePanelContactGeneration String? @db.VarChar(64)
   baleOperatorStatus SupportChatBaleOperatorStatus? @relation("BaleStatusSource")
   baleReplyCopy SupportChatBaleOperatorStatus? @relation("BaleStatusReply")
   notices        SupportChatNotice[]
 
   @@unique([conversationId, clientKey])
   @@index([conversationId, createdAt, id])
+  @@index([conversationId, balePanelContactGeneration, createdAt, id], map: "SupportChatMessage_panel_scope_created_idx")
 }
 
 model SupportChatNotice {
