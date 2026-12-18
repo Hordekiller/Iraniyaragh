@@ -36,3 +36,5 @@ jobs:
           node-version: 22
       - name: Reject known production vulnerabilities
         run: node .github/scripts/audit-prod.mjs
+      - name: Reject vulnerable build and test tools
+        run: node .github/scripts/audit-prod.mjs --include-dev

@@ -97,7 +97,7 @@ test("three failures remain unknown and block, without leaking process errors", 
   assert.equal(result.messages.some((message) => message.includes("no vulnerabilities")), false);
 });
 
-function fakeProcessRun(drive) {
+function fakeProcessRun(drive, includeDev = false) {
   let timerCallback;
   let cancelled = 0;
   const signals = [];
@@ -106,9 +106,11 @@ function fakeProcessRun(drive) {
   child.stderr = new PassThrough();
   child.kill = (signal) => { signals.push(signal); return true; };
   const result = runAudit({
+    includeDev,
     spawnProcess: (command, args, options) => {
       assert.equal(command, "pnpm");
-      assert.deepEqual(args, ["audit", "--prod", "--audit-level=moderate", "--json"]);
+      if (includeDev) assert.deepEqual(args, ["audit", "--audit-level=moderate", "--json"]);
+      else assert.deepEqual(args, ["audit", "--prod", "--audit-level=moderate", "--json"]);
       assert.deepEqual(options.stdio, ["ignore", "pipe", "pipe"]);
       queueMicrotask(() => drive(child, () => timerCallback()));
       return child;
@@ -166,4 +168,12 @@ test("spawn error remains unavailable and cannot disclose the exception", async 
     child.emit("close", 0);
   });
   assert.deepEqual(value, { stdout: "", stderr: "", exitCode: null });
+});
+
+test("the toolchain audit also checks development dependencies", async () => {
+  const { value } = await fakeProcessRun((child) => {
+    child.stdout.write(report());
+    child.emit("close", 0);
+  }, true);
+  assert.equal(value.exitCode, 0);
 });
