@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
-import { chmod, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { chmod, mkdtemp, open, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,11 +33,16 @@ test('provisions an API-only secret offline with owner-only permissions and no o
   run(src, 1);
   await writeFile(src, JSON.stringify(source));
   run(src, 0);
-  assert.equal((await stat(target)).mode & 0o777, 0o600);
-  const content = await readFile(target, 'utf8');
-  assert.equal(content.includes(token), false);
-  assert.deepEqual(JSON.parse(content), { botUsername: source.botUsername, operators,
-    verificationKeyHex: createHmac('sha256', 'WebAppData').update(token).digest('hex') });
+  const handle = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    assert.equal((await handle.stat()).mode & 0o777, 0o600);
+    const content = await handle.readFile('utf8');
+    assert.equal(content.includes(token), false);
+    assert.deepEqual(JSON.parse(content), { botUsername: source.botUsername, operators,
+      verificationKeyHex: createHmac('sha256', 'WebAppData').update(token).digest('hex') });
+  } finally {
+    await handle.close();
+  }
   run(src, 1);
   assert.deepEqual((await readdir(dir)).sort(), ['alias', 'panel.json', 'source.json']);
 });
