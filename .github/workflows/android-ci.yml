@@ -42,7 +42,15 @@ jobs:
           mkdir -p apps/mobile/app/build/reports
           java -jar detekt.jar --input apps/mobile/app/src --config apps/mobile/detekt.yml \
             --report xml:apps/mobile/app/build/reports/detekt.xml
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Ensure the compile SDK and build tools are installed
+        run: |
+          sdk="${ANDROID_HOME:?Missing Android SDK}"
+          if [[ ! -s "$sdk/platforms/android-36/android.jar" || ! -x "$sdk/build-tools/36.0.0/zipalign" || ! -x "$sdk/build-tools/36.0.0/apksigner" ]]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" 'platforms;android-36' 'build-tools;36.0.0'
+          fi
+          test -s "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/zipalign"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
       - name: Unit, payment return, Kotlin and Android lint, debug and unsigned release
         working-directory: apps/mobile
         run: ./gradlew --no-daemon test lint assembleDebug assembleRelease bundleRelease
@@ -58,9 +66,9 @@ jobs:
           cp bundle/release/app-release.aab "export/$name-unsigned.aab"
           cd export
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify debug.apk
-          for apk in *.apk; do "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"; done
+          for apk in ./*.apk; do "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"; done
           unzip -tq "$name-unsigned.aab"
-          sha256sum *.apk *.aab > SHA256SUMS
+          sha256sum -- *.apk *.aab > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: android-build

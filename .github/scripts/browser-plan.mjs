@@ -22,6 +22,18 @@ function inventory(report) {
   return tests;
 }
 
+// A comparison against the current list alone misses tests removed from discovery.
+export function checkDiscovery(list, required) {
+  const current = inventory(list);
+  assert(Object.keys(required).length > 0, 'Empty browser baseline');
+  for (const [key,label] of Object.entries(required)) {
+    assert(key.startsWith('case/'), 'Invalid Playwright case key');
+    const entry = current.get(key.slice(5));
+    assert(entry, 'Missing from Playwright discovery: ' + label);
+    assert.equal(entry.file + ' › ' + entry.title, label);
+  }
+}
+
 // Keep serial journeys and file fixtures together. Durations affect placement only.
 export function plan(report, durations) {
   const files = new Map();
@@ -53,7 +65,9 @@ export function verify(list, results, allowedSkips) {
     if (test.status === 'skipped') {
       assert.equal(allowedSkips[id], label, 'Unreviewed skip: ' + label);
     } else {
-      assert(['expected','flaky'].includes(test.status) && test.results.at(-1)?.status === 'passed', label);
+      assert.equal(test.status, 'expected', label);
+      assert.equal(test.results.length, 1, label);
+      assert.equal(test.results[0].status, 'passed', label);
     }
   }
   return actual.size;
@@ -63,6 +77,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const read = path => JSON.parse(readFileSync(path, 'utf8'));
   const config = read(new URL('./browser-baseline.json', import.meta.url));
   const list = read('inventory.json');
+  if (process.argv[2] === 'snapshot') {
+    const labels = [...inventory(list)].map(([id,{file,title}]) => ['case/' + id,file + ' › ' + title]);
+    console.log(JSON.stringify(Object.fromEntries(labels.sort(([a],[b]) => a.localeCompare(b,'en'))), null, 2));
+    process.exit(0);
+  }
+  checkDiscovery(list, read(new URL('./browser-required.json', import.meta.url)));
   if (process.argv[2] === 'verify') {
     console.log('Verified browser cases', verify(list,read('results.json'),config.allowedSkips));
   } else {

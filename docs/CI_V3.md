@@ -5,7 +5,15 @@
 - Keep the relevant unit tests under the workspace's existing test paths. Add database invariants for new transactional behavior. Run the forward migration on a disposable database. Preserve the shadow schema drift check and the SQL and seed checks.
 - Put browser journeys in `e2e/tests` using the existing web-, admin-, api- or nginx- file prefixes. Check discovery with `pnpm --filter @iranyaragh/e2e exec playwright test --list`. Register a project explicitly in `e2e/playwright.config.ts` for a new surface. Avoid ordering dependencies across files.
 - A new file discovered by Playwright joins the four runners automatically. Each gets its own test database, Redis, object store, scanner and staff identity, with one browser worker. Each project/file pair stays together, including serial journeys. Initial weights come from the merged results of [run 50309734788](https://github.com/Hordekiller/Iraniyaragh/actions/runs/50309734788). Missing timings use per-case estimates. Update seconds from clean merged reports when the slowest runner drifts. Never derive the test list from historical results.
-- The merged report must contain each current Playwright ID once. The 12 existing device exceptions are identified by ID, file, project and title in `.github/scripts/browser-baseline.json`. Review each intentional change with its complementary case. New skips, expected failures, incomplete results, missing archives and failed runners block CI. Investigate retries in `flaky.tsv` and traces in the seven-day browser artifacts.
+- Discovery must retain every reviewed case in `.github/scripts/browser-required.json`. The merged report must contain each discovered Playwright ID once. The 12 existing device exceptions are identified by ID, file, project and title in `.github/scripts/browser-baseline.json`. Review each intentional change with its complementary case. New skips, expected failures, passes after retry, incomplete results, missing archives and failed runners block CI. Investigate retries in `flaky.tsv` and traces in the seven-day browser artifacts.
+- New cases run immediately. To protect additions against future removal, generate a candidate snapshot in `e2e` and review its diff. Explain any removals or renames in the PR and include their replacements. Never refresh the list automatically on failure.
+
+```bash
+cd e2e
+CI=true pnpm exec playwright test --list --reporter=json > inventory.json
+node ../.github/scripts/browser-plan.mjs snapshot > browser-candidate.json
+diff -u ../.github/scripts/browser-required.json browser-candidate.json
+```
 - Extend `.github/performance/templates.mjs` for new fixture page types. Check a phone and desktop, cold transfer sizes, requests, overflow, third-party requests before consent and screenshots. Update shared public API contracts and the Android route check when adding native capabilities.
 - Run `node --test .github/scripts/*.test.mjs scripts/deploy/*.test.mjs` with Docker running. Workflow edits also require actionlint with ShellCheck. Review the job list in `.github/scripts/release-eligibility.mjs` and metrics labels when adding gates. Keep the required result check on every change.
 

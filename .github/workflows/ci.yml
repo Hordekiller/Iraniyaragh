@@ -522,10 +522,10 @@ jobs:
           test "$(find blobs -name '*.zip' | wc -l)" = 4
           pnpm exec playwright test --list --reporter=json > inventory.json
           PLAYWRIGHT_JSON_OUTPUT_NAME=results.json pnpm exec playwright merge-reports --reporter=html,json blobs
-          node ../.github/scripts/browser-plan.mjs verify
-          jq -e '.stats | (.expected > 0 and .unexpected == 0)' results.json
           jq -r '.stats | "Passed \(.expected), skipped \(.skipped), flaky \(.flaky)"' results.json >> "$GITHUB_STEP_SUMMARY"
           jq -r '.. | objects | select(.tests? and (.tests | type == "array")) | select(any(.tests[]; .status == "flaky")) | [.file,.line,.title] | @tsv' results.json > flaky.tsv
+          node ../.github/scripts/browser-plan.mjs verify
+          jq -e '.stats | (.expected > 0 and .unexpected == 0 and .flaky == 0)' results.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
