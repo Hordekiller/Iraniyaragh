@@ -61,7 +61,7 @@ function ProfileEditor() {
           <span className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-brand-300" aria-hidden="true"><UserRound size={30} /></span>
         </div>
         <div className="relative mt-6 flex flex-wrap gap-3">
-          <Link to={ROUTES.orders} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-500 px-4 text-sm font-bold text-slate-950 transition hover:bg-brand-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          <Link to={ROUTES.orders} data-help="account-orders" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-500 px-4 text-sm font-bold text-slate-950 transition hover:bg-brand-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
             پیگیری سفارش‌ها <ArrowLeft size={16} aria-hidden="true" />
           </Link>
           <Link to={ROUTES.myCustomDoors} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/25 px-4 text-sm font-bold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
