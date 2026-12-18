@@ -1,0 +1,51 @@
+# CI and release checks
+
+## Adding a feature
+
+- Keep the relevant unit tests under the workspace's existing test paths. Add database invariants for new transactional behavior. Run the forward migration on a disposable database. Preserve the shadow schema drift check and the SQL and seed checks.
+- Put browser journeys in `e2e/tests` using the existing web-, admin-, api- or nginx- file prefixes. Check discovery with `pnpm --filter @iranyaragh/e2e exec playwright test --list`. Register a project explicitly in `e2e/playwright.config.ts` for a new surface. Avoid ordering dependencies across files.
+- A new file discovered by Playwright joins the four runners automatically. Each gets its own test database, Redis, object store, scanner and staff identity, with one browser worker. Each project/file pair stays together, including serial journeys. Initial weights come from the merged results of [run 50309734788](https://github.com/Hordekiller/Iraniyaragh/actions/runs/50309734788). Missing timings use per-case estimates. Update seconds from clean merged reports when the slowest runner drifts. Never derive the test list from historical results.
+- The merged report must contain each current Playwright ID once. The 12 existing device exceptions are identified by ID, file, project and title in `.github/scripts/browser-baseline.json`. Review each intentional change with its complementary case. New skips, expected failures, incomplete results, missing archives and failed runners block CI. Investigate retries in `flaky.tsv` and traces in the seven-day browser artifacts.
+- Extend `.github/performance/templates.mjs` for new fixture page types. Check a phone and desktop, cold transfer sizes, requests, overflow, third-party requests before consent and screenshots. Update shared public API contracts and the Android route check when adding native capabilities.
+- Run `node --test .github/scripts/*.test.mjs scripts/deploy/*.test.mjs` with Docker running. Workflow edits also require actionlint with ShellCheck. Review the job list in `.github/scripts/release-eligibility.mjs` and metrics labels when adding gates. Keep the required result check on every change.
+
+## Performance and discovery
+
+Lighthouse uses three cold loads of each fixture route and device. Each median must independently meet its limit. A navigation error or missing metric fails the job.
+
+| Device | Minimum score | LCP | CLS | Total blocking time | Transfer |
+|---|---:|---:|---:|---:|---:|
+| Mobile | 75 | 4,000 ms | 0.1 | 600 ms | 4 MiB |
+| Desktop | 85 | 2,500 ms | 0.1 | 350 ms | 4 MiB |
+
+Run from the repository root with Node 22 and Chrome. Use CHROME_PATH for a nonstandard executable.
+
+```bash
+pnpm install --frozen-lockfile
+npm ci --prefix .github/performance --ignore-scripts
+node e2e/scripts/storefront-server.mjs fixture --build-only
+E2E_PREBUILT=1 node e2e/scripts/storefront-server.mjs fixture
+# In another terminal once /health responds on 127.0.0.1:4173
+node .github/performance/audit.mjs
+node .github/performance/templates.mjs
+```
+
+Production PageSpeed runs daily at 03:13 UTC and manually on main. Configure PAGESPEED_API_KEY in Actions secrets for quota. Never put a key in URLs or logs. The monitor requests performance, accessibility, best practices and SEO on home and catalog. Timeout, quota exhaustion and incomplete measurements fail the monitor independently of PRs. Page and origin field percentiles are separate, with null for absent values. Keep the 30-day reports for #123 and investigate drops alongside Discovery Audit and the TLS monitor. Fixture scores cannot establish production field acceptance.
+
+CI metrics reports job and queue times, total runner minutes before billing rounding and recent success for the same event. Check build cache reuse in the build summary. Compare elapsed time and total runner minutes separately.
+
+## Release and recovery
+
+Only the current main commit can be certified. The read-only gate checks CI, Production Dependency Audit, Android and the managed CodeQL workflow. Recheck the managed workflow ID if GitHub default setup changes. Missing or changed attempts block promotion. A manual publish repeats the policy. No PR cache or upstream PR artifact is a publication input.
+
+Build jobs produce six local images, CycloneDX SBOMs and checksums. HIGH or CRITICAL Trivy findings stop promotion. GHCR writes are separate operations. A candidate or a partial collection of tags is never release evidence. Use the complete digest manifest and Cosign-signed checksums from the successful attempt only. Release artifacts expire after 90 days.
+
+The manual VPS workflow requires a protected production environment, authorized reviewers, VPS_HOST, VPS_USER, VPS_SSH_KEY and independently verified VPS_KNOWN_HOSTS. Provision a clean checkout of the current main commit in /opt/iranyaragh, the existing staging environment, registry pull access and TLS. The workflow does not create those settings. Never run it as a PR smoke test.
+
+1. Choose verify-backup with the recorded running SHA. The host restores a fresh database dump and object copy on an isolated network, checks migrations and reads the restored bytes back. Retain at least two verified pairs. Investigate incomplete backups locally without exporting data.
+2. For an authorized deploy, supply the full main SHA and the successful Publish Images run ID. Verify the signed release, workflow attempts and host state. Block on backup, space, TLS, migration or health failure. Check provider acceptance separately.
+3. An application rollback needs the retained previously deployed digest file and matching database history. A schema change requires operator reconciliation and a reviewed recovery plan. Never automatically restore over live sales or rewrite migrations.
+
+## Dependency maintenance
+
+Keep the production audit and the full workspace audit blocking at moderate severity. The Lighthouse npm lockfile has a separate audit. For scoped overrides, record the parent package and verify its actual use, especially Nest builds, TypeScript linting and jsdom tests. Review weekly Dependabot changes for npm, Gradle and Actions. A clean branch audit does not close a default-branch alert until the relevant update reaches main.

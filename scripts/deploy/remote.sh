@@ -26,14 +26,7 @@ case "$op" in
     mkdir -p "$dir/releases"
     temp=$(mktemp "$dir/releases/.tmp.XXXXXXXX")
     trap 'rm -f "$temp"' EXIT
-    printf '%s' "$3" | base64 -d | jq -er --arg sha "$sha" '
-      select(.sha==$sha and .schema==1) | .images as $images |
-      {api:"api", "media-worker":"api", "media-bucket":"api", migrate:"api-migrate",
-       "pdf-render-worker":"pdf-render-worker", admin:"admin", storefront:"storefront", web:"web"} |
-      map_values(. as $name | $images[$name] as $hash |
-        if ($hash|test("^sha256:[a-f0-9]{64}$")) then
-          {image: ("ghcr.io/hordekiller/iranyaragh/" + $name + "@" + $hash)}
-        else error("Invalid image digest") end) | {services: .}' > "$temp"
+    printf '%s' "$3" | base64 -d | jq -er --arg sha "$sha" -f scripts/deploy/release-images.jq > "$temp"
     if [[ -e "$RELEASE_OVERRIDE" ]]; then cmp "$temp" "$RELEASE_OVERRIDE"; fi
     mv "$temp" "$RELEASE_OVERRIDE"
     scripts/deploy/deploy.sh

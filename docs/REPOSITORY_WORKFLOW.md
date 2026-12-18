@@ -1,6 +1,7 @@
 # Canonical PR, Review and Merge Workflow
 
 Applies to contributors and agents.
+See [CI, browser coverage and release operations](CI_V3.md).
 Current source/runtime and release gates are documented in [V1 reconciliation](V1_RECONCILIATION.md).
 
 ## Required merge checks
@@ -12,7 +13,8 @@ and record each requirement below for the current PR head. Leave repository
 settings as configured by the owner.
 
 - Confirm the PR head is up to date with `main` and that all required checks
-  succeeded on that exact SHA. Verify `quality`, `database`, `e2e`, `sonar`,
+  succeeded on that exact SHA. Verify `required`, `quality`, `unit`, `build`, `database`, `e2e`, `sonar`,
+  `performance`, `security`, Android jobs for affected changes,
   `dependency-review`, `production-audit`, `Analyze (actions)` and
   `Analyze (javascript-typescript)` from GitHub Actions app 15368, and
   `CodeQL` from GitHub Advanced Security app 57789. Missing, skipped,
@@ -47,8 +49,8 @@ current cadence is one completed slice, start fresh tests/CI, then pause for rev
 ## Release boundary
 
 Image publication waits for the **current main SHA** to have successful push
-runs for CI (including `quality`, `database`, and `e2e`), Production
-Dependency Audit, and SonarCloud. The CI completion event is only a trigger:
+runs for CI (including SonarCloud and all browser shards), Android and
+Production Dependency Audit, plus successful managed CodeQL analysis. The CI completion event is only a trigger:
 the separate read-only authorization job checks the latest originating
 attempt and required job results with the GitHub API. Manual dispatch is
 main-only and applies the same checks; if an independent check finished
@@ -56,10 +58,9 @@ after the bounded wait, dispatch again after it succeeds. Reruns of the
 publish job revalidate before GHCR login. Missing, skipped, cancelled, stale,
 wrong-SHA, or failed evidence never grants publication.
 
-This does not replace the PR-side required checks listed above: Dependency
-Review and GitHub-managed CodeQL remain part of exact PR-head review. It
-does not change repository settings, image tags, or the deployment process.
-It prevents new unverified publication; it does not certify old tags.
+Dependency Review and GitHub-managed CodeQL remain part of PR review.
+Use the signed digest set and the manual production workflow for new
+releases. Existing tags have no retroactive certification.
 
 Merge is not deployment proof. Use official Publish Images for the exact merge
 SHA, resolve all six published image tags to digests (the media worker shares the
@@ -71,8 +72,8 @@ provider acceptance separately. Do not reset or seed live sales data.
 
 ## Sonar and security evidence
 
-Trusted internal scans require the secret at job scope and the exact-head quality
-gate; forks may visibly lack secrets, but a skip is not a successful required gate.
+Trusted internal scans receive the token only for the token check and scan.
+Forks require a trusted review run before the quality gate can pass.
 Never lower coverage or alter application behavior to hide infrastructure failure.
 #213 remains open until an organization administrator confirms the historic
 suspension banner/account state. Green scans alone do not prove that state.

@@ -2,10 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { evaluate, metrics, pageSpeedEvidence, checkDestination } from '../performance/audit.mjs';
+import { REQUIRED } from './release-eligibility.mjs';
 import { images, validate } from './release-manifest.mjs';
 
 const sha = 'a'.repeat(40);
-const manifest = () => ({ sha, schema: 1, images: Object.fromEntries(images.map(name => [name, 'sha256:' + 'a'.repeat(64)])) });
+const manifest = () => ({ sha, schema: 1,
+  evidence: Object.keys(REQUIRED).map((file, i) => ({file, id:i+1, attempt:1})),
+  images: Object.fromEntries(images.map(name => [name, 'sha256:' + 'a'.repeat(64)])) });
 
 test('certification needs the entire registry set and exact commit', () => {
   validate(manifest(), sha);
@@ -78,4 +81,17 @@ test('PageSpeed keeps only numeric measurements and separates origin fallback fr
   assert.doesNotMatch(JSON.stringify(result),/untrusted/);
   report.categories.seo.score = undefined;
   assert.throws(() => pageSpeedEvidence(data,url,'mobile'));
+});
+
+test('manifest binds every required workflow to a distinct run and a positive attempt', () => {
+  for (const edit of [
+    evidence => evidence.pop(),
+    evidence => { evidence[0].attempt = 0; },
+    evidence => { evidence[1].id = evidence[0].id; },
+    evidence => { evidence[0].file = 'unrelated.yml'; },
+  ]) {
+    const candidate = manifest();
+    edit(candidate.evidence);
+    assert.throws(() => validate(candidate,sha));
+  }
 });

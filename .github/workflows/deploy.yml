@@ -36,6 +36,7 @@ jobs:
           fetch-depth: 0
       - name: Verify selected release and current main policy
         run: |
+          [[ "$OP" == deploy || "$OP" == rollback || "$OP" == verify-backup ]]
           [[ $SHA =~ ^[a-f0-9]{40}$ ]]
           git merge-base --is-ancestor "$SHA" HEAD
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
