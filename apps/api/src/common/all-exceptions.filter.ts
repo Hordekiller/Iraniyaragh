@@ -69,7 +69,13 @@ export class AllExceptionsFilter implements OnModuleInit {
   }
 
   catch(exception: unknown, host: ArgumentsHost): void {
-    const response: Response = host.switchToHttp().getResponse();
+    const http = host.switchToHttp();
+    const response: Response = http.getResponse();
+    // Nest may turn a JSON SyntaxError into a BadRequestException with its
+    // literal message and no parser type. Keep panel failures content-free.
+    const panel = /^\/api\/v1\/bale\/operator(?:\/|$)/iu.test(
+      http.getRequest?.<{ originalUrl?: string }>()?.originalUrl ?? '',
+    );
     const requestId = getRequestId();
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Pragma', 'no-cache');
@@ -82,6 +88,18 @@ export class AllExceptionsFilter implements OnModuleInit {
       response.status(HttpStatus.PAYLOAD_TOO_LARGE).json(buildErrorEnvelope({
         code: 'PAYLOAD_TOO_LARGE', statusCode: HttpStatus.PAYLOAD_TOO_LARGE,
         message: 'The JSON request exceeds the allowed size.', requestId,
+      }));
+      return;
+    }
+
+    // JSON parser diagnostics can contain a literal slice of the incoming
+    // request (including Mini App launch credentials). Never log or echo it.
+    if (typeof exception === 'object' && exception !== null &&
+      'type' in exception && exception.type === 'entity.parse.failed' &&
+      'status' in exception && exception.status === HttpStatus.BAD_REQUEST) {
+      response.status(HttpStatus.BAD_REQUEST).json(buildErrorEnvelope({
+        code: 'INVALID_REQUEST', statusCode: HttpStatus.BAD_REQUEST,
+        message: 'Malformed request body.', requestId,
       }));
       return;
     }
@@ -100,10 +118,10 @@ export class AllExceptionsFilter implements OnModuleInit {
       response.status(statusCode).json(
         buildErrorEnvelope({
           code,
-          message: safeErrorMessage(message),
+          message: panel ? 'Panel request failed.' : safeErrorMessage(message),
           requestId,
           statusCode,
-          details: details !== undefined ? redact(details) : undefined,
+          details: !panel && details !== undefined ? redact(details) : undefined,
         }),
       );
       return;
@@ -131,10 +149,10 @@ export class AllExceptionsFilter implements OnModuleInit {
       errorCode: 'INTERNAL_ERROR',
       data: {
         requestId,
-        reason: safeErrorMessage(
+        reason: panel ? 'Panel request failed.' : safeErrorMessage(
           exception instanceof Error ? exception.message : String(exception),
         ),
-        name: exception instanceof Error ? exception.name : typeof exception,
+        name: panel ? 'Error' : exception instanceof Error ? exception.name : typeof exception,
       },
     });
 

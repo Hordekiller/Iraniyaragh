@@ -12,6 +12,9 @@ import { baleOwnerTestRequested, commissioningMobile, ownerContactRoutingVersion
   ownerWindowFor, verifiedOwnerContact } from './support-chat-bale-owner-test';
 import { SupportChatStaffController } from './support-chat-staff.controller';
 import { SupportChatAvailabilityController } from './support-chat-availability.controller';
+import { BaleOperatorModule } from './bale-operator.controller';
+import { readPanelConfig } from './bale-operator-init';
+import { balePanelContactGeneration } from './bale-panel-contact';
 
 const contactRequired = () => !baleOwnerTestRequested() && process.env.SUPPORT_CHAT_CONTACT_REQUIRED === 'true';
 type Contact = { name: string; mobile: string };
@@ -76,6 +79,10 @@ export class SupportChatController {
     const contact = hasContact ? parseContact(payload.contact) : null;
     const { clientKey, content } = parseSupportChatMessage(copy);
     const cutover = baleOwnerTestRequested() ? null : baleTextCutover();
+    // The operator panel and external message relay are separate policies.
+    // Read the small private readiness config outside the write transaction;
+    // missing/inactive config leaves the site conversation unchanged.
+    const panel = required && !ownerWindow ? await readPanelConfig().catch(() => null) : null;
     const message = await this.prisma.$transaction(async tx => {
       await tx.$executeRaw`INSERT INTO "SupportConversation" ("id", "ownerId")
         VALUES (${randomUUID()}, ${principal.userId}) ON CONFLICT ("ownerId") DO NOTHING`;
@@ -141,9 +148,15 @@ export class SupportChatController {
             WHERE c."id" = ${thread.id} AND u."id" = ${principal.userId} AND ${baleSupportContactCurrent}
           )`
           : Prisma.sql`NULL::text`;
+      const panelGeneration = panel ? Prisma.sql`(
+        SELECT ${balePanelContactGeneration({ notBefore: panel.notBefore, panelRevision: panel.revision })}
+        FROM "SupportConversation" c JOIN "User" u ON u."id" = c."ownerId"
+        WHERE c."id" = ${thread.id} AND u."id" = ${principal.userId} AND ${baleSupportContactCurrent}
+          AND CURRENT_TIMESTAMP >= ${panel.notBefore}::timestamptz
+      )` : Prisma.sql`NULL::text`;
       const [created] = await tx.$queryRaw<Message[]>`
-        INSERT INTO "SupportChatMessage" ("id", "conversationId", "clientKey", "content", "sender", "baleTextRoutingVersion", "createdAt")
-        VALUES (${id}, ${thread.id}, ${clientKey}, ${content}, 'CUSTOMER', ${routingVersion}, CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+        INSERT INTO "SupportChatMessage" ("id", "conversationId", "clientKey", "content", "sender", "baleTextRoutingVersion", "balePanelContactGeneration", "createdAt")
+        VALUES (${id}, ${thread.id}, ${clientKey}, ${content}, 'CUSTOMER', ${routingVersion}, ${panelGeneration}, CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
         RETURNING "id", "content", "sender", "createdAt"`;
       if (process.env.SUPPORT_CHAT_BALE_OUTBOX_ENABLED === 'true') {
         await tx.$executeRaw`INSERT INTO "SupportChatNotice" ("id", "sourceMessageId")
@@ -155,5 +168,5 @@ export class SupportChatController {
   }
 }
 
-@Module({ controllers: [SupportChatController, SupportChatStaffController, SupportChatAvailabilityController] })
+@Module({ imports: [BaleOperatorModule], controllers: [SupportChatController, SupportChatStaffController, SupportChatAvailabilityController] })
 export class SupportChatModule {}

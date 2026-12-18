@@ -36,6 +36,18 @@ describe('AllExceptionsFilter', () => {
     vi.restoreAllMocks();
   });
 
+  it('never sends JSON parser body fragments to logs or responses', () => {
+    const { filter, response, replied } = createFilter();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const exception = Object.assign(new SyntaxError('sensitive launch fragment'), {
+      type: 'entity.parse.failed', status: 400,
+    });
+    filter.catch(exception, { switchToHttp: () => ({ getResponse: () => response }) } as unknown as ArgumentsHost);
+    expect(replied).toMatchObject([{ status: 400, body: { code: 'INVALID_REQUEST', message: 'Malformed request body.' } }]);
+    expect(JSON.stringify(replied)).not.toContain('sensitive launch fragment');
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it('wraps a standard HttpException in the error envelope with a request id', () => {
     createContext(() => {
       const { filter, response, replied } = createFilter();

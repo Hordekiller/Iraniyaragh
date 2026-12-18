@@ -32,12 +32,12 @@ export async function deliverOneOperatorStatus(prisma: PrismaService, operators:
   const leaseId = randomUUID();
   const [claim] = await prisma.$transaction(async tx => {
     await tx.$executeRaw`UPDATE "SupportChatBaleOperatorStatus" SET "state" = 'UNCERTAIN', "leaseId" = NULL
-      WHERE "state" = 'IN_FLIGHT' AND "claimedAt" < CURRENT_TIMESTAMP - INTERVAL '5 minutes'`;
+      WHERE "state" = 'IN_FLIGHT' AND "claimedAt" < (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - INTERVAL '5 minutes'`;
     await tx.$executeRaw`UPDATE "SupportChatBaleOperatorStatus" SET "state" = 'EXPIRED'
-      WHERE "state" = 'READY' AND "createdAt" < CURRENT_TIMESTAMP - INTERVAL '1 hour'`;
+      WHERE "state" = 'READY' AND "createdAt" < (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - INTERVAL '1 hour'`;
     return tx.$queryRaw<{ sourceMessageId: string; recipientChatId: string; reference: string; reply: string | null }[]>`
       UPDATE "SupportChatBaleOperatorStatus" AS s SET "state" = 'IN_FLIGHT',
-        "claimedAt" = CURRENT_TIMESTAMP, "leaseId" = ${leaseId}
+        "claimedAt" = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC'), "leaseId" = ${leaseId}
       WHERE s."sourceMessageId" = (
         SELECT "sourceMessageId" FROM "SupportChatBaleOperatorStatus" WHERE "state" = 'READY'
           AND (("recipientChatId" = ${a.chatId} AND "recipientSenderId" = ${a.senderId}) OR
@@ -45,9 +45,12 @@ export async function deliverOneOperatorStatus(prisma: PrismaService, operators:
         ORDER BY "createdAt", "sourceMessageId" LIMIT 1 FOR UPDATE SKIP LOCKED)
       RETURNING "sourceMessageId", "recipientChatId",
         (SELECT "conversationId" FROM "SupportChatMessage" WHERE "id" = s."sourceMessageId") AS reference,
-        (SELECT r."content" FROM "SupportChatMessage" AS r JOIN "SupportChatMessage" AS m ON m."id" = s."sourceMessageId"
+        -- Panel replies are visible inside the authenticated app; never copy their body to Bale.
+        (SELECT CASE WHEN r."clientKey" LIKE 'bale:%' THEN r."content"
+                     WHEN r."clientKey" LIKE 'operator:panel:v1:%' THEN '' END
+          FROM "SupportChatMessage" AS r JOIN "SupportChatMessage" AS m ON m."id" = s."sourceMessageId"
           WHERE r."id" = s."replyMessageId" AND r."conversationId" = m."conversationId"
-            AND r."sender" = 'OPERATOR' AND r."clientKey" LIKE 'bale:%') AS reply`;
+            AND r."sender" = 'OPERATOR') AS reply`;
   });
   if (!claim) return 'empty';
   let delivered = false;
