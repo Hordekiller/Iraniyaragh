@@ -1,4 +1,4 @@
-import { readFileSync, appendFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -7,9 +7,12 @@ const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const BRANCH = 'main';
 const CI_FILE = 'ci.yml';
 export const REQUIRED = Object.freeze({
-  [CI_FILE]: Object.freeze(['quality', 'database', 'e2e']),
+  [CI_FILE]: Object.freeze(['quality', 'unit', 'database', 'build', 'sonar', 'e2e',
+    'browser (1)', 'browser (2)', 'browser (3)', 'browser (4)', 'security', 'performance', 'required']),
   'production-audit.yml': Object.freeze(['production-audit']),
-  'sonar.yml': Object.freeze(['sonar']),
+  'android-ci.yml': Object.freeze(['android', 'emulator']),
+  // Managed default setup has a dynamic path, not a YAML workflow file.
+  'codeql': Object.freeze(['Analyze (actions)', 'Analyze (javascript-typescript)']),
 });
 
 function check(condition, message) {
@@ -24,8 +27,8 @@ function runMatches(run, repo, sha, file) {
   return positive(run?.id) && positive(run.run_attempt) &&
     sameRepository(run.repository?.full_name, repo) &&
     sameRepository(run.head_repository?.full_name, repo) &&
-    run.event === 'push' && run.head_branch === BRANCH && run.head_sha === sha &&
-    run.path === '.github/workflows/' + file;
+    run.event === (file === 'codeql' ? 'dynamic' : 'push') && run.head_branch === BRANCH && run.head_sha === sha &&
+    run.path === (file === 'codeql' ? 'dynamic/github-code-scanning/codeql' : '.github/workflows/' + file);
 }
 
 export function resolveCandidate({ eventName, event, repo, ref, sha }) {
@@ -50,7 +53,8 @@ export async function verifyEvidence(get, repo, { sha, ciRun }) {
   const waiting = [];
   const evidence = [];
   for (const [file, names] of Object.entries(REQUIRED)) {
-    const list = await get(base + '/actions/workflows/' + file + '/runs?event=push&branch=main&head_sha=' + sha + '&per_page=100');
+    const target = file === 'codeql' ? '346750535/runs?event=dynamic' : file + '/runs?event=push';
+    const list = await get(base + '/actions/workflows/' + target + '&branch=main&head_sha=' + sha + '&per_page=100');
     check(Array.isArray(list.workflow_runs) && list.total_count === list.workflow_runs.length, 'Incomplete workflow evidence: ' + file);
     if (list.workflow_runs.length === 0) {
       waiting.push(file + ': missing');
@@ -88,12 +92,13 @@ export async function verifyEvidence(get, repo, { sha, ciRun }) {
 }
 
 async function main() {
-  const { GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GITHUB_REF, GITHUB_SHA,
+  const { GITHUB_EVENT_NAME, RELEASE_EVENT, GITHUB_REPOSITORY, GITHUB_REF, GITHUB_SHA,
     GITHUB_OUTPUT, GITHUB_STEP_SUMMARY, GH_TOKEN } = process.env;
-  check(Boolean(GH_TOKEN && GITHUB_EVENT_PATH), 'Missing read-only release verification context.');
+  check(Boolean(GH_TOKEN && RELEASE_EVENT), 'Missing read-only release verification context.');
   const repo = GITHUB_REPOSITORY;
-  const candidate = resolveCandidate({ eventName: GITHUB_EVENT_NAME, event: JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8')),
+  const candidate = resolveCandidate({ eventName: GITHUB_EVENT_NAME, event: JSON.parse(RELEASE_EVENT),
     repo, ref: GITHUB_REF, sha: GITHUB_SHA });
+  check(candidate.sha === GITHUB_SHA && GITHUB_REF === 'refs/heads/main', 'Trigger is stale or outside main.');
   if (process.env.EXPECTED_RELEASE_SHA) {
     check(process.env.EXPECTED_RELEASE_SHA === candidate.sha, 'Publication SHA differs from gate output.');
   }
@@ -108,8 +113,12 @@ async function main() {
   }
   const attempts = process.env.EXPECTED_RELEASE_SHA ? 1 : 13;
   for (let i = 0; i < attempts; i++) {
-    const { evidence, waiting } = await verifyEvidence(get, repo, candidate);
+    const { evidence, waiting } = await verifyEvidence(get, repo, { ...candidate, sha: GITHUB_SHA });
     if (!waiting.length) {
+      if (process.env.RELEASE_EVIDENCE && JSON.stringify(evidence) !== process.env.RELEASE_EVIDENCE) {
+        throw new Error('Required workflow attempts changed since authorization.');
+      }
+      if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, 'evidence=' + JSON.stringify(evidence) + '\n');
       const lines = ['### Main release checks verified', '', 'Commit: `' + candidate.sha + '`',
         ...evidence.map(({ file, id, attempt }) =>
           '- ' + file + ': [run ' + id + '](https://github.com/' + repo + '/actions/runs/' + id + '), attempt ' + attempt), ''];

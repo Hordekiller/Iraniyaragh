@@ -43,6 +43,7 @@ export default defineConfig({
   outputDir: 'test-results',
   reporter: [
     ['list'],
+    ...(process.env.E2E_PREBUILT === '1' ? [['blob'] as ['blob']] : []),
     ['html', { open: 'never', outputFolder: 'playwright-report' }],
   ],
   use: {

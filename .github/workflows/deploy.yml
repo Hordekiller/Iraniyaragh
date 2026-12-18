@@ -1,0 +1,82 @@
+name: Manual VPS operation
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [verify-backup, deploy, rollback]
+        required: true
+      sha:
+        description: Confirm the full release SHA
+        type: string
+        required: true
+      run_id:
+        description: Successful Publish Images run ID (deploy only)
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: production-vps
+  cancel-in-progress: false
+jobs:
+  operate:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Hordekiller/Iraniyaragh'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SHA: ${{ inputs.sha }}
+      OP: ${{ inputs.operation }}
+      RUN: ${{ inputs.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify selected release and current main policy
+        run: |
+          [[ $SHA =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$SHA" HEAD
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          if [[ $OP == deploy ]]; then
+            test "$SHA" = "$GITHUB_SHA"
+            [[ $RUN =~ ^[1-9][0-9]*$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > run.json
+            jq -e --arg sha "$SHA" '.path == ".github/workflows/publish-images.yml" and .conclusion == "success" and .head_sha == $sha and .head_branch == "main"' run.json
+            attempt=$(jq -er .run_attempt run.json)
+            gh run download "$RUN" --name "release-$SHA-$attempt" --dir release
+            bash .github/scripts/tool.sh cosign
+            cd release
+            "$RUNNER_TEMP/cosign" verify-blob --bundle signature.json \
+              --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/publish-images.yml@refs/heads/main" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+            sha256sum -c SHA256SUMS
+            grep -Eq '^[a-f0-9]{64}  manifest.json$' SHA256SUMS
+            node --input-type=module -e "import {validate} from '../.github/scripts/release-manifest.mjs'; import {readFileSync} from 'node:fs'; validate(JSON.parse(readFileSync('manifest.json')),process.env.SHA)"
+            RELEASE_EVIDENCE=$(jq -ce .evidence manifest.json)
+            export RELEASE_EVIDENCE
+            RELEASE_EVENT="${DISPATCH}" EXPECTED_RELEASE_SHA="$SHA" node ../.github/scripts/release-eligibility.mjs
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH: ${{ toJSON(github.event) }}
+      - name: Run only the confirmed operation over authenticated SSH
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER_NAME: ${{ secrets.VPS_USER }}
+          PRIVATE_KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST_KEYS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$USER_NAME" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          umask 077
+          keydir=$(mktemp -d)
+          trap 'rm -rf "$keydir"' EXIT
+          printf '%s\n' "$PRIVATE_KEY" > "$keydir/id"
+          printf '%s\n' "$HOST_KEYS" > "$keydir/known"
+          data=-
+          if [[ $OP == deploy ]]; then data=$(base64 -w0 release/manifest.json); fi
+          ssh -o BatchMode=yes -o ConnectTimeout=20 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$keydir/known" -i "$keydir/id" "$USER_NAME@$HOST" \
+            "bash -s -- $OP $SHA $data" < scripts/deploy/remote.sh

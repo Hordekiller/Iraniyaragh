@@ -43,7 +43,9 @@ BACKUP_DIR="${BACKUP_DIR:-${INFRA_DIR}/backups}"
 log() { printf '\n=== %s\n' "$*"; }
 fail() { printf '\nFAILED: %s\n' "$*" >&2; exit 1; }
 
-compose() { docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "$@"; }
+override=()
+if [[ -n "${RELEASE_OVERRIDE:-}" ]]; then override=(-f "$RELEASE_OVERRIDE"); fi
+compose() { docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "${override[@]}" "$@"; }
 
 [[ -f "${ENV_FILE}" ]] || fail "missing ${ENV_FILE}. Copy .env.staging.example and fill in real values."
 command -v docker >/dev/null || fail "docker is not installed."
@@ -101,12 +103,16 @@ PREVIOUS_TAG="${PREVIOUS_TAG:-none}"
 # Validate all required public/runtime inputs before treating an absent container
 # as first deployment. A configuration failure is never proof of an empty stack.
 IMAGE_TAG="${NEW_TAG}" compose config --quiet || fail "deployment Compose configuration is invalid."
-PREVIOUS_WEB_ID="$(compose ps -q web 2>/dev/null || true)"
-if [[ -z "${PREVIOUS_WEB_ID}" ]]; then
-  log "No running stack: first deploy, so there is no database to back up yet"
-else
-  log "Backing up the database and media objects before migrating"
+mkdir -p "$BACKUP_DIR"
+available=$(df -Pk "$BACKUP_DIR" | awk 'NR == 2 {print $4}')
+[[ "$available" =~ ^[0-9]+$ && "$available" -ge "${MIN_FREE_KIB:-10485760}" ]] || fail "insufficient backup space"
+# A stopped proxy does not prove the data tier is empty.
+postgres_id=$(IMAGE_TAG="$NEW_TAG" compose ps -aq postgres) || fail "cannot determine database state"
+if [[ -n "$postgres_id" || "$PREVIOUS_TAG" != none ]]; then
+  log "Backing up and restoring the database and media in isolation"
   "${SCRIPT_DIR}/backup-postgres.sh" || fail "pre-migrate backup failed; refusing to migrate."
+else
+  [[ "${CONFIRM_EMPTY_FIRST_DEPLOY:-}" == "$NEW_TAG" ]] || fail "Confirm an empty installation with CONFIRM_EMPTY_FIRST_DEPLOY set to the exact SHA."
 fi
 
 log "Pulling missing images for ${NEW_TAG}"
@@ -128,6 +134,19 @@ TLS_DIR_PATH="${TLS_DIR_PATH:-/srv/iranyaragh/tls}"
 log "Running migrations"
 IMAGE_TAG="${NEW_TAG}" compose run --rm migrate
 
+# Automated rollback is safe only when this deployment introduced no
+# schema or migration change and the prior digest set was retained.
+rollback_on_failure() {
+  local status=$?
+  if ((status != 0)) && [[ "$PREVIOUS_TAG" =~ ^[a-f0-9]{40}$ ]] &&
+      [[ -s "$INFRA_DIR/releases/$PREVIOUS_TAG.yml" && -f "$INFRA_DIR/releases/$PREVIOUS_TAG.yml.deployed" ]] &&
+      git diff --quiet "$PREVIOUS_TAG" "$NEW_TAG" -- apps/api/prisma infrastructure/docker/compose.staging.yml; then
+    log "Health gate failed. Restoring the previous verified application tier"
+    RELEASE_OVERRIDE="$INFRA_DIR/releases/$PREVIOUS_TAG.yml" "$SCRIPT_DIR/rollback.sh" "$PREVIOUS_TAG"
+  fi
+  exit "$status"
+}
+trap rollback_on_failure EXIT
 log "Starting services"
 IMAGE_TAG="${NEW_TAG}" compose up -d
 
@@ -147,6 +166,7 @@ for _ in $(seq 1 60); do
     && compose ps --format json web 2>/dev/null | grep -q '"Health":"healthy"' \
     && compose ps --format json admin 2>/dev/null | grep -q '"Health":"healthy"' \
     && compose ps --format json malware-scanner 2>/dev/null | grep -q '"Health":"healthy"' \
+    && compose ps --format json pdf-render-worker 2>/dev/null | grep -q '"State":"running"' \
     && compose ps --format json media-worker 2>/dev/null | grep -q '"State":"running"'; then
     READY=1
     break
@@ -175,8 +195,9 @@ PUBLIC_HOST="${PUBLIC_HOST%%/*}"
 # A port in the origin is not used: HTTPS_PORT from the env file is the port the
 # proxy is published on, and the certificate is issued for the host part alone.
 PUBLIC_HOST="${PUBLIC_HOST%%:*}"
-resolve=(--resolve "${PUBLIC_HOST}:${HTTPS_PORT_PATH}:127.0.0.1")
+resolve=(--connect-timeout 10 --max-time 30 --resolve "${PUBLIC_HOST}:${HTTPS_PORT_PATH}:127.0.0.1")
 
+curl -fsS -o /dev/null "${resolve[@]}" "https://${PUBLIC_HOST}:${HTTPS_PORT_PATH}/api/v1/health/ready" || fail "API readiness failed"
 curl -fsS -o /dev/null "${resolve[@]}" "https://${PUBLIC_HOST}:${HTTPS_PORT_PATH}/nginx-health" \
   || fail "Nginx did not answer over HTTPS at https://${PUBLIC_HOST}:${HTTPS_PORT_PATH}/."
 curl -fsS -o /dev/null "${resolve[@]}" "https://${PUBLIC_HOST}:${HTTPS_PORT_PATH}/" \
@@ -199,6 +220,7 @@ REDIRECT_TARGET="$(curl -fsS -o /dev/null -w '%{redirect_url}' "http://127.0.0.1
 # Record the new tag so the next deploy has a rollback target. Append when the
 # env file has never recorded one, otherwise a first deploy would silently leave
 # no rollback target behind.
+trap - EXIT
 if grep -qE '^IMAGE_TAG=' "${ENV_FILE}"; then
   sed -i.bak -E "s/^IMAGE_TAG=.*/IMAGE_TAG=${NEW_TAG}/" "${ENV_FILE}" && rm -f "${ENV_FILE}.bak"
 else

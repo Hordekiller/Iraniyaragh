@@ -46,3 +46,9 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  - package-ecosystem: npm
+    directory: /.github/performance
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2

@@ -15,32 +15,76 @@ concurrency:
 jobs:
   quality:
     runs-on: ubuntu-latest
-    # Full workspace tests and both Next.js builds can exceed 15 minutes on
-    # shared runners; keep enough headroom for the build to finish.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 10.15.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
       - run: pnpm --filter @iranyaragh/api prisma:generate
-      - name: Verify exact-SHA release authorization
-        run: node --test .github/scripts/release-eligibility.test.mjs
-      - name: Verify dependency audit failure handling
-        run: node --test .github/scripts/audit-prod.test.mjs
+      - name: Check CI and release policies
+        run: node --test .github/scripts/*.test.mjs
       - name: Verify exact-SHA deployment environment precedence
         run: node --test --test-concurrency=2 scripts/deploy/runtime-provenance.test.mjs scripts/deploy/rollback-topology.test.mjs scripts/deploy/pdf-worker-playwright.test.mjs
       - name: Verify real TLS proxy route boundaries
         run: node --test scripts/deploy/storefront-routing.test.mjs
       - run: pnpm lint
       - run: pnpm typecheck
+      - name: Check workflow syntax and expressions
+        run: bash .github/scripts/tool.sh actionlint && "$RUNNER_TEMP/actionlint"
+
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - run: pnpm --filter @iranyaragh/api prisma:generate
       - run: pnpm test
-      - run: pnpm build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unit-coverage
+          path: apps/*/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 2
+          overwrite: true
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - run: pnpm --filter @iranyaragh/api prisma:generate
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        id: compiler
+        with:
+          path: |
+            .turbo/cache
+            apps/web/.next/cache
+            apps/admin/.next/cache
+          key: build-v3-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.sha }}
+          restore-keys: |
+            build-v3-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+      - name: Summarize build reuse by workspace
+        run: |
+          pnpm exec turbo build --summarize
+          jq -er '"Turbo cache hits " + ([.tasks[] | select(.cache.status == "HIT")] | length | tostring) + " / " + (.tasks|length|tostring)' "$(ls -t .turbo/runs/*.json | head -1)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Pack the tested API
+        run: |
+          test -s apps/api/dist/src/main.js
+          tar czf api.tgz apps/api/dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: runtime-api
+          path: api.tgz
+          retention-days: 2
+          if-no-files-found: error
+          overwrite: true
 
   database:
     runs-on: ubuntu-latest
@@ -65,25 +109,21 @@ jobs:
       postgres:
         image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
         env:
-          POSTGRES_DB: iranyaragh_ci_test
+          POSTGRES_DB: iraniyaragh_ci_test
           POSTGRES_USER: app_test
           POSTGRES_PASSWORD: app_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U app_test -d iranyaragh_ci_test"
+          --health-cmd "pg_isready -U app_test -d iraniyaragh_ci_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 10.15.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 22
-          cache: pnpm
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
       - name: Install PostgreSQL client
         # psql runs from the same pinned image as the service, so this job does
         # not depend on an Ubuntu apt mirror being reachable.
@@ -95,7 +135,6 @@ jobs:
           SHIM
           sudo chmod 755 /usr/local/bin/psql
           psql --version
-      - run: pnpm install --frozen-lockfile
       - name: Generate and validate Prisma client
         run: |
           pnpm --filter @iranyaragh/api prisma:generate
@@ -161,16 +200,126 @@ jobs:
       - name: Run database integration tests
         run: pnpm test:integration
 
-  e2e:
-    needs: quality
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: integration-coverage
+          path: apps/api/coverage/integration/lcov.info
+          if-no-files-found: error
+          retention-days: 2
+          overwrite: true
+
+  sonar:
+    needs: [unit, database]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: unit-coverage
+          path: apps
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: integration-coverage
+          path: apps/api/coverage/integration
+      - name: Require all four coverage reports
+        run: |
+          for file in apps/{api,admin,web}/coverage/lcov.info apps/api/coverage/integration/lcov.info; do
+            grep -q '^SF:' "$file"
+            grep -q '^DA:' "$file"
+          done
+      - name: Require SonarCloud token for trusted analysis
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::SONAR_TOKEN is not configured for this trusted SonarCloud run. Add it as a repository or organization secret."
+            exit 1
+          fi
+      - name: SonarCloud Scan
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
+
+  browser-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      matrix:
+        variant: [real, fixture, admin]
+    env:
+      VARIANT: ${{ matrix.variant }}
+      NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:4000
+      NEXT_PUBLIC_MEDIA_ORIGIN: http://127.0.0.1:9000/products
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Build each distinct browser configuration once
+        run: |
+          if [[ "$VARIANT" == admin ]]; then
+            pnpm --filter @iranyaragh/admin build
+            tar --exclude=.next/cache -czf admin.tgz apps/admin/.next
+          else
+            node e2e/scripts/storefront-server.mjs "$VARIANT" --build-only
+            tar czf "$VARIANT.tgz" "apps/web/.next-e2e-$VARIANT/standalone"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: runtime-${{ matrix.variant }}
+          path: '${{ matrix.variant }}.tgz'
+          retention-days: 2
+          if-no-files-found: error
+          overwrite: true
+
+  minio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: '1.24.8'
+          cache: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        id: modules
+        with:
+          key: minio-linux-amd64-go1.24.8-20251015-v1
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+      - name: Build pinned MinIO once for all shards
+        run: |
+          GOBIN="$PWD" go install github.com/minio/minio@RELEASE.2025-10-15T17-29-55Z
+          go version -m minio | grep -F 'github.com/minio/minio'
+          ./minio --version
+          sha256sum minio > minio.sha256
+          tar czf minio.tgz minio minio.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: runtime-minio
+          path: minio.tgz
+          retention-days: 2
+          if-no-files-found: error
+          overwrite: true
+
+  browser:
+    needs: [build, browser-build, minio]
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     # Pinned: Playwright has no Chromium build for the ubuntu-latest (26.04) image.
     runs-on: ubuntu-24.04
-    # The browser suite signs in as one real staff identity with a real TOTP
-    # credential, and the API accepts each 30-second TOTP step only once. A full
-    # run therefore spends real time waiting for unused code windows and takes
-    # about 27 minutes locally; keep headroom for install, build and MinIO.
-    # A clean main run reaches ~48 minutes in CI, so the cap has to stay well
-    # above that or the required check is cancelled and blocks every merge.
     timeout-minutes: 75
     env:
       NODE_ENV: test
@@ -197,20 +346,20 @@ jobs:
       # Test-only staff identity for the real password + TOTP sign-in. The
       # product has no development access code; only the identity is provisioned.
       AUTH_TOTP_ENCRYPTION_KEY: E9eAkpLQ0cbdhzFKs1usfTNiIWoPK-G-p6aApAoOblE
-      E2E_STAFF_EMAIL: e2e-admin@iranyaragh.test
+      E2E_STAFF_EMAIL: e2e-admin-${{ matrix.shard }}@iranyaragh.test
+      E2E_PREBUILT: "1"
       E2E_STAFF_PASSWORD: e2e-staff-password-for-ci-only
-      E2E_STAFF_TOTP_SECRET: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
     services:
       postgres:
         image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
         env:
-          POSTGRES_DB: iranyaragh_ci_test
+          POSTGRES_DB: iraniyaragh_ci_test
           POSTGRES_USER: app_test
           POSTGRES_PASSWORD: app_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U app_test -d iranyaragh_ci_test"
+          --health-cmd "pg_isready -U app_test -d iraniyaragh_ci_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
@@ -240,14 +389,21 @@ jobs:
           --health-start-period 180s
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 10.15.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
         with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          pattern: runtime-*
+          merge-multiple: true
+          path: runtime
+      - name: Restore the five inputs from this workflow run
+        run: |
+          for variant in admin api fixture real minio; do tar xzf "runtime/$variant.tgz"; done
+          sha256sum -c minio.sha256
+          secret=$(openssl rand 20 | base32)
+          echo "::add-mask::$secret"
+          echo "E2E_STAFF_TOTP_SECRET=$secret" >> "$GITHUB_ENV"
       - name: Generate Prisma client and apply migrations
         run: |
           pnpm --filter @iranyaragh/api prisma:generate
@@ -260,6 +416,10 @@ jobs:
         run: |
           pnpm --filter @iranyaragh/api invoice-pdf:capacity
           pnpm --filter @iranyaragh/api report-export:capacity
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-ubuntu24-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install Chromium and system dependencies
         # The runner image already carries Chromium's libraries; apt only tops
         # them up. When the Ubuntu mirror is unreachable the job continues only
@@ -270,21 +430,16 @@ jobs:
             echo "::warning ::apt mirror unavailable; verifying Chromium launches with the runner's libraries"
             cd e2e && node -e "require('@playwright/test').chromium.launch().then(async b => { const p = await b.newPage(); await p.setContent('<p>ok</p>'); await p.pdf(); await b.close(); })"
           fi
-      - name: Ensure the isolated PDF worker's Chromium revision is present
-        run: pnpm --filter @iranyaragh/api exec playwright install chromium
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.24.8'
-          cache: false
-      - name: Build pinned community MinIO for E2E
+      - name: Install a separate PDF browser only when its revision differs
         run: |
-          mkdir -p "$RUNNER_TEMP/minio-bin"
-          GOBIN="$RUNNER_TEMP/minio-bin" go install github.com/minio/minio@RELEASE.2025-10-15T17-29-55Z
+          api=$(pnpm --filter @iranyaragh/api exec playwright --version)
+          e2e=$(pnpm --filter @iranyaragh/e2e exec playwright --version)
+          if [[ "$api" != "$e2e" ]]; then pnpm --filter @iranyaragh/api exec playwright install chromium; fi
       - name: Start MinIO and provision the media bucket
         run: |
           mkdir -p "$RUNNER_TEMP/minio-data"
           MINIO_ROOT_USER=minio MINIO_ROOT_PASSWORD=change-me-now MINIO_API_CORS_ALLOW_ORIGIN="$CORS_ORIGINS" \
-            "$RUNNER_TEMP/minio-bin/minio" server "$RUNNER_TEMP/minio-data" \
+            ./minio server "$RUNNER_TEMP/minio-data" \
             --address ':9000' > minio.log 2>&1 &
           MINIO_PID=$!
           for i in $(seq 1 30); do
@@ -294,11 +449,10 @@ jobs:
           done
           curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1 || { echo "::error ::MinIO not ready"; tail -n 60 minio.log; exit 1; }
           OBJECT_STORAGE_CORS_FALLBACK=minio-global pnpm --filter @iranyaragh/api media:bucket
-      - name: Build API, start it and the media and PDF workers, build and smoke web and admin
+      - name: Start API and workers and exercise this shard
         run: |
           # The PDF worker launches Chromium with its sandbox on, which needs user namespaces.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          pnpm --filter @iranyaragh/api build
           node apps/api/dist/src/main.js > api.log 2>&1 &
           API_PID=$!
           node apps/api/dist/src/media-worker.js > media-worker.log 2>&1 &
@@ -312,14 +466,128 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:4000/api/v1/health/ready >/dev/null 2>&1 || { echo "::error ::API not ready after 60s"; tail -n 60 api.log; exit 1; }
-          if ! pnpm e2e; then tail -n 60 media-worker.log pdf-render-worker.log; exit 1; fi
+          if ! pnpm --filter @iranyaragh/e2e exec playwright test --shard=${{ matrix.shard }}/4; then tail -n 60 media-worker.log pdf-render-worker.log; exit 1; fi
       - name: Upload Playwright failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: playwright-artifacts
+          name: playwright-artifacts-${{ matrix.shard }}-${{ github.run_attempt }}
           path: |
             e2e/test-results
             e2e/playwright-report
           if-no-files-found: ignore
           retention-days: 7
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: blob-${{ matrix.shard }}
+          path: e2e/blob-report/*.zip
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
+  e2e:
+    if: always()
+    needs: browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          pattern: blob-*
+          merge-multiple: true
+          path: e2e/blobs
+      - name: Merge evidence and identify flakes
+        working-directory: e2e
+        run: |
+          test "$(find blobs -name '*.zip' | wc -l)" = 4
+          PLAYWRIGHT_JSON_OUTPUT_NAME=results.json pnpm exec playwright merge-reports --reporter=html,json blobs
+          jq -e '.stats | (.expected > 0 and .unexpected == 0)' results.json
+          jq -r '.stats | "Passed \(.expected), skipped \(.skipped), flaky \(.flaky)"' results.json >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.. | objects | select(.tests? and (.tests | type == "array")) | select(any(.tests[]; .status == "flaky")) | [.file,.line,.title] | @tsv' results.json > flaky.tsv
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: playwright-merged
+          path: |
+            e2e/playwright-report
+            e2e/results.json
+            e2e/flaky.tsv
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+      - if: always()
+        run: test '${{ needs.browser.result }}' = success
+
+  performance:
+    needs: browser-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: .github/performance/package-lock.json
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: runtime-fixture
+      - run: npm ci --prefix .github/performance --ignore-scripts --no-fund --no-audit
+      - name: Lighthouse mobile and desktop budgets
+        run: |
+          tar xzf fixture.tgz
+          E2E_PREBUILT=1 node e2e/scripts/storefront-server.mjs fixture &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --retry 12 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:4173/health
+          status=0
+          node .github/performance/audit.mjs || status=1
+          node .github/performance/templates.mjs || status=1
+          exit "$status"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: lighthouse-${{ github.run_attempt }}
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
+
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan every introduced commit for secrets
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          bash .github/scripts/tool.sh gitleaks
+          if [[ "$BASE" =~ ^[a-f0-9]{40}$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            "$RUNNER_TEMP/gitleaks" git --redact --log-opts="$BASE..HEAD"
+          else
+            "$RUNNER_TEMP/gitleaks" git --redact
+          fi
+      - name: Check the locked Lighthouse dependencies
+        run: npm audit --prefix .github/performance --audit-level=moderate
+
+  required:
+    needs: [quality, unit, database, build, browser-build, minio, browser, e2e, sonar, security, performance]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Reject failed, skipped or cancelled prerequisites
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$RESULTS"

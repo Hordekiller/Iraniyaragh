@@ -1,0 +1,23 @@
+name: CI metrics
+on:
+  workflow_run:
+    workflows: [CI, Android, Publish Images, Google PageSpeed Insights]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - env:
+          TRACKED_RUN: ${{ github.event.workflow_run.id }}
+          TRACKED_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/ci-metrics.mjs

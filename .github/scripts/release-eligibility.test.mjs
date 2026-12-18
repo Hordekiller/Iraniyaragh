@@ -13,7 +13,7 @@ const fixture = ({
 } = {}) => {
   const runs = Object.fromEntries(checks.map((file, i) => [file, {
     id: i + 10, run_attempt: 1, status: 'completed', conclusion: 'success',
-    path: '.github/workflows/' + file, head_branch: 'main', head_sha: sha, event: 'push',
+    path: file === 'codeql' ? 'dynamic/github-code-scanning/codeql' : '.github/workflows/' + file, head_branch: 'main', head_sha: sha, event: file === 'codeql' ? 'dynamic' : 'push',
     repository: { full_name: repo }, head_repository: { full_name: repo },
   }]));
   let heads = 0;
@@ -24,8 +24,9 @@ const fixture = ({
     }
     for (const [file, original] of Object.entries(runs)) {
       const run = { ...original, ...(badRun?.file === file ? badRun.values : {}) };
-      if (path.startsWith(base + '/actions/workflows/' + file + '/runs?')) {
-        assert.match(path, new RegExp('event=push&branch=main&head_sha=' + sha));
+      const id = file === 'codeql' ? '346750535' : file;
+      if (path.startsWith(base + '/actions/workflows/' + id + '/runs?')) {
+        assert.match(path, new RegExp('event=' + original.event + '&branch=main&head_sha=' + sha));
         const workflow_runs = missing === file ? [] : [run];
         if (extraRun?.file === file) workflow_runs.push({ ...run, ...extraRun.values });
         return { total_count: workflow_runs.length + (truncated ? 1 : 0), workflow_runs };
@@ -54,13 +55,13 @@ test('promotes the upstream exact SHA, not workflow_run GITHUB_SHA', async () =>
   assert.deepEqual(candidate, { sha, ciRun: { id: 10, attempt: 1 } });
   const result = await verifyEvidence(get, repo, candidate);
   assert.deepEqual(result.waiting, []);
-  assert.equal(result.evidence.length, 3);
+  assert.equal(result.evidence.length, checks.length);
 });
 
 test('manual retry on main uses the same evidence, and non-main dispatch is rejected', async () => {
   const { get, inputs } = fixture();
   const dispatch = { ...inputs, eventName: 'workflow_dispatch', sha };
-  assert.equal((await verifyEvidence(get, repo, resolveCandidate(dispatch))).evidence.length, 3);
+  assert.equal((await verifyEvidence(get, repo, resolveCandidate(dispatch))).evidence.length, checks.length);
   assert.throws(() => resolveCandidate({ ...dispatch, ref: 'refs/heads/feature' }), /main/);
 });
 
@@ -100,8 +101,8 @@ test('blocks absent, duplicate and wrong-SHA required jobs even if workflow is g
 
 test('missing or pending evidence is not authorization; failed audit blocks', async () => {
   for (const data of [
-    { missing: 'sonar.yml' },
-    { badRun: { file: 'sonar.yml', values: { status: 'queued', conclusion: null } } },
+    { missing: 'android-ci.yml' },
+    { badRun: { file: 'android-ci.yml', values: { status: 'queued', conclusion: null } } },
   ]) {
     const { get } = fixture(data);
     assert.equal((await verifyEvidence(get, repo, { sha })).waiting.length, 1);
@@ -123,4 +124,11 @@ test('a newer pending run supersedes older success and an out-of-date triggering
   assert.equal((await verifyEvidence(get, repo, { sha })).waiting.length, 1);
   const changed = fixture({ changedAttempt: 'ci.yml' });
   await assert.rejects(verifyEvidence(changed.get, repo, { sha }), /changed during/);
+});
+
+test('no shard, analysis, mobile or performance check can silently disappear', async () => {
+  for (const name of Object.values(REQUIRED).flat()) {
+    const { get } = fixture({ badJob: { name, remove: true } });
+    await assert.rejects(verifyEvidence(get, repo, { sha }), /required job/i);
+  }
 });

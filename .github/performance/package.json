@@ -1,0 +1,1 @@
+{"name":"storefront-performance","private":true,"dependencies":{"lighthouse":"13.9.0","puppeteer-core":"26.3.0"}}
