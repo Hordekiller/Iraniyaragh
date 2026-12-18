@@ -9,7 +9,9 @@ dir=$PWD/infrastructure/docker
 exec 9>"$dir/.operation.lock"
 flock -n 9
 git diff --quiet HEAD --
+test -z "$(git ls-files --others --exclude-standard -- scripts/deploy infrastructure/docker)"
 git fetch -q origin main
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
 git merge-base --is-ancestor "$sha" origin/main
 previous=$(sed -n 's/^IMAGE_TAG=//p' "$dir/.env.staging")
 [[ $previous =~ ^[a-f0-9]{40}$ ]]
@@ -44,4 +46,4 @@ case "$op" in
     scripts/deploy/backup-postgres.sh
     scripts/deploy/rollback.sh "$sha" ;;
   *) exit 2 ;;
-esac
+esac </dev/null

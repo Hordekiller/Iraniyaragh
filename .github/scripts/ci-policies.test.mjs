@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { evaluate, metrics } from '../performance/audit.mjs';
+import { evaluate, metrics, pageSpeedEvidence, checkDestination } from '../performance/audit.mjs';
 import { images, validate } from './release-manifest.mjs';
 
 const sha = 'a'.repeat(40);
@@ -54,4 +54,28 @@ test('third-party actions use full commit pins and privileged workflows cannot b
       assert.match(source, /github.ref == 'refs\/heads\/main'/);
     }
   }
+});
+
+test('PageSpeed keeps only numeric measurements and separates origin fallback from page data', () => {
+  const url = 'https://iraniyaragh.com/catalog';
+  const report = { finalDisplayedUrl: url + '/', categories: {}, audits: {'http-status-code':{score:1}} };
+  for (const name of ['performance','accessibility','best-practices','seo'])
+    report.categories[name] = { score: 0.86, title: 'untrusted' };
+  for (const name of ['largest-contentful-paint','cumulative-layout-shift','total-blocking-time','total-byte-weight'])
+    report.audits[name] = { numericValue: 1 };
+  checkDestination(report, url);
+  for (const target of ['https://iraniyaragh.com/', 'https://example.org/catalog'])
+    assert.throws(() => checkDestination(report,target));
+  const experience = {metrics:{LARGEST_CONTENTFUL_PAINT_MS:{percentile:2000},
+    INTERACTION_TO_NEXT_PAINT:{percentile:'untrusted'}}};
+  const data = {lighthouseResult:report, loadingExperience:{...experience,origin_fallback:true},
+    originLoadingExperience: experience};
+  const result = pageSpeedEvidence(data,url,'mobile');
+  assert.equal(result.page,null);
+  assert.equal(result.origin.LARGEST_CONTENTFUL_PAINT_MS,2000);
+  assert.equal(result.origin.INTERACTION_TO_NEXT_PAINT,null);
+  assert.equal(result.scores.accessibility,86);
+  assert.doesNotMatch(JSON.stringify(result),/untrusted/);
+  report.categories.seo.score = undefined;
+  assert.throws(() => pageSpeedEvidence(data,url,'mobile'));
 });

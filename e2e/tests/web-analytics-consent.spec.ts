@@ -182,3 +182,26 @@ test('consented GA4 attribution sends only sanitized public page views in the lo
   expect(hits).toEqual(withPrivacyPage)
   expect(tagLoads).toBe(2)
 })
+
+test('first paint shows only an inert preview and respects a saved rejection before hydration', async ({ page }) => {
+  // Leave the inline first-paint script active while withholding the React bundles.
+  await page.route('**/*', route => route.request().resourceType() === 'script'
+    ? route.abort()
+    : route.fallback())
+  await page.goto('/catalog')
+  const preview = page.locator('[data-consent-preview][inert]')
+  await expect(preview).toBeVisible()
+  const interactive = await preview.locator('button').evaluateAll(buttons => buttons.map(button => {
+    const rect = button.getBoundingClientRect()
+    const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    button.focus()
+    return document.activeElement === button || button.contains(target)
+  }))
+  expect(interactive).toEqual([false, false])
+  await expect(page.locator('#iraniyaragh-ga4')).toHaveCount(0)
+  await page.evaluate(() => localStorage.setItem('iraniyaragh_analytics_consent', 'rejected'))
+  await page.reload()
+  await expect(preview).toHaveCount(1)
+  await expect(preview).toBeHidden()
+  await expect(page.locator('#iraniyaragh-ga4')).toHaveCount(0)
+})

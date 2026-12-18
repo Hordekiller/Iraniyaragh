@@ -16,36 +16,38 @@ cleanup() {
 trap cleanup EXIT
 docker run -d --network "$network" --name "$network-pg" \
   -e POSTGRES_PASSWORD="$(openssl rand -hex 24)" -e POSTGRES_DB=restore_test \
-  postgres:18-alpine >/dev/null
+  postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2 >/dev/null
 export OBJECT_STORAGE_ACCESS_KEY=restoretest
 export OBJECT_STORAGE_SECRET_KEY="$(openssl rand -hex 24)"
 docker run -d --network "$network" --name "$network-s3" \
   -e RUSTFS_ACCESS_KEY="$OBJECT_STORAGE_ACCESS_KEY" -e RUSTFS_SECRET_KEY="$OBJECT_STORAGE_SECRET_KEY" \
   rustfs/rustfs:1.0.0 server /data --address :9000 >/dev/null
+ready=false
 for _ in {1..60}; do
   if docker exec "$network-pg" pg_isready -h 127.0.0.1 -U postgres -d restore_test >/dev/null &&
-    docker exec "$network-s3" curl -sS -o /dev/null http://localhost:9000/; then break; fi
+    docker exec "$network-s3" curl -sS -o /dev/null http://localhost:9000/; then ready=true; break; fi
   sleep 2
 done
+"$ready" || { echo "Isolated restore services did not start" >&2; exit 1; }
 docker exec -i "$network-pg" pg_restore --exit-on-error --no-owner --no-acl -U postgres -d restore_test < "$dump"
 docker exec "$network-pg" psql -U postgres -d restore_test -At -v ON_ERROR_STOP=1 \
   -c 'SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL' | grep -Eq '^[1-9][0-9]*$'
-docker run --rm --network "$network" -v "$objects:/backup:ro" \
+docker run -i --rm --network "$network" -v "$objects:/backup:ro" \
   -e OBJECT_STORAGE_ACCESS_KEY -e OBJECT_STORAGE_SECRET_KEY \
   -e OBJECT_STORAGE_ENDPOINT="http://$network-s3:9000" "$api" sh -ec '
   node scripts/restore-objects.mjs
-  node --input-type=module -e "
-    import { S3Client, GetObjectCommand } from \"@aws-sdk/client-s3\";
-    import { readFileSync } from \"node:fs\";
-    import { createHash } from \"node:crypto\";
-    const {bucket, objects} = JSON.parse(readFileSync(\"/backup/manifest.json\"));
+  exec node --input-type=module' <<'JS'
+    import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+    import { readFileSync } from "node:fs";
+    import { createHash } from "node:crypto";
+    const {bucket, objects} = JSON.parse(readFileSync("/backup/manifest.json"));
     const e = process.env;
-    const client = new S3Client({endpoint:e.OBJECT_STORAGE_ENDPOINT, region:\"us-east-1\", forcePathStyle:true,
+    const client = new S3Client({endpoint:e.OBJECT_STORAGE_ENDPOINT, region:"us-east-1", forcePathStyle:true,
       credentials:{accessKeyId:e.OBJECT_STORAGE_ACCESS_KEY,secretAccessKey:e.OBJECT_STORAGE_SECRET_KEY}});
     for (const item of objects) {
       const result = await client.send(new GetObjectCommand({Bucket:bucket,Key:item.key}));
-      const digest = createHash(\"sha256\");
+      const digest = createHash("sha256");
       for await (const chunk of result.Body) digest.update(chunk);
-      if (item.bytes !== result.ContentLength || item.sha256 !== digest.digest(\"hex\")) throw Error(\"Restored object mismatch\");
+      if (item.bytes !== result.ContentLength || item.sha256 !== digest.digest("hex")) throw Error("Restored object mismatch");
     }
-  "'
+JS

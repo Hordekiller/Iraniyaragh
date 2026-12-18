@@ -23,6 +23,37 @@ export function evaluate(samples, strategy) {
     cls <= 0.1 && tbt <= (mobile ? 600 : 350) && bytes <= 4 * 1024 * 1024 };
 }
 
+// Keep network strings, URLs and diagnostics out of persisted evidence.
+export function pageSpeedEvidence(data, url, strategy) {
+  const report = data?.lighthouseResult;
+  const values = metrics(report).map(Number);
+  const scores = {};
+  for (const category of ['performance', 'accessibility', 'best-practices', 'seo']) {
+    const score = report.categories[category]?.score;
+    if (!Number.isFinite(score) || score < 0 || score > 1) throw Error('Invalid ' + category + ' score');
+    scores[category] = Math.round(score * 100);
+  }
+  function percentiles(experience) {
+    const result = {};
+    for (const key of ['LARGEST_CONTENTFUL_PAINT_MS', 'INTERACTION_TO_NEXT_PAINT', 'CUMULATIVE_LAYOUT_SHIFT_SCORE']) {
+      const value = experience?.metrics?.[key]?.percentile;
+      result[key] = Number.isFinite(value) && value >= 0 ? Number(value) : null;
+    }
+    return result;
+  }
+  const field = data.loadingExperience;
+  return { url, strategy, scores, metrics: values, measuredAt: new Date().toISOString(),
+    page: field?.origin_fallback || field?.originFallback ? null : percentiles(field),
+    origin: percentiles(data.originLoadingExperience) };
+}
+
+export function checkDestination(report, requested) {
+  const final = new URL(report.finalDisplayedUrl || report.finalUrl);
+  const target = new URL(requested);
+  if (final.origin !== target.origin || final.pathname.replace(/\/$/, '') !== target.pathname.replace(/\/$/, ''))
+    throw Error('Unexpected redirect');
+}
+
 async function pageSpeed(url, strategy) {
   const endpoint = new URL('https://www.googleapis.com/pagespeedonline/v5/runPagespeed');
   endpoint.searchParams.set('url', url);
@@ -31,7 +62,14 @@ async function pageSpeed(url, strategy) {
     endpoint.searchParams.append('category', category);
   const headers = process.env.PAGESPEED_API_KEY ? { 'X-Goog-Api-Key': process.env.PAGESPEED_API_KEY } : {};
   for (let i = 0; i < 3; i++) {
-    const response = await fetch(endpoint, { headers, redirect: 'error', signal: AbortSignal.timeout(120000) });
+    let response;
+    try {
+      response = await fetch(endpoint, { headers, redirect: 'error', signal: AbortSignal.timeout(120000) });
+    } catch {
+      if (i === 2) throw Error('PageSpeed network error or timeout');
+      await sleep(10000 * (i + 1));
+      continue;
+    }
     if (response.ok) return response.json();
     if (i === 2 || (response.status !== 429 && response.status < 500))
       throw new Error('PageSpeed HTTP ' + response.status);
@@ -48,6 +86,7 @@ async function main() {
   log(live ? '### Google PageSpeed Insights' : '### Lighthouse · median of three cold loads');
   log('|Page|Device|Speed|LCP ms|CLS|TBT ms|Bytes|Status|');
   log('|---|---|---:|---:|---:|---:|---:|---|');
+  const liveRows = [];
   for (const route of ['/', '/catalog']) for (const strategy of ['mobile','desktop']) {
     const url = base + route;
     const samples = [];
@@ -58,28 +97,35 @@ async function main() {
         if (live) {
           const data = await pageSpeed(url, strategy);
           report = data.lighthouseResult;
-          writeFileSync(file + '.json', JSON.stringify({
-            url, strategy, categories: report.categories, metrics: metrics(report),
-            field: data.loadingExperience?.metrics ?? null, origin: data.originLoadingExperience?.metrics ?? null,
-          }));
+          checkDestination(report, url);
+          const result = pageSpeedEvidence(data, url, strategy);
+          writeFileSync(file + '.json', JSON.stringify(result, null, 2));
+          liveRows.push([route, strategy, result.scores.accessibility, result.scores['best-practices'], result.scores.seo]);
         } else {
           const data = execFileSync('.github/performance/node_modules/.bin/lighthouse',
             [url, '--quiet', '--output=json', '--chrome-flags=--headless --disable-dev-shm-usage',
               ...(strategy === 'desktop' ? ['--preset=desktop'] : [])],
             { encoding: 'utf8', timeout: 100000, maxBuffer: 32 * 1024 * 1024 });
           report = JSON.parse(data);
+          checkDestination(report, url);
           writeFileSync(file + '.json', data);
         }
-        if (new URL(report.finalDisplayedUrl || report.finalUrl).origin !== base) throw new Error('Unexpected redirect');
+
         samples.push(metrics(report));
       }
       const {medians, pass} = live ? {medians: samples[0], pass: true} : evaluate(samples, strategy);
       log('|' + [route, strategy, ...medians.map(v => Number(v.toFixed(3))), live ? 'monitor' : pass ? 'pass' : 'fail'].join('|') + '|');
       if (!pass) process.exitCode = 1;
     } catch (error) {
+      log('|' + [route, strategy, '—', '—', '—', '—', '—', 'error'].join('|') + '|');
       console.error(route, strategy, error.message.slice(0, 250));
       process.exitCode = 1;
     }
+  }
+  if (liveRows.length) {
+    log('\n|Page|Device|Accessibility|Best practices|SEO|');
+    log('|---|---|---:|---:|---:|');
+    for (const values of liveRows) log('|' + values.join('|') + '|');
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

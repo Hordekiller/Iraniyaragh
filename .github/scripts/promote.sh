@@ -8,7 +8,11 @@ images=(admin api api-migrate pdf-render-worker storefront web)
 mkdir release
 : > digests
 check() { node .github/scripts/release-eligibility.mjs </dev/null; }
-digest() { docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$1" </dev/null; }
+# Read the top-level digest for both single manifests and indexes.
+digest() {
+  docker buildx imagetools inspect "$1" </dev/null |
+    awk '$1 == "Digest:" && !seen { print $2; seen=1 } END { if (!seen) exit 1 }'
+}
 
 for image in "${images[@]}"; do
   (cd bundle && sha256sum -c "$image.sha256")
