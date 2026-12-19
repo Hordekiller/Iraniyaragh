@@ -32,7 +32,14 @@ test('diff ignores deleted lines, reports only changed executable lines, and enf
     [15, true],
     [16, true],
   ]);
-  assert.deepEqual(assess(file, '', lines, hits), { covered: 4, total: 5, minimum: 90, pass: false });
+  assert.deepEqual(assess(file, '', lines, hits), {
+    covered: 4,
+    total: 5,
+    taken: 0,
+    branches: 0,
+    minimum: 90,
+    pass: false,
+  });
   assert.equal(assess('apps/web/src/a.ts', '', lines, hits).pass, true);
   hits.set(13, false);
   assert.equal(assess('apps/web/src/a.ts', '', lines, hits).pass, false);
@@ -46,4 +53,20 @@ test('unloaded modules with runtime code fail even if every other module passed'
     () => assess('apps/admin/src/Page.tsx', 'export const Page = () => <main/>', lines),
     /Missing executable/,
   );
+});
+
+test('JSX branches without a separate statement still block when a path is untested', () => {
+  const branches = new Map();
+  const data = readCoverage(
+    record('DA:1,2\nBRDA:2,0,0,2\nBRDA:2,0,1,-20\nBRDA:4,1,0,-'),
+    new Map(),
+    branches,
+  );
+  const evaluate = () => assess(file, '', new Set([2]), [...data.values()][0], [...branches.values()][0]);
+  assert.equal(evaluate().total, 0);
+  assert.equal(evaluate().pass, false);
+  readCoverage(record('DA:1,1\nBRDA:2,0,0,-\nBRDA:2,0,1,1'), data, branches);
+  assert.equal(evaluate().taken, 2);
+  assert.equal(evaluate().pass, true);
+  assert.throws(() => readCoverage(record('DA:1,1\nBRDA:2,0,1,invalid')));
 });

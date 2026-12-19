@@ -4,8 +4,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
-export function readCoverage(data, files = new Map()) {
-  let current;
+export function readCoverage(data, files = new Map(), branches = new Map()) {
+  let current, currentBranches;
   let lines = 0;
   for (const row of data.split(/\r?\n/)) {
     if (row.startsWith('SF:')) {
@@ -16,6 +16,15 @@ export function readCoverage(data, files = new Map()) {
       );
       current = files.get(file) ?? new Map();
       files.set(file, current);
+      currentBranches = branches.get(file) ?? new Map();
+      branches.set(file, currentBranches);
+    } else if (row.startsWith('BRDA:')) {
+      const match = /^BRDA:([1-9]\d*,\d+,\d+),(-|-?\d+)$/.exec(row);
+      assert(current && match, 'Invalid LCOV branch');
+      // V8 can report negative counts. Only positive hits prove execution.
+      const count = match[2] === '-' ? 0 : Number(match[2]);
+      assert(Number.isSafeInteger(count), 'Invalid LCOV branch count');
+      currentBranches.set(match[1], currentBranches.get(match[1]) || count > 0);
     } else if (row.startsWith('DA:')) {
       const match = /^DA:([1-9]\d*),(\d+)(?:,[^,]+)?$/.exec(row);
       assert(current && match && Number.isSafeInteger(+match[2]), 'Invalid LCOV line');
@@ -39,7 +48,7 @@ export function changedLines(diff) {
   return lines;
 }
 
-export function assess(file, source, lines, hits) {
+export function assess(file, source, lines, hits, branches = new Map()) {
   if (!lines.size) return null;
   if (!hits?.size) {
     // Interfaces and type-only re-exports have no runtime lines to instrument.
@@ -58,7 +67,16 @@ export function assess(file, source, lines, hits) {
   const measured = [...lines].filter((line) => hits.has(line));
   const covered = measured.filter((line) => hits.get(line)).length;
   const minimum = /^apps\/api\/src\/modules\/(access|audit|auth|payments)\//.test(file) ? 90 : 80;
-  return { covered, total: measured.length, minimum, pass: covered * 100 >= minimum * measured.length };
+  const relevant = [...branches].filter(([id]) => lines.has(Number(id.split(',')[0])));
+  const taken = relevant.filter(([, hit]) => hit).length;
+  return {
+    covered,
+    total: measured.length,
+    taken,
+    branches: relevant.length,
+    minimum,
+    pass: covered * 100 >= minimum * measured.length && taken * 100 >= minimum * relevant.length,
+  };
 }
 
 function main() {
@@ -71,19 +89,22 @@ function main() {
   const reports = new Map();
   for (const app of ['api', 'admin', 'web']) {
     const root = 'apps/' + app + '/coverage/';
-    const coverage = readCoverage(readFileSync(root + 'lcov.info', 'utf8'));
-    if (app === 'api') readCoverage(readFileSync(root + 'integration/lcov.info', 'utf8'), coverage);
-    reports.set(app, coverage);
+    const branches = new Map();
+    const coverage = readCoverage(readFileSync(root + 'lcov.info', 'utf8'), new Map(), branches);
+    if (app === 'api') readCoverage(readFileSync(root + 'integration/lcov.info', 'utf8'), coverage, branches);
+    reports.set(app, { coverage, branches });
   }
   const summary = [
-    '### Changed line coverage',
-    '|Application|Changed runtime files|Covered lines|Measured lines|Below minimum|',
-    '|---|---:|---:|---:|---:|',
+    '### Changed line and branch coverage',
+    '|Application|Changed runtime files|Covered lines|Measured lines|Taken branches|Measured branches|Below minimum|',
+    '|---|---:|---:|---:|---:|---:|---:|',
   ];
-  for (const [app, coverage] of reports) {
+  for (const [app, { coverage, branches }] of reports) {
     let checked = 0,
       covered = 0,
       total = 0,
+      taken = 0,
+      branchCount = 0,
       failures = 0;
     for (const file of files) {
       if (
@@ -99,11 +120,14 @@ function main() {
         readFileSync(file, 'utf8'),
         lines,
         coverage.get(file.slice(('apps/' + app + '/').length)),
+        branches.get(file.slice(('apps/' + app + '/').length)),
       );
       if (!result) continue;
       checked++;
       covered += result.covered;
       total += result.total;
+      taken += result.taken;
+      branchCount += result.branches;
       if (!result.pass) {
         failures++;
         console.error(
@@ -111,13 +135,17 @@ function main() {
           result.covered,
           '/',
           result.total,
-          'changed lines covered. Minimum',
+          'changed lines and',
+          result.taken,
+          '/',
+          result.branches,
+          'branches covered. Minimum',
           result.minimum + '%',
         );
         process.exitCode = 1;
       }
     }
-    summary.push('|' + [app, checked, covered, total, failures].join('|') + '|');
+    summary.push('|' + [app, checked, covered, total, taken, branchCount, failures].join('|') + '|');
   }
   console.log(summary.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY)

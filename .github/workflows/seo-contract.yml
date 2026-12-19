@@ -56,8 +56,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
-      - name: Web unit tests for metadata and structured data
-        run: pnpm --filter @iranyaragh/web exec vitest run src/server src/lib
+      - name: Test server metadata, service responses, consent and layout
+        run: pnpm --filter @iranyaragh/web exec vitest run src/server src/lib src/services src/components/analytics src/app/layout.test.tsx
       - name: Build and start the fixture storefront
         run: |
           pnpm --filter @iranyaragh/web build
