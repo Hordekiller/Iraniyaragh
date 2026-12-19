@@ -19,9 +19,12 @@ dir=$PWD/infrastructure/docker
    $(docker context inspect --format '{{.Endpoints.docker.Host}}') == unix:///var/run/docker.sock &&
    ! -e /opt/iranyaragh && -z $(docker ps -aq) && -z $(docker volume ls -q) &&
    -z $(docker network ls --filter name=iranyaragh -q) ]]
-sudo mkdir /opt/iranyaragh
+# Create under private TMPDIR to avoid inherited hosted /opt default ACLs.
+private=$(mktemp -d)
+sudo mv -T "$private" /opt/iranyaragh
 sudo chmod 00700 /opt/iranyaragh
 sudo chown "$(id -u):$(id -g)" /opt/iranyaragh
+(umask 077; mkdir /opt/iranyaragh/proof; stat -c "Snapshot probe %u:%a" /opt/iranyaragh/proof; [[ $(stat -c %a /opt/iranyaragh/proof) == 700 ]]; rmdir /opt/iranyaragh/proof)
 project=iranyaragh
 root=$(mktemp -d)
 mkdir "$root"/{tls,acme}
