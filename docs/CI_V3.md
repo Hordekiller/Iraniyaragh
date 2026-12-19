@@ -57,3 +57,13 @@ The manual VPS workflow requires a protected production environment, authorized 
 ## Dependency maintenance
 
 Keep the production audit and the full workspace audit blocking at moderate severity. The Lighthouse npm lockfile has a separate audit. For scoped overrides, record the parent package and verify its actual use, especially Nest builds, TypeScript linting and jsdom tests. Review weekly Dependabot changes for npm, Gradle and Actions. A clean branch audit does not close a default-branch alert until the relevant update reaches main.
+
+## Security and code review
+
+The security job runs on every PR and main push. Gitleaks scans the introduced commits with default rules, without repository ignore files or inline allow comments. ShellCheck checks delivery and recovery scripts. Existing SQL migrations may only be extended by adding a new migration. Dependency Review blocks new moderate or higher findings. Both production and development dependencies must pass the audit.
+
+Zizmor runs offline on all workflows and composite actions with no configuration overrides or ignore comments. Medium and high findings block CI. Two high-severity trigger notices are explicitly reviewed in `.github/scripts/workflow-security.mjs`. Both consumers use `workflow_run` and check out the default branch SHA. Metrics is read-only and never loads upstream artifacts. Publication verifies successful main push evidence independently and consumes only images from its own build. Changing either workflow invalidates its digest. Before renewing it, inspect trigger restrictions, ref, permissions, artifact origins, cache isolation, scripts and attempt checks. Record the review in the PR. Adding a finding, suppressing one or receiving an incomplete scan fails validation.
+
+Vitest enforces application-wide lines, statements, functions and branches. The API also enforces separate thresholds for access, audit, authentication, inventory, orders and payments. The coverage job combines unit and integration LCOV hits without counting a line twice. For each changed file under the three application source trees, cover 80% of changed executable lines and 90% in API access, audit, auth and payments. Test modules, declarations and type-only modules need no runtime coverage. Uninstrumented runtime files fail. LCOV cannot measure comments and lines that generate no executable statements. The check complements the full suite and SonarCloud.
+
+To reproduce after generating all four reports, run `BASE="$(git merge-base origin/main HEAD)" node .github/scripts/changed-coverage.mjs` from the repo root. This compares committed changes. Keep the PR head and the base reference current. Review both a failing example and the repaired behavior before accepting a gate change.

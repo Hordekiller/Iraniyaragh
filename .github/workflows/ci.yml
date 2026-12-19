@@ -576,6 +576,34 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  coverage:
+    needs: [unit, database]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm --filter iranyaragh-platform install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unit-coverage
+          path: apps
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: integration-coverage
+          path: apps/api/coverage/integration
+      - name: Enforce coverage of changed lines per file
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node .github/scripts/changed-coverage.mjs
+
   security:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -584,21 +612,41 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Audit workflow privileges, checkout trust and script injection
+        run: |
+          bash .github/scripts/tool.sh zizmor
+          node .github/scripts/workflow-security.mjs "$RUNNER_TEMP/zizmor"
+      - name: Check CI, delivery and recovery shell scripts
+        run: shellcheck --severity=warning .github/scripts/*.sh scripts/deploy/*.sh
       - name: Scan every introduced commit for secrets
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           bash .github/scripts/tool.sh gitleaks
+          # PR-controlled allow comments and config files must not mute the scanner.
+          printf '[extend]\nuseDefault = true\n' > "$RUNNER_TEMP/scan.toml"
+          : > "$RUNNER_TEMP/scan.ignore"
+          scan=("$RUNNER_TEMP/gitleaks" git --redact --ignore-gitleaks-allow
+            --config "$RUNNER_TEMP/scan.toml" --gitleaks-ignore-path "$RUNNER_TEMP/scan.ignore")
           if [[ "$BASE" =~ ^[a-f0-9]{40}$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            "$RUNNER_TEMP/gitleaks" git --redact --log-opts="$BASE..HEAD"
+            "${scan[@]}" --log-opts="$BASE..HEAD"
           else
-            "$RUNNER_TEMP/gitleaks" git --redact
+            "${scan[@]}"
           fi
+      - name: Reject changes to existing migration history
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          [[ "$BASE" =~ ^[a-f0-9]{40}$ ]]
+          git diff --exit-code --no-renames --diff-filter=DMT --quiet "$BASE" HEAD -- 'apps/api/prisma/migrations/*/migration.sql' || {
+            echo "::error::Cannot verify immutable migration history. Add a new forward migration."
+            exit 1
+          }
       - name: Check the locked Lighthouse dependencies
         run: npm audit --prefix .github/performance --audit-level=moderate
 
   required:
-    needs: [quality, unit, database, build, browser-build, minio, browser, e2e, sonar, security, performance]
+    needs: [quality, unit, database, build, browser-build, minio, browser, e2e, sonar, coverage, security, performance]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 3

@@ -8,7 +8,7 @@ const BRANCH = 'main';
 const CI_FILE = 'ci.yml';
 export const REQUIRED = Object.freeze({
   [CI_FILE]: Object.freeze(['quality', 'unit', 'database', 'build', 'sonar', 'e2e',
-    'browser (1)', 'browser (2)', 'browser (3)', 'browser (4)', 'security', 'performance', 'required']),
+    'browser (1)', 'browser (2)', 'browser (3)', 'browser (4)', 'security', 'coverage', 'performance', 'required']),
   'production-audit.yml': Object.freeze(['production-audit']),
   'android-ci.yml': Object.freeze(['android', 'emulator']),
   // Managed default setup has a dynamic path, not a YAML workflow file.

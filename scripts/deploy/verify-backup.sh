@@ -14,11 +14,14 @@ cleanup() {
   docker network rm "$network" >/dev/null
 }
 trap cleanup EXIT
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+export POSTGRES_PASSWORD
 docker run -d --network "$network" --name "$network-pg" \
-  -e POSTGRES_PASSWORD="$(openssl rand -hex 24)" -e POSTGRES_DB=restore_test \
+  -e POSTGRES_PASSWORD -e POSTGRES_DB=restore_test \
   postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2 >/dev/null
 export OBJECT_STORAGE_ACCESS_KEY=restoretest
-export OBJECT_STORAGE_SECRET_KEY="$(openssl rand -hex 24)"
+OBJECT_STORAGE_SECRET_KEY=$(openssl rand -hex 24)
+export OBJECT_STORAGE_SECRET_KEY
 docker run -d --network "$network" --name "$network-s3" \
   -e RUSTFS_ACCESS_KEY="$OBJECT_STORAGE_ACCESS_KEY" -e RUSTFS_SECRET_KEY="$OBJECT_STORAGE_SECRET_KEY" \
   rustfs/rustfs:1.0.0 server /data --address :9000 >/dev/null

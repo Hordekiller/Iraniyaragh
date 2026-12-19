@@ -2,6 +2,9 @@
 set -euo pipefail
 cd "${RUNNER_TEMP:?}"
 case "$1" in
+  zizmor)
+    asset=zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
+    digest=3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43 ;;
   actionlint)
     asset=rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
     digest=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 ;;

@@ -132,3 +132,12 @@ test('no shard, analysis, mobile or performance check can silently disappear', a
     await assert.rejects(verifyEvidence(get, repo, { sha }), /required job/i);
   }
 });
+
+test('release evidence requires the security scan, changed coverage and performance budgets even on a green run', async () => {
+  for (const name of ['security', 'coverage', 'performance', 'sonar']) {
+    for (const badJob of [{name, remove:true}, {name, values:{conclusion:'skipped'}}]) {
+      const { get } = fixture({badJob});
+      await assert.rejects(verifyEvidence(get, repo, {sha}), /required job/i);
+    }
+  }
+});

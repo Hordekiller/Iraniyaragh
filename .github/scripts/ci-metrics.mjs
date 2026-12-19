@@ -12,7 +12,7 @@ async function read(path) {
 // Only render literal workflow labels and conclusions in the trusted summary.
 const labels = ['quality', 'unit', 'build', 'database', 'minio', 'browser-build (admin)',
   'browser-build (real)', 'browser-build (fixture)', 'browser (1)', 'browser (2)',
-  'browser (3)', 'browser (4)', 'e2e', 'sonar', 'security', 'performance', 'required',
+  'browser (3)', 'browser (4)', 'e2e', 'sonar', 'security', 'coverage', 'performance', 'required',
   'android', 'emulator', 'production', 'Authorize exact main release', 'build (api)',
   'build (admin)', 'build (storefront)', 'build (pdf-render-worker)', 'build (web)', 'publish'];
 const outcomes = ['success', 'cancelled', 'failure', 'skipped', 'timed_out',

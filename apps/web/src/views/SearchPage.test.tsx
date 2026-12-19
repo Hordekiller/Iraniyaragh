@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { CatalogProvider } from "../state/CatalogProvider";
@@ -199,13 +199,24 @@ describe("SearchPage", () => {
     await waitFor(() => expect(listProducts).toHaveBeenLastCalledWith(
       expect.objectContaining({ search: "دریل", available: true }),
     ));
-    fireEvent.change(screen.getByRole("combobox", { name: "نام یا مدل کالا" }), {
-      target: { value: "دریل چکشی" },
-    });
-    await screen.findByRole("heading", { name: "برای «دریل چکشی»" });
-    await waitFor(() => expect(listProducts).toHaveBeenLastCalledWith(
-      expect.objectContaining({ search: "دریل چکشی", available: true, page: 1 }),
-    ));
+    const calls = listProducts.mock.calls.length;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.change(screen.getByRole("combobox", { name: "نام یا مدل کالا" }), {
+        target: { value: "دریل چکشی" },
+      });
+      // A draft must not trigger a full search before the 180 ms debounce.
+      await act(async () => { await vi.advanceTimersByTimeAsync(179); });
+      expect(listProducts).toHaveBeenCalledTimes(calls);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(screen.getByRole("heading", { name: "برای «دریل چکشی»" })).toBeInTheDocument();
+      expect(listProducts).toHaveBeenCalledTimes(calls + 1);
+      expect(listProducts).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: "دریل چکشی", available: true, page: 1 }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("applies the selected brand and clears it without clearing other filters", async () => {
@@ -234,15 +245,24 @@ describe("SearchPage", () => {
     renderSearch("دریل", stubCatalog({ listProducts }));
     await screen.findByRole("heading", { name: "برای «دریل»" });
     const input = screen.getByRole("combobox", { name: "نام یا مدل کالا" });
-    fireEvent.compositionStart(input);
-    fireEvent.change(input, { target: { value: "لولا" } });
-    await new Promise(resolve => setTimeout(resolve, 240));
-    expect(screen.getByRole("heading", { name: "برای «دریل»" })).toBeInTheDocument();
-    fireEvent.compositionEnd(input, { data: "لولا" });
-    await screen.findByRole("heading", { name: "برای «لولا»" });
-    await waitFor(() => expect(listProducts).toHaveBeenLastCalledWith(
-      expect.objectContaining({ search: "لولا", page: 1, perPage: 24 }),
-    ));
+    const calls = listProducts.mock.calls.length;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.compositionStart(input);
+      fireEvent.change(input, { target: { value: "لولا" } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(240); });
+      expect(screen.getByRole("heading", { name: "برای «دریل»" })).toBeInTheDocument();
+      expect(listProducts).toHaveBeenCalledTimes(calls);
+      fireEvent.compositionEnd(input, { data: "لولا" });
+      await act(async () => { await vi.advanceTimersByTimeAsync(180); });
+      expect(screen.getByRole("heading", { name: "برای «لولا»" })).toBeInTheDocument();
+      expect(listProducts).toHaveBeenCalledTimes(calls + 1);
+      expect(listProducts).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: "لولا", page: 1, perPage: 24 }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sends server-side filters and pagination with the search term", async () => {

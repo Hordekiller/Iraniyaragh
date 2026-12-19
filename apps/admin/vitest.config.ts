@@ -33,10 +33,10 @@ export default defineConfig({
       reporter: ['text', 'json-summary', 'lcov'],
       exclude: ['**/*.test.{ts,tsx}'],
       thresholds: {
-        lines: 80,
-        statements: 75,
+        lines: 83,
+        statements: 78,
         functions: 72,
-        branches: 60,
+        branches: 71,
       },
     },
   },
