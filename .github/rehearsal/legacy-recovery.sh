@@ -34,6 +34,8 @@ sed "s|^    command: \\['pnpm', 'exec', 'prisma', 'migrate', 'deploy'\\]$|    # 
   cmp -s - "$base" || fail "unexpected Compose drift"
 apps=(api media-worker pdf-render-worker admin storefront web)
 state=$dir/releases/recovery-$project-$old-$new
+source scripts/deploy/panel-inputs.sh
+reviewed_inputs "$envfile" || { echo "Unverified Bale role inputs" >&2; exit 1; }
 panel=$(scripts/deploy/panel-topology.sh "$envfile" "$old")
 panel_files=()
 if [[ -n $panel ]]; then panel_files=(-f "$panel"); fi

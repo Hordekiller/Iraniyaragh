@@ -4,11 +4,11 @@ trap 'echo "Failure at line $LINENO" >&2' ERR
 umask 077
 plugins=${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins
 mkdir -p "$plugins"
-curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL https://github.com/docker/compose/releases/download/v5.5.0/docker-compose-linux-x86_64 -o "$RUNNER_TEMP/compose"
-echo "c57ab918abd5b05ca7e7d0f275875dd1330a695074f309dc9eab1b49efafcd4b  $RUNNER_TEMP/compose" | sha256sum -c -
+curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL https://github.com/docker/compose/releases/download/v5.5.1/docker-compose-linux-x86_64 -o "$RUNNER_TEMP/compose"
+echo "db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576  $RUNNER_TEMP/compose" | sha256sum -c -
 install -m 755 "$RUNNER_TEMP/compose" "$plugins/docker-compose"
 docker compose version
-[[ $(docker compose version --short) == *5.5.0 ]]
+[[ $(docker compose version --short) == *5.5.1 ]]
 old=f3a597785732b7f61d5759ac6807b5ef30d5642c
 new=05327d38bf7346079342134a058a2b11a372f1dc
 git diff --exit-code --quiet "$old" "$new" -- apps/api/prisma infrastructure/docker/compose.bale-{panel,production}.yml
@@ -100,7 +100,7 @@ source_root=$PWD
 mkdir -p "$root/fixture/infrastructure/docker" "$root/fixture/scripts/deploy"
 dir=$root/fixture/infrastructure/docker
 cp "$source_dir"/compose.bale-{production,panel}.yml "$dir/"
-cp "$source_root"/.github/rehearsal/{legacy-recovery,panel-topology,release-topology,application-release,verify-recovered}.sh "$root/fixture/scripts/deploy/"
+cp "$source_root"/.github/rehearsal/{backup-image,backup-postgres,verify-backup,panel-inputs,legacy-recovery,panel-topology,release-topology,application-release,verify-recovered}.sh "$root/fixture/scripts/deploy/"
 cp "$envfile" "$dir/.env.staging"
 envfile=$dir/.env.staging
 echo IMAGE_REGISTRY=local/rehearsal >> "$envfile"
@@ -202,6 +202,35 @@ start() {
 start
 worker run -d --no-deps --pull never bale-support-worker node -e "setInterval(()=>{},60000)"
 git show "$new:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"
+echo 'Compose dependency expansion and role reconstruction'
+source scripts/deploy/panel-inputs.sh
+source scripts/deploy/backup-image.sh
+compose() { base "$@"; }
+[[ $(compose config --images api | wc -l) -gt 1 ]]
+identity=$(backup_identity)
+[[ ${identity#* } == "$(docker inspect -f '{{.Image}}' "$(id api)")" ]]
+ref=$(compose config --format json | jq -er '.services.api.image')
+docker image tag postgres:18-alpine "$ref"
+if backup_identity; then exit 1; fi
+docker image tag "${identity#* }" "$ref"
+[[ $(backup_identity) == "$identity" ]]
+panel_proof=$(printf '%s\n' "$root/panel.json" true 2025-01-01T00:00:00.000Z | sha256sum | cut -d' ' -f1)
+unset SUPPORT_CHAT_BALE_PANEL_SECRET_HOST_FILE SUPPORT_CHAT_BALE_PANEL_ENABLED SUPPORT_CHAT_BALE_PANEL_CUTOVER
+panel_bind() {
+  bind_role "$(id api)" /run/bale-panel/panel.json SUPPORT_CHAT_BALE_PANEL_SECRET_HOST_FILE "$1" \
+    SUPPORT_CHAT_BALE_PANEL_ENABLED SUPPORT_CHAT_BALE_PANEL_CUTOVER
+}
+if panel_bind "$(printf '%064d' 0)"; then exit 1; fi
+if (SUPPORT_CHAT_BALE_PANEL_ENABLED=false; panel_bind "$panel_proof"); then exit 1; fi
+panel_bind "$panel_proof"
+[[ $(app config --hash api) == "api $(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$(id api)")" ]]
+echo 'PASS role metadata, healthy API selection and dependency rejection'
+before_backup=$(protected_state)
+sudo install -D -m 755 "$RUNNER_TEMP/compose" /root/.docker/cli-plugins/docker-compose
+sudo docker compose version
+sudo bash scripts/deploy/backup-postgres.sh
+[[ $(protected_state) == "$before_backup" ]]
+echo 'PASS synthetic database and media backup and isolated restore'
 echo 'Checking approved panel topology and capturing previous images'
 recover capture
 recover check

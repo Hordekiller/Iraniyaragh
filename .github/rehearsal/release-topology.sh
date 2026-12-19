@@ -9,6 +9,8 @@ project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$envfile")
 [[ $project =~ ^[a-z0-9][a-z0-9_-]*$ && $target =~ ^[a-f0-9]{40}$ ]] || fail "invalid project or SHA"
 [[ ${COMPOSE_PROJECT_NAME:-$project} == "$project" && -z ${COMPOSE_PROFILES:-} ]] || fail "unexpected project or profiles"
 export IMAGE_TAG="$target" COMPOSE_REMOVE_ORPHANS=false
+source "$(dirname "$0")/panel-inputs.sh"
+reviewed_inputs "$envfile" || { echo "Unverified Bale role inputs" >&2; exit 1; }
 panel=$("$(dirname "$0")/panel-topology.sh" "$envfile" "$target")
 panel_files=()
 if [[ -n $panel ]]; then panel_files=(-f "$panel"); fi
