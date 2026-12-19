@@ -181,3 +181,85 @@ if(file && args.includes('ps')) process.stdout.write('{"Health":"healthy","State
     }
   });
 }
+
+// Exercise the SSH stdin entry point with a local-only Git fixture. The
+// hosted Docker exercise separately checks the real role and image proofs.
+test("remote rollback validates panel inputs before topology and backup", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "iy-remote-"));
+  try {
+    const infra = join(cwd, "infrastructure/docker");
+    const scripts = join(cwd, "scripts/deploy");
+    mkdirSync(join(infra, "releases"), { recursive: true });
+    mkdirSync(scripts, { recursive: true });
+    const git = (...args) =>
+      execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+    git("init", "-q", "-b", "main");
+    git("remote", "add", "origin", ".");
+    writeFileSync(join(infra, "compose.staging.yml"), "services: {}\n");
+    writeFileSync(
+      join(cwd, ".git/info/exclude"),
+      "infrastructure/docker/.operation.lock\ninfrastructure/docker/.env.staging\ninfrastructure/docker/releases/\n",
+    );
+    writeFileSync(
+      join(scripts, "panel-inputs.sh"),
+      `
+reviewed_inputs() {
+  echo inputs >> events
+  [[ $1 == "$PWD/infrastructure/docker/.env.staging" && -f approved ]] || return 1
+  export SUPPORT_CHAT_BALE_PANEL_SECRET_HOST_FILE="$PWD/synthetic"
+}
+`,
+    );
+    for (const name of ["release-topology", "backup-postgres", "rollback"]) {
+      writeFileSync(
+        join(scripts, name + ".sh"),
+        `#!/bin/bash
+set -eu
+echo ${name} >> events
+test "$SUPPORT_CHAT_BALE_PANEL_SECRET_HOST_FILE" = "$PWD/synthetic"
+test -z "\${SUPPORT_CHAT_PROD_SECRET_HOST_FILE:-}"
+echo "fingerprint -"
+`,
+        { mode: 0o755 },
+      );
+    }
+    git("add", ".");
+    git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.invalid",
+      "commit",
+      "-qm",
+      "fixture",
+    );
+    const sha = git("rev-parse", "HEAD");
+    writeFileSync(join(infra, ".env.staging"), `IMAGE_TAG=${sha}\n`);
+    const override = join(infra, "releases", sha + ".yml");
+    writeFileSync(override, "{}\n");
+    writeFileSync(override + ".deployed", "");
+    const remote = readFileSync(
+      new URL("./remote.sh", import.meta.url),
+      "utf8",
+    );
+    const input = remote.replace("cd /opt/iranyaragh", 'cd "$PWD"');
+    assert.ok(!input.includes("/opt/iranyaragh"));
+    const run = () =>
+      execFileSync("bash", ["-s", "--", "rollback", sha, "-"], {
+        cwd,
+        input,
+        env: { PATH: process.env.PATH, HOME: cwd },
+        stdio: "pipe",
+      });
+    assert.throws(run, /Unverified Bale role inputs/);
+    assert.equal(readFileSync(join(cwd, "events"), "utf8"), "inputs\n");
+    writeFileSync(join(cwd, "approved"), "");
+    run();
+    assert.equal(
+      readFileSync(join(cwd, "events"), "utf8"),
+      "inputs\ninputs\nrelease-topology\nbackup-postgres\nrollback\n",
+    );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});

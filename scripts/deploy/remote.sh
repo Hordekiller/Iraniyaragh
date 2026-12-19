@@ -41,7 +41,10 @@ case "$op" in
     git merge-base --is-ancestor "$sha" "$previous"
     git diff --quiet "$sha" "$previous" -- apps/api/prisma
     git diff --quiet "$previous" HEAD -- apps/api/prisma
-    # Refuse topology drift before the backup can reconcile object-store.
+    # A fresh SSH shell has no panel inputs. Resolve them before preflight
+    # and keep the independent checks in topology and rollback.
+    source scripts/deploy/panel-inputs.sh
+    reviewed_inputs "$dir/.env.staging" || { echo "Unverified Bale role inputs" >&2; exit 1; }
     topology=$(mktemp "$dir/.compose.rollback.XXXXXX.yml")
     trap 'rm -f "$topology"' EXIT
     git show "$sha:infrastructure/docker/compose.staging.yml" > "$topology"
