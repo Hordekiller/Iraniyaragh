@@ -36,6 +36,7 @@ for (const scenario of ["static", "renderer", "foreign", "unexpected", "overlay"
       chmodSync(guard, 0o755);
       const panel = join(scripts, "panel-topology.sh");
       copyFileSync(fileURLToPath(new URL("./panel-topology.sh", import.meta.url)), panel);
+      copyFileSync(fileURLToPath(new URL("./panel-inputs.sh", import.meta.url)), join(scripts, "panel-inputs.sh"));
       chmodSync(panel, 0o755);
       const git = (args) =>
         execFileSync("git", args, {

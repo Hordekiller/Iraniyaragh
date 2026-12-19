@@ -39,10 +39,20 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DUMP="${BACKUP_DIR}/iranyaragh-${STAMP}.dump"
 OBJECTS="${BACKUP_DIR}/iranyaragh-objects-${STAMP}"
 
+source "$(dirname "$0")/backup-image.sh"
+pins=()
+recorded=$(sed -n 's/^IMAGE_TAG=//p' "$ENV_FILE")
+[[ $recorded =~ ^[a-f0-9]{40}$ ]]
+export IMAGE_TAG="$recorded"
+if [[ -f $INFRA_DIR/releases/$recorded.yml.deployed ]]; then
+  pins=(-f "$INFRA_DIR/releases/$recorded.yml")
+fi
 compose() {
-  docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "$@"
+  docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "${pins[@]}" "$@"
 }
 
+identity=$(backup_identity) || { echo "Backup requires the recorded healthy API image" >&2; exit 1; }
+api=${identity#* }
 [[ ! -e "$DUMP" && ! -e "$OBJECTS" ]] || exit 1
 echo "Dumping ${PGDATABASE} to ${DUMP}"
 # The user must be passed explicitly. `pg_dump` otherwise falls back to the OS
@@ -83,7 +93,8 @@ for _ in $(seq 1 30); do
 done
 compose ps --format json object-store 2>/dev/null | grep -q '"Health":"healthy"' \
   || { echo "object store did not become healthy; refusing to record a backup without its objects" >&2; rm -rf "${OBJECTS}" "${DUMP}"; exit 1; }
-compose run --rm --no-deps -v "${OBJECTS}:/backup" api \
+[[ $(backup_identity) == "$identity" ]]
+backup_api "$api" -v "${OBJECTS}:/backup" api \
   node scripts/backup-objects.mjs
 
 if [[ ! -s "${OBJECTS}/manifest.json" ]]; then
@@ -95,7 +106,7 @@ if [[ ! -s "${OBJECTS}/manifest.json" ]]; then
 fi
 
 (cd "$BACKUP_DIR" && sha256sum "$(basename "$DUMP")" > "$(basename "$DUMP").sha256")
-api=$(compose config --images api)
+[[ $(backup_identity) == "$identity" ]]
 "$(dirname "$0")/verify-backup.sh" "$DUMP" "$OBJECTS" "$api"
 touch "$DUMP.verified"
 

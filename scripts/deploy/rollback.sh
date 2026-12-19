@@ -45,6 +45,8 @@ fi
 git -C "${INFRA_DIR}/../.." show "${TARGET}:infrastructure/docker/compose.staging.yml" > "${COMPOSE_FILE}" \
   || { echo "could not read Compose topology for ${TARGET}; fetch the release commit first" >&2; exit 1; }
 
+source "$SCRIPT_DIR/panel-inputs.sh"
+reviewed_inputs "$ENV_FILE" || { echo "Unverified Bale role inputs" >&2; exit 1; }
 panel=$("$SCRIPT_DIR/panel-topology.sh" "$ENV_FILE" "$TARGET")
 override=()
 if [[ -n $panel ]]; then override=(-f "$panel"); fi

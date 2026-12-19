@@ -21,6 +21,8 @@ case "$op" in
   verify-backup)
     test "$previous" = "$sha"
     # Validate the API role without mounting its verifier in a backup job.
+    source scripts/deploy/panel-inputs.sh
+    reviewed_inputs "$dir/.env.staging" || { echo "Unverified Bale role inputs" >&2; exit 1; }
     scripts/deploy/panel-topology.sh "$dir/.env.staging" "$sha" >/dev/null
     scripts/deploy/backup-postgres.sh ;;
   deploy)

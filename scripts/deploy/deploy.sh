@@ -110,6 +110,8 @@ existing=false
 if [[ $PREVIOUS_TAG != none ]]; then
   [[ -n ${RELEASE_OVERRIDE:-} ]] || fail "existing installations require the signed release workflow"
   existing=true
+  source "$SCRIPT_DIR/panel-inputs.sh"
+  reviewed_inputs "$ENV_FILE" || { echo "Unverified Bale role inputs" >&2; exit 1; }
   panel=$("$SCRIPT_DIR/panel-topology.sh" "$ENV_FILE" "$NEW_TAG")
   if [[ -n $panel ]]; then override=(-f "$panel" "${override[@]}"); fi
   baseline=$(protected_snapshot)

@@ -5,7 +5,7 @@ project=iyrollback$RANDOM$$
 root=$(mktemp -d)
 mkdir -p "$root/scripts/deploy" "$root/infrastructure/docker"
 cp infrastructure/docker/compose.bale-{panel,production}.yml "$root/infrastructure/docker/"
-cp scripts/deploy/{rollback,release-topology,panel-topology}.sh "$root/scripts/deploy/"
+cp scripts/deploy/{rollback,release-topology,panel-topology,panel-inputs}.sh "$root/scripts/deploy/"
 cd "$root"
 unset COMPOSE_PROJECT_NAME COMPOSE_PROFILES RELEASE_OVERRIDE ENV_FILE IMAGE_TAG PROTECTED_CONTINUITY
 export COMPOSE_REMOVE_ORPHANS=false
@@ -63,6 +63,7 @@ new=$(git rev-parse HEAD)
 printf 'COMPOSE_PROJECT_NAME=%s\nIMAGE_TAG=%s\n' "$project" "$new" > "$envfile"
 # Use the tracked, separate overlay files. Supply only generated fixture
 # paths and flags to Compose. The worker runs sleep, never a poller.
+umask 077
 echo '{}' > "$root/panel.json"
 echo '{}' > "$root/inert.json"
 export IMAGE_REGISTRY="local/$project"
@@ -77,6 +78,20 @@ worker_id() { docker ps -q --filter "label=com.docker.compose.project=$project" 
 worker=$(worker_id)
 db=$(compose ps -q postgres)
 api=$(compose ps -q api)
+# Prove the reviewed input loader on a disposable UID 1000 fixture.
+source scripts/deploy/panel-inputs.sh
+proof=$(printf '%s\n' "$root/panel.json" true 2025-01-01T00:00:00.000Z | sha256sum)
+fixture_bind() {
+  bind_role "$api" /run/bale-panel/panel.json SUPPORT_CHAT_BALE_PANEL_SECRET_HOST_FILE "$1" \
+    SUPPORT_CHAT_BALE_PANEL_ENABLED SUPPORT_CHAT_BALE_PANEL_CUTOVER
+}
+(
+  unset SUPPORT_CHAT_BALE_PANEL_SECRET_HOST_FILE SUPPORT_CHAT_BALE_PANEL_ENABLED SUPPORT_CHAT_BALE_PANEL_CUTOVER
+  if fixture_bind "$(printf '%064d' 0)"; then exit 1; fi
+  if (SUPPORT_CHAT_BALE_PANEL_ENABLED=false; fixture_bind "${proof%% *}"); then exit 1; fi
+  fixture_bind "${proof%% *}"
+  [[ $SUPPORT_CHAT_BALE_PANEL_SECRET_HOST_FILE == "$root/panel.json" && $SUPPORT_CHAT_BALE_PANEL_ENABLED == true ]]
+)
 # Validate signed-override parsing and live hash reconstruction without
 # deploying a fixture digest or writing any .deployed marker.
 mkdir "$dir/releases"

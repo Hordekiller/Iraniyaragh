@@ -82,3 +82,13 @@ for mode in missing changed; do
   done
   echo "PASS: protected IDs, starts, images and restart counts unchanged with $mode tag"
 done
+source scripts/deploy/backup-image.sh
+identity=$(backup_identity)
+[[ ${identity#* } == "$(docker inspect -f '{{.Image}}' "$(compose ps -q api)")" ]]
+[[ $(compose config --images api | wc -l) -gt 1 ]]
+backup_api "${identity#* }" --entrypoint /bin/sh api -ec 'test -x /bin/sh'
+docker image tag alpine:latest "$appref"
+if backup_identity >/dev/null; then echo 'Accepted drifted API tag' >&2; exit 1; fi
+docker image tag nginx:1.27-alpine "$appref"
+[[ $(backup_identity) == "$identity" && $(snapshot) == "$baseline" ]]
+echo "PASS: selected healthy API only, rejected tag drift"
