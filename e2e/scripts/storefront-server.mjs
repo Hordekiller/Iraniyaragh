@@ -38,7 +38,7 @@ const environment = {
 };
 // The browser suite asserts the deliberately unconfigured contact state. Keep
 // environment files or an operator shell from leaking real details into it.
-for (const key of ['SITE_PHONE', 'SITE_POSTAL_CODE', 'SITE_ADDRESS', 'SITE_EMAIL', 'INSTAGRAM_HANDLE']) {
+for (const key of ['SITE_MOBILE', 'SITE_PHONE', 'SITE_POSTAL_CODE', 'SITE_ADDRESS', 'SITE_EMAIL', 'INSTAGRAM_HANDLE']) {
   environment[`NEXT_PUBLIC_${key}`] = '';
   environment[`VITE_${key}`] = '';
 }
@@ -54,13 +54,17 @@ const run = (command, args, cwd) => new Promise((resolveRun, reject) => {
   });
 });
 
-const buildStatus = await run('pnpm', ['--filter', '@iranyaragh/web', 'build'], root);
-if (buildStatus !== 0) process.exit(buildStatus);
 const server = join(standaloneApp, 'server.js');
-if (!existsSync(server)) throw new Error('Next standalone server was not built');
-// Standalone omits browser assets/public by design; mirror the production image
-// copies, retaining the monorepo's apps/web path and this build's custom distDir.
-mkdirSync(join(standaloneApp, distDir), { recursive: true });
-cpSync(join(output, 'static'), join(standaloneApp, distDir, 'static'), { recursive: true });
-cpSync(join(app, 'public'), join(standaloneApp, 'public'), { recursive: true });
+if (process.env.E2E_PREBUILT !== '1') {
+  const buildStatus = await run('pnpm', ['--filter', '@iranyaragh/web', 'build'], root);
+  if (buildStatus !== 0) process.exit(buildStatus);
+  if (!existsSync(server)) throw new Error('Next standalone server was not built');
+  // Standalone omits browser assets/public by design; mirror the production image
+  // copies, retaining the monorepo's apps/web path and this build's custom distDir.
+  mkdirSync(join(standaloneApp, distDir), { recursive: true });
+  cpSync(join(output, 'static'), join(standaloneApp, distDir, 'static'), { recursive: true });
+  cpSync(join(app, 'public'), join(standaloneApp, 'public'), { recursive: true });
+}
+if (!existsSync(server)) throw new Error('Missing standalone server for ' + mode);
+if (process.argv[3] === '--build-only') process.exit(0);
 process.exit(await run(process.execPath, [server], standaloneApp));

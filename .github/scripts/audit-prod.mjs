@@ -39,11 +39,11 @@ export function classifyResult(stdout, _stderr, exitCode) {
   return { kind: "clean", detail: "No vulnerabilities at or above moderate level." };
 }
 
-export function runAudit({ spawnProcess = spawn, schedule = setTimeout, cancel = clearTimeout } = {}) {
+export function runAudit({ includeDev = false, spawnProcess = spawn, schedule = setTimeout, cancel = clearTimeout } = {}) {
   return new Promise((done) => {
     const child = spawnProcess(
       "pnpm",
-      ["audit", "--prod", "--audit-level=moderate", "--json"],
+      ["audit", ...(includeDev ? [] : ["--prod"]), "--audit-level=moderate", "--json"],
       { stdio: ["ignore", "pipe", "pipe"] },
     );
     let stdout = "";
@@ -97,7 +97,7 @@ export async function main({ audit = runAudit, wait = sleep, logger = console } 
     }
     if (result.kind === "vulnerabilities") {
       logger.error(`::error::${result.detail}`);
-      logger.error("::error::Fix known production vulnerabilities before merging.");
+      logger.error("::error::Fix known dependency vulnerabilities before merging.");
       return 1;
     }
     logger.warn(`::warning::Production audit attempt ${attempt}/${MAX_ATTEMPTS} was unavailable or incomplete.`);
@@ -108,5 +108,5 @@ export async function main({ audit = runAudit, wait = sleep, logger = console } 
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = await main();
+  process.exitCode = await main({ audit: () => runAudit({ includeDev: process.argv.includes("--include-dev") }) });
 }

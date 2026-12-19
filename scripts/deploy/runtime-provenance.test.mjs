@@ -58,3 +58,34 @@ for (const [name, recorded, selected] of [
     }
   });
 }
+
+test('signed digests cover the eight application services without changing the release identity', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'iy-compose-digests-'));
+  const filter = fileURLToPath(new URL('./release-images.jq', import.meta.url));
+  const targets = {api:'api', 'media-worker':'api', 'media-bucket':'api', migrate:'api-migrate',
+    'pdf-render-worker':'pdf-render-worker', admin:'admin', storefront:'storefront', web:'web'};
+  const images = Object.fromEntries([...new Set(Object.values(targets))].map((name,i) =>
+    [name,'sha256:' + String(i+1).repeat(64)]));
+  const render = (sha, values) => execFileSync('jq', ['-er','--arg','sha',after,'-f',filter], {
+    encoding:'utf8', input:JSON.stringify({schema:1,sha,images:values}), stdio:['pipe','pipe','pipe'],
+  });
+  try {
+    assert.throws(() => render(before,images));
+    assert.throws(() => render(after,{...images,api:'latest'}));
+    assert.throws(() => render(after,{...images,web:undefined}));
+    copyFileSync(join(infrastructure,'compose.staging.yml'),join(directory,'compose.yml'));
+    copyFileSync(join(infrastructure,'.env.staging.example'),join(directory,'.env.staging'));
+    appendFileSync(join(directory,'images.yml'),render(after,images));
+    const config = JSON.parse(execFileSync('docker', ['compose','--env-file','.env.staging',
+      '-f','compose.yml','-f','images.yml','config','--format','json'], {
+      cwd:directory, encoding:'utf8', timeout:15000,
+      env:{PATH:process.env.PATH, HOME:process.env.HOME, IMAGE_TAG:after},
+    }));
+    for (const [service,name] of Object.entries(targets)) {
+      assert.equal(config.services[service].image, 'ghcr.io/hordekiller/iranyaragh/' + name + '@' + images[name]);
+      assert.equal(config.services[service].environment.APP_VERSION,after);
+    }
+  } finally {
+    rmSync(directory,{recursive:true,force:true});
+  }
+});

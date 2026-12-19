@@ -1,0 +1,48 @@
+import type { ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, expect, test, vi } from 'vitest'
+import RootLayout from './layout'
+
+vi.mock('../server/blog', () => ({ hasLiveBlog: async () => false }))
+vi.mock('../components/next/Storefront', () => ({
+  Storefront: ({ children }: { children: ReactNode }) => children,
+}))
+vi.mock('next/navigation', () => ({ usePathname: () => '/' }))
+
+afterEach(() => vi.unstubAllEnvs())
+
+async function renderPage(staging: boolean, approved: boolean, id = 'G-TEST1234') {
+  vi.stubEnv('GA4_FUNNEL_ENABLED', 'true')
+  vi.stubEnv('GA4_FUNNEL_STAGING_MODE', String(staging))
+  vi.stubEnv('GA4_FUNNEL_PRIVACY_APPROVED', String(approved))
+  vi.stubEnv('GA4_FUNNEL_MEASUREMENT_ID', id)
+  const html = renderToStaticMarkup(await RootLayout({ children: <main>Store</main> }))
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  expect(doc.querySelector('main')?.textContent).toBe('Store')
+  expect(doc.querySelector('script[src]')).toBeNull()
+  return doc
+}
+
+test('server markup has an inert notice and no measurement data before privacy approval', async () => {
+  const doc = await renderPage(false, false)
+  expect(doc.querySelector('[data-consent-preview][inert][role="dialog"]')).not.toBeNull()
+  expect(doc.body.dataset.analyticsFunnel).toBeUndefined()
+  expect(doc.body.dataset.analyticsMeasurementId).toBeUndefined()
+  expect(doc.head.querySelector('script')?.textContent).toContain('iraniyaragh_analytics_consent')
+})
+
+test.each([
+  [false, 'G-TEST1234'],
+  [true, 'G-TEST1234"></script><script>invalid()'],
+])('staging omits the tracker for an unapproved or invalid config (approved %s)', async (approved, id) => {
+  const doc = await renderPage(true, approved, id)
+  expect(doc.querySelector('script, [data-consent-preview], [data-analytics-funnel]')).toBeNull()
+  expect(doc.documentElement.outerHTML).not.toContain(id)
+})
+
+test('approved staging keeps the notice inert until hydration without fetching tags', async () => {
+  const doc = await renderPage(true, true)
+  expect(doc.body.dataset.analyticsFunnel).toBe('enabled')
+  expect(doc.body.dataset.analyticsMeasurementId).toBe('G-TEST1234')
+  expect(doc.querySelector('[data-consent-preview][inert]')).not.toBeNull()
+})

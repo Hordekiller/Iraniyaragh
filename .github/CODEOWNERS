@@ -9,3 +9,6 @@
 /infrastructure/ @Hordekiller @Maddyrampant
 /packages/contracts/ @Hordekiller @Maddyrampant
 /docs/ @Hordekiller @Maddyrampant
+/.github/ @Hordekiller @Maddyrampant
+/scripts/deploy/ @Hordekiller @Maddyrampant
+/e2e/ @Hordekiller @Maddyrampant

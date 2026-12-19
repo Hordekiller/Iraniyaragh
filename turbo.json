@@ -1,10 +1,10 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
-    "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".next/**"] },
+    "build": { "dependsOn": ["^build"], "env": ["NEXT_PUBLIC_*", "VITE_*", "APP_ENVIRONMENT", "NEXT_DIST_DIR", "PUBLIC_WEB_ORIGIN"], "outputs": ["dist/**", ".next/**", "!.next/cache/**"] },
     "dev": { "cache": false, "persistent": true },
     "lint": { "dependsOn": ["^lint"] },
-    "test": { "dependsOn": ["^test"] },
+    "test": { "dependsOn": ["^test"], "env": ["CI", "NODE_ENV"], "outputs": ["coverage/**", "!coverage/integration/**"] },
     "test:integration": {
       "cache": false,
       "env": ["DATABASE_URL", "NODE_ENV", "REDIS_URL", "CI"]

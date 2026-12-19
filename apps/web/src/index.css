@@ -394,3 +394,6 @@ body:has([role="dialog"][aria-modal="true"]) .support-preview-launcher .support-
 .support-preview-launcher .contact-launcher-button img { border-radius: 10px; object-fit: contain; }
 .support-preview-launcher .contact-launcher-button span { display: none; }
 .support-preview-launcher .contact-launcher-button:hover { background: linear-gradient(145deg, var(--color-brand-600), var(--color-brand-800)); }
+
+/* Without scripting, consent controls cannot be operated. */
+[data-consent-preview] { display: none; }

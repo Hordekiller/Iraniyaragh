@@ -4,33 +4,20 @@ name: Publish Images
 # commit, tagged with that commit's SHA, so what runs is a function of the
 # commit alone and not of the host's toolchain, network or disk.
 #
-# Publishing on push to main only: the images a deployment can start are exactly
-# the images of a merged commit. A pull request does not publish, so an
-# unreviewed commit never produces a deployable tag.
-
+# A successful push CI for the exact main commit triggers publication.
+# Manual dispatch uses the same evidence gate; no PR publishes a release.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-  # Required to push to this repository's GHCR namespace. The token is minted per
-  # run and expires with it, so no long-lived registry credential exists on any
-  # host. The repository is public, so a deployment host pulls anonymously and
-  # needs no GHCR login at all.
-  packages: write
-
-concurrency:
-  group: publish-images-${{ github.ref }}
-  cancel-in-progress: false
 
 env:
-  # The tag is the full commit SHA and nothing else. A deployment resolves
-  # `IMAGE_TAG` to a 40-character SHA, so `latest` and branch names can never be
-  # what a host runs, and a rollback names a commit rather than a moving target.
-  IMAGE_TAG: ${{ github.sha }}
-
+  RELEASE_EVENT: ${{ toJSON(github.event) }}
   # `NEXT_PUBLIC_*` is inlined into the Admin's client bundle at build time and
   # must be an absolute URL, so it cannot be discovered from inside the
   # container. The values are therefore pinned here and must match the host's
@@ -49,163 +36,114 @@ env:
   ADMIN_BASE_PATH: ${{ vars.ADMIN_BASE_PATH || '/admin' }}
 
 jobs:
-  publish:
-    name: publish
+  authorize:
+    if: >-
+      github.repository == 'Hordekiller/Iraniyaragh' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_sha == github.sha))
+    name: Authorize exact main release
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+      evidence: ${{ steps.verify.outputs.evidence }}
     steps:
-      - name: Checkout repository
+      # workflow_run GITHUB_SHA is the trusted default-branch context, not
+      # necessarily the SHA that CI tested. Do not read upstream artifacts.
+      - name: Checkout trusted verification policy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      # Docker requires a repository name to be lowercase and
-      # `github.repository_owner` preserves the owner's own capitalisation, so
-      # every tag came out as `ghcr.io/Hordekiller/iranyaragh/api:<sha>` and
-      # `docker buildx` rejected the build outright. This is the only thing that
-      # workflow ever did on its first real run.
-      #
-      # Written to GITHUB_ENV rather than to an `env:` key because a `steps.*`
-      # output is not in scope in a job- or workflow-level `env:`. GitHub rejects
-      # that whole file as invalid, and it does so at dispatch time rather than
-      # when the workflow runs, so a workflow_dispatch cannot verify it either.
-      #
-      # Lowercased in a step rather than written as a literal so a transfer or a
-      # rename cannot reintroduce it. GitHub has no expression function for this.
-      - name: Derive the lowercase image registry
-        run: |
-          set -Eeuo pipefail
-          owner="${GITHUB_REPOSITORY_OWNER,,}"
-          [[ -n "${owner}" ]] || { echo "GITHUB_REPOSITORY_OWNER is empty" >&2; exit 1; }
-          echo "IMAGE_REGISTRY=ghcr.io/${owner}" >> "${GITHUB_ENV}"
-          echo "Publishing to ghcr.io/${owner}"
-
-      # No QEMU: every published image targets linux/amd64, which is both the
-      # runner's architecture and the deployment host's. Emulation would only
-      # slow the build down and change the artifact.
-      - name: Set up Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      # The repository is public, so its packages are readable by anyone. The
-      # images hold no secrets, but authenticate anyway so a mistaken private
-      # package cannot be created silently.
-      - name: Log in to GHCR
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
-          registry: ${{ env.IMAGE_REGISTRY }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify workflow and job evidence for exact main SHA
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release-eligibility.mjs
+
+  build:
+    needs: authorize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        group: [api, admin, storefront, pdf-render-worker, web]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+        with:
+          cache-binary: false
+      - run: bash .github/scripts/tool.sh trivy
+      - name: Build, generate SBOM and scan before publication
+        env:
+          GROUP: ${{ matrix.group }}
+          NEXT_PUBLIC_SITE_PHONE: ${{ vars.SITE_PHONE }}
+          NEXT_PUBLIC_SITE_MOBILE: ${{ vars.SITE_MOBILE }}
+          NEXT_PUBLIC_SITE_ADDRESS: ${{ vars.SITE_ADDRESS }}
+          NEXT_PUBLIC_SITE_POSTAL_CODE: ${{ vars.SITE_POSTAL_CODE }}
+          NEXT_PUBLIC_SITE_EMAIL: ${{ vars.SITE_EMAIL }}
+          NEXT_PUBLIC_INSTAGRAM_HANDLE: ${{ vars.INSTAGRAM_HANDLE }}
+        run: bash .github/scripts/build-images.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: scanned-${{ matrix.group }}
+          path: bundle/
+          compression-level: 0
+          retention-days: 2
+          overwrite: true
+          if-no-files-found: error
+
+  publish:
+    needs: [authorize, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: publish-images-main
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+    env:
+      RELEASE_EVIDENCE: ${{ needs.authorize.outputs.evidence }}
+      EXPECTED_RELEASE_SHA: ${{ needs.authorize.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: scanned-*
+          merge-multiple: true
+          path: bundle
+      - name: Revalidate evidence before registry login
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_RELEASE_SHA"
+          node .github/scripts/release-eligibility.mjs
+          bash .github/scripts/tool.sh cosign
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6
+        with:
+          registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # The API is published twice on purpose. `api` is the `runtime` target and
-      # is what the API, the media worker and the media bucket all run, so those
-      # three share one image and one digest. `api-migrate` is the `migrate`
-      # target, which carries the Prisma CLI that the runtime image deliberately
-      # excludes, and is the one-shot container that runs `migrate deploy`.
-      # Publishing the runtime image only would leave the host with no way to run
-      # migrations, and putting the CLI in the runtime image would undo the
-      # hardening that keeps devDependencies out of the long-running container.
-      - name: Build and push the API runtime image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+          password: ${{ github.token }}
+      - name: Sign all candidates and certify the complete set
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/promote.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          context: .
-          file: infrastructure/docker/api.Dockerfile
-          target: runtime
-          push: true
-          tags: ${{ env.IMAGE_REGISTRY }}/iranyaragh/api:${{ env.IMAGE_TAG }}
-          cache-from: type=gha,scope=api-runtime
-          cache-to: type=gha,mode=max,scope=api-runtime
-
-      - name: Build and push the API migration image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: infrastructure/docker/api.Dockerfile
-          target: migrate
-          push: true
-          tags: ${{ env.IMAGE_REGISTRY }}/iranyaragh/api-migrate:${{ env.IMAGE_TAG }}
-          # Reuses the api-runtime layers: the migrate target is `FROM build`, so
-          # the dependency install and compile are already cached above.
-          cache-from: type=gha,scope=api-runtime
-          cache-to: type=gha,mode=max,scope=api-runtime
-
-      # The invoice PDF render worker (ADR-0030) is deliberately a separate
-      # image: it is the only component that launches a browser engine, and
-      # keeping that capability out of the API image keeps the attack surface
-      # and the provenance story verifiable per deployment.
-      - name: Build and push the invoice PDF render worker image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: infrastructure/docker/pdf.Dockerfile
-          push: true
-          tags: ${{ env.IMAGE_REGISTRY }}/iranyaragh/pdf-render-worker:${{ env.IMAGE_TAG }}
-          cache-from: type=gha,scope=pdf-render-worker
-          cache-to: type=gha,mode=max,scope=pdf-render-worker
-
-      - name: Build and push the Admin image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: infrastructure/docker/admin.Dockerfile
-          push: true
-          tags: ${{ env.IMAGE_REGISTRY }}/iranyaragh/admin:${{ env.IMAGE_TAG }}
-          build-args: |
-            NEXT_PUBLIC_API_BASE_URL=${{ env.STAGING_API_BASE_URL }}
-            NEXT_PUBLIC_MEDIA_ORIGIN=${{ env.STAGING_MEDIA_ORIGIN }}
-            NEXT_PUBLIC_BASE_PATH=${{ env.ADMIN_BASE_PATH }}
-          cache-from: type=gha,scope=admin
-          cache-to: type=gha,mode=max,scope=admin
-
-      # Public contact details remain unset until verified. The renderer image
-      # rejects fixture flags and uses runtime-only canonical/API configuration.
-      - name: Build and push the storefront renderer image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: infrastructure/docker/storefront.Dockerfile
-          push: true
-          build-args: |
-            NEXT_PUBLIC_SITE_PHONE=${{ vars.SITE_PHONE }}
-            NEXT_PUBLIC_SITE_MOBILE=${{ vars.SITE_MOBILE }}
-            NEXT_PUBLIC_SITE_ADDRESS=${{ vars.SITE_ADDRESS }}
-            NEXT_PUBLIC_SITE_POSTAL_CODE=${{ vars.SITE_POSTAL_CODE }}
-            NEXT_PUBLIC_SITE_EMAIL=${{ vars.SITE_EMAIL }}
-            NEXT_PUBLIC_INSTAGRAM_HANDLE=${{ vars.INSTAGRAM_HANDLE }}
-          tags: ${{ env.IMAGE_REGISTRY }}/iranyaragh/storefront:${{ env.IMAGE_TAG }}
-          cache-from: type=gha,scope=storefront
-          cache-to: type=gha,mode=max,scope=storefront
-
-      - name: Build and push the TLS proxy image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: infrastructure/docker/web.Dockerfile
-          push: true
-          tags: ${{ env.IMAGE_REGISTRY }}/iranyaragh/web:${{ env.IMAGE_TAG }}
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web
-
-      # Confirm the tag really resolves to a digest before reporting success. A
-      # deployment host pulls this exact tag, so an absent or `latest`-only tag
-      # must fail here rather than on the host.
-      - name: Verify every published tag resolves to a digest
-        run: |
-          set -Eeuo pipefail
-          for image in api api-migrate pdf-render-worker admin storefront web; do
-            reference="${IMAGE_REGISTRY}/iranyaragh/${image}:${IMAGE_TAG}"
-            digest="$(docker buildx imagetools inspect --format '{{ .Manifest.Digest }}' "$reference")"
-            test -n "$digest" || { echo "no digest for ${reference}" >&2; exit 1; }
-            echo "${image} ${IMAGE_TAG} ${digest}"
-          done
-
-      - name: Record the digests
-        run: |
-          {
-            echo "### Images published for ${IMAGE_TAG}"
-            echo
-            for image in api api-migrate pdf-render-worker admin storefront web; do
-              digest="$(docker buildx imagetools inspect --format '{{ .Manifest.Digest }}' \
-                "${IMAGE_REGISTRY}/iranyaragh/${image}:${IMAGE_TAG}")"
-              echo "- \`${image}\` \`${IMAGE_TAG}\` \`${digest}\`"
-            done
-            echo
-            echo "Deploy with \`IMAGE_TAG=${IMAGE_TAG}\`."
-          } >> "${GITHUB_STEP_SUMMARY}"
+          name: release-${{ github.sha }}-${{ github.run_attempt }}
+          path: release/
+          retention-days: 90
+          if-no-files-found: error

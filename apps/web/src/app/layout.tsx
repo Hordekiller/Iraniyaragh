@@ -8,6 +8,17 @@ import { analyticsRuntimeConfig } from '../components/analytics/analytics-policy
 import { AnalyticsTracker } from '../components/analytics/AnalyticsTracker'
 import { SalesSourceTracker } from '../components/analytics/SalesSourceTracker'
 
+// Show the server-rendered notice on first paint for new visitors. The
+// preview is inert. Only AnalyticsTracker can accept a choice or load tags.
+// CSSOM keeps React's hydration tree and saved choices unchanged.
+const consentPreview = `try {
+  if (!localStorage.getItem('iraniyaragh_analytics_consent')) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('[data-consent-preview]{display:block!important}');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
+} catch {}`
+
 /** Relative asset URLs resolve against the configured canonical origin, never the request Host. */
 function metadataBase(): URL | undefined {
   try { return new URL(publicOrigin()) } catch { return undefined }
@@ -29,5 +40,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, them
 export const dynamic = 'force-dynamic'
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const { funnel, measurementId, loadTag } = analyticsRuntimeConfig(process.env)
-  return <html lang="fa" dir="rtl"><body data-analytics-funnel={funnel ? 'enabled' : undefined} data-analytics-measurement-id={funnel ? measurementId : undefined}><Storefront hasBlog={await hasLiveBlog()}>{children}</Storefront><SalesSourceTracker />{loadTag && <AnalyticsTracker funnel={funnel} />}</body></html>
+  return <html lang="fa" dir="rtl"><head>
+    {loadTag && <script dangerouslySetInnerHTML={{ __html: consentPreview }} />}
+  </head><body data-analytics-funnel={funnel ? 'enabled' : undefined} data-analytics-measurement-id={funnel ? measurementId : undefined}><Storefront hasBlog={await hasLiveBlog()}>{children}</Storefront><SalesSourceTracker />{loadTag && <AnalyticsTracker funnel={funnel} />}</body></html>
 }

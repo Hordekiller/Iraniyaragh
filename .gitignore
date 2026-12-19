@@ -23,3 +23,8 @@ e2e/blob-report/
 
 # Isolated storefront E2E builds use sibling directories to preserve package type.
 **/.next-e2e-*/
+
+/infrastructure/docker/releases/
+/infrastructure/docker/.operation.lock
+/reports/
+/performance.md

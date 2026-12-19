@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev --webpack --port 3000",
     "build": "next build --webpack",
-    "lint": "eslint . && pnpm check:runtime-assets",
+    "lint": "eslint . --max-warnings=0 && pnpm check:runtime-assets",
     "typecheck": "tsc --noEmit",
     "preview": "next start --port 4173",
     "test": "node --test scripts/runtime-asset-content.test.mjs && vitest run",

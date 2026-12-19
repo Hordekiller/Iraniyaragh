@@ -28,7 +28,10 @@ PGDATABASE="${PGDATABASE:-$(grep -E '^POSTGRES_DB=' "${ENV_FILE}" | cut -d= -f2-
 
 [[ -f "${ENV_FILE}" ]] || { echo "missing ${ENV_FILE}" >&2; exit 1; }
 
+umask 077
 mkdir -p "${BACKUP_DIR}"
+exec 8>"$BACKUP_DIR/.backup.lock"
+flock -n 8 || { echo "another backup is active" >&2; exit 1; }
 # Restrict before writing anything: both halves contain customer and staff data.
 umask 077
 
@@ -40,6 +43,7 @@ compose() {
   docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "$@"
 }
 
+[[ ! -e "$DUMP" && ! -e "$OBJECTS" ]] || exit 1
 echo "Dumping ${PGDATABASE} to ${DUMP}"
 # The user must be passed explicitly. `pg_dump` otherwise falls back to the OS
 # user of the host shell, which is not the database role: on a VPS that runs the
@@ -95,16 +99,22 @@ if [[ ! -s "${OBJECTS}/manifest.json" ]]; then
   exit 1
 fi
 
-# Keep a bounded history rather than growing without limit on the host.
-prune() {
-  find "${BACKUP_DIR}" -maxdepth 1 -name 'iranyaragh-*.dump' -type f -mtime "+${BACKUP_RETENTION_DAYS:-14}" -print -delete
-  find "${BACKUP_DIR}" -maxdepth 1 -type d -name 'iranyaragh-objects-*' -mtime "+${BACKUP_RETENTION_DAYS:-14}" -print -exec rm -rf {} +
-}
-prune
+(cd "$BACKUP_DIR" && sha256sum "$(basename "$DUMP")" > "$(basename "$DUMP").sha256")
+api=$(compose config --images api)
+"$(dirname "$0")/verify-backup.sh" "$DUMP" "$OBJECTS" "$api"
+touch "$DUMP.verified"
 
-# Checksums make a truncated or corrupted dump detectable before a restore. The
-# object backup carries its own per-object checksums in its manifest.
-( cd "${BACKUP_DIR}" && sha256sum "$(basename "${DUMP}")" > "$(basename "${DUMP}").sha256" )
-
-echo "Backup written: ${DUMP}"
-echo "Objects written: ${OBJECTS}"
+# Never evict either of the last two verified pairs, even after a long gap.
+# Legacy and incomplete backups require operator review.
+days=${BACKUP_RETENTION_DAYS:-14}
+[[ $days =~ ^[0-9]+$ ]]
+mapfile -t verified < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'iranyaragh-*.dump.verified' -printf '%f\n' | sort -r)
+for marker in "${verified[@]:2}"; do
+  [[ $marker =~ ^iranyaragh-([0-9]{8}T[0-9]{6}Z)\.dump\.verified$ ]] || continue
+  stamp=${BASH_REMATCH[1]}
+  [[ -n $(find "$BACKUP_DIR/$marker" -mtime "+$days" -print) ]] || continue
+  file="$BACKUP_DIR/iranyaragh-$stamp.dump"
+  rm -f -- "$file" "$file.sha256" "$file.verified"
+  rm -rf -- "$BACKUP_DIR/iranyaragh-objects-$stamp"
+done
+echo "Restore verified for $STAMP"
