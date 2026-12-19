@@ -1,0 +1,12 @@
+{
+  "sha": "f3a597785732b7f61d5759ac6807b5ef30d5642c",
+  "schema": 1,
+  "images": {
+    "web": "sha256:d3425fb4898878da10bbd5ecd907035f9c2d517926098d16e27bf3416ff2bd4f",
+    "storefront": "sha256:fb0dfd02ccd8b196af2f22dcc54d6df1e254e2ae330da656221183b5b15d6606",
+    "pdf-render-worker": "sha256:e42c92a811cdb1b3baaf621852e68e251cecf134b01c1f2d2cef0cc615900bbf",
+    "api-migrate": "sha256:77cdfac445458257a6e4145a9e54b29487bf39cdbf58f92b81cb4b8de55b485a",
+    "admin": "sha256:517b7184f8e10f63804957b196c3783447116fbef19b09d0b75a891c371bc407",
+    "api": "sha256:fc8577e3a304caded0f60887c63b2dccacbdf310e38bd85eed47682bd9be3823"
+  }
+}

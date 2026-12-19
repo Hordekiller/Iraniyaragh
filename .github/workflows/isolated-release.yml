@@ -1,0 +1,25 @@
+name: Isolated release transition
+on:
+  push:
+    branches: [rehearsal/isolated-release-05327d3]
+    paths: ['.github/workflows/isolated-release.yml', '.github/rehearsal/**']
+permissions:
+  contents: read
+  packages: read
+jobs:
+  rehearse:
+    if: github.repository == 'Hordekiller/Iraniyaragh' && github.ref == 'refs/heads/rehearsal/isolated-release-05327d3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Run on isolated network with synthetic state
+        run: bash .github/rehearsal/test.sh
