@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 mkdir bundle
+scan_failed=0
 build() {
   local name=$1 file=$2
   shift 2
@@ -10,7 +11,16 @@ build() {
     --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
     -f "infrastructure/docker/$file.Dockerfile" -t "$tag" "$@" .
   "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx --output "bundle/$name.cdx.json" "$tag"
-  "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$tag"
+  # Complete the other API target even if this scan fails. Never package a
+  # failed scan or allow any failed target to pass the job.
+  if ! "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$tag"; then
+    echo "::error::Trivy failed for $name"
+    scan_failed=1
+    return
+  fi
+  if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+    return
+  fi
   docker save "$tag" | gzip -1 > "bundle/$name.tar.gz"
   (cd bundle && sha256sum "$name.tar.gz" "$name.cdx.json" > "$name.sha256")
 }
@@ -32,3 +42,4 @@ case "$GROUP" in
   web) build web web ;;
   *) exit 2 ;;
 esac
+exit "$scan_failed"

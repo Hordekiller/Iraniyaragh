@@ -101,6 +101,9 @@ if (!existsSync(enginePath)) {
   );
 }
 
+// Loading the addon also checks the runtime linker and native dependencies.
+require(enginePath);
+
 console.log(
   `prisma engine ok: ${engineFile} (OpenSSL ${major}) at ${prismaDir}`,
 );

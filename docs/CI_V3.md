@@ -44,6 +44,10 @@ CI metrics reports job and queue times, total runner minutes before billing roun
 
 ## Release and recovery
 
+Packaging, base image, proxy and dependency changes trigger the read-only Image checks workflow on pull requests. It builds all six targets with public test settings and runs the same SBOM and HIGH/CRITICAL scans as publication. All five jobs must pass before merging those changes. Both API targets report independently on vulnerability failures. The migration image runs twice against an isolated PostgreSQL 18 instance, then verifies migration status. A PR cannot supply an archive to publication. The main build repeats the scans with its own inputs and current vulnerability data.
+
+When changing the container runtime, keep Node and Ubuntu digests aligned across the API, admin and storefront. Exercise the Prisma schema engine offline and load the native modules. Keep the Playwright base aligned with the API package and verify the Chromium sandbox helper. The TLS and browser suites read the Nginx base directly from the production Dockerfile.
+
 Only the current main commit can be certified. The read-only gate checks CI, Production Dependency Audit, Android and the managed CodeQL workflow. Recheck the managed workflow ID if GitHub default setup changes. Missing or changed attempts block promotion. A manual publish repeats the policy. No PR cache or upstream PR artifact is a publication input.
 
 Build jobs produce six local images, CycloneDX SBOMs and checksums. HIGH or CRITICAL Trivy findings stop promotion. GHCR writes are separate operations. A candidate or a partial collection of tags is never release evidence. Use the complete digest manifest and Cosign-signed checksums from the successful attempt only. Release artifacts expire after 90 days.
@@ -56,7 +60,7 @@ The manual VPS workflow requires a protected production environment, authorized 
 
 ## Dependency maintenance
 
-Keep the production audit and the full workspace audit blocking at moderate severity. The Lighthouse npm lockfile has a separate audit. For scoped overrides, record the parent package and verify its actual use, especially Nest builds, TypeScript linting and jsdom tests. Review weekly Dependabot changes for npm, Gradle and Actions. A clean branch audit does not close a default-branch alert until the relevant update reaches main.
+Keep the production audit and the full workspace audit blocking at moderate severity. The Lighthouse npm lockfile has a separate audit. For scoped overrides, record the parent package and verify its actual use, especially Nest builds, TypeScript linting and jsdom tests. Review weekly Dependabot changes for npm, Gradle, Docker and Actions. A clean branch audit does not close a default-branch alert until the relevant update reaches main.
 
 ## Security and code review
 

@@ -112,7 +112,7 @@ services:
   migrate:
     image: ${IMAGE_REGISTRY:-ghcr.io/hordekiller}/iranyaragh/api-migrate:${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
     restart: 'no'
-    command: ['pnpm', 'exec', 'prisma', 'migrate', 'deploy']
+    # Use the image's locked migration command, including on rollback.
     working_dir: /repo/apps/api
     env_file: [.env.staging]
     environment:

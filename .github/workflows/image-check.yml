@@ -1,0 +1,57 @@
+name: Image checks
+
+on:
+  pull_request:
+    paths:
+      - 'infrastructure/docker/**'
+      - 'infrastructure/nginx/**'
+      - '.dockerignore'
+      - '.npmrc'
+      - 'pnpm-*.yaml'
+      - '**/package.json'
+      - 'turbo.json'
+      - '.github/scripts/build-images.sh'
+      - '.github/scripts/build-images.test.mjs'
+      - '.github/scripts/check-migration-image.sh'
+      - 'apps/api/prisma/**'
+      - 'apps/api/prisma.config.mjs'
+      - '.github/scripts/tool.sh'
+      - '.github/workflows/image-check.yml'
+      - '.github/workflows/publish-images.yml'
+      - 'scripts/deploy/nginx-image.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Build and scan (${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [api, admin, storefront, pdf-render-worker, web]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+        with:
+          cache-binary: false
+      - run: bash .github/scripts/tool.sh trivy
+      # Disposable builds only. No package write access, signing or artifacts.
+      - name: Check release targets with public test settings
+        env:
+          GROUP: ${{ matrix.group }}
+          STAGING_API_BASE_URL: https://example.invalid/api/v1
+          STAGING_MEDIA_ORIGIN: https://example.invalid/media/products
+          ADMIN_BASE_PATH: /admin
+        run: bash .github/scripts/build-images.sh
+      - name: Verify migrations against disposable PostgreSQL
+        if: matrix.group == 'api'
+        run: bash .github/scripts/check-migration-image.sh

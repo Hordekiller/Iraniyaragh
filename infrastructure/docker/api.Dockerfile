@@ -7,7 +7,8 @@
 # traffic (see `migrate`).
 
 # --- build stage -------------------------------------------------------------
-FROM node:22-bookworm-slim AS build
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS node-bin
+FROM node-bin AS build
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -78,22 +79,23 @@ RUN set -eu; \
     test -d /out/node_modules/.pnpm/@prisma+client@*/node_modules/.prisma/client
 
 # --- runtime stage -----------------------------------------------------------
-FROM node:22-bookworm-slim AS runtime
+FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS node-runtime
+COPY --from=node-bin /usr/local/bin/node /usr/local/bin/node
+RUN --mount=type=bind,source=infrastructure/docker/node-runtime.sh,target=/tmp/node-runtime.sh \
+    sh /tmp/node-runtime.sh
 
+FROM node-runtime AS runtime
 ENV NODE_ENV=production
 # `tini` reaps zombies and forwards SIGTERM, so `docker stop` reaches Nest and
 # lets in-flight requests finish instead of being cut off.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends tini ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-COPY --from=build /out/node_modules ./node_modules
-COPY --from=build /repo/apps/api/dist ./dist
-COPY --from=build /repo/apps/api/prisma ./prisma
-COPY --from=build /repo/apps/api/package.json ./package.json
-COPY --from=build /repo/apps/api/scripts ./scripts
+COPY --from=build --chown=node:node /out/node_modules ./node_modules
+COPY --from=build --chown=node:node /repo/apps/api/dist ./dist
+COPY --from=build --chown=node:node /repo/apps/api/prisma ./prisma
+COPY --from=build --chown=node:node /repo/apps/api/package.json ./package.json
+COPY --from=build --chown=node:node /repo/apps/api/scripts ./scripts
 
 # The Prisma query engine is a native binary linked against OpenSSL, and the
 # only way to know the image actually ships a loadable engine is to resolve the
@@ -106,10 +108,11 @@ COPY --from=build /repo/apps/api/scripts ./scripts
 # falls back to a different OpenSSL, the build fails here instead of the
 # container crash-looping on the first query.
 COPY --chown=node:node infrastructure/docker/verify-prisma-engine.mjs ./verify-prisma-engine.mjs
-RUN node ./verify-prisma-engine.mjs && rm ./verify-prisma-engine.mjs
+RUN --network=none node ./verify-prisma-engine.mjs \
+    && node -e "require('sharp'); require('argon2'); require('@prisma/client')" \
+    && rm ./verify-prisma-engine.mjs
 
-# Run unprivileged. The `node` user ships with the base image (uid 1000).
-RUN chown -R node:node /app
+# Run unprivileged as uid 1000.
 USER node
 
 EXPOSE 4000
@@ -123,14 +126,19 @@ ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "dist/src/main.js"]
 
 # --- migrate stage -----------------------------------------------------------
-# `prisma migrate deploy` needs the Prisma CLI, which is a devDependency, and the
-# runtime image is deployed with production dependencies only -- it has no
-# node_modules/.bin at all. Running `npx prisma` there would try to download an
-# unpinned CLI from the registry on the host, which fails on an isolated host and
-# is not reproducible even when it works.
-#
-# This one-shot stage reuses the already-built `build` stage, so it costs no
-# extra build work, and keeps the CLI out of the long-running runtime image.
-FROM build AS migrate
+# Preserve the locked CLI and its transitive dependencies without copying the
+# entire workspace installation, package managers or the build user's home.
+FROM build AS migration-files
+RUN --network=none --mount=type=bind,source=infrastructure/docker/stage-prisma.mjs,target=/tmp/stage-prisma.mjs \
+    node /tmp/stage-prisma.mjs /migrate
+
+FROM node-runtime AS migrate
 WORKDIR /repo/apps/api
-CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
+COPY --from=migration-files /migrate/ /repo/
+COPY --from=build /repo/apps/api/prisma ./prisma
+COPY --from=build /repo/apps/api/prisma.config.mjs ./prisma.config.mjs
+USER node
+# Exercise the actual schema engine offline. No database connection or writes.
+RUN --network=none DATABASE_URL=postgresql://fixture@localhost/fixture \
+    node node_modules/prisma/build/index.js migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script >/dev/null
+CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]

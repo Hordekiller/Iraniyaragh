@@ -13,7 +13,8 @@
 # worker runs unprivileged and never passes `--no-sandbox` or an equivalent.
 
 # --- build stage: reuse the API build recipe ---------------------------------
-FROM node:22-bookworm-slim AS build
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS node-bin
+FROM node-bin AS build
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -76,8 +77,14 @@ FROM mcr.microsoft.com/playwright:v1.64.1-noble@sha256:ee15712262f017b8157421b21
 # tini reaps zombie browser processes and forwards SIGTERM so an in-flight
 # render can settle before close. The base image ships no init, so add it while
 # still root and never run the worker itself as root afterwards.
-RUN apt-get update \
+# This worker uses Chromium only. Drop the unused WebKit multimedia plugins
+# and the bundled npm CLI, then verify the browser as the runtime user.
+RUN export DEBIAN_FRONTEND=noninteractive \
+    && apt-get update \
+    && apt-get purge -y gstreamer1.0-plugins-bad libgstreamer-plugins-bad1.0-0 \
+    && apt-get -y --no-install-recommends upgrade \
     && apt-get install -y --no-install-recommends tini \
+    && rm -rf /usr/lib/node_modules/npm /usr/bin/npm /usr/bin/npx \
     && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production
@@ -105,6 +112,11 @@ RUN set -eu; \
 
 # Run unprivileged with the base image's dedicated user; never root.
 USER pwuser
+RUN --network=none set -eu; \
+    chrome="$(node -p "require('playwright').chromium.executablePath()")"; \
+    test -u "$(dirname "$chrome")/chrome_sandbox"; \
+    "$chrome" --version; \
+    node -e "require('sharp'); require('argon2'); require('@prisma/client')"
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "dist/src/pdf-render-worker.js"]

@@ -32,8 +32,8 @@ legacy deposit records remain preserved).
 ## Release documentation checks
 
 1. Read the exact PR head, required checks and merged main tree.
-2. Verify Publish Images on the exact merged SHA; PR CI alone does not build the
-   same minimal Docker context. Include required build-time test imports explicitly.
+2. Verify Publish Images on the exact merged SHA; PR image checks use
+   test settings and cannot certify a release. Include required build-time test imports explicitly.
 3. Verify fresh backup restoration, migrations, baseline permissions and running
    service SHA/digests before claiming deployment.
 4. Check actual HTTPS pages, public/private indexing, schema and sitemap content.

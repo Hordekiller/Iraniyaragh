@@ -12,7 +12,7 @@ const reviewed = new Map([
   ['.github/workflows/metrics.yml', '7fac9b6060ecfa6dd9374243de4b456f9073110e702b4d16b6c1a10540b79b45'],
   [
     '.github/workflows/publish-images.yml',
-    '90d2022fbd11ef5d010ddf4349128f9eaa1459eec21a2669ad1d053f69b64aee',
+    'ef8f033656eecb4f3d054cc682a1f70f9f6b658fcb17cb4f772e0b79fb239a0a',
   ],
 ]);
 
