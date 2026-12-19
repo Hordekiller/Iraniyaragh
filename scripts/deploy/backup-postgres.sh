@@ -79,7 +79,9 @@ chmod 0700 "${OBJECTS}"
 # instead of being assumed. Without that, a first deploy has no store yet and
 # the S3 client fails to connect, which previously meant no backup was taken
 # before the very first migration ran.
-compose up -d object-store
+# A rollback can back up a release with a different checked-out topology.
+# Never reconcile an existing object store just to read its contents.
+compose up -d --no-recreate --no-deps object-store
 for _ in $(seq 1 30); do
   if compose ps --format json object-store 2>/dev/null | grep -q '"Health":"healthy"'; then
     break

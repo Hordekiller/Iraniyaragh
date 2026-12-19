@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
+export COMPOSE_REMOVE_ORPHANS=false
 cd /opt/iranyaragh
 op=$1
 sha=$2
@@ -36,6 +37,12 @@ case "$op" in
     git merge-base --is-ancestor "$sha" "$previous"
     git diff --quiet "$sha" "$previous" -- apps/api/prisma
     git diff --quiet "$previous" HEAD -- apps/api/prisma
+    # Refuse topology drift before the backup can reconcile object-store.
+    topology=$(mktemp "$dir/.compose.rollback.XXXXXX.yml")
+    trap 'rm -f "$topology"' EXIT
+    git show "$sha:infrastructure/docker/compose.staging.yml" > "$topology"
+    baseline=$(scripts/deploy/release-topology.sh "$dir/.env.staging" "$topology" "$sha" "$RELEASE_OVERRIDE")
+    export PROTECTED_CONTINUITY="${baseline%% *}"
     scripts/deploy/backup-postgres.sh
     scripts/deploy/rollback.sh "$sha" ;;
   *) exit 2 ;;

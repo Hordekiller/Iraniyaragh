@@ -27,6 +27,7 @@
 # backup is the documented way to undo a schema change.
 
 set -Eeuo pipefail
+export COMPOSE_REMOVE_ORPHANS=false
 
 # Resolved to an absolute path before any `cd`, because `BASH_SOURCE` is
 # whatever path the operator typed. deploy.sh moves to the repository root
@@ -103,6 +104,14 @@ PREVIOUS_TAG="${PREVIOUS_TAG:-none}"
 # Validate all required public/runtime inputs before treating an absent container
 # as first deployment. A configuration failure is never proof of an empty stack.
 IMAGE_TAG="${NEW_TAG}" compose config --quiet || fail "deployment Compose configuration is invalid."
+protected_snapshot() {
+  "$SCRIPT_DIR/release-topology.sh" "$ENV_FILE" "$COMPOSE_FILE" "$NEW_TAG" "$RELEASE_OVERRIDE"
+}
+if [[ -n ${RELEASE_OVERRIDE:-} && $PREVIOUS_TAG != none ]]; then
+  baseline=$(protected_snapshot)
+  [[ $baseline == *" -" ]] || fail "unexpected obsolete service on forward deployment"
+  export PROTECTED_CONTINUITY="${baseline%% *}"
+fi
 mkdir -p "$BACKUP_DIR"
 available=$(df -Pk "$BACKUP_DIR" | awk 'NR == 2 {print $4}')
 [[ "$available" =~ ^[0-9]+$ && "$available" -ge "${MIN_FREE_KIB:-10485760}" ]] || fail "insufficient backup space"
@@ -131,6 +140,9 @@ TLS_DIR_PATH="$(grep -E '^TLS_DIR=' "${ENV_FILE}" | cut -d= -f2- || true)"
 TLS_DIR_PATH="${TLS_DIR_PATH:-/srv/iranyaragh/tls}"
 [[ -f "${TLS_DIR_PATH}/fullchain.pem" && -f "${TLS_DIR_PATH}/privkey.pem" ]] || fail "no TLS certificate in ${TLS_DIR_PATH}. Run scripts/deploy/ensure-certificate.sh (add --staging first to test against the Let's Encrypt staging CA)."
 
+if [[ -n ${baseline:-} ]]; then
+  [[ $(protected_snapshot) == "$baseline" ]] || fail "protected services changed during backup"
+fi
 log "Running migrations"
 IMAGE_TAG="${NEW_TAG}" compose run --rm migrate
 
@@ -217,6 +229,9 @@ REDIRECT_TARGET="$(curl -fsS -o /dev/null -w '%{redirect_url}' "http://127.0.0.1
 [[ "${REDIRECT_TARGET}" == https://* ]] \
   || fail "port ${PORT} did not redirect to HTTPS (got '${REDIRECT_TARGET:-no redirect}')."
 
+if [[ -n ${baseline:-} ]]; then
+  [[ $(protected_snapshot) == "$baseline" ]] || fail "protected services changed during deploy"
+fi
 # Record the new tag so the next deploy has a rollback target. Append when the
 # env file has never recorded one, otherwise a first deploy would silently leave
 # no rollback target behind.
