@@ -28,8 +28,14 @@ marker. Never use the generic orphan-removing rollback on this topology.
    same Docker daemon, Compose version, project, paths and environment as the
    running installation. Review the actual Compose labels, service hashes,
    mounts, network, published ports, TLS and PDF seccomp paths against the
-   previous base configuration privately. Stop on any unaccounted override,
-   including API settings from a Bale overlay. Confirm no active profiles,
+   previous configuration privately. The only supported API overlay is the
+   pinned compose.bale-panel.yml after the base and before any digest pins.
+   The worker stays on its separate base plus compose.bale-production.yml.
+   Confirm the existing host inputs reproduce the live API hash and the
+   read-only verifier mount without copying secrets. Stop on missing inputs,
+   any other overlay, role changes or configuration drift. The signed forward
+   deployment must include the corresponding panel-aware deployment guard
+   before this procedure is usable. Confirm no active profiles,
    automatic orphan removal or injected Compose options. Verify sidecar
    configuration is unchanged before the normal workflow reconciles services.
    Record the real Bale container ID, image ID, start time, restart count and
@@ -38,7 +44,7 @@ marker. Never use the generic orphan-removing rollback on this topology.
 ## Capture and release
 
 Run these commands only in the authorized maintenance window. Use the approved
-candidate SHA for NEW, independently confirmed against GitHub. The checkout must
+candidate SHA for NEW, independently confirmed against GitHub. The Compose binary must reproduce the running API config hash exactly. A mismatch was observed on a hosted Compose v2.38.2 fixture. Do not change the VPS toolchain or skip that check. The checkout must
 remain at that commit through recovery.
 
 ```bash
@@ -74,7 +80,7 @@ legacy transition. Monitor throughout. After success run `recover verify` on
 the host to compare the six running image IDs with the deployed digest override
 and confirm sidecar continuity. Check HTTPS with normal certificate validation
 at the public origin and with local SNI resolution. Expect 200 on /,
-/nginx-health, /api/v1/health/ready, /robots.txt, /sitemap.xml and /admin/.
+/nginx-health, /api/v1/health/ready, /robots.txt, /sitemap.xml and /admin/login. Expect /admin/ to redirect to /admin (301).
 Confirm HTTP redirects to HTTPS and storefront assets and a product page load.
 Check worker stability again after a grace period. Confirm one Bale poller,
 unchanged ID/start/restart count and healthy heartbeat or polling progress,

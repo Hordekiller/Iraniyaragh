@@ -17,7 +17,7 @@ flock -n 9 || fail "operation in progress"
 git merge-base --is-ancestor "$old" "$new"
 git merge-base --is-ancestor "$new" origin/main
 git diff --quiet HEAD -- infrastructure/docker scripts/deploy
-git diff --quiet "$old" "$new" -- apps/api/prisma infrastructure/docker/compose.bale-production.yml ||
+git diff --quiet "$old" "$new" -- apps/api/prisma infrastructure/docker/compose.bale-{panel,production}.yml ||
   fail "Prisma or Bale configuration changed"
 [[ $(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$envfile") == "$project" ]] || fail "project mismatch"
 recorded=$(sed -n 's/^IMAGE_TAG=//p' "$envfile")
@@ -34,9 +34,12 @@ sed "s|^    command: \\['pnpm', 'exec', 'prisma', 'migrate', 'deploy'\\]$|    # 
   cmp -s - "$base" || fail "unexpected Compose drift"
 apps=(api media-worker pdf-render-worker admin storefront web)
 state=$dir/releases/recovery-$project-$old-$new
+panel=$(scripts/deploy/panel-topology.sh "$envfile" "$old")
+panel_files=()
+if [[ -n $panel ]]; then panel_files=(-f "$panel"); fi
 compose() {
   IMAGE_TAG="$old" docker compose -p "$project" --project-directory "$dir" --env-file "$envfile" \
-    -f "$work/previous.yml" "$@"
+    -f "$work/previous.yml" "${panel_files[@]}" "$@"
 }
 id() {
   local cid
@@ -61,6 +64,8 @@ compose config --format json | jq -cS . | sha256sum > "$work/hash"
 if [[ $op == capture ]]; then
   [[ $(git rev-parse origin/main) == "$new" ]] || fail "candidate is not current main"
   [[ $recorded == "$old" && ! -e $state ]] || fail "wrong baseline or capture already exists"
+  live=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$(id api)")
+  [[ $live =~ ^[a-f0-9]{64}$ && $(compose config --hash api) == "api $live" ]] || fail "legacy API configuration drift"
   mkdir -p "$dir/releases"
   mkdir "$work/snapshot"
   cp "$work/hash" "$work/snapshot/hash"
@@ -105,13 +110,33 @@ case "$op" in
   capture|check) [[ $recorded == "$old" ]] ;;
   verify) [[ $recorded == "$new" ]] ;;
   restore)
-    compose -f "$work/pins.yml" up -d --no-deps --no-build --pull never --wait --wait-timeout 300 "${apps[@]}"
+    compose -f "$work/pins.yml" up -d --no-deps --no-build --pull never "${apps[@]}"
+    # Compose --wait rejects the intentionally healthcheck-disabled workers.
+    deadline=$((SECONDS + 300))
+    while :; do
+      ready=true
+      for service in "${apps[@]}"; do
+        cid=$(id "$service")
+        healthy "$cid" "$service" || ready=false
+      done
+      if [[ $ready == true ]]; then break; fi
+      (( SECONDS < deadline )) || fail "application readiness timeout"
+      sleep 3
+    done
     sidecars ;;
   *) fail "unknown operation" ;;
 esac
 for service in "${apps[@]}"; do
   cid=$(id "$service")
   healthy "$cid" "$service" || fail "unhealthy $service"
+  if [[ $service == api ]]; then
+    [[ $(scripts/deploy/panel-topology.sh "$envfile" "$old") == "$panel" ]] || fail "panel role changed"
+    filter='with_entries(select(.key | test("^(SUPPORT_CHAT_|BALE_)")))'
+    live=$(docker inspect -f '{{json .Config.Env}}' "$cid" |
+      jq -cS "map(capture(\"^(?<key>[^=]+)=(?<value>.*)$\";\"s\")) | from_entries | $filter" | sha256sum)
+    expected=$(compose config --format json | jq -cS "(.services.api.environment // {}) | $filter" | sha256sum)
+    [[ $live == "$expected" ]] || fail "panel settings changed"
+  fi
   expected=$(cat "$state/$service")
   if [[ $op == verify ]]; then
     ref=$(jq -er --arg s "$service" '.services[$s].image' "$dir/releases/$new.yml")

@@ -3,10 +3,10 @@
 set -Eeuo pipefail
 project=iytest$RANDOM$$
 root=$(mktemp -d)
-cp scripts/deploy/legacy-recovery.sh "$root/recover"
+src=$PWD/scripts/deploy
 cd "$root"
 mkdir -p scripts/deploy infrastructure/docker
-mv recover scripts/deploy/legacy-recovery.sh
+cp "$src"/{legacy-recovery,panel-topology}.sh scripts/deploy/
 dir=infrastructure/docker
 base=$dir/compose.staging.yml
 envfile=$dir/.env.staging
@@ -74,7 +74,8 @@ docker image tag alpine:latest "$project/app:$old"
 docker image tag nginx:1.27-alpine "$project/app:$new"
 recover() { scripts/deploy/legacy-recovery.sh "$1" "$old" "$new" "$project"; }
 reject() { if "$@"; then echo "expected refusal" >&2; exit 1; fi; }
-compose -f "$dir/overlay.yml" up -d --pull never --wait --wait-timeout 45 "${apps[@]}" "${sidecars[@]}" bale-support-worker extra-sidecar
+compose up -d --pull never --wait --wait-timeout 45 "${apps[@]}" "${sidecars[@]}"
+compose -f "$dir/overlay.yml" up -d --no-deps --pull never bale-support-worker extra-sidecar
 extra=$(compose -f "$dir/overlay.yml" ps -q extra-sidecar)
 reject scripts/deploy/legacy-recovery.sh capture "$old" "$new" "wrong-$project"
 recover capture
