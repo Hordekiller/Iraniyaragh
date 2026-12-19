@@ -4,6 +4,7 @@ import type { Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import { publicCatalogProductSql } from '../catalog/public-catalog-policy';
 import { projectTorobProduct } from './torob-product-projection';
+import * as protocol from './torob-product-protocol';
 import { parseTorobProductRequest, verifyTorobProductToken } from './torob-product-protocol';
 import { TorobProductController } from './torob-product.controller';
 import type { TorobProductService } from './torob-product.service';
@@ -91,7 +92,7 @@ describe('Torob Product API v3', () => {
 });
 
 describe('Torob partner HTTP registration', () => {
-  it('serves the unversioned partner path behind the API prefix and returns exact default-off JSON', async () => {
+  async function start(config: ConfigService) {
     const { Module, VersioningType } = await import('@nestjs/common');
     const { NestFactory } = await import('@nestjs/core');
     const { TorobProductService } = await import('./torob-product.service');
@@ -99,13 +100,18 @@ describe('Torob partner HTTP registration', () => {
     Reflect.defineMetadata('design:paramtypes', [ConfigService, TorobProductService], TorobProductController);
     class TestModule {}
     Module({ controllers: [TorobProductController], providers: [
-      { provide: ConfigService, useValue: new ConfigService({}, { skipProcessEnv: true }) },
+      { provide: ConfigService, useValue: config },
       { provide: TorobProductService, useValue: implementation },
     ] })(TestModule);
     const app = await NestFactory.create(TestModule, { logger: false });
     app.setGlobalPrefix('api');
     app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
     await app.listen(0, '127.0.0.1');
+    return { app, implementation };
+  }
+
+  it('serves the unversioned partner path behind the API prefix and returns exact default-off JSON', async () => {
+    const { app, implementation } = await start(new ConfigService({}, { skipProcessEnv: true }));
     try {
       const http = await fetch((await app.getUrl()) + '/api/torob_api/v3/products', {
         method: 'POST', headers: { 'content-type': 'application/json' },
@@ -116,5 +122,53 @@ describe('Torob partner HTTP registration', () => {
       expect(await http.json()).toEqual({ error: 'Product synchronization is disabled.' });
       expect(implementation.products).not.toHaveBeenCalled();
     } finally { await app.close(); }
+  });
+
+  it('requires a signed v1 token and the exact HTTP version before querying products', async () => {
+    const { app, implementation } = await start(new ConfigService({
+      NODE_ENV: 'production', TOROB_PRODUCT_API_ENABLED: 'true',
+      PUBLIC_WEB_ORIGIN: origin, PUBLIC_MEDIA_ORIGIN: origin + '/media/products',
+    }, { skipProcessEnv: true }));
+    const verify = protocol.verifyTorobProductToken;
+    const verifier = vi.spyOn(protocol, 'verifyTorobProductToken').mockImplementation(
+      (value, version, host) => verify(value, version, host, publicKey, 150),
+    );
+    try {
+      const url = (await app.getUrl()) + '/api/torob_api/v3/products';
+      const post = (value: string, version: string | null = '1') => fetch(url, {
+        method: 'POST', headers: {
+          'content-type': 'application/json', 'x-torob-token': value,
+          ...(version === null ? {} : { 'x-torob-token-version': version }),
+        },
+        body: JSON.stringify({ page: 1, sort: 'date_added_desc' }),
+      });
+      const header = { v: '1' };
+      const valid = token({}, header);
+      for (const v of [undefined, null, false, true, 0, 2, '', '2', '01', '1.0', ' 1', '1 ', [1], {}]) {
+        expect((await post(token({}, { v }))).status).toBe(401);
+      }
+      const [encoded, claims] = valid.split('.');
+      const signature = token().split('.')[2];
+      for (const invalid of [
+        [encoded, claims, signature].join('.'), token({}, { ...header, alg: 'none' }),
+        token({ aud: 'wrong.example' }, header), token({ exp: 150 }, header), token({ nbf: 151 }, header),
+      ]) {
+        expect((await post(invalid)).status).toBe(401);
+      }
+      for (const version of [null, '2', '01']) {
+        expect((await post(valid, version)).status).toBe(401);
+      }
+      expect(implementation.products).not.toHaveBeenCalled();
+      implementation.products.mockResolvedValue({ products: [] });
+      for (const value of [valid, token()]) {
+        const response = await post(value);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ products: [] });
+      }
+      expect(implementation.products).toHaveBeenCalledTimes(2);
+    } finally {
+      verifier.mockRestore();
+      await app.close();
+    }
   });
 });
