@@ -28,8 +28,9 @@ export function revoke(token) {
   }).catch(() => { /* Server TTL still applies if the client is offline. */ })
 }
 
-/** @param {string} token @param {AbortSignal} active @param {() => void} lock @param {{resumeAt:number}} [gate] */
-export function client(token, active, lock, gate = { resumeAt: 0 }) {
+/** @param {string} initialToken @param {AbortSignal} active @param {() => void} lock @param {{resumeAt:number}} [gate] */
+export function client(initialToken, active, lock, gate = { resumeAt: 0 }) {
+  let token = active.aborted ? '' : initialToken
   active.addEventListener('abort', () => { token = '' }, { once: true })
   /** @type {import('../../src/types/bale-operator').FetchPanel} */
   async function send(path, method = 'GET', body) {

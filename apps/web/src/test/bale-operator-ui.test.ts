@@ -119,6 +119,47 @@ describe('private operator panel', () => {
     await screen.findByRole('alert')
     expect(root.textContent).not.toContain('مشتری آزمایشی')
   })
+  it('retries a failed page only on request and resets the orders tab to page one', async () => {
+    await start(root, 'test-ticket')
+    mock.mockRejectedValueOnce(new Error('offline'))
+    click('قدیمی‌تر')
+    await screen.findByRole('alert')
+    expect(mock.mock.calls.map(([url]) => url)).toEqual([
+      base + '/session', base + '/orders?page=1', base + '/orders?page=2',
+    ])
+    expect(root.textContent).not.toContain('O-1000')
+    click('تلاش دوباره')
+    await screen.findByText(/سفارش پرداخت‌شده‌ای برای نمایش نیست/)
+    expect(mock.mock.calls.at(-1)?.[0]).toBe(base + '/orders?page=2')
+    click('سفارش‌های پرداخت‌شده')
+    await screen.findByText('سفارش O-1000')
+    expect(mock.mock.calls.at(-1)?.[0]).toBe(base + '/orders?page=1')
+    expect(mock.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1)
+  })
+  it('locks and revokes once when the private view cannot render during navigation', async () => {
+    await start(root, 'test-ticket')
+    const next = screen.getByText('قدیمی‌تر')
+    const main = screen.getByRole('main')
+    const render = vi.spyOn(main, 'replaceChildren').mockImplementationOnce(() => {
+      throw new Error('render failed')
+    })
+    try {
+      fireEvent.click(next)
+      await screen.findByText(/پنل نمایش داده نشد/)
+      expect(root.textContent).not.toContain('O-1000')
+      fireEvent.click(next)
+      expect(mock.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'GET', 'DELETE'])
+    } finally {
+      render.mockRestore()
+    }
+  })
+  it('rejects a client created after revocation without starting a request', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const send = client(token, controller.signal, () => {})
+    await expect(send('/orders?page=1')).rejects.toMatchObject({ status: 401 })
+    expect(mock).not.toHaveBeenCalled()
+  })
   it('keeps peer typing advisory and permits second operator; history does not advance revision', async () => {
     const area = await open()
     expect(root.querySelector('.log img')).toBeNull()
