@@ -31,6 +31,11 @@ marker. Never use the generic orphan-removing rollback on this topology.
    previous configuration privately. The only supported API overlay is the
    pinned compose.bale-panel.yml after the base and before any digest pins.
    The worker stays on its separate base plus compose.bale-production.yml.
+   For project iranyaragh, panel-inputs.sh validates the separate read-only
+   bind metadata and ordered non-secret settings against reviewed fingerprints.
+   It checks the worker hash in a subshell and exposes only API inputs to
+   application Compose. Never regenerate a fingerprint from an unreviewed
+   deployment or copy a bind file to force a match.
    Confirm the existing host inputs reproduce the live API hash and the
    read-only verifier mount without copying secrets. Stop on missing inputs,
    any other overlay, role changes or configuration drift. The signed forward

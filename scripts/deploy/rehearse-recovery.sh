@@ -6,7 +6,7 @@ root=$(mktemp -d)
 src=$PWD/scripts/deploy
 cd "$root"
 mkdir -p scripts/deploy infrastructure/docker
-cp "$src"/{legacy-recovery,panel-topology}.sh scripts/deploy/
+cp "$src"/{legacy-recovery,panel-topology,panel-inputs}.sh scripts/deploy/
 dir=infrastructure/docker
 base=$dir/compose.staging.yml
 envfile=$dir/.env.staging
