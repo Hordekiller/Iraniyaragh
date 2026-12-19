@@ -6,7 +6,8 @@
 # warns about it in the build logs).
 
 # --- build stage -------------------------------------------------------------
-FROM node:22-bookworm-slim AS build
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS node-bin
+FROM node-bin AS build
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -55,14 +56,15 @@ ENV NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH
 RUN pnpm --filter @iranyaragh/admin build
 
 # --- runtime stage -----------------------------------------------------------
-FROM node:22-bookworm-slim AS runtime
+FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS node-runtime
+COPY --from=node-bin /usr/local/bin/node /usr/local/bin/node
+RUN --mount=type=bind,source=infrastructure/docker/node-runtime.sh,target=/tmp/node-runtime.sh \
+    sh /tmp/node-runtime.sh
 
+FROM node-runtime AS runtime
 ENV NODE_ENV=production
 ENV PORT=3001
 ENV HOSTNAME=0.0.0.0
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends tini ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 

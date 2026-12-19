@@ -14,6 +14,8 @@ RUN openssl req -x509 -nodes -newkey rsa:2048 \
         -days 1 -subj '/CN=build-time-check.invalid' >/dev/null 2>&1
 
 FROM nginx:1.30.9-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682 AS runtime
+# Apply BusyBox fixes released since the pinned image was built.
+RUN apk --no-cache upgrade busybox busybox-binsh ssl_client
 
 # Replace the stock config with the project vhost. The conf also proxies the API
 # and Admin, so this container is the only one that publishes a host port.

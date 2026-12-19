@@ -11,6 +11,7 @@ on:
       - '**/package.json'
       - 'turbo.json'
       - '.github/scripts/build-images.sh'
+      - '.github/scripts/build-images.test.mjs'
       - '.github/scripts/tool.sh'
       - '.github/workflows/image-check.yml'
       - '.github/workflows/publish-images.yml'
