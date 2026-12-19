@@ -28,7 +28,7 @@ export function verifyTorobProductToken(token: unknown, version: unknown, audien
         Buffer.from(part, 'base64url').toString('base64url') === part)) return false;
     const [header, payload, signature] = parts as [string, string, string];
     const fields: unknown = JSON.parse(Buffer.from(header, 'base64url').toString('utf8'));
-    if (!object(fields) || fields.alg !== 'EdDSA' || fields.typ !== 'JWT' || fields.v !== 1 ||
+    if (!object(fields) || fields.alg !== 'EdDSA' || fields.typ !== 'JWT' || (fields.v !== 1 && fields.v !== '1') ||
         'crit' in fields || 'b64' in fields) return false;
     const sig = Buffer.from(signature, 'base64url');
     if (sig.length !== 64 || !verify(null, Buffer.from(header + '.' + payload), publicKey, sig)) return false;
