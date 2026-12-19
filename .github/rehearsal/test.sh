@@ -100,7 +100,7 @@ source_root=$PWD
 mkdir -p "$root/fixture/infrastructure/docker" "$root/fixture/scripts/deploy"
 dir=$root/fixture/infrastructure/docker
 cp "$source_dir"/compose.bale-{production,panel}.yml "$dir/"
-cp "$source_root"/.github/rehearsal/{legacy-recovery,panel-topology,release-topology}.sh "$root/fixture/scripts/deploy/"
+cp "$source_root"/.github/rehearsal/{legacy-recovery,panel-topology,release-topology,application-release,verify-recovered}.sh "$root/fixture/scripts/deploy/"
 cp "$envfile" "$dir/.env.staging"
 envfile=$dir/.env.staging
 echo IMAGE_REGISTRY=local/rehearsal >> "$envfile"
@@ -108,10 +108,13 @@ cd "$root/fixture"
 git init -q
 git config user.name 'Isolated Docker fixture'
 git config user.email 'test@example.invalid'
+dbref="local/$project/database:fixture"
+docker image tag postgres:18-alpine "$dbref"
 old_release=$old
 new_release=$new
 for release in "$old_release" "$new_release"; do
   cp "$root/$release.yml" "$dir/compose.staging.yml"
+  sed -i "s|image: postgres:18-alpine|image: $dbref|" "$dir/compose.staging.yml"
   git add infrastructure/docker/compose.*.yml scripts/deploy
   git commit -qm 'Isolated Compose fixture'
   tag=$(git rev-parse HEAD)
@@ -206,9 +209,20 @@ continuity=$(guard)
 baseline=$(protected_state)
 settings=$(integration)
 probe
+forward() {
+  for phase in pull migrate start; do
+    [[ $(guard) == "$continuity" ]]
+    scripts/deploy/application-release.sh "$phase" "$envfile" "$dir/compose.staging.yml" "$new" "$dir/releases/$new.yml" "$dir/compose.bale-panel.yml"
+    [[ $(protected_state) == "$baseline" ]]
+  done
+  ready
+  [[ $(guard) == "$continuity" ]]
+}
 export IMAGE_TAG=$new
-start
-[[ $(guard) == "$continuity" ]]
+echo 'Forward with missing local database tag'
+docker image rm "$dbref"
+forward
+if docker image inspect "$dbref" >/dev/null 2>&1; then exit 1; fi
 probe
 echo 'Injecting isolated API failure'
 app stop -t 8 api
@@ -219,4 +233,22 @@ recover restore
 recover check
 [[ $(id migrate) == "$migration" ]]
 probe
-echo 'PASS exact release transition and application-only recovery'
+echo 'Check recovery evidence before another signed candidate attempt'
+[[ $(guard) == "$continuity" ]]
+snapshot="$dir/releases/recovery-$project-$old-$new"
+cp "$snapshot/api" "$root/good-api"
+echo wrong > "$snapshot/api"
+if guard >/dev/null; then exit 1; fi
+cat "$root/good-api" > "$snapshot/api"
+api_ref=$(docker inspect -f '{{.Config.Image}}' "$(id api)")
+api_id=$(docker inspect -f '{{.Image}}' "$(id api)")
+docker image tag postgres:18-alpine "$api_ref"
+if guard >/dev/null; then exit 1; fi
+docker image tag "$api_id" "$api_ref"
+echo 'Retry with local database tag pointing at a different image'
+docker image tag "$api_id" "$dbref"
+export IMAGE_TAG=$new
+forward
+probe
+[[ $(docker image inspect -f '{{.Id}}' "$dbref") == "$api_id" ]]
+echo 'PASS recovery evidence, missing and changed database tags, retry and protected continuity'

@@ -53,6 +53,8 @@ for id in $ids; do
     bale-support-worker|postgres|redis|object-store|malware-scanner)
       if [[ $name != bale-support-worker ]]; then
         [[ ${wanted[$name]:-} ]] || fail "missing data service $name"
+        [[ $(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$id") == healthy ]] ||
+          fail "unhealthy dependency $name"
         hash=$(compose config --hash "$name")
         active=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$id")
         [[ $active =~ ^[a-f0-9]{64}$ && $hash == "$name $active" ]] ||
@@ -69,28 +71,36 @@ for id in $ids; do
         protected+=("panel $panel")
       fi
       [[ ${#paths[@]} -ge 1 && ${#paths[@]} -le 2 ]] || fail "unknown API overlays"
-      [[ ${paths[0]} == "$dir/compose.staging.yml" || ${paths[0]} == "$dir"/.compose.rollback.??????.yml ]] ||
-        fail "unexpected API base"
-      if (( ${#paths[@]} == 2 )); then
-        [[ ${paths[1]%/*} == "$dir/releases" && ${paths[1]##*/} =~ ^[a-f0-9]{40}\.yml$ ]] ||
-          fail "unreproduced API overlay"
-      fi
-      if [[ -n $override ]]; then
-        # Rebuild the live API definition from its original Git base and
-        # digest override. Refuse unknown overlay effects and host drift.
-        live_sha=$(docker inspect -f '{{json .Config.Env}}' "$id" |
-          jq -er '[.[] | select(startswith("IMAGE_TAG=")) | ltrimstr("IMAGE_TAG=")] | select(length == 1) | .[0]')
-        [[ $live_sha =~ ^[a-f0-9]{40}$ ]] || fail "unknown live API version"
-        source_files=()
+      if [[ ${paths[0]} == "$dir"/.recovery.????????/previous.yml ]]; then
+        # The old temporary paths are labels only. Never reopen either file.
+        [[ -n $override && ${#paths[@]} == 2 && ${paths[1]} == "${paths[0]%/*}/pins.yml" ]] ||
+          fail "unexpected recovery topology"
+        previous=$(sed -n 's/^IMAGE_TAG=//p' "$envfile")
+        "$(dirname "$0")/verify-recovered.sh" "$envfile" "$project" "$previous" "$target" "$panel"
+      else
+        [[ ${paths[0]} == "$dir/compose.staging.yml" || ${paths[0]} == "$dir"/.compose.rollback.??????.yml ]] ||
+          fail "unexpected API base"
         if (( ${#paths[@]} == 2 )); then
-          [[ ${paths[1]} == "$dir/releases/$live_sha.yml" ]] || fail "API override version mismatch"
-          source_files=(-f "${paths[1]}")
+          [[ ${paths[1]%/*} == "$dir/releases" && ${paths[1]##*/} =~ ^[a-f0-9]{40}\.yml$ ]] ||
+            fail "unreproduced API overlay"
         fi
-        actual=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$id")
-        expected=$(git -C "$dir/../.." show "$live_sha:infrastructure/docker/compose.staging.yml" |
-          IMAGE_TAG="$live_sha" docker compose --project-directory "$dir" --env-file "$envfile" \
-            -f - "${panel_files[@]}" "${source_files[@]}" config --hash api)
-        [[ $actual =~ ^[a-f0-9]{64}$ && $expected == "api $actual" ]] || fail "live API configuration drift"
+        if [[ -n $override ]]; then
+          # Rebuild the live API definition from its original Git base and
+          # digest override. Refuse unknown overlay effects and host drift.
+          live_sha=$(docker inspect -f '{{json .Config.Env}}' "$id" |
+            jq -er '[.[] | select(startswith("IMAGE_TAG=")) | ltrimstr("IMAGE_TAG=")] | select(length == 1) | .[0]')
+          [[ $live_sha =~ ^[a-f0-9]{40}$ ]] || fail "unknown live API version"
+          source_files=()
+          if (( ${#paths[@]} == 2 )); then
+            [[ ${paths[1]} == "$dir/releases/$live_sha.yml" ]] || fail "API override version mismatch"
+            source_files=(-f "${paths[1]}")
+          fi
+          actual=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$id")
+          expected=$(git -C "$dir/../.." show "$live_sha:infrastructure/docker/compose.staging.yml" |
+            IMAGE_TAG="$live_sha" docker compose --project-directory "$dir" --env-file "$envfile" \
+              -f - "${panel_files[@]}" "${source_files[@]}" config --hash api)
+          [[ $actual =~ ^[a-f0-9]{64}$ && $expected == "api $actual" ]] || fail "live API configuration drift"
+        fi
       fi
       # Compare actual integration keys and values, including omitted keys.
       filter='with_entries(select(.key | test("^(SUPPORT_CHAT_|BALE_)")))'
