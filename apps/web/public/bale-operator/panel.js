@@ -3,8 +3,9 @@ import { el, button, status, operator, orderCard, orderView, threadCard, idPath 
 import { client, revoke, failure, PanelError } from './network.js'
 import { openChat } from './chat.js'
 
-/** @param {HTMLElement} root @param {string} ticket */
-export async function start(root, ticket) {
+/** @param {HTMLElement} root @param {string} launchTicket */
+export async function start(root, launchTicket) {
+  let ticket = launchTicket
   const life = new AbortController()
   const gate = { resumeAt: 0 }
   let key = ''
@@ -67,7 +68,7 @@ export async function start(root, ticket) {
   header.append(brand, account)
   const tabs = el('nav')
   tabs.setAttribute('aria-label', 'بخش‌های پنل')
-  const orders = button('سفارش‌های پرداخت‌شده', 'tab', () => { page = 1; listOrders() })
+  const orders = button('سفارش‌های پرداخت‌شده', 'tab', () => goToOrders(1))
   const support = button('پیام‌های پشتیبانی', 'tab', () => { cursors.length = 1; inbox() })
   tabs.append(orders, support)
   const main = el('main')
@@ -107,6 +108,14 @@ export async function start(root, ticket) {
     return bar
   }
 
+  /** @param {number} nextPage */
+  function goToOrders(nextPage) {
+    if (life.signal.aborted) return
+    page = nextPage
+    // Normal request failures offer a retry. Close the private view if rendering itself fails.
+    listOrders().catch(() => lock('پنل نمایش داده نشد. دوباره از داخل بله وارد شوید.'))
+  }
+  function reloadOrders() { goToOrders(page) }
   async function listOrders() {
     const { content, signal, send } = show(orders)
     try {
@@ -115,14 +124,14 @@ export async function start(root, ticket) {
       if (signal.aborted) return
       if (list.page !== page || !Array.isArray(list.items)) throw new PanelError(0)
       const cards = list.items.map(order => orderCard(order, () => orderDetail(order.id)))
-      content.replaceChildren(pager(listOrders, page > 1 ? () => { page--; listOrders() } : undefined,
-        list.hasMore ? () => { page++; listOrders() } : undefined),
+      content.replaceChildren(pager(reloadOrders, page > 1 ? () => goToOrders(page - 1) : undefined,
+        list.hasMore ? () => goToOrders(page + 1) : undefined),
       ...cards.length ? cards : [status('در این صفحه سفارش پرداخت‌شده‌ای برای نمایش نیست.')])
-    } catch (reason) { if (!signal.aborted) problem(content, reason, listOrders) }
+    } catch (reason) { if (!signal.aborted) problem(content, reason, reloadOrders) }
   }
   /** @param {string} id */
   async function orderDetail(id) {
-    const { content, signal, send } = show(orders, listOrders)
+    const { content, signal, send } = show(orders, reloadOrders)
     try {
       /** @type {import('../../src/types/bale-operator').Order} */
       const detail = await send('/orders/' + idPath(id))
