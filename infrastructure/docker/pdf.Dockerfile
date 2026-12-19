@@ -72,7 +72,7 @@ RUN set -eu; \
 # The digest resolves a single linux/amd64 manifest, which is the only platform
 # this deployment publishes for, so the browser runtime cannot shift underneath
 # the pinned playwright JavaScript package.
-FROM mcr.microsoft.com/playwright:v1.64.1-noble@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0 AS runtime
+FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 AS runtime
 
 # tini reaps zombie browser processes and forwards SIGTERM so an in-flight
 # render can settle before close. The base image ships no init, so add it while
