@@ -35,7 +35,6 @@ API_UPSTREAM="127.0.0.1:${NGINX_E2E_API_PORT:-4000}"
 MEDIA_UPSTREAM="127.0.0.1:${NGINX_E2E_MEDIA_PORT:-9000}"
 STOREFRONT_UPSTREAM="127.0.0.1:${NGINX_E2E_STOREFRONT_PORT:-4173}"
 CONTAINER="${NGINX_E2E_CONTAINER:-iranyaragh-e2e-nginx}"
-IMAGE="${NGINX_E2E_IMAGE:-nginx:1.27-alpine}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 E2E_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -65,7 +64,7 @@ case "${1:-start}" in
     stop
     exit 0
     ;;
-  start) ;;
+  start) IMAGE="${NGINX_E2E_IMAGE:-$(bash "$REPO_ROOT/scripts/deploy/nginx-image.sh")}" ;;
   *)
     fail "usage: $0 [start|stop]"
     ;;

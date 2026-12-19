@@ -13,7 +13,7 @@ RUN openssl req -x509 -nodes -newkey rsa:2048 \
         -keyout /tmp/privkey.pem -out /tmp/fullchain.pem \
         -days 1 -subj '/CN=build-time-check.invalid' >/dev/null 2>&1
 
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.30.9-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682 AS runtime
 
 # Replace the stock config with the project vhost. The conf also proxies the API
 # and Admin, so this container is the only one that publishes a host port.
@@ -24,9 +24,6 @@ COPY infrastructure/nginx/bale-operator-frames.conf /etc/nginx/snippets/bale-ope
 COPY infrastructure/nginx/bale-operator-document.conf /etc/nginx/snippets/bale-operator-document.conf
 # The request routing, shared by the HTTP and HTTPS server blocks.
 COPY infrastructure/nginx/storefront-locations.conf /etc/nginx/snippets/storefront-locations.conf
-# The build-time check's throwaway pair, at the path the check points Nginx at.
-COPY --from=certgen /tmp/fullchain.pem /tmp/tls-check/fullchain.pem
-COPY --from=certgen /tmp/privkey.pem   /tmp/tls-check/privkey.pem
 
 # The config names upstream hosts that only exist on the Compose network, so it
 # cannot be verified verbatim during the build. This checks the whole file with
@@ -40,10 +37,9 @@ COPY --from=certgen /tmp/privkey.pem   /tmp/tls-check/privkey.pem
 # to variable-based upstreams, so the check silently degraded into testing a file
 # it had partly rewritten rather than the real one.
 #
-# The check covers the HTTPS server block too, via the throwaway pair copied in
-# above. Without it `nginx -t` cannot see that block at all, and a typo in it would
-# first surface as a container that refuses to start on the deployment host.
-RUN set -eu; \
+# The check covers the HTTPS server block too, via a temporary read-only mount.
+# The key never enters a runtime image layer.
+RUN --mount=type=bind,from=certgen,source=/tmp,target=/tmp/tls-check,ro set -eu; \
     mkdir -p /tmp/conf.d /tmp/nginx-check /var/www/certbot; \
     sed 's#resolver 127.0.0.11#resolver 127.0.0.1#' \
         /etc/nginx/conf.d/default.conf > /tmp/conf.d/default.conf; \
@@ -51,9 +47,7 @@ RUN set -eu; \
     # Point the certificate paths at the throwaway pair for the check only.
     sed -i 's#/etc/nginx/tls/#/tmp/tls-check/#' /tmp/conf.d/default.conf; \
     nginx -t -c /tmp/nginx-check/nginx.conf; \
-    # Removed rather than left behind: a self-signed pair inside the shipped
-    # image could be mistaken for the real one by anything inspecting it.
-    rm -rf /tmp/conf.d /tmp/nginx-check /tmp/tls-check
+    rm -rf /tmp/conf.d /tmp/nginx-check
 
 # 443 is the port that actually serves traffic; 80 stays published for the ACME
 # challenge and the redirect.

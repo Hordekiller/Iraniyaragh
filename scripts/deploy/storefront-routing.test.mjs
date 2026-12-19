@@ -124,7 +124,9 @@ test(
         `${directory}/fullchain.pem:/etc/nginx/tls/fullchain.pem:ro`,
         "-v",
         `${directory}/privkey.pem:/etc/nginx/tls/privkey.pem:ro`,
-        "nginx:1.27-alpine",
+        execFileSync("bash", [join(root, "scripts/deploy/nginx-image.sh")], {
+          encoding: "utf8",
+        }).trim(),
       ]);
       const get = (path, headers = {}, method = "GET") =>
         new Promise((resolve, reject) => {
