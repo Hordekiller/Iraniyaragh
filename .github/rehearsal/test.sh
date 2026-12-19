@@ -13,7 +13,15 @@ old=f3a597785732b7f61d5759ac6807b5ef30d5642c
 new=05327d38bf7346079342134a058a2b11a372f1dc
 git diff --exit-code --quiet "$old" "$new" -- apps/api/prisma infrastructure/docker/compose.bale-{panel,production}.yml
 dir=$PWD/infrastructure/docker
-project=iytest${GITHUB_RUN_ID}a${GITHUB_RUN_ATTEMPT}
+# Restrict the production project name to a new hosted VM and Docker daemon.
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted &&
+   -z ${DOCKER_HOST:-} && $(docker context show) == default &&
+   $(docker context inspect --format '{{.Endpoints.docker.Host}}') == unix:///var/run/docker.sock &&
+   ! -e /opt/iranyaragh && -z $(docker ps -aq) && -z $(docker volume ls -q) &&
+   -z $(docker network ls --filter name=iranyaragh -q) ]]
+sudo mkdir /opt/iranyaragh
+sudo chown "$(id -u):$(id -g)" /opt/iranyaragh
+project=iranyaragh
 root=$(mktemp -d)
 mkdir "$root"/{tls,acme}
 envfile=$dir/.env.staging
@@ -22,8 +30,8 @@ sed -i -E "/^(COMPOSE_PROJECT_NAME|HTTP_PORT|HTTPS_PORT|TLS_DIR|ACME_WEBROOT_DIR
 redis=$(openssl rand -hex 24)
 cat >> "$envfile" <<ENV
 COMPOSE_PROJECT_NAME=$project
-HTTP_PORT=127.0.0.1:18080
-HTTPS_PORT=127.0.0.1:18443
+HTTP_PORT=80
+HTTPS_PORT=443
 TLS_DIR=$root/tls
 ACME_WEBROOT_DIR=$root/acme
 PDF_SECCOMP_PROFILE=$dir/chromium-seccomp.json
@@ -35,6 +43,10 @@ JWT_ACCESS_SECRET=$(openssl rand -hex 32)
 AUTH_TOTP_ENCRYPTION_KEY=$(openssl rand -hex 32)
 OBJECT_STORAGE_ACCESS_KEY=$(openssl rand -hex 10)
 OBJECT_STORAGE_SECRET_KEY=$(openssl rand -hex 32)
+SUPPORT_CHAT_ENABLED=true
+SUPPORT_CHAT_CONTACT_REQUIRED=true
+SUPPORT_CHAT_BALE_OPERATOR_COORDINATION=true
+SUPPORT_CHAT_BALE_OUTBOX_ENABLED=true
 IMAGE_TAG=$old
 ENV
 host=iraniyaragh.com
@@ -50,6 +62,7 @@ export SUPPORT_CHAT_BALE_PANEL_SECRET_HOST_FILE="$root/panel.json" SUPPORT_CHAT_
 export COMPOSE_REMOVE_ORPHANS=false
 for sha in "$old" "$new"; do
   git show "$sha:infrastructure/docker/compose.staging.yml" > "$root/$sha.yml"
+  sed -i 's/${HTTP_PORT:-80}:80/127.0.0.1:18080:80/;s/${HTTPS_PORT:-443}:443/127.0.0.1:18443:443/' "$root/$sha.yml"
   cat >> "$root/$sha.yml" <<'YAML'
 
 networks:
@@ -97,17 +110,26 @@ done
 # deployed release. Local aliases are derived from the verified digests.
 source_dir=$dir
 source_root=$PWD
-mkdir -p "$root/fixture/infrastructure/docker" "$root/fixture/scripts/deploy"
-dir=$root/fixture/infrastructure/docker
+mkdir -p "/opt/iranyaragh/infrastructure/docker" "/opt/iranyaragh/scripts/deploy"
+dir=/opt/iranyaragh/infrastructure/docker
 cp "$source_dir"/compose.bale-{production,panel}.yml "$dir/"
-cp "$source_root"/.github/rehearsal/{backup-image,backup-postgres,verify-backup,panel-inputs,legacy-recovery,panel-topology,release-topology,application-release,verify-recovered}.sh "$root/fixture/scripts/deploy/"
+cp "$source_root"/.github/rehearsal/{remote,deploy,rollback,remote-rollback-docker-test,backup-image,backup-postgres,verify-backup,panel-inputs,legacy-recovery,panel-topology,release-topology,application-release,verify-recovered}.sh "/opt/iranyaragh/scripts/deploy/"
 cp "$envfile" "$dir/.env.staging"
 envfile=$dir/.env.staging
-echo IMAGE_REGISTRY=local/rehearsal >> "$envfile"
-cd "$root/fixture"
+
+cd "/opt/iranyaragh"
 git init -q
 git config user.name 'Isolated Docker fixture'
 git config user.email 'test@example.invalid'
+# The only substitutions in the reviewed role loader are the two synthetic
+# bind reference fingerprints. Never install these files on a real host.
+api_fixture=$(printf '%s\n' "$root/panel.json" true 2025-01-01T00:00:00.000Z | sha256sum)
+worker_fixture=$(printf '%s\n' "$root/worker.json" 2025-01-01T00:00:00.000Z false false false false false | sha256sum)
+sed -i "s/cfe919f1383f79917aa0d96c16816c749f573e1c90635682e62ed6d4210ed15c/${api_fixture%% *}/;s/482ce3e0d8c330fee3771b954470aea11c70e9fdaec6c3bccd9a30c431db739e/${worker_fixture%% *}/" scripts/deploy/panel-inputs.sh
+git branch -M main
+git remote add origin .
+printf '%s\n' 'infrastructure/docker/.env.staging' 'infrastructure/docker/.operation.lock' 'infrastructure/docker/backups/' 'infrastructure/docker/releases/' > .git/info/exclude
+cp "$source_root/scripts/deploy/release-images.jq" scripts/deploy/
 dbref="local/$project/database:fixture"
 docker image tag postgres:18-alpine "$dbref"
 old_release=$old
@@ -123,7 +145,7 @@ for release in "$old_release" "$new_release"; do
     old=$tag
     while read -r ref; do
       image=${ref%@*}
-      docker image tag "$ref" "local/rehearsal/iranyaragh/${image##*/}:$tag"
+      docker image tag "$ref" "ghcr.io/hordekiller/iranyaragh/${image##*/}:$tag"
     done < <(jq -r '.services[].image' "$root/$tag.pins" | sort -u)
   else
     new=$tag
@@ -200,7 +222,15 @@ start() {
   for job in migrate media-bucket; do [[ $(docker inspect -f '{{.State.ExitCode}}' "$(id "$job")") == 0 ]]; done
 }
 start
-worker run -d --no-deps --pull never bale-support-worker node -e "setInterval(()=>{},60000)"
+# Give only the disposable worker an inert entrypoint. No image is published.
+worker_sha=$(openssl rand -hex 20)
+worker_ref=ghcr.io/hordekiller/iranyaragh/api:$worker_sha
+inert=$(docker create --network none "$(jq -r .services.api.image "$root/$old.pins")")
+docker commit --change 'ENTRYPOINT ["node","-e","setInterval(()=>{},60000)","--"]' "$inert" "$worker_ref" >/dev/null
+docker rm "$inert"
+SUPPORT_CHAT_BALE_PAID_ORDERS_CUTOVER=2025-01-01T00:00:00.000Z IMAGE_TAG="$worker_sha" base -f "$dir/compose.bale-production.yml" --profile bale-production up -d --pull never --no-deps bale-support-worker
+unset SUPPORT_CHAT_PROD_SECRET_HOST_FILE
+
 git show "$new:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"
 echo 'Compose dependency expansion and role reconstruction'
 source scripts/deploy/panel-inputs.sh
@@ -277,7 +307,37 @@ docker image tag "$api_id" "$api_ref"
 echo 'Retry with local database tag pointing at a different image'
 docker image tag "$api_id" "$dbref"
 export IMAGE_TAG=$new
-forward
+# Use a real curl inside the internal network. The VM cannot reach
+# internal-only container ports directly. Do not route any traffic outside.
+mkdir "$root/bin"
+cat > "$root/bin/curl" <<'CURL'
+#!/bin/bash
+set -eu
+pid=$(docker inspect -f '{{.State.Pid}}' "$(docker ps -q --filter label=com.docker.compose.project=iranyaragh --filter label=com.docker.compose.service=web)")
+exec nsenter -t "$pid" -n -- /usr/bin/curl --noproxy '*' "$@"
+CURL
+chmod 755 "$root/bin/curl"
+remote() {
+  sudo env -i HOME=/root SUDO_UID="$(/usr/bin/id -u)" PATH="$root/bin:/usr/local/bin:/usr/bin:/bin" \
+    CURL_CA_BUNDLE="$root/tls/fullchain.pem" DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}" \
+    bash -s -- "$@" < scripts/deploy/remote.sh
+}
+fixture_deploy() {
+  local sha=$1 data
+  # Synthetic Git commits reference the same already checked candidate digests.
+  # Only a real successful deploy in this fixture can create its local marker.
+  data=$(jq -c --arg sha "$sha" '.sha=$sha' "$source_root/.github/rehearsal/$new_release.json" | base64 -w0)
+  remote deploy "$sha" "$data"
+  sudo chown "$(/usr/bin/id -u):$(/usr/bin/id -g)" "$envfile" "$dir/releases/$sha.yml"
+  [[ -f "$dir/releases/$sha.yml.deployed" && $(protected_state) == "$baseline" ]]
+}
+fixture_deploy "$new"
 probe
 [[ $(docker image inspect -f '{{.Id}}' "$dbref") == "$api_id" ]]
 echo 'PASS recovery evidence, missing and changed database tags, retry and protected continuity'
+sudo env SUDO_UID="$(/usr/bin/id -u)" git -c user.name=Fixture -c user.email=fixture@example.invalid commit --allow-empty -qm 'Second disposable release'
+next=$(git rev-parse HEAD)
+fixture_deploy "$next"
+source scripts/deploy/remote-rollback-docker-test.sh
+sudo chown "$(/usr/bin/id -u):$(/usr/bin/id -g)" "$envfile"
+probe
