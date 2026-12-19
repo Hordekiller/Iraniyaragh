@@ -61,6 +61,7 @@ protected=(postgres redis object-store malware-scanner bale-support-worker)
 id() { docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$1"; }
 cleanup() {
   code=$?
+  trap - ERR
   set +e
   if ((code)); then
     docker ps -a --filter "label=com.docker.compose.project=$project" --format '{{.Names}} {{.Status}}'
@@ -192,23 +193,41 @@ start
 worker run -d --no-deps --pull never bale-support-worker node -e "setInterval(()=>{},60000)"
 git show "$new:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"
 echo 'Checking approved panel topology and capturing previous images'
-recover capture
-recover check
-continuity=$(guard)
+docker compose version
+actual=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$(id api)")
+for mode in canonical saved; do
+  if [[ $mode == saved ]]; then git show "$old:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"; fi
+  rendered=$(app config --hash api)
+  echo "Compose hash format $mode: ${#rendered} characters, label ${#actual} characters"
+  if [[ $rendered == "api $actual" ]]; then echo "$mode matches"; else echo "$mode differs"; fi
+  app config --format json | jq -e --arg t "$old" '.services.api.environment.IMAGE_TAG==$t' >/dev/null
+  docker inspect -f '{{json .Config.Env}}' "$(id api)" | jq -e --arg t "$old" 'index("IMAGE_TAG="+$t)!=null' >/dev/null
+done
+git show "$new:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"
+if recover capture && recover check; then captured=yes; else captured=no; fi
+if ! continuity=$(guard); then echo 'Guard rejected live fixture'; continuity=failed; fi
 baseline=$(protected_state)
 settings=$(integration)
 probe
 export IMAGE_TAG=$new
 start
-[[ $(guard) == "$continuity" ]]
+if ! after=$(guard) || [[ $after != "$continuity" ]]; then echo "Guard failed"; continuity=failed; fi
 probe
 echo 'Injecting isolated API failure'
 app stop -t 8 api
 [[ $(docker inspect -f '{{.State.Running}}' "$(id api)") == false ]]
 migration=$(id migrate)
 export IMAGE_TAG=$old
-recover restore
-recover check
+if [[ $captured == yes ]]; then
+  recover restore
+  recover check
+else
+  echo 'Diagnostic-only explicit isolated return to old digest set. Guard rehearsal remains FAILED'
+  git show "$old:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"
+  app up -d --no-deps --no-build --pull never "${services[@]}"
+  ready
+fi
 [[ $(id migrate) == "$migration" ]]
 probe
+[[ $captured == yes && $continuity != failed ]]
 echo 'PASS exact release transition and application-only recovery'
