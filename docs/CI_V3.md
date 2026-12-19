@@ -44,7 +44,7 @@ CI metrics reports job and queue times, total runner minutes before billing roun
 
 ## Release and recovery
 
-Packaging, base image, proxy and dependency changes trigger the read-only Image checks workflow on pull requests. It builds all six targets with public test settings and runs the same SBOM and HIGH/CRITICAL scans as publication. All five jobs must pass before merging those changes. Both API targets report independently on vulnerability failures. A PR cannot supply an archive to publication. The main build repeats the scans with its own inputs and current vulnerability data.
+Packaging, base image, proxy and dependency changes trigger the read-only Image checks workflow on pull requests. It builds all six targets with public test settings and runs the same SBOM and HIGH/CRITICAL scans as publication. All five jobs must pass before merging those changes. Both API targets report independently on vulnerability failures. The migration image runs twice against an isolated PostgreSQL 18 instance, then verifies migration status. A PR cannot supply an archive to publication. The main build repeats the scans with its own inputs and current vulnerability data.
 
 When changing the container runtime, keep Node and Ubuntu digests aligned across the API, admin and storefront. Exercise the Prisma schema engine offline and load the native modules. Keep the Playwright base aligned with the API package and verify the Chromium sandbox helper. The TLS and browser suites read the Nginx base directly from the production Dockerfile.
 

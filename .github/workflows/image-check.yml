@@ -12,6 +12,9 @@ on:
       - 'turbo.json'
       - '.github/scripts/build-images.sh'
       - '.github/scripts/build-images.test.mjs'
+      - '.github/scripts/check-migration-image.sh'
+      - 'apps/api/prisma/**'
+      - 'apps/api/prisma.config.mjs'
       - '.github/scripts/tool.sh'
       - '.github/workflows/image-check.yml'
       - '.github/workflows/publish-images.yml'
@@ -49,3 +52,6 @@ jobs:
           STAGING_MEDIA_ORIGIN: https://example.invalid/media/products
           ADMIN_BASE_PATH: /admin
         run: bash .github/scripts/build-images.sh
+      - name: Verify migrations against disposable PostgreSQL
+        if: matrix.group == 'api'
+        run: bash .github/scripts/check-migration-image.sh

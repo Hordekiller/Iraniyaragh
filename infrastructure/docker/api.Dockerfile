@@ -91,11 +91,11 @@ ENV NODE_ENV=production
 
 WORKDIR /app
 
-COPY --from=build /out/node_modules ./node_modules
-COPY --from=build /repo/apps/api/dist ./dist
-COPY --from=build /repo/apps/api/prisma ./prisma
-COPY --from=build /repo/apps/api/package.json ./package.json
-COPY --from=build /repo/apps/api/scripts ./scripts
+COPY --from=build --chown=node:node /out/node_modules ./node_modules
+COPY --from=build --chown=node:node /repo/apps/api/dist ./dist
+COPY --from=build --chown=node:node /repo/apps/api/prisma ./prisma
+COPY --from=build --chown=node:node /repo/apps/api/package.json ./package.json
+COPY --from=build --chown=node:node /repo/apps/api/scripts ./scripts
 
 # The Prisma query engine is a native binary linked against OpenSSL, and the
 # only way to know the image actually ships a loadable engine is to resolve the
@@ -112,8 +112,7 @@ RUN --network=none node ./verify-prisma-engine.mjs \
     && node -e "require('sharp'); require('argon2'); require('@prisma/client')" \
     && rm ./verify-prisma-engine.mjs
 
-# Run unprivileged. The `node` user ships with the base image (uid 1000).
-RUN chown -R node:node /app
+# Run unprivileged as uid 1000.
 USER node
 
 EXPOSE 4000
@@ -127,12 +126,15 @@ ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "dist/src/main.js"]
 
 # --- migrate stage -----------------------------------------------------------
-# Keep the CLI and its locked pnpm symlinks, without shipping package managers,
-# the toolchain filesystem, source files or the build user's home.
+# Preserve the locked CLI and its transitive dependencies without copying the
+# entire workspace installation, package managers or the build user's home.
+FROM build AS migration-files
+RUN --network=none --mount=type=bind,source=infrastructure/docker/stage-prisma.mjs,target=/tmp/stage-prisma.mjs \
+    node /tmp/stage-prisma.mjs /migrate
+
 FROM node-runtime AS migrate
 WORKDIR /repo/apps/api
-COPY --from=build /repo/node_modules /repo/node_modules
-COPY --from=build /repo/apps/api/node_modules ./node_modules
+COPY --from=migration-files /migrate/ /repo/
 COPY --from=build /repo/apps/api/prisma ./prisma
 COPY --from=build /repo/apps/api/prisma.config.mjs ./prisma.config.mjs
 USER node
