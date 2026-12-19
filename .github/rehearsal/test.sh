@@ -51,14 +51,9 @@ YAML
   sed -i '/^      FRESHCLAM_CHECKS:/a\      CLAMAV_NO_FRESHCLAMD: "true"' "$root/$sha.yml"
   jq -er --arg sha "$sha" -f scripts/deploy/release-images.jq ".github/rehearsal/$sha.json" > "$root/$sha.pins"
 done
-cat > "$root/inert.yml" <<'YAML'
-services:
-  bale-support-worker:
-    command: ["node", "-e", "setInterval(()=>{},60000)"]
-YAML
 base() { docker compose -p "$project" --project-directory "$dir" --env-file "$envfile" -f "$root/$IMAGE_TAG.yml" "$@"; }
 app() { base -f "$dir/compose.bale-panel.yml" -f "$root/$IMAGE_TAG.pins" "$@"; }
-worker() { IMAGE_TAG="$old" base -f "$dir/compose.bale-production.yml" -f "$root/inert.yml" --profile bale-production "$@"; }
+worker() { IMAGE_TAG="$old" base -f "$dir/compose.bale-production.yml" --profile bale-production "$@"; }
 export IMAGE_TAG=$old
 services=(api admin storefront web media-worker pdf-render-worker)
 protected=(postgres redis object-store malware-scanner bale-support-worker)
@@ -121,15 +116,31 @@ probe() {
   [[ $(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/) == 301 ]]
   echo 'HTTP redirect 301'
 }
+ready() {
+  for _ in $(seq 1 90); do
+    ok=1
+    for service in "${services[@]}"; do
+      status=$(docker inspect -f '{{.State.Status}}:{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$(id "$service")")
+      case "$service" in
+        media-worker|pdf-render-worker) [[ $status == running: || $status == running:healthy ]] || ok=0 ;;
+        *) [[ $status == running:healthy ]] || ok=0 ;;
+      esac
+    done
+    if ((ok)); then return 0; fi
+    sleep 3
+  done
+  return 1
+}
 start() {
   echo "Starting $IMAGE_TAG"
   app up -d --pull never --wait --wait-timeout 360 postgres redis object-store malware-scanner
   app run --rm --no-deps migrate
-  app up -d --pull never --wait --wait-timeout 360 "${services[@]}"
+  app up -d --pull never "${services[@]}"
+  ready
   for job in migrate media-bucket; do [[ $(docker inspect -f '{{.State.ExitCode}}' "$(id "$job")") == 0 ]]; done
 }
 start
-worker up -d --no-deps --pull never bale-support-worker
+worker run -d --no-deps --pull never bale-support-worker node -e "setInterval(()=>{},60000)"
 baseline=$(protected_state)
 settings=$(integration)
 probe
@@ -141,7 +152,8 @@ app stop -t 8 api
 [[ $(docker inspect -f '{{.State.Running}}' "$(id api)") == false ]]
 migration=$(id migrate)
 export IMAGE_TAG=$old
-app up -d --no-deps --no-build --pull never --wait --wait-timeout 300 "${services[@]}"
+app up -d --no-deps --no-build --pull never "${services[@]}"
+ready
 [[ $(id migrate) == "$migration" ]]
 probe
 echo 'PASS exact release transition and application-only recovery'
