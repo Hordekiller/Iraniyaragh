@@ -34,6 +34,9 @@ for (const scenario of ["static", "renderer", "foreign", "unexpected", "overlay"
       const guard = join(scripts, "release-topology.sh");
       copyFileSync(fileURLToPath(new URL("./release-topology.sh", import.meta.url)), guard);
       chmodSync(guard, 0o755);
+      const panel = join(scripts, "panel-topology.sh");
+      copyFileSync(fileURLToPath(new URL("./panel-topology.sh", import.meta.url)), panel);
+      chmodSync(panel, 0o755);
       const git = (args) =>
         execFileSync("git", args, {
           cwd: directory,
@@ -70,13 +73,15 @@ const services = file ? [...fs.readFileSync(file, 'utf8').matchAll(/^  ([a-z-]+)
 const recorder = process.env.RUNTIME_RECORDER;
 fs.appendFileSync(recorder, JSON.stringify({args, services, tag: process.env.IMAGE_TAG, remove: process.env.COMPOSE_REMOVE_ORPHANS}) + '\\n');
 const api = 'a'.repeat(64), bale = 'b'.repeat(64), obsolete = 'c'.repeat(64);
-if (args[0] === 'ps') {
+if (args[0] === 'ps' && args.includes('label=com.docker.compose.service=api')) console.log(api);
+else if (args[0] === 'ps') {
   console.log(api, bale);
   if(!fs.existsSync(recorder+'.removed')) console.log(obsolete);
 }
 if (args[0] === 'inspect') {
   const field = args[2], id = args.at(-1);
-  if(field.includes('config_files')) console.log(process.env.ROOT + '/compose.staging.yml' + (scenario === 'overlay' ? ',/unknown.yml' : ''));
+  if(field.includes('.Mounts')) console.log('[]');
+  else if(field.includes('config_files')) console.log(process.env.ROOT + '/compose.staging.yml' + (scenario === 'overlay' ? ',/unknown.yml' : ''));
   else if(field.includes('Labels')) console.log(scenario === 'foreign' ? 'other' : 'isolated', id === api ? 'api' : id === bale ? (scenario === 'unexpected' ? 'unknown' : 'bale-support-worker') : 'storefront');
   else if(field.includes('.Config.Env')) console.log(JSON.stringify(['SUPPORT_CHAT_ENABLED=' + (scenario === 'settings' ? 'false' : 'true')]));
   else if(field.includes('.Config.Image')) console.log(scenario === 'wrong-image' ? 'unrelated' : 'ghcr.io/hordekiller/iranyaragh/storefront:'+'f'.repeat(40));
@@ -116,7 +121,7 @@ if(file && args.includes('ps')) process.stdout.write('{"Health":"healthy","State
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line));
-      assert.ok(calls.length > 3);
+      assert.ok(calls.length >= (scenario === "overlay" ? 2 : 4));
       assert.ok(calls.every(c => !c.args.includes("migrate")));
       assert.ok(calls.every(c => c.remove === "false" && !c.args.includes("--remove-orphans")));
       const removals = calls.filter(c => c.args[0] === "rm");

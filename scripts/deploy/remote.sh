@@ -20,6 +20,8 @@ export RELEASE_OVERRIDE="$dir/releases/$sha.yml"
 case "$op" in
   verify-backup)
     test "$previous" = "$sha"
+    # Validate the API role without mounting its verifier in a backup job.
+    scripts/deploy/panel-topology.sh "$dir/.env.staging" "$sha" >/dev/null
     scripts/deploy/backup-postgres.sh ;;
   deploy)
     test "$(git rev-parse HEAD)" = "$sha"

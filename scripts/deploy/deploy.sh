@@ -108,6 +108,8 @@ protected_snapshot() {
   "$SCRIPT_DIR/release-topology.sh" "$ENV_FILE" "$COMPOSE_FILE" "$NEW_TAG" "$RELEASE_OVERRIDE"
 }
 if [[ -n ${RELEASE_OVERRIDE:-} && $PREVIOUS_TAG != none ]]; then
+  panel=$("$SCRIPT_DIR/panel-topology.sh" "$ENV_FILE" "$NEW_TAG")
+  if [[ -n $panel ]]; then override=(-f "$panel" "${override[@]}"); fi
   baseline=$(protected_snapshot)
   [[ $baseline == *" -" ]] || fail "unexpected obsolete service on forward deployment"
   export PROTECTED_CONTINUITY="${baseline%% *}"

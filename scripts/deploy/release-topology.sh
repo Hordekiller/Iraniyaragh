@@ -9,7 +9,10 @@ project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$envfile")
 [[ $project =~ ^[a-z0-9][a-z0-9_-]*$ && $target =~ ^[a-f0-9]{40}$ ]] || fail "invalid project or SHA"
 [[ ${COMPOSE_PROJECT_NAME:-$project} == "$project" && -z ${COMPOSE_PROFILES:-} ]] || fail "unexpected project or profiles"
 export IMAGE_TAG="$target" COMPOSE_REMOVE_ORPHANS=false
-files=(-f "$base")
+panel=$("$(dirname "$0")/panel-topology.sh" "$envfile" "$target")
+panel_files=()
+if [[ -n $panel ]]; then panel_files=(-f "$panel"); fi
+files=(-f "$base" "${panel_files[@]}")
 if [[ -n $override ]]; then
   # Derive the image set from Git topology before applying any override.
   required=$(docker compose --env-file "$envfile" -f "$base" config --format json |
@@ -61,6 +64,10 @@ for id in $ids; do
     api)
       sources=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$id")
       IFS=, read -ra paths <<< "$sources"
+      if [[ -n $panel ]]; then
+        paths=("${paths[0]}" "${paths[@]:2}")
+        protected+=("panel $panel")
+      fi
       [[ ${#paths[@]} -ge 1 && ${#paths[@]} -le 2 ]] || fail "unknown API overlays"
       [[ ${paths[0]} == "$dir/compose.staging.yml" || ${paths[0]} == "$dir"/.compose.rollback.??????.yml ]] ||
         fail "unexpected API base"
@@ -82,7 +89,7 @@ for id in $ids; do
         actual=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$id")
         expected=$(git -C "$dir/../.." show "$live_sha:infrastructure/docker/compose.staging.yml" |
           IMAGE_TAG="$live_sha" docker compose --project-directory "$dir" --env-file "$envfile" \
-            -f - "${source_files[@]}" config --hash api)
+            -f - "${panel_files[@]}" "${source_files[@]}" config --hash api)
         [[ $actual =~ ^[a-f0-9]{64}$ && $expected == "api $actual" ]] || fail "live API configuration drift"
       fi
       # Compare actual integration keys and values, including omitted keys.
