@@ -1,0 +1,62 @@
+name: Deployment identity contract probe
+on:
+  push:
+    branches:
+      - ci/deploy-identity-probe
+    paths:
+      - .github/workflows/deploy-identity-probe.yml
+permissions: {}
+jobs:
+  claims:
+    if: github.repository == 'Hordekiller/Iraniyaragh' && github.ref == 'refs/heads/ci/deploy-identity-probe'
+    permissions:
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check claim types without logging the credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, json, os, re, urllib.parse, urllib.request
+          url = urllib.parse.urlsplit(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"])
+          if url.scheme != "https" or not url.netloc:
+              raise SystemExit("OIDC URL is not HTTPS")
+          query = urllib.parse.parse_qsl(url.query, keep_blank_values=True)
+          audience = "urn:iraniyaragh:isolated-identity-probe:v1"
+          query.append(("audience", audience))
+          target = urllib.parse.urlunsplit(url._replace(query=urllib.parse.urlencode(query)))
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          req = urllib.request.Request(target, headers={"Authorization":"Bearer "+os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"],"Accept":"application/json"})
+          with urllib.request.build_opener(NoRedirect()).open(req, timeout=8) as response:
+              doc=json.loads(response.read(16384))
+          def decode(part):
+              return json.loads(base64.urlsafe_b64decode(part + "=" * ((-len(part)) % 4)))
+          # This measures schema of a credential returned over TLS by GitHub.
+          # It does not authorize or perform any operation.
+          h,p,_=doc["value"].split(".")
+          header, claims=decode(h),decode(p)
+          assert header.get("alg")=="RS256" and isinstance(header.get("kid"),str)
+          assert claims.get("iss")=="https://token.actions.githubusercontent.com"
+          assert claims.get("aud")==audience
+          assert claims.get("repository")==os.environ["GITHUB_REPOSITORY"]
+          assert str(claims.get("repository_id"))==os.environ["GITHUB_REPOSITORY_ID"]
+          assert claims.get("ref")==os.environ["GITHUB_REF"]
+          assert claims.get("sha")==os.environ["GITHUB_SHA"]
+          assert claims.get("workflow_sha")==os.environ["GITHUB_WORKFLOW_SHA"]
+          assert claims.get("workflow_ref")==os.environ["GITHUB_WORKFLOW_REF"]
+          assert claims.get("event_name")=="push"
+          assert claims.get("runner_environment")=="github-hosted"
+          assert "environment" not in claims
+          for name in ("repository_id","repository_owner_id","run_id","run_attempt","check_run_id","iat","nbf","exp","jti","ref_protected"):
+              value=claims.get(name)
+              print(name, type(value).__name__)
+          print("jti_compatible",bool(re.fullmatch(r"[A-Za-z0-9_-]{16,128}",str(claims.get("jti","")))))
+          print("nbf_minus_iat",claims["nbf"]-claims["iat"])
+          print("exp_minus_iat",claims["exp"]-claims["iat"])
+          print("OIDC_PROBE_SCHEMA_OK")
+          PY
+
