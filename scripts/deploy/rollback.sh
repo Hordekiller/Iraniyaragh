@@ -19,6 +19,8 @@
 # in the env file until the next successful deploy overwrites it.
 
 set -Eeuo pipefail
+export COMPOSE_REMOVE_ORPHANS=false
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 
 INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../infrastructure/docker" && pwd)"
 ENV_FILE="${ENV_FILE:-${INFRA_DIR}/.env.staging}"
@@ -43,8 +45,12 @@ fi
 git -C "${INFRA_DIR}/../.." show "${TARGET}:infrastructure/docker/compose.staging.yml" > "${COMPOSE_FILE}" \
   || { echo "could not read Compose topology for ${TARGET}; fetch the release commit first" >&2; exit 1; }
 
+source "$SCRIPT_DIR/panel-inputs.sh"
+reviewed_inputs "$ENV_FILE" || { echo "Unverified Bale role inputs" >&2; exit 1; }
+panel=$("$SCRIPT_DIR/panel-topology.sh" "$ENV_FILE" "$TARGET")
 override=()
-if [[ -n "${RELEASE_OVERRIDE:-}" ]]; then override=(-f "$RELEASE_OVERRIDE"); fi
+if [[ -n $panel ]]; then override=(-f "$panel"); fi
+if [[ -n "${RELEASE_OVERRIDE:-}" ]]; then override+=(-f "$RELEASE_OVERRIDE"); fi
 compose() { IMAGE_TAG="${TARGET}" docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "${override[@]}" "$@"; }
 
 AVAILABLE_SERVICES="$(compose config --services)" \
@@ -60,16 +66,17 @@ done
 [[ " ${APPLICATION_SERVICES[*]} " == *" api "* && " ${APPLICATION_SERVICES[*]} " == *" web "* ]] \
   || { echo "target release lacks the required API/web services" >&2; exit 1; }
 
+snapshot() {
+  "$SCRIPT_DIR/release-topology.sh" "$ENV_FILE" "$COMPOSE_FILE" "$TARGET" "${RELEASE_OVERRIDE:-}"
+}
+baseline=$(snapshot)
+read -r continuity obsolete <<< "$baseline"
+[[ ${PROTECTED_CONTINUITY:-$continuity} == "$continuity" ]] || { echo "Protected services changed" >&2; exit 1; }
 echo "Rolling back to ${TARGET}"
-compose pull || { echo "could not pull the images for ${TARGET}" >&2; exit 1; }
-
-# `up` would start the migrate service, which is correct on a normal deploy but
-# wrong here: this schema is whatever the failed deploy left behind, and the old
-# release's migration set must not be applied to it. Skip the service explicitly
-# so only the application tier is replaced.
-# Remove the renderer as an orphan when returning to a pre-renderer release.
-# Named volumes are retained; no schema or data service is recreated here.
-compose up -d --no-deps --remove-orphans "${APPLICATION_SERVICES[@]}"
+compose pull "${APPLICATION_SERVICES[@]}" || { echo "could not pull the images for ${TARGET}" >&2; exit 1; }
+[[ $(snapshot) == "$baseline" ]] || exit 1
+# Never reconcile dependencies, migrations or project-wide orphans.
+compose up -d --no-deps --pull never "${APPLICATION_SERVICES[@]}"
 
 READY=0
 for _ in $(seq 1 60); do
@@ -89,6 +96,14 @@ for _ in $(seq 1 60); do
   sleep 5
 done
 [[ "${READY}" = "1" ]] || { echo "FAILED: application services not healthy after rollback" >&2; exit 1; }
+
+[[ $(snapshot) == "$baseline" ]] || exit 1
+# Only a preflighted obsolete storefront may be retired. Defer removal
+# until the replacement tier is healthy and recheck the exact project ID.
+if [[ $obsolete != - ]]; then
+  docker rm -f "$obsolete"
+  [[ $(snapshot) == "$continuity -" ]] || exit 1
+fi
 
 sed -i.bak -E "s/^IMAGE_TAG=.*/IMAGE_TAG=${TARGET}/" "${ENV_FILE}" && rm -f "${ENV_FILE}.bak"
 

@@ -19,8 +19,9 @@ const rollback = fileURLToPath(new URL("./rollback.sh", import.meta.url));
 
 // Run the real rollback shell script in an isolated Git repository. Docker is a
 // non-mutating command recorder so no images, live host or database are touched.
-for (const renderer of [false, true]) {
-  test(`rollback restores the target ${renderer ? "Next renderer" : "legacy static"} topology`, () => {
+for (const scenario of ["static", "renderer", "foreign", "unexpected", "overlay", "settings", "partial", "restarted", "wrong-image"]) {
+  const renderer = scenario === "renderer";
+  test(`rollback protects auxiliary services (${scenario})`, () => {
     const directory = mkdtempSync(join(tmpdir(), "iranyaragh-rollback-"));
     try {
       const infrastructure = join(directory, "infrastructure/docker");
@@ -30,6 +31,13 @@ for (const renderer of [false, true]) {
       mkdirSync(scripts, { recursive: true });
       mkdirSync(bin);
       copyFileSync(rollback, join(scripts, "rollback.sh"));
+      const guard = join(scripts, "release-topology.sh");
+      copyFileSync(fileURLToPath(new URL("./release-topology.sh", import.meta.url)), guard);
+      chmodSync(guard, 0o755);
+      const panel = join(scripts, "panel-topology.sh");
+      copyFileSync(fileURLToPath(new URL("./panel-topology.sh", import.meta.url)), panel);
+      copyFileSync(fileURLToPath(new URL("./panel-inputs.sh", import.meta.url)), join(scripts, "panel-inputs.sh"));
+      chmodSync(panel, 0o755);
       const git = (args) =>
         execFileSync("git", args, {
           cwd: directory,
@@ -60,31 +68,73 @@ for (const renderer of [false, true]) {
         `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
-const file = args[args.indexOf('-f') + 1];
-const services = [...fs.readFileSync(file, 'utf8').matchAll(/^  ([a-z-]+):$/gm)].map(match => match[1]);
-fs.appendFileSync(process.env.RUNTIME_RECORDER, JSON.stringify({args, services, tag: process.env.IMAGE_TAG}) + '\\n');
-if(args.includes('config')) process.stdout.write(services.join('\\n')+'\\n');
-if(args.includes('ps')) process.stdout.write('{"Health":"healthy","State":"running"}\\n');
+const scenario = process.env.SCENARIO;
+const file = args[0] === 'compose' && args[args.indexOf('-f') + 1];
+const services = file ? [...fs.readFileSync(file, 'utf8').matchAll(/^  ([a-z-]+):$/gm)].map(match => match[1]) : [];
+const recorder = process.env.RUNTIME_RECORDER;
+fs.appendFileSync(recorder, JSON.stringify({args, services, tag: process.env.IMAGE_TAG, remove: process.env.COMPOSE_REMOVE_ORPHANS}) + '\\n');
+const api = 'a'.repeat(64), bale = 'b'.repeat(64), obsolete = 'c'.repeat(64);
+if (args[0] === 'ps' && args.includes('label=com.docker.compose.service=api')) console.log(api);
+else if (args[0] === 'ps') {
+  console.log(api, bale);
+  if(!fs.existsSync(recorder+'.removed')) console.log(obsolete);
+}
+if (args[0] === 'inspect') {
+  const field = args[2], id = args.at(-1);
+  if(field.includes('.Mounts')) console.log('[]');
+  else if(field.includes('config_files')) console.log(process.env.ROOT + '/compose.staging.yml' + (scenario === 'overlay' ? ',/unknown.yml' : ''));
+  else if(field.includes('Labels')) console.log(scenario === 'foreign' ? 'other' : 'isolated', id === api ? 'api' : id === bale ? (scenario === 'unexpected' ? 'unknown' : 'bale-support-worker') : 'storefront');
+  else if(field.includes('.Config.Env')) console.log(JSON.stringify(['SUPPORT_CHAT_ENABLED=' + (scenario === 'settings' ? 'false' : 'true')]));
+  else if(field.includes('.Config.Image')) console.log(scenario === 'wrong-image' ? 'unrelated' : 'ghcr.io/hordekiller/iranyaragh/storefront:'+'f'.repeat(40));
+  else console.log('running start', scenario === 'restarted' && fs.existsSync(recorder+'.up') ? 1 : 0);
+}
+if(args.includes('config')) {
+  if(args.includes('--services')) console.log(services.join('\\n'));
+  else console.log(JSON.stringify({name:'isolated',services:{api:{environment:{SUPPORT_CHAT_ENABLED:'true'}}}}));
+}
+if(args.includes('up')) {
+  fs.writeFileSync(recorder+'.up','');
+  if(scenario === 'partial') process.exit(17);
+}
+if(args[0] === 'rm') fs.writeFileSync(recorder+'.removed','');
+if(file && args.includes('ps')) process.stdout.write('{"Health":"healthy","State":"running"}\\n');
 `,
       );
       chmodSync(join(bin, "docker"), 0o755);
-      execFileSync("bash", [join(scripts, "rollback.sh"), target], {
+      const run = () => execFileSync("bash", [join(scripts, "rollback.sh"), target], {
         cwd: directory,
-        timeout: 10000,
+        timeout: 30000,
+        stdio: ["ignore","pipe","pipe"],
         encoding: "utf8",
         env: {
           ...process.env,
           ENV_FILE: environmentFile,
           PATH: `${bin}:${process.env.PATH}`,
+          ROOT: infrastructure,
+          SCENARIO: scenario,
           RUNTIME_RECORDER: recorder,
         },
       });
+      const success = renderer || scenario === "static";
+      if (success) run();
+      else assert.throws(run);
       const calls = readFileSync(recorder, "utf8")
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line));
-      assert.ok(calls.length > 3);
-      for (const call of calls) {
+      assert.ok(calls.length >= (scenario === "overlay" ? 2 : 4));
+      assert.ok(calls.every(c => !c.args.includes("migrate")));
+      assert.ok(calls.every(c => c.remove === "false" && !c.args.includes("--remove-orphans")));
+      const removals = calls.filter(c => c.args[0] === "rm");
+      assert.deepEqual(removals.map(c => c.args), scenario === "static" ? [["rm", "-f", "c".repeat(64)]] : []);
+      if (!success) {
+        const late = ["partial", "restarted"].includes(scenario);
+        assert.equal(calls.some(c => c.args.includes("up")), late);
+        assert.equal(calls.some(c => c.args.includes("pull")), late);
+        assert.ok(readFileSync(environmentFile,"utf8").includes("f".repeat(40)));
+        return;
+      }
+      for (const call of calls.filter(c => c.args[0] === "compose")) {
         assert.equal(call.tag, target);
         assert.equal(
           call.services.includes("storefront"),
@@ -98,11 +148,14 @@ if(args.includes('ps')) process.stdout.write('{"Health":"healthy","State":"runni
       }
       const up = calls.find((call) => call.args.includes("up"));
       assert.ok(up.args.includes("--no-deps"));
-      assert.ok(up.args.includes("--remove-orphans"));
+      assert.ok(up.args.includes("--pull") && up.args.includes("never"));
+      assert.ok(!up.args.includes("bale-support-worker"));
+      const pull = calls.find(c => c.args.includes("pull"));
+      assert.deepEqual(pull.args.slice(pull.args.indexOf("pull") + 1), up.args.slice(up.args.indexOf("never") + 1));
       assert.equal(up.args.includes("storefront"), renderer);
       assert.ok(up.args.includes("pdf-render-worker"));
       const probes = calls
-        .filter((call) => call.args.includes("ps"))
+        .filter((call) => call.args[0] === "compose" && call.args.includes("ps"))
         .map((call) => call.args.at(-1));
       for (const service of [
         "api",
@@ -128,3 +181,85 @@ if(args.includes('ps')) process.stdout.write('{"Health":"healthy","State":"runni
     }
   });
 }
+
+// Exercise the SSH stdin entry point with a local-only Git fixture. The
+// hosted Docker exercise separately checks the real role and image proofs.
+test("remote rollback validates panel inputs before topology and backup", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "iy-remote-"));
+  try {
+    const infra = join(cwd, "infrastructure/docker");
+    const scripts = join(cwd, "scripts/deploy");
+    mkdirSync(join(infra, "releases"), { recursive: true });
+    mkdirSync(scripts, { recursive: true });
+    const git = (...args) =>
+      execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+    git("init", "-q", "-b", "main");
+    git("remote", "add", "origin", ".");
+    writeFileSync(join(infra, "compose.staging.yml"), "services: {}\n");
+    writeFileSync(
+      join(cwd, ".git/info/exclude"),
+      "infrastructure/docker/.operation.lock\ninfrastructure/docker/.env.staging\ninfrastructure/docker/releases/\n",
+    );
+    writeFileSync(
+      join(scripts, "panel-inputs.sh"),
+      `
+reviewed_inputs() {
+  echo inputs >> events
+  [[ $1 == "$PWD/infrastructure/docker/.env.staging" && -f approved ]] || return 1
+  export SUPPORT_CHAT_BALE_PANEL_SECRET_HOST_FILE="$PWD/synthetic"
+}
+`,
+    );
+    for (const name of ["release-topology", "backup-postgres", "rollback"]) {
+      writeFileSync(
+        join(scripts, name + ".sh"),
+        `#!/bin/bash
+set -eu
+echo ${name} >> events
+test "$SUPPORT_CHAT_BALE_PANEL_SECRET_HOST_FILE" = "$PWD/synthetic"
+test -z "\${SUPPORT_CHAT_PROD_SECRET_HOST_FILE:-}"
+echo "fingerprint -"
+`,
+        { mode: 0o755 },
+      );
+    }
+    git("add", ".");
+    git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.invalid",
+      "commit",
+      "-qm",
+      "fixture",
+    );
+    const sha = git("rev-parse", "HEAD");
+    writeFileSync(join(infra, ".env.staging"), `IMAGE_TAG=${sha}\n`);
+    const override = join(infra, "releases", sha + ".yml");
+    writeFileSync(override, "{}\n");
+    writeFileSync(override + ".deployed", "");
+    const remote = readFileSync(
+      new URL("./remote.sh", import.meta.url),
+      "utf8",
+    );
+    const input = remote.replace("cd /opt/iranyaragh", 'cd "$PWD"');
+    assert.ok(!input.includes("/opt/iranyaragh"));
+    const run = () =>
+      execFileSync("bash", ["-s", "--", "rollback", sha, "-"], {
+        cwd,
+        input,
+        env: { PATH: process.env.PATH, HOME: cwd },
+        stdio: "pipe",
+      });
+    assert.throws(run, /Unverified Bale role inputs/);
+    assert.equal(readFileSync(join(cwd, "events"), "utf8"), "inputs\n");
+    writeFileSync(join(cwd, "approved"), "");
+    run();
+    assert.equal(
+      readFileSync(join(cwd, "events"), "utf8"),
+      "inputs\ninputs\nrelease-topology\nbackup-postgres\nrollback\n",
+    );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
