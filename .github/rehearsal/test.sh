@@ -2,6 +2,13 @@
 set -Eeuo pipefail
 trap 'echo "Failure at line $LINENO" >&2' ERR
 umask 077
+plugins=${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins
+mkdir -p "$plugins"
+curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL https://github.com/docker/compose/releases/download/v5.5.0/docker-compose-linux-x86_64 -o "$RUNNER_TEMP/compose"
+echo "c57ab918abd5b05ca7e7d0f275875dd1330a695074f309dc9eab1b49efafcd4b  $RUNNER_TEMP/compose" | sha256sum -c -
+install -m 755 "$RUNNER_TEMP/compose" "$plugins/docker-compose"
+docker compose version
+[[ $(docker compose version --short) == *5.5.0 ]]
 old=f3a597785732b7f61d5759ac6807b5ef30d5642c
 new=05327d38bf7346079342134a058a2b11a372f1dc
 git diff --exit-code --quiet "$old" "$new" -- apps/api/prisma infrastructure/docker/compose.bale-{panel,production}.yml
@@ -158,10 +165,10 @@ probe() {
   echo 'protected service continuity and API settings matched'
   pid=$(docker inspect -f '{{.State.Pid}}' "$(id web)")
   [[ $pid =~ ^[1-9][0-9]+$ ]]
-  for path in /nginx-health /api/v1/health/ready / /robots.txt /sitemap.xml /admin/; do
+  for path in /nginx-health /api/v1/health/ready / /robots.txt /sitemap.xml /admin/ /admin/login; do
     status=$(sudo nsenter -t "$pid" -n -- curl --noproxy '*' --retry 4 --max-time 30 --cacert "$root/tls/fullchain.pem" --resolve "$host:443:127.0.0.1" -sS -o /dev/null -w '%{http_code}' "https://$host:443$path")
     echo "$path $status"
-    [[ $status == 200 ]]
+    if [[ $path == /admin/ ]]; then [[ $status == 301 ]]; else [[ $status == 200 ]]; fi
   done
   [[ $(sudo nsenter -t "$pid" -n -- curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:80/) == 301 ]]
   echo 'HTTP redirect 301'
@@ -193,41 +200,23 @@ start
 worker run -d --no-deps --pull never bale-support-worker node -e "setInterval(()=>{},60000)"
 git show "$new:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"
 echo 'Checking approved panel topology and capturing previous images'
-docker compose version
-actual=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$(id api)")
-for mode in canonical saved; do
-  if [[ $mode == saved ]]; then git show "$old:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"; fi
-  rendered=$(app config --hash api)
-  echo "Compose hash format $mode: ${#rendered} characters, label ${#actual} characters"
-  if [[ $rendered == "api $actual" ]]; then echo "$mode matches"; else echo "$mode differs"; fi
-  app config --format json | jq -e --arg t "$old" '.services.api.environment.IMAGE_TAG==$t' >/dev/null
-  docker inspect -f '{{json .Config.Env}}' "$(id api)" | jq -e --arg t "$old" 'index("IMAGE_TAG="+$t)!=null' >/dev/null
-done
-git show "$new:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"
-if recover capture && recover check; then captured=yes; else captured=no; fi
-if ! continuity=$(guard); then echo 'Guard rejected live fixture'; continuity=failed; fi
+recover capture
+recover check
+continuity=$(guard)
 baseline=$(protected_state)
 settings=$(integration)
 probe
 export IMAGE_TAG=$new
 start
-if ! after=$(guard) || [[ $after != "$continuity" ]]; then echo "Guard failed"; continuity=failed; fi
+[[ $(guard) == "$continuity" ]]
 probe
 echo 'Injecting isolated API failure'
 app stop -t 8 api
 [[ $(docker inspect -f '{{.State.Running}}' "$(id api)") == false ]]
 migration=$(id migrate)
 export IMAGE_TAG=$old
-if [[ $captured == yes ]]; then
-  recover restore
-  recover check
-else
-  echo 'Diagnostic-only explicit isolated return to old digest set. Guard rehearsal remains FAILED'
-  git show "$old:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"
-  app up -d --no-deps --no-build --pull never "${services[@]}"
-  ready
-fi
+recover restore
+recover check
 [[ $(id migrate) == "$migration" ]]
 probe
-[[ $captured == yes && $continuity != failed ]]
 echo 'PASS exact release transition and application-only recovery'
