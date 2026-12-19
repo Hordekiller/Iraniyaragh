@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+trap 'echo "Failure at line $LINENO" >&2' ERR
 umask 077
 old=f3a597785732b7f61d5759ac6807b5ef30d5642c
 new=05327d38bf7346079342134a058a2b11a372f1dc
@@ -83,8 +84,54 @@ for sha in "$old" "$new"; do
   IMAGE_TAG="$sha" app config --images | sort -u | xargs -P 3 -n 1 docker pull --quiet
   echo "::endgroup::"
 done
-oldapi=$(jq -r .services.api.image "$root/$old.pins")
-docker image tag "$oldapi" "ghcr.io/hordekiller/iranyaragh/api:$old"
+# Use an isolated Git fixture for the unchanged PR scripts. These commit
+# identities refer only to the network-isolated Compose copies, never a
+# deployed release. Local aliases are derived from the verified digests.
+source_dir=$dir
+source_root=$PWD
+mkdir -p "$root/fixture/infrastructure/docker" "$root/fixture/scripts/deploy"
+dir=$root/fixture/infrastructure/docker
+cp "$source_dir"/compose.bale-{production,panel}.yml "$dir/"
+cp "$source_root"/.github/rehearsal/{legacy-recovery,panel-topology,release-topology}.sh "$root/fixture/scripts/deploy/"
+cp "$envfile" "$dir/.env.staging"
+envfile=$dir/.env.staging
+echo IMAGE_REGISTRY=local/rehearsal >> "$envfile"
+cd "$root/fixture"
+git init -q
+git config user.name 'Isolated Docker fixture'
+git config user.email 'test@example.invalid'
+old_release=$old
+new_release=$new
+for release in "$old_release" "$new_release"; do
+  cp "$root/$release.yml" "$dir/compose.staging.yml"
+  git add infrastructure/docker/compose.*.yml scripts/deploy
+  git commit -qm 'Isolated Compose fixture'
+  tag=$(git rev-parse HEAD)
+  cp "$root/$release.pins" "$root/$tag.pins"
+  if [[ $release == "$old_release" ]]; then
+    old=$tag
+    while read -r ref; do
+      image=${ref%@*}
+      docker image tag "$ref" "local/rehearsal/iranyaragh/${image##*/}:$tag"
+    done < <(jq -r '.services[].image' "$root/$tag.pins" | sort -u)
+  else
+    new=$tag
+  fi
+done
+git update-ref refs/remotes/origin/main "$new"
+mkdir -p "$dir/releases"
+cp "$root/$new.pins" "$dir/releases/$new.yml"
+sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$old/" "$envfile"
+git show "$old:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"
+base() { docker compose -p "$project" --project-directory "$dir" --env-file "$envfile" -f "$dir/compose.staging.yml" "$@"; }
+app() {
+  local pins=()
+  if [[ $IMAGE_TAG == "$new" ]]; then pins=(-f "$dir/releases/$new.yml"); fi
+  base -f "$dir/compose.bale-panel.yml" "${pins[@]}" "$@"
+}
+guard() { scripts/deploy/release-topology.sh "$envfile" "$dir/compose.staging.yml" "$new" "$dir/releases/$new.yml"; }
+recover() { scripts/deploy/legacy-recovery.sh "$1" "$old" "$new" "$project"; }
+export IMAGE_TAG=$old
 protected_state() {
   for svc in "${protected[@]}"; do
     cid=$(id "$svc")
@@ -108,12 +155,14 @@ probe() {
   echo 'synthetic panel verifier accepted'
   [[ $(integration) == "$settings" && $(protected_state) == "$baseline" ]]
   echo 'protected service continuity and API settings matched'
+  pid=$(docker inspect -f '{{.State.Pid}}' "$(id web)")
+  [[ $pid =~ ^[1-9][0-9]+$ ]]
   for path in /nginx-health /api/v1/health/ready / /robots.txt /sitemap.xml /admin/; do
-    status=$(curl --noproxy '*' --retry 4 --max-time 30 --cacert "$root/tls/fullchain.pem" --resolve "$host:18443:127.0.0.1" -sS -o /dev/null -w '%{http_code}' "https://$host:18443$path")
+    status=$(sudo nsenter -t "$pid" -n -- curl --noproxy '*' --retry 4 --max-time 30 --cacert "$root/tls/fullchain.pem" --resolve "$host:443:127.0.0.1" -sS -o /dev/null -w '%{http_code}' "https://$host:443$path")
     echo "$path $status"
     [[ $status == 200 ]]
   done
-  [[ $(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/) == 301 ]]
+  [[ $(sudo nsenter -t "$pid" -n -- curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:80/) == 301 ]]
   echo 'HTTP redirect 301'
 }
 ready() {
@@ -141,19 +190,25 @@ start() {
 }
 start
 worker run -d --no-deps --pull never bale-support-worker node -e "setInterval(()=>{},60000)"
+git show "$new:infrastructure/docker/compose.staging.yml" > "$dir/compose.staging.yml"
+echo 'Checking approved panel topology and capturing previous images'
+recover capture
+recover check
+continuity=$(guard)
 baseline=$(protected_state)
 settings=$(integration)
 probe
 export IMAGE_TAG=$new
 start
+[[ $(guard) == "$continuity" ]]
 probe
 echo 'Injecting isolated API failure'
 app stop -t 8 api
 [[ $(docker inspect -f '{{.State.Running}}' "$(id api)") == false ]]
 migration=$(id migrate)
 export IMAGE_TAG=$old
-app up -d --no-deps --no-build --pull never "${services[@]}"
-ready
+recover restore
+recover check
 [[ $(id migrate) == "$migration" ]]
 probe
 echo 'PASS exact release transition and application-only recovery'
