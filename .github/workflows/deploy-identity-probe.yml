@@ -12,14 +12,19 @@ jobs:
     permissions:
       id-token: write
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
+      - name: Install distribution-signed verification library
+        run: |
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get install -y --no-install-recommends python3-jwt python3-cryptography
       - name: Check claim types without logging the credential
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import base64, json, os, re, urllib.parse, urllib.request
+          /usr/bin/python3 - <<'PY'
+          import json, os, re, time, urllib.parse, urllib.request
+          import jwt
           url = urllib.parse.urlsplit(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"])
           if url.scheme != "https" or not url.netloc:
               raise SystemExit("OIDC URL is not HTTPS")
@@ -33,13 +38,27 @@ jobs:
           req = urllib.request.Request(target, headers={"Authorization":"Bearer "+os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"],"Accept":"application/json"})
           with urllib.request.build_opener(NoRedirect()).open(req, timeout=8) as response:
               doc=json.loads(response.read(16384))
-          def decode(part):
-              return json.loads(base64.urlsafe_b64decode(part + "=" * ((-len(part)) % 4)))
-          # This measures schema of a credential returned over TLS by GitHub.
-          # It does not authorize or perform any operation.
-          h,p,_=doc["value"].split(".")
-          header, claims=decode(h),decode(p)
+          credential=doc["value"]
+          assert isinstance(credential,str) and 64 <= len(credential) <= 8192
+          header=jwt.get_unverified_header(credential)
           assert header.get("alg")=="RS256" and isinstance(header.get("kid"),str)
+          assert not {"jku", "jwk", "x5u", "x5c", "crit"}.intersection(header)
+          issuer="https://token.actions.githubusercontent.com"
+          jwks_url=issuer+"/.well-known/jwks"
+          with urllib.request.build_opener(NoRedirect()).open(jwks_url,timeout=8) as response:
+              assert response.status==200 and response.geturl()==jwks_url
+              raw=response.read(65537)
+              assert 1 <= len(raw) <= 65536
+          keys=jwt.PyJWKSet.from_json(raw.decode("utf-8"))
+          matches=[k for k in keys.keys if k.key_id==header["kid"] and k.key_type=="RSA" and k.public_key_use=="sig"]
+          assert len(matches)==1
+          claims=jwt.decode(credential, matches[0].key, algorithms=["RS256"], issuer=issuer, audience=audience,
+                            options={"require":["exp","nbf","iat","jti","iss","aud"]},leeway=15)
+          now=int(time.time())
+          iat,nbf,exp=(claims[k] for k in ("iat","nbf","exp"))
+          assert all(type(v) is int for v in (iat,nbf,exp))
+          assert now-300 <= iat <= now+15 and iat-360 <= nbf <= now+15 and now < exp <= iat+360
+          print("GITHUB_SIGNED_IDENTITY_VERIFIED")
           assert claims.get("iss")=="https://token.actions.githubusercontent.com"
           assert claims.get("aud")==audience
           assert claims.get("repository")==os.environ["GITHUB_REPOSITORY"]
@@ -59,4 +78,5 @@ jobs:
           print("exp_minus_iat",claims["exp"]-claims["iat"])
           print("OIDC_PROBE_SCHEMA_OK")
           PY
+
 
