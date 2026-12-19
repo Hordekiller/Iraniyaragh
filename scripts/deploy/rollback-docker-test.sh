@@ -34,6 +34,9 @@ services:
   postgres:
     image: alpine:latest
     command: ["sleep", "900"]
+    healthcheck:
+      test: ["CMD", "true"]
+      interval: 1s
 YAML
 for service in api web storefront; do
   cat >> "$base" <<YAML

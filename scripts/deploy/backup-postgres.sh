@@ -73,15 +73,8 @@ mkdir -p "${OBJECTS}"
 # that user.
 chown 1000:1000 "${OBJECTS}"
 chmod 0700 "${OBJECTS}"
-# `--no-deps` is deliberate: the backup must not depend on the API image being
-# up, and a first deploy runs this before anything is started. The object store
-# is the one dependency it genuinely has, so it is started and awaited here
-# instead of being assumed. Without that, a first deploy has no store yet and
-# the S3 client fails to connect, which previously meant no backup was taken
-# before the very first migration ran.
-# A rollback can back up a release with a different checked-out topology.
-# Never reconcile an existing object store just to read its contents.
-compose up -d --no-recreate --no-deps object-store
+# Backups require an already healthy object store. Do not even ask
+# Compose to reconcile a mutable infrastructure reference.
 for _ in $(seq 1 30); do
   if compose ps --format json object-store 2>/dev/null | grep -q '"Health":"healthy"'; then
     break

@@ -13,8 +13,7 @@
 #   2. pull the images built for the exact commit being deployed
 #   3. run migrations explicitly, so a schema failure is reported before any new
 #      container is created and the previous release keeps serving
-#   4. start the application services (compose re-runs the migrate gate here,
-#      which is a no-op once the migrations are applied)
+#   4. start the application services after provisioning media
 #   5. wait for real readiness, not just "container started"
 #   6. verify the public entry point over HTTPS against the real origin name
 #
@@ -107,32 +106,42 @@ IMAGE_TAG="${NEW_TAG}" compose config --quiet || fail "deployment Compose config
 protected_snapshot() {
   "$SCRIPT_DIR/release-topology.sh" "$ENV_FILE" "$COMPOSE_FILE" "$NEW_TAG" "$RELEASE_OVERRIDE"
 }
-if [[ -n ${RELEASE_OVERRIDE:-} && $PREVIOUS_TAG != none ]]; then
+existing=false
+if [[ $PREVIOUS_TAG != none ]]; then
+  [[ -n ${RELEASE_OVERRIDE:-} ]] || fail "existing installations require the signed release workflow"
+  existing=true
   panel=$("$SCRIPT_DIR/panel-topology.sh" "$ENV_FILE" "$NEW_TAG")
   if [[ -n $panel ]]; then override=(-f "$panel" "${override[@]}"); fi
   baseline=$(protected_snapshot)
   [[ $baseline == *" -" ]] || fail "unexpected obsolete service on forward deployment"
   export PROTECTED_CONTINUITY="${baseline%% *}"
 fi
+application_release() {
+  [[ $(protected_snapshot) == "$baseline" ]] || fail "protected services changed before $1"
+  "$SCRIPT_DIR/application-release.sh" "$1" "$ENV_FILE" "$COMPOSE_FILE" "$NEW_TAG" "$RELEASE_OVERRIDE" "$panel"
+}
 mkdir -p "$BACKUP_DIR"
 available=$(df -Pk "$BACKUP_DIR" | awk 'NR == 2 {print $4}')
 [[ "$available" =~ ^[0-9]+$ && "$available" -ge "${MIN_FREE_KIB:-10485760}" ]] || fail "insufficient backup space"
 # A stopped proxy does not prove the data tier is empty.
 postgres_id=$(IMAGE_TAG="$NEW_TAG" compose ps -aq postgres) || fail "cannot determine database state"
-if [[ -n "$postgres_id" || "$PREVIOUS_TAG" != none ]]; then
+if [[ $existing == true ]]; then
   log "Backing up and restoring the database and media in isolation"
   "${SCRIPT_DIR}/backup-postgres.sh" || fail "pre-migrate backup failed; refusing to migrate."
 else
+  [[ -z $postgres_id ]] || fail "unrecorded existing database"
+  project=$(IMAGE_TAG="$NEW_TAG" compose config --format json | jq -er '.name')
+  present=$(docker ps -aq --filter "label=com.docker.compose.project=$project")
+  [[ -z $present ]] || fail "first deployment requires an empty project"
   [[ "${CONFIRM_EMPTY_FIRST_DEPLOY:-}" == "$NEW_TAG" ]] || fail "Confirm an empty installation with CONFIRM_EMPTY_FIRST_DEPLOY set to the exact SHA."
 fi
 
 log "Pulling missing images for ${NEW_TAG}"
-# SHA tags are immutable release identities. Reusing a present exact-SHA image
-# avoids contacting every upstream registry on repeat deploys (including pinned
-# infrastructure images that are already running), which otherwise turns a
-# transient registry reset into a release failure. Missing images still pull.
-# No `--quiet`: the pull records which images were fetched or reused.
-IMAGE_TAG="${NEW_TAG}" compose pull --policy missing || fail "could not pull the images for ${NEW_TAG}."
+if [[ $existing == true ]]; then
+  application_release pull
+else
+  IMAGE_TAG="$NEW_TAG" compose pull --policy missing || fail "could not pull first installation images"
+fi
 
 # The web container terminates TLS itself and reads the certificate at startup, so a
 # missing one is a container that will not start. Checked here so the failure is a
@@ -142,11 +151,12 @@ TLS_DIR_PATH="$(grep -E '^TLS_DIR=' "${ENV_FILE}" | cut -d= -f2- || true)"
 TLS_DIR_PATH="${TLS_DIR_PATH:-/srv/iranyaragh/tls}"
 [[ -f "${TLS_DIR_PATH}/fullchain.pem" && -f "${TLS_DIR_PATH}/privkey.pem" ]] || fail "no TLS certificate in ${TLS_DIR_PATH}. Run scripts/deploy/ensure-certificate.sh (add --staging first to test against the Let's Encrypt staging CA)."
 
-if [[ -n ${baseline:-} ]]; then
-  [[ $(protected_snapshot) == "$baseline" ]] || fail "protected services changed during backup"
-fi
 log "Running migrations"
-IMAGE_TAG="${NEW_TAG}" compose run --rm migrate
+if [[ $existing == true ]]; then
+  application_release migrate
+else
+  IMAGE_TAG="$NEW_TAG" compose run --rm migrate
+fi
 
 # Automated rollback is safe only when this deployment introduced no
 # schema or migration change and the prior digest set was retained.
@@ -162,7 +172,11 @@ rollback_on_failure() {
 }
 trap rollback_on_failure EXIT
 log "Starting services"
-IMAGE_TAG="${NEW_TAG}" compose up -d
+if [[ $existing == true ]]; then
+  application_release start
+else
+  IMAGE_TAG="$NEW_TAG" compose up -d
+fi
 
 log "Waiting for readiness"
 # The API is the only service whose health implies its dependencies, but the
@@ -231,7 +245,7 @@ REDIRECT_TARGET="$(curl -fsS -o /dev/null -w '%{redirect_url}' "http://127.0.0.1
 [[ "${REDIRECT_TARGET}" == https://* ]] \
   || fail "port ${PORT} did not redirect to HTTPS (got '${REDIRECT_TARGET:-no redirect}')."
 
-if [[ -n ${baseline:-} ]]; then
+if [[ $existing == true ]]; then
   [[ $(protected_snapshot) == "$baseline" ]] || fail "protected services changed during deploy"
 fi
 # Record the new tag so the next deploy has a rollback target. Append when the
