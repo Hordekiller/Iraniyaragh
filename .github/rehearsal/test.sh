@@ -109,6 +109,10 @@ capacity_layers() {
   : > "$out"
   while read -r ref; do
     index=$(docker buildx imagetools inspect --raw "$ref")
+    if jq -e '(.layers|type)=="array" and (.layers|length)>0' <<< "$index" >/dev/null; then
+      jq -er '.layers[] | [.digest,.size] | @tsv' <<< "$index" >> "$out"
+      continue
+    fi
     platform=$(jq -er '.manifests | map(select(.platform.os=="linux" and .platform.architecture=="amd64"))|select(length==1)|.[0].digest' <<< "$index")
     docker buildx imagetools inspect --raw "${ref%@*}@$platform" |
       jq -er '.layers[] | [.digest,.size] | @tsv' >> "$out"
