@@ -20,6 +20,7 @@ dir=$PWD/infrastructure/docker
    ! -e /opt/iranyaragh && -z $(docker ps -aq) && -z $(docker volume ls -q) &&
    -z $(docker network ls --filter name=iranyaragh -q) ]]
 sudo mkdir /opt/iranyaragh
+sudo chmod 00700 /opt/iranyaragh
 sudo chown "$(id -u):$(id -g)" /opt/iranyaragh
 project=iranyaragh
 root=$(mktemp -d)
@@ -162,8 +163,8 @@ app() {
   if [[ $IMAGE_TAG == "$new" ]]; then pins=(-f "$dir/releases/$new.yml"); fi
   base -f "$dir/compose.bale-panel.yml" "${pins[@]}" "$@"
 }
-guard() { scripts/deploy/release-topology.sh "$envfile" "$dir/compose.staging.yml" "$new" "$dir/releases/$new.yml"; }
-recover() { scripts/deploy/legacy-recovery.sh "$1" "$old" "$new" "$project"; }
+guard() { sudo scripts/deploy/release-topology.sh "$envfile" "$dir/compose.staging.yml" "$new" "$dir/releases/$new.yml"; }
+recover() { sudo scripts/deploy/legacy-recovery.sh "$1" "$old" "$new" "$project"; }
 export IMAGE_TAG=$old
 protected_state() {
   for svc in "${protected[@]}"; do
@@ -263,6 +264,7 @@ sudo bash scripts/deploy/backup-postgres.sh
 echo 'PASS synthetic database and media backup and isolated restore'
 echo 'Checking approved panel topology and capturing previous images'
 recover capture
+sudo stat -c "Private fixture snapshot ownership %u:%a" "$dir/releases/recovery-$project-$old-$new"
 recover check
 continuity=$(guard)
 baseline=$(protected_state)
@@ -295,10 +297,10 @@ probe
 echo 'Check recovery evidence before another signed candidate attempt'
 [[ $(guard) == "$continuity" ]]
 snapshot="$dir/releases/recovery-$project-$old-$new"
-cp "$snapshot/api" "$root/good-api"
-echo wrong > "$snapshot/api"
+sudo cat "$snapshot/api" > "$root/good-api"
+echo wrong | sudo tee "$snapshot/api" >/dev/null
 if guard >/dev/null; then exit 1; fi
-cat "$root/good-api" > "$snapshot/api"
+sudo tee "$snapshot/api" < "$root/good-api" >/dev/null
 api_ref=$(docker inspect -f '{{.Config.Image}}' "$(id api)")
 api_id=$(docker inspect -f '{{.Image}}' "$(id api)")
 docker image tag postgres:18-alpine "$api_ref"
