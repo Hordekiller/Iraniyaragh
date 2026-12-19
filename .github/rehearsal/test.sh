@@ -103,11 +103,53 @@ cleanup() {
   exit "$code"
 }
 trap cleanup EXIT
+# Read the published linux/amd64 layer descriptors, never image contents.
+capacity_layers() {
+  local refs=$1 out=$2 ref index platform
+  : > "$out"
+  while read -r ref; do
+    index=$(docker buildx imagetools inspect --raw "$ref")
+    platform=$(jq -er '.manifests | map(select(.platform.os=="linux" and .platform.architecture=="amd64"))|select(length==1)|.[0].digest' <<< "$index")
+    docker buildx imagetools inspect --raw "${ref%@*}@$platform" |
+      jq -er '.layers[] | [.digest,.size] | @tsv' >> "$out"
+  done < "$refs"
+  LC_ALL=C sort -u -o "$out" "$out"
+  awk '{s+=$2} END{printf "CAPACITY compressed %s %.0f bytes\n",FILENAME,s}' "$out"
+}
+for version in "$old" "$new"; do
+  jq -er '.services[].image' "$root/$version.pins" | sort -u > "$root/$version.refs"
+  capacity_layers "$root/$version.refs" "$root/$version.layers"
+done
+LC_ALL=C comm -13 "$root/$old.layers" "$root/$new.layers" | awk '{s+=$2} END{printf "CAPACITY candidate missing compressed %.0f bytes\n",s}'
+docker info -f 'CAPACITY storage {{.Driver}} {{json .DriverStatus}}'
+store_path=$(docker info -f '{{.DockerRootDir}}')
+free_bytes(){ df -B1 --output=avail "$store_path" | tail -1 | tr -d ' '; }
+start_sample(){
+  initial=$(free_bytes)
+  (while true; do free_bytes; sleep 0.5; done) > "$root/samples" &
+  sampler=$!
+}
+stop_sample(){
+  kill "$sampler" || true
+  wait "$sampler" || true
+  low=$(awk -v n="$initial" '$1<n{n=$1} END{print n}' "$root/samples")
+  echo "CAPACITY $1 peak=$((initial-low)) net=$((initial-$(free_bytes)))"
+}
 for sha in "$old" "$new"; do
+  start_sample
   echo "::group::Pull $sha"
   IMAGE_TAG="$sha" app config --format json | jq -e '(.networks.default.internal==true) and ([.services[].ports[]?.host_ip]|unique==["127.0.0.1"])' >/dev/null
   IMAGE_TAG="$sha" app config --images | sort -u | xargs -P 3 -n 1 docker pull --quiet
   echo "::endgroup::"
+  stop_sample "$sha"
+  xargs docker image inspect -f '{{.Size}}' < "$root/$sha.refs" | awk '{s+=$1} END{printf "CAPACITY summed engine image sizes %.0f bytes\n",s}'
+  if [[ $sha == "$old" ]]; then
+    start_sample
+    restore_image=postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+    docker pull --quiet "$restore_image"
+    docker image inspect -f 'CAPACITY restore postgres engine size {{.Size}}' "$restore_image"
+    stop_sample restore-postgres
+  fi
 done
 # Use an isolated Git fixture for the unchanged PR scripts. These commit
 # identities refer only to the network-isolated Compose copies, never a
@@ -262,7 +304,9 @@ echo 'PASS role metadata, healthy API selection and dependency rejection'
 before_backup=$(protected_state)
 sudo install -D -m 755 "$RUNNER_TEMP/compose" /root/.docker/cli-plugins/docker-compose
 sudo docker compose version
+start_sample
 sudo bash scripts/deploy/backup-postgres.sh
+stop_sample synthetic-restore
 [[ $(protected_state) == "$before_backup" ]]
 echo 'PASS synthetic database and media backup and isolated restore'
 echo 'Checking approved panel topology and capturing previous images'
