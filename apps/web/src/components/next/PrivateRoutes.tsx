@@ -1,6 +1,7 @@
 'use client'
 import { lazy, Suspense } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { appPaymentReturnHref } from '../../lib/android-payment-link'
+import { Route, Routes, useParams } from 'react-router-dom'
 import { ROUTE_PATHS } from '../../lib/routes'
 
 const CustomDoorsPage = lazy(() => import('../../views/CustomDoorsPage').then(module => ({ default: module.CustomDoorsPage })))
@@ -26,11 +27,20 @@ const PrivacyPage = lazy(() => import('../../views/PrivacyPage').then(module => 
 const TermsPage = lazy(() => import('../../views/TermsPage').then(module => ({ default: module.TermsPage })))
 const NotFoundPage = lazy(() => import('../../views/NotFoundPage').then(module => ({ default: module.NotFoundPage })))
 
+function DoorDetail({ enabled }: { enabled: boolean }) {
+  const { id } = useParams()
+  const href = enabled ? appPaymentReturnHref(id) : null
+  return <>
+    {href && <a className="block py-4 text-center font-bold underline" href={href} referrerPolicy="no-referrer">بازگشت به اپ و بررسی سفارش درب</a>}
+    <Suspense fallback={<p role="status">در حال بارگذاری…</p>}><AccountCustomDoorsPage /></Suspense>
+  </>
+}
+
 export default function PrivateRoutes({ androidReturnEnabled = false }: Readonly<{ androidReturnEnabled?: boolean }>) {
  return <Suspense fallback={<p role="status" className="p-8 text-center">در حال بارگذاری…</p>}><Routes>
                       <Route path={ROUTE_PATHS.customDoors} element={<CustomDoorsPage />} />
                       <Route path={ROUTE_PATHS.myCustomDoors} element={<AccountCustomDoorsPage />} />
-                      <Route path={ROUTE_PATHS.customDoorOrder} element={<AccountCustomDoorsPage />} />
+                      <Route path={ROUTE_PATHS.customDoorOrder} element={<DoorDetail enabled={androidReturnEnabled} />} />
                       <Route path={ROUTE_PATHS.search} element={<SearchPage />} />
                       <Route path={ROUTE_PATHS.bestsellers} element={<BestsellersPage />} />
                       <Route path={ROUTE_PATHS.wishlist} element={<WishlistPage />} />

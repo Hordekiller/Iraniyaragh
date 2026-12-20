@@ -36,3 +36,33 @@ The app-side intent filter must stay limited to `/app/payment-return`.
    an order. The app must not mark anything paid, expose order details, or
    launch a second payment. When testing an existing order, only the owner can
    re-read the server status and no new gateway transaction is needed.
+
+## Android merchant entry
+
+[Zarinpal's domain guidance](https://www.zarinpal.com/blog/الزام-تطابق-دامنه-در-فرآیند-پرداخت/)
+requires the browser to depart from the registered website. A native StartPay
+launch or a forged referrer is insufficient. Roll out the API and storefront
+before distributing a compatible app. Verify the existing gate, HTTPS host,
+registered terminal, live callback URL, and release signer separately.
+
+1. Keep the existing authenticated order lookup, idempotent payment initiation,
+   and amount, provider, environment and redirect checks. For both order kinds
+   the app opens the merchant document at
+   `https://iraniyaragh.com/app/payment-start#<orderId>.<authority>`.
+   Never append a target URL, access token, amount or callback status. Never
+   log the fragment. Never fall back to direct StartPay.
+2. The standalone document clears the fragment before making a same-origin,
+   credential-free JSON POST of that pair to
+   `/api/v1/payments/zarinpal/android-continuation`. This is a read-only
+   capability check. It returns no order data and cannot initiate or verify a
+   payment. Only a 204 permits a user click to the fixed live StartPay address.
+   A stale, missing, ambiguous or disabled response must leave the link absent.
+   On failure, close the tab and read the authenticated order in the app.
+3. The existing API verifies callbacks. Known order and custom-door pages
+   offer a link to the exact order. An unknown callback cannot supply an
+   order link. Do not assert success from any navigation or callback argument.
+4. In isolated browser tests intercept **all** requests. Confirm the document
+   URL has no fragment after load, no cookie reaches the pair check, no request
+   reaches the gateway before a click, and only the merchant origin is passed
+   as Referer. Exercise ordinary and door balances, cancellation, duplicate
+   returns and expired attempts. This does not establish provider acceptance.
