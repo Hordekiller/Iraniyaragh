@@ -1,0 +1,41 @@
+name: Isolated release transport rehearsal
+on:
+  push:
+    branches: [rehearsal/release-transport-v1]
+permissions: {}
+jobs:
+  sockets:
+    timeout-minutes: 8
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch exact rehearsal input
+        run: |
+          set -euo pipefail
+          gh run download 50531369542 --name release-12aeb38e0b244a5414847b227a424cdcfdb7f28e-1 --dir "$RUNNER_TEMP/exact-release"
+          cd "$RUNNER_TEMP/exact-release"
+          zip -q "$GITHUB_WORKSPACE/.github/scripts/transport-rehearsal/iraniyaragh-release-12aeb38.zip" manifest.json SHA256SUMS signature.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Verify real local peer and strictly framed transport
+        working-directory: .github/scripts/transport-rehearsal
+        run: |
+          set -euo pipefail
+          python3 test_runner_transport.py
+          python3 test_local_probe.py
+          python3 test_local_probe_unit.py
+          python3 - <<'PY2'
+          import os
+          from runner_transport import git_credential
+          from release_frame import TOKEN
+          value=git_credential(os.environ,"urn:iraniyaragh:transport-rehearsal-only:v1")
+          if not 64<=len(value)<=8192 or not TOKEN.fullmatch(value):
+              raise SystemExit("Unexpected GitHub credential format")
+          print("REAL_HOSTED_TOKEN_ENDPOINT_PASS")
+          PY2
