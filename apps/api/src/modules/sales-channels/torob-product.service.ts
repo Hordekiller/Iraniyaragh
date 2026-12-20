@@ -24,8 +24,23 @@ function selector(request: TorobProductRequest) {
       const slug = decodeURIComponent(match[1]);
       const variant = url.searchParams.get('variant');
       if (!/^[\p{L}\p{N}-]{1,250}$/u.test(slug) || (variant !== null && !TOROB_ID.test(variant))) continue;
-      const matchingVariant = variant ? Prisma.sql`AND v.id = ${variant}` : Prisma.empty;
-      clauses.push(Prisma.sql`(EXISTS (SELECT 1 FROM "ProductUrlKey" k WHERE k.key = ${slug} AND k."productId" = p.id) ${matchingVariant})`);
+      if (variant !== null) {
+        clauses.push(Prisma.sql`(v.id = ${variant} AND EXISTS (
+          SELECT 1 FROM "ProductUrlKey" k WHERE k.key = ${slug} AND k."productId" = p.id
+        ))`);
+        continue;
+      }
+      // Match defaultCatalogVariant and public inventory before applying Torob's
+      // stricter eligibility rules. Never substitute a different SKU.
+      clauses.push(Prisma.sql`v.id = (
+        SELECT choice.id FROM "ProductUrlKey" k
+        JOIN "ProductVariant" choice ON choice."productId" = k."productId"
+        LEFT JOIN "InventoryBalance" balance ON balance."variantId" = choice.id
+        WHERE k.key = ${slug} AND choice.status = 'ACTIVE' AND choice."isActive"
+        GROUP BY choice.id, choice."createdAt"
+        ORDER BY (coalesce(sum(balance.available), 0) > 0) DESC, choice."createdAt", choice.id
+        LIMIT 1
+      )`);
     } catch { /* malformed URL cannot match any row */ }
   }
   return clauses.length ? Prisma.sql`AND (${Prisma.join(clauses, ' OR ')})` : Prisma.sql`AND FALSE`;
