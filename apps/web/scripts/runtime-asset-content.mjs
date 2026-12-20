@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
+const PAYMENT_DOCUMENT = fileURLToPath(new URL('../src/server/android-payment-start.ts', import.meta.url));
 const ROBOTS_FILE = fileURLToPath(new URL('../public/robots.txt', import.meta.url));
 const SITEMAP_FILE = fileURLToPath(new URL('../public/sitemap.xml', import.meta.url));
 const LEGAL_TXT = /(?:^|\/)(OFL\.txt|LICEN[CS]E.*|NOTICE.*|COPYING.*)$/i;
@@ -70,6 +71,13 @@ export function contentToInspect(file, content) {
     result = result.replace(/(<script\b[^>]*\btype\s*=\s*['"]application\/ld\+json['"][^>]*>)([\s\S]*?)(<\/script>)/gi, (block, open, data, close) => {
       try { JSON.parse(data); return open + close; } catch { return block; }
     });
+  }
+  // Ignore exactly one guard and one user-activated anchor assignment in
+  // this document. The same URLs in fetch, src, CSS or other files still fail.
+  if (file === PAYMENT_DOCUMENT) {
+    result = result
+      .replace(/^  if \(match && location[.]origin === 'https:\/\/iraniyaragh[.]com'\) \{$/m, '')
+      .replace(/^        link[.]href = 'https:\/\/payment[.]zarinpal[.]com\/pg\/StartPay\/' \+ authority$/m, '');
   }
   // Search-discovery declarations point to the canonical site, never an asset.
   // Keep these exceptions scoped to the two shipped files and their exact host.

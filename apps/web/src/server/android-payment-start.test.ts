@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { DomUtils, parseDocument } from 'htmlparser2'
 import { createHash } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
@@ -9,9 +10,15 @@ const url = origin + '/app/payment-start'
 const env = { NODE_ENV: 'production', APP_ENVIRONMENT: 'production', PUBLIC_WEB_ORIGIN: origin, ANDROID_PAYMENT_RETURN_ENABLED: 'true' }
 const fragment = '#QA_431.A-fixture'
 const render = () => androidPaymentStart(new Request(url), env)
+function inlineScript(html: string) {
+  const scripts = DomUtils.getElementsByTagName('script', parseDocument(html).children, true)
+  if (scripts.length !== 1 || 'src' in scripts[0].attribs) throw new Error('Expected one inline script')
+  return DomUtils.textContent(scripts[0])
+}
+
 async function run(hash: string, code = 204, host = origin) {
   const html = await render().text()
-  const source = html.match(/<script>([^]*?)<\/script>/u)?.[1]
+  const source = inlineScript(html)
   if (!source) throw new Error('Missing payment handoff')
   const pay = { hidden: true, href: '', removeAttribute: vi.fn() }
   const status = { textContent: '' }
@@ -31,6 +38,11 @@ async function run(hash: string, code = 204, host = origin) {
 }
 
 describe('standalone Android merchant document', () => {
+  it('parses the actual document and rejects multiple or external scripts', () => {
+    expect(inlineScript('<SCRIPT>example()</ScRiPt>')).toBe('example()')
+    for (const html of ['', '<script></script><script></script>', '<SCRIPT src="/test"></SCRIPT>'])
+      expect(() => inlineScript(html)).toThrow('Expected one inline script')
+  })
   it('requires the exact storefront gate and never accepts query parameters', () => {
     expect(androidPaymentStart(new Request(url), {}).status).toBe(404)
     expect(androidPaymentStart(new Request(url), { ...env, PUBLIC_WEB_ORIGIN: origin + '.invalid' }).status).toBe(404)
@@ -43,7 +55,7 @@ describe('standalone Android merchant document', () => {
     expect(page.headers.get('referrer-policy')).toBe('strict-origin')
     expect(page.headers.get('location')).toBeNull()
     const html = await page.text()
-    const script = html.match(/<script>([^]*?)<\/script>/u)?.[1] ?? ''
+    const script = inlineScript(html)
     const hash = createHash('sha256').update(script).digest('base64')
     expect(page.headers.get('content-security-policy')).toContain("script-src 'sha256-" + hash + "'")
     expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")

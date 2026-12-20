@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import Page from '../app/[...path]/page'
+import Page, { generateMetadata } from '../app/[...path]/page'
 import PrivateRoutes from '../components/next/PrivateRoutes'
 
 afterEach(() => vi.unstubAllEnvs())
@@ -24,4 +24,16 @@ describe('payment return for the exact custom door order', () => {
     vi.stubEnv('ANDROID_PAYMENT_RETURN_ENABLED', 'false')
     expect(renderToStaticMarkup(await Page({ params: Promise.resolve({ path }) }))).not.toContain(href)
   })
+})
+
+it('offers the exact ordinary order only on the result page, never on the pay, list or invoice routes', async () => {
+  vi.stubEnv('APP_ENVIRONMENT', 'test')
+  vi.stubEnv('ANDROID_PAYMENT_RETURN_ENABLED', 'true')
+  const result = { params: Promise.resolve({ path: ['payment', 'ordinary_1', 'result'] }) }
+  expect((await generateMetadata(result)).robots.index).toBe(false)
+  expect(renderToStaticMarkup(await Page(result))).toContain('/app/payment-return?order=ordinary_1')
+  for (const path of [['payment', 'ordinary_1'], ['orders'], ['account', 'invoices'], ['account', 'custom-doors']]) {
+    const view = await Page({ params: Promise.resolve({ path }) })
+    expect(renderToStaticMarkup(view)).not.toContain('/app/payment-return')
+  }
 })
