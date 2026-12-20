@@ -35,6 +35,9 @@ flock -n 8 || { echo "another backup is active" >&2; exit 1; }
 # Restrict before writing anything: both halves contain customer and staff data.
 umask 077
 
+source "$(dirname "$0")/release-space.sh"
+release_space before-backup "$BACKUP_DIR" || { echo "Insufficient or unknown storage" >&2; exit 1; }
+
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DUMP="${BACKUP_DIR}/iranyaragh-${STAMP}.dump"
 OBJECTS="${BACKUP_DIR}/iranyaragh-objects-${STAMP}"
@@ -53,7 +56,9 @@ compose() {
 
 identity=$(backup_identity) || { echo "Backup requires the recorded healthy API image" >&2; exit 1; }
 api=${identity#* }
-[[ ! -e "$DUMP" && ! -e "$OBJECTS" ]] || exit 1
+for target in "$DUMP" "$OBJECTS" "$DUMP.sha256" "$DUMP.verified"; do
+  [[ ! -e $target && ! -L $target ]] || exit 1
+done
 echo "Dumping ${PGDATABASE} to ${DUMP}"
 # The user must be passed explicitly. `pg_dump` otherwise falls back to the OS
 # user of the host shell, which is not the database role: on a VPS that runs the
@@ -107,20 +112,16 @@ fi
 
 (cd "$BACKUP_DIR" && sha256sum "$(basename "$DUMP")" > "$(basename "$DUMP").sha256")
 [[ $(backup_identity) == "$identity" ]]
-"$(dirname "$0")/verify-backup.sh" "$DUMP" "$OBJECTS" "$api"
-touch "$DUMP.verified"
-
-# Never evict either of the last two verified pairs, even after a long gap.
-# Legacy and incomplete backups require operator review.
-days=${BACKUP_RETENTION_DAYS:-14}
-[[ $days =~ ^[0-9]+$ ]]
-mapfile -t verified < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'iranyaragh-*.dump.verified' -printf '%f\n' | sort -r)
-for marker in "${verified[@]:2}"; do
-  [[ $marker =~ ^iranyaragh-([0-9]{8}T[0-9]{6}Z)\.dump\.verified$ ]] || continue
-  stamp=${BASH_REMATCH[1]}
-  [[ -n $(find "$BACKUP_DIR/$marker" -mtime "+$days" -print) ]] || continue
-  file="$BACKUP_DIR/iranyaragh-$stamp.dump"
-  rm -f -- "$file" "$file.sha256" "$file.verified"
-  rm -rf -- "$BACKUP_DIR/iranyaragh-objects-$stamp"
-done
-echo "Restore verified for $STAMP"
+release_space before-restore "$BACKUP_DIR" || { echo "Insufficient or unknown restore space" >&2; exit 1; }
+verifier="$(cd "$(dirname "$0")" && pwd)/verify-backup.sh"
+# Publish both checksums atomically only after the isolated restore passed.
+(
+  cd "$BACKUP_DIR"
+  seal=$(mktemp .verified.XXXXXXXX)
+  trap 'rm -f -- "$seal"' EXIT
+  sha256sum "iranyaragh-$STAMP.dump" "iranyaragh-objects-$STAMP/manifest.json" > "$seal"
+  "$verifier" "iranyaragh-$STAMP.dump" "$PWD/iranyaragh-objects-$STAMP" "$api"
+  sha256sum -c "$seal"
+  ln -T -- "$seal" "iranyaragh-$STAMP.dump.verified"
+)
+echo "Restore verified for $STAMP. Review retention with python3 scripts/deploy/backup-retention.py"
