@@ -87,7 +87,7 @@ import com.agon.app.ui.screens.SettingsScreen
 import com.agon.app.ui.screens.ShopScreen
 import com.agon.app.ui.screens.SupportAboutScreen
 import com.agon.app.ui.screens.WishlistScreen
-import com.agon.app.ui.theme.AgonAppTheme
+import com.agon.app.ui.theme.IraniyaraghAppTheme
 import com.agon.app.ui.theme.IraniyaraghTheme
 import com.agon.app.viewmodel.AppViewModel
 
@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                AgonAppTheme(darkTheme = darkTheme) {
+                IraniyaraghAppTheme(darkTheme = darkTheme) {
                     IraniyaraghApp(vm = vm)
                 }
             }

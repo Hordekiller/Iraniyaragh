@@ -902,7 +902,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.getOrNull()
 
-    fun openOwnedPayment(orderId: String, launchGateway: (String) -> Unit) {
+    internal fun openOwnedPayment(orderId: String, launchGateway: (MerchantPayment) -> Unit) {
         if (commerceJob?.isActive == true || launchingPayment || !userProfile.isLoggedIn || !NATIVE_ORDER_ID.matches(orderId)) return
         val session = purchaseGeneration
         commerceAction { bearer ->
@@ -923,8 +923,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     return@commerceAction
                 }
                 val result = commerce.pay(bearer, key, orderId).data.payment
-                val url = checkNotNull(result.safeGatewayUrl(total, production = true))
-                if (session == purchaseGeneration) launchGateway(url)
+                val payment = checkNotNull(MerchantPayment.from(order.id, result, total))
+                if (session == purchaseGeneration) launchGateway(payment)
             } catch (e: CancellationException) { throw e }
               catch (_: Exception) {
                   if (session == purchaseGeneration) {

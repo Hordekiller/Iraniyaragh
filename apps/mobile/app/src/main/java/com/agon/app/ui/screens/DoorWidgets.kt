@@ -122,8 +122,8 @@ internal fun DoorHistoryCard(record: DoorRecord, vm: AppViewModel, paymentResult
                     Text("پرداخت قبلی تأیید نشد.")
                 }
                 if (record.verifiedOutstanding(resumeExisting = true) != null) Button(enabled = !state.busy && !reading,onClick = {
-                    state.pay(record) { url ->
-                        if (launchPaymentBrowser(context, url, record.id)) returning = true
+                    state.pay(record) { payment ->
+                        if (launchPaymentBrowser(context, payment)) returning = true
                         else vm.showMessage("مرورگر برای درگاه پیدا نشد.")
                     }
                 }) { Text(if (record.hasPendingPayment) "ادامهٔ همان پرداخت" else "پرداخت مانده در درگاه") }

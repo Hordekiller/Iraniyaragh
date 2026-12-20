@@ -11,15 +11,14 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.ContextCompat
 import com.agon.app.MainActivity
 import com.agon.app.R
-import com.agon.app.data.remote.paymentReturnHref
+import com.agon.app.data.remote.MerchantPayment
 
 /**
  * The gateway URL has already been checked against the server's signed-in order and the
  * configured HTTPS payment provider. Only the exact known order ID is used for returning.
  */
-internal fun launchPaymentBrowser(context: Context, verifiedGatewayUrl: String, orderId: String): Boolean {
-    val returnHref = paymentReturnHref(orderId) ?: return false
-    val returnToOrder = Intent(Intent.ACTION_VIEW, Uri.parse(returnHref), context, MainActivity::class.java).apply {
+internal fun launchPaymentBrowser(context: Context, payment: MerchantPayment): Boolean {
+    val returnToOrder = Intent(Intent.ACTION_VIEW, Uri.parse(payment.returnHref), context, MainActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
     // Intent identity includes the order's distinct data URI, not an ignored extra or truncated hash.
@@ -35,15 +34,15 @@ internal fun launchPaymentBrowser(context: Context, verifiedGatewayUrl: String, 
         icon.draw(Canvas(bitmap))
         builder.setActionButton(bitmap, label, returnAction, true)
     }
-    val gateway = Uri.parse(verifiedGatewayUrl)
+    val merchant = Uri.parse(payment.startHref)
     return try {
-        builder.build().launchUrl(context, gateway)
+        builder.build().launchUrl(context, merchant)
         true
     } catch (_: ActivityNotFoundException) {
         returnAction.cancel()
         try {
             // If Custom Tabs are unavailable, ordinary browser Back still triggers the existing status recheck.
-            context.startActivity(Intent(Intent.ACTION_VIEW, gateway))
+            context.startActivity(Intent(Intent.ACTION_VIEW, merchant))
             true
         } catch (_: ActivityNotFoundException) {
             false

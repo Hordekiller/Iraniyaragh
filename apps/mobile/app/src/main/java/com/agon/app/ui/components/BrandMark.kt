@@ -7,7 +7,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.agon.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,11 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -58,72 +57,38 @@ import com.agon.app.ui.theme.IraniyaraghSpacing
 import com.agon.app.ui.theme.IraniyaraghTheme
 
 @Composable
-fun IraniyaraghLogo(
-    modifier: Modifier = Modifier,
-    showSubtitle: Boolean = true,
-    compact: Boolean = false,
-) {
-    val primary = MaterialTheme.colorScheme.primary
-    val bronze = IraniyaraghTheme.brandColors.bronze
-    val onSurface = MaterialTheme.colorScheme.onSurface
-
+fun IraniyaraghLogo(modifier: Modifier = Modifier, wordmark: Boolean = false) {
+    if (wordmark) {
+        Image(
+            painter = painterResource(R.drawable.iraniyaragh_wordmark),
+            contentDescription = stringResource(R.string.app_name),
+            modifier = modifier.width(212.dp).height(72.dp)
+                .clip(RoundedCornerShape(10.dp)).background(Color.White).padding(4.dp),
+        )
+        return
+    }
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(IraniyaraghSpacing.sm),
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = primary,
-            modifier = Modifier.size(if (compact) 34.dp else 40.dp),
-        ) {
-            Canvas(modifier = Modifier.padding(7.dp)) {
-                val w = size.width
-                val h = size.height
-                // Architectural mitered cabinet frame emblem + precision hinge pin in bronze
-                drawRect(
-                    color = Color.White,
-                    topLeft = Offset(0f, 0f),
-                    size = Size(w, h),
-                    style = Stroke(width = 2.6.dp.toPx()),
-                )
-                drawLine(
-                    color = bronze,
-                    start = Offset(w * 0.28f, h * 0.22f),
-                    end = Offset(w * 0.28f, h * 0.78f),
-                    strokeWidth = 3.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = Color.White,
-                    start = Offset(w * 0.56f, h * 0.35f),
-                    end = Offset(w * 0.76f, h * 0.35f),
-                    strokeWidth = 2.2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = Color.White,
-                    start = Offset(w * 0.56f, h * 0.65f),
-                    end = Offset(w * 0.76f, h * 0.65f),
-                    strokeWidth = 2.2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-        }
+        Image(
+            painter = painterResource(R.drawable.iraniyaragh_mark),
+            contentDescription = null,
+            modifier = Modifier.size(44.dp),
+        )
         Column {
             Text(
-                text = "ایرانی یراق",
-                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = onSurface,
+                color = MaterialTheme.colorScheme.onSurface,
             )
-            if (showSubtitle) {
-                Text(
-                    text = "یراق‌آلات کابینت و درب اختصاصی",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = "یراق‌آلات کابینت و درب اختصاصی",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

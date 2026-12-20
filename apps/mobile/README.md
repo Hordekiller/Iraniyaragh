@@ -1,7 +1,7 @@
 # iraniyaragh.com
 
 Native Android customer app imported from the integrated Android tree at
-`431d3ea`. The launcher name is the domain. Keep the existing application ID
+`431d3ea`. The project is named `iraniyaragh.com` and the launcher shows `ایرانی یراق`. Keep the existing application ID
 `com.agon.app` and use the original release signer for updates.
 
 Use JDK 17, Android platform 36 and Build Tools 36.0.0. From here run
@@ -10,6 +10,21 @@ Debug signing uses the developer's local Android SDK keystore. Release
 outputs are unsigned. No distribution keys are stored here.
 
 See [release checks](../../docs/mobile/AGON_ANDROID_RELEASE_CHECKLIST.md).
+
+## Merchant payment handoff
+
+Release only after the merchant page and continuation API in #658 are live on
+`iraniyaragh.com`. Ordinary and custom-door payments open the same HTTPS page
+at `/app/payment-start`. Its fragment holds the order ID and provider authority.
+Never log or share this URL. Only the merchant page may link to StartPay.
+The browser action uses `/app/payment-return?order=…` without the authority.
+On return, read the signed-in customer's order again. Closing the browser or
+receiving a link is never proof of payment. Test cancellation, repeated return
+and provider verification for both order types before distribution.
+
+The launcher and splash use the original `assets/brand/source/mark.png`.
+The account and about screens use the store's `apps/web/public/brand/wordmark-864.webp`.
+Both files are copied unchanged and checked by the identity test.
 
 ## Validation
 

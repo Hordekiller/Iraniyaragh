@@ -389,8 +389,8 @@ fun OrderDetailScreen(
                         Button(enabled = !vm.launchingPayment && !vm.serverCartBusy,
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
-                                vm.openOwnedPayment(orderId) { url ->
-                                    if (launchPaymentBrowser(context, url, orderId)) checkingBrowserReturn = true
+                                vm.openOwnedPayment(orderId) { payment ->
+                                    if (launchPaymentBrowser(context, payment)) checkingBrowserReturn = true
                                     else vm.showMessage("مرورگر برای باز کردن درگاه پیدا نشد.")
                                 }
                             }) {
