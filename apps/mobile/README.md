@@ -36,6 +36,7 @@ can coexist with the customer app. Release APK and bundle stay unsigned.
 For the Compose smoke check, install the debug APK on an authorized test
 emulator and run `ANDROID_SERIAL=<serial> python3 .github/scripts/android-smoke.py`
 from the repository root. The check starts the debug app, waits for the Persian
-home screen, opens the shop and verifies its title. It uses no credentials or
-orders. It exercises the public catalog and requires network access. Test
+home screen, opens the shop and verifies its title. It also sends synthetic warm and cold
+return intents to the debug activity and checks the sign-in prompt. No credentials
+or real orders are involved. It exercises the public catalog and requires network access. Test
 payment return and signing separately under the release checklist.

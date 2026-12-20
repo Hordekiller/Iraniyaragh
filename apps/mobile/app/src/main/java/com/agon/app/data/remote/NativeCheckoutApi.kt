@@ -144,12 +144,12 @@ private const val PAYMENT_RETURN_PATH = "/app/payment-return"
  * is evidence to check, never a browser destination. Keep the authority out of the
  * initial HTTP request and out of the return URI. Do not log the start URI.
  */
-internal class MerchantPayment private constructor(val startHref: String, val returnHref: String) {
+internal class MerchantPayment private constructor(val orderId: String, val startHref: String, val returnHref: String) {
     companion object {
         fun from(orderId: String, session: NativePaymentSession, expectedTotalRial: Long): MerchantPayment? {
             val back = paymentReturnHref(orderId) ?: return null
             if (session.safeGatewayUrl(expectedTotalRial, production = true) == null) return null
-            return MerchantPayment("https://$PAYMENT_RETURN_HOST/app/payment-start#$orderId.${session.authority}", back)
+            return MerchantPayment(orderId, "https://$PAYMENT_RETURN_HOST/app/payment-start#$orderId.${session.authority}", back)
         }
     }
 }

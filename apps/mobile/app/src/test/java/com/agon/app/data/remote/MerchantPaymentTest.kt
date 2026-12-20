@@ -1,5 +1,6 @@
 package com.agon.app.data.remote
 
+import com.agon.app.viewmodel.PendingPaymentReturn
 import java.net.URI
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,6 +24,43 @@ class MerchantPaymentTest {
             assertFalse(payment.toString().contains(issued.authority))
             assertNull(paymentReturnOrderId(payment.returnHref + "&Status=OK"))
         }
+    }
+
+    @Test fun backOrCancellationAfterRecreationReadsOnlyTheLastOrderOnce() {
+        val original = requireNotNull(MerchantPayment.from("order-old", issued, 12000))
+        for (id in listOf("ordinary", "door_on_page_3")) {
+            val pending = PendingPaymentReturn()
+            pending.created(false, null, original.returnHref)
+            assertEquals("order-old", pending.take())
+            val checkout = requireNotNull(MerchantPayment.from(id, issued, 12000))
+            pending.launched(checkout)
+            assertEquals(id, pending.orderId)
+            val restored = PendingPaymentReturn()
+            restored.created(true, pending.orderId, original.returnHref)
+            restored.newLink(original.returnHref)
+            assertEquals(id, restored.take())
+            assertNull(restored.take())
+            restored.created(true, null, original.returnHref)
+            assertNull(restored.take())
+        }
+    }
+
+    @Test fun explicitColdWarmAndRepeatedReturnsCannotAssertPaymentOrRedirectThePendingOrder() {
+        val current = requireNotNull(MerchantPayment.from("door-4", issued, 12000))
+        val pending = PendingPaymentReturn()
+        pending.created(false, null, current.returnHref + "&Status=OK")
+        assertNull(pending.take())
+        pending.created(true, "unsafe/../id", current.returnHref)
+        assertNull(pending.take())
+        pending.newLink(current.startHref)
+        assertNull(pending.take())
+        pending.newLink(current.returnHref)
+        assertEquals(current.orderId, pending.take())
+        pending.launched(current)
+        pending.newLink(current.returnHref)
+        pending.newLink(current.returnHref)
+        assertEquals(current.orderId, pending.take())
+        assertNull(pending.take())
     }
 
     @Test fun rejectsSubstitutedOriginsAmountsStatusesAndDelimiterInjection() {

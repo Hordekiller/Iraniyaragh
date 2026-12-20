@@ -122,6 +122,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var launchingPayment by mutableStateOf(false)
         private set
+    internal val browserReturn = PendingPaymentReturn()
     var requestedPaymentReturnOrder by mutableStateOf<String?>(null)
         private set
 
@@ -1126,6 +1127,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         pendingCheckout = false
         checkoutErrorFa = null
         launchingPayment = false
+        browserReturn.take()
         requestedPaymentReturnOrder = null
         invoiceListJob?.cancel()
         invoicePdfJob?.cancel()

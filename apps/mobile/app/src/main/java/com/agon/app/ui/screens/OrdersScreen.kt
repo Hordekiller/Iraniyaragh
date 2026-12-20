@@ -1,8 +1,6 @@
 package com.agon.app.ui.screens
 
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -54,7 +52,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -229,14 +226,7 @@ fun OrderDetailScreen(
     val brandColors = IraniyaraghTheme.brandColors
     val context = LocalContext.current
     var confirmReorder by remember(orderId) { mutableStateOf(false) }
-    var checkingBrowserReturn by rememberSaveable(orderId) { mutableStateOf(false) }
     LaunchedEffect(orderId, vm.userProfile.isLoggedIn) { vm.loadOrder(orderId) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (checkingBrowserReturn) {
-            checkingBrowserReturn = false
-            vm.loadOrder(orderId)
-        }
-    }
 
     Scaffold(
         topBar = {
@@ -390,7 +380,7 @@ fun OrderDetailScreen(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 vm.openOwnedPayment(orderId) { payment ->
-                                    if (launchPaymentBrowser(context, payment)) checkingBrowserReturn = true
+                                    if (launchPaymentBrowser(context, payment)) vm.browserReturn.launched(payment)
                                     else vm.showMessage("مرورگر برای باز کردن درگاه پیدا نشد.")
                                 }
                             }) {

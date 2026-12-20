@@ -48,6 +48,22 @@ def open_shop():
     wait_for("فروشگاه تخصصی یراق‌آلات")
 
 
+def check_signed_out_return(cold):
+    # Debug has a separate package and signer. Target the activity explicitly
+    # to exercise intent handling without overriding Android link verification.
+    fixture = "fixture-cold" if cold else "fixture-warm"
+    args = ["shell", "am", "start", "-W"]
+    if cold:
+        args.append("-S")
+    result = adb(*args, "-n", PACKAGE + "/com.agon.app.MainActivity",
+                 "-a", "android.intent.action.VIEW",
+                 "-d", "https://iraniyaragh.com/app/payment-return?order=" + fixture)
+    if "Status: ok" not in result:
+        raise RuntimeError("Payment return did not reach MainActivity")
+    wait_for("برای بررسی نتیجه پرداخت وارد همان حساب کاربری شوید.", timeout=20)
+    print("Verified signed-out payment return", fixture)
+
+
 if __name__ == "__main__":
     try:
         result = adb("shell", "am", "start", "-W", "-S", "-n", PACKAGE + "/com.agon.app.MainActivity")
@@ -56,5 +72,7 @@ if __name__ == "__main__":
         wait_for("ایرانی یراق")
         open_shop()
         print("Verified home and shop screen")
+        check_signed_out_return(cold=False)
+        check_signed_out_return(cold=True)
     finally:
         adb("shell", "rm", "-f", DUMP)
