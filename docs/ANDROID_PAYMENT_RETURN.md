@@ -66,3 +66,10 @@ registered terminal, live callback URL, and release signer separately.
    reaches the gateway before a click, and only the merchant origin is passed
    as Referer. Exercise ordinary and door balances, cancellation, duplicate
    returns and expired attempts. This does not establish provider acceptance.
+
+When the operating system keeps the return in the browser, the public page
+offers both authenticated destinations for the exact order ID. The ordinary
+order endpoint excludes custom doors. Do not use the query to claim a payment
+result or to fetch order data on that page. Continuation also rejects a gateway
+authority shared by multiple payment records and a door payment allocated to
+a different quote, even if the amount is unchanged.

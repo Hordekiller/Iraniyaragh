@@ -171,6 +171,14 @@ describe.sequential('PaymentInitiationService database integration', () => {
     expect(await check(id, authority + '-other')).toBe(404);
     expect(await check(id, authority)).toBe(204);
     expect(await check(id, authority)).toBe(204);
+    const duplicate = await prisma.payment.create({ data: {
+      orderId: foreignOrderId, authority, amount: 150n, provider: 'zarinpal', gatewayEnvironment: 'live',
+      idempotencyKey: runId + '-other', idempotencyFingerprint: hash(runId + '-other'),
+    } });
+    expect(await check(id, authority)).toBe(404);
+    expect(await check(foreignOrderId, authority)).toBe(404);
+    await prisma.payment.update({ where: { id: duplicate.id }, data: { authority: authority + '-distinct' } });
+    expect(await check(id, authority)).toBe(204);
     await prisma.order.update({ where: { id }, data: { reservationExpiresAt: new Date(0) } });
     expect(await check(id, authority)).toBe(404);
     expect(provider.authorize).toHaveBeenCalledOnce();

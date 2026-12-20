@@ -12,7 +12,7 @@ const config: PaymentGatewayConfig = {
   mode: 'live', providerName: 'zarinpal', callbackUrl: origin + '/api/v1/payments/zarinpal/callback', timeoutMs: 100,
 };
 const payment = {
-  status: 'PENDING', provider: 'zarinpal', amount: 20000n, refundedAmount: 0n,
+  id: 'pay-1', doorAllocation: null, status: 'PENDING', provider: 'zarinpal', amount: 20000n, refundedAmount: 0n,
   authority: pair.authority, gatewayEnvironment: 'live',
 };
 const order = {
@@ -21,11 +21,15 @@ const order = {
 };
 const door = {
   status: 'IN_PRODUCTION', currentQuoteVersion: 2, customerAcceptedQuoteVersion: 2,
-  quotes: [{ version: 2, approved: true, total: 30000n }],
+  quotes: [{ id: 'quote-2', version: 2, approved: true, total: 30000n }],
 };
-const balance = { ...order, customDoorOrder: door, payments: [payment, { ...payment, status: 'PAID', amount: 10000n }] };
+const balance = { ...order, customDoorOrder: door, payments: [
+  { ...payment, doorAllocation: { quoteId: 'quote-2' } },
+  { ...payment, id: 'paid', authority: 'A-previous', status: 'PAID', amount: 10000n },
+] };
 const findUnique = vi.fn();
-const db = { order: { findUnique } };
+const findMany = vi.fn();
+const db = { order: { findUnique }, payment: { findMany } };
 
 async function check(body: unknown = pair, override: Partial<PaymentGatewayConfig> = {}, from = origin, type = 'application/json') {
   const controller = new AndroidContinuationController(db as unknown as PrismaService, { ...config, ...override });
@@ -37,7 +41,10 @@ async function check(body: unknown = pair, override: Partial<PaymentGatewayConfi
 }
 
 describe('Android continuation of an already-issued payment', () => {
-  beforeEach(() => { findUnique.mockReset().mockResolvedValue(order); });
+  beforeEach(() => {
+    findUnique.mockReset().mockResolvedValue(order);
+    findMany.mockReset().mockResolvedValue([{ id: payment.id }]);
+  });
 
   it('does not disclose identifiers or accept a mismatched pair over HTTP', async () => {
     @Module({
@@ -62,6 +69,8 @@ describe('Android continuation of an already-issued payment', () => {
         expect(await response.text()).toBe('');
       }
       expect(findUnique).toHaveBeenCalledTimes(3);
+      expect(findMany).toHaveBeenCalledTimes(2);
+      expect(findMany).toHaveBeenCalledWith({ where: { authority: pair.authority }, take: 2, select: { id: true } });
       expect(findUnique.mock.calls[0][0].where).toEqual({ id: pair.orderId });
       expect(JSON.stringify(findUnique.mock.calls)).not.toContain(pair.authority);
     } finally { await app.close(); }
@@ -92,6 +101,21 @@ describe('Android continuation of an already-issued payment', () => {
       expect(await check()).toBe(404);
     }
     findUnique.mockRejectedValueOnce(new Error('fixture'));
+    expect(await check()).toBe(503);
+  });
+
+  it('rejects ambiguous, missing or replaced authorities and mismatched quote allocations', async () => {
+    for (const rows of [[], [{ id: 'other' }], [{ id: payment.id }, { id: 'other' }]]) {
+      findMany.mockResolvedValueOnce(rows);
+      expect(await check()).toBe(404);
+    }
+    for (const doorAllocation of [null, { quoteId: 'older' }]) {
+      findUnique.mockResolvedValueOnce({ ...balance, payments: [{ ...payment, doorAllocation }, balance.payments[1]] });
+      expect(await check()).toBe(404);
+    }
+    findUnique.mockResolvedValueOnce({ ...order, payments: [balance.payments[0]] });
+    expect(await check()).toBe(404);
+    findMany.mockRejectedValueOnce(new Error('fixture'));
     expect(await check()).toBe(503);
   });
 
