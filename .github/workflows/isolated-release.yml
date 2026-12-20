@@ -1,14 +1,15 @@
-name: Isolated release transition
+name: Exact main release and rollback rehearsal
 on:
   push:
-    branches: [rehearsal/isolated-release-05327d3]
+    branches: [rehearsal/isolated-release-12aeb38]
     paths: ['.github/workflows/isolated-release.yml', '.github/rehearsal/**']
 permissions:
   contents: read
   packages: read
+  actions: read
 jobs:
   rehearse:
-    if: github.repository == 'Hordekiller/Iraniyaragh' && github.ref == 'refs/heads/rehearsal/isolated-release-05327d3'
+    if: github.repository == 'Hordekiller/Iraniyaragh' && github.ref == 'refs/heads/rehearsal/isolated-release-12aeb38'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -21,5 +22,34 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      - name: Verify the exact published release before rehearsal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=12aeb38e0b244a5414847b227a424cdcfdb7f28e
+          run=50531369542
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -Fx "$expected"
+          gh run download "$run" -R "$GITHUB_REPOSITORY" --name "release-$expected-1" --dir "$RUNNER_TEMP/exact-release"
+          git show "$expected:.github/scripts/tool.sh" > "$RUNNER_TEMP/tool.sh"
+          bash "$RUNNER_TEMP/tool.sh" cosign
+          (
+            cd "$RUNNER_TEMP/exact-release"
+            "$RUNNER_TEMP/cosign" verify-blob --bundle signature.json \
+              --certificate-identity 'https://github.com/Hordekiller/Iraniyaragh/.github/workflows/publish-images.yml@refs/heads/main' \
+              --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' SHA256SUMS
+            sha256sum --strict -c SHA256SUMS
+          )
+          cp "$RUNNER_TEMP/exact-release/manifest.json" ".github/rehearsal/$expected.json"
+          # The tested fixture script is unchanged except for which published release it uses.
+          sed -i "s/^new=05327d38bf7346079342134a058a2b11a372f1dc$/new=$expected/" .github/rehearsal/test.sh
+          grep -Fx "new=$expected" .github/rehearsal/test.sh
+          # Run the production implementation bytes from the same commit as the exact images.
+          for file in remote deploy rollback backup-image backup-postgres verify-backup panel-inputs legacy-recovery panel-topology release-topology application-release verify-recovered; do
+            git show "$expected:scripts/deploy/$file.sh" > ".github/rehearsal/$file.sh"
+          done
+          git show "$expected:scripts/deploy/release-images.jq" > scripts/deploy/release-images.jq
       - name: Run on isolated network with synthetic state
         run: bash .github/rehearsal/test.sh
+
