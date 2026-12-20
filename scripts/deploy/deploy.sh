@@ -123,8 +123,8 @@ application_release() {
   "$SCRIPT_DIR/application-release.sh" "$1" "$ENV_FILE" "$COMPOSE_FILE" "$NEW_TAG" "$RELEASE_OVERRIDE" "$panel"
 }
 mkdir -p "$BACKUP_DIR"
-available=$(df -Pk "$BACKUP_DIR" | awk 'NR == 2 {print $4}')
-[[ "$available" =~ ^[0-9]+$ && "$available" -ge "${MIN_FREE_KIB:-10485760}" ]] || fail "insufficient backup space"
+source "$SCRIPT_DIR/release-space.sh"
+release_space before-deploy "$BACKUP_DIR" || fail "insufficient or unknown storage"
 # A stopped proxy does not prove the data tier is empty.
 postgres_id=$(IMAGE_TAG="$NEW_TAG" compose ps -aq postgres) || fail "cannot determine database state"
 if [[ $existing == true ]]; then
@@ -138,6 +138,7 @@ else
   [[ "${CONFIRM_EMPTY_FIRST_DEPLOY:-}" == "$NEW_TAG" ]] || fail "Confirm an empty installation with CONFIRM_EMPTY_FIRST_DEPLOY set to the exact SHA."
 fi
 
+release_space before-pull "$BACKUP_DIR" || fail "insufficient or unknown storage after backup"
 log "Pulling missing images for ${NEW_TAG}"
 if [[ $existing == true ]]; then
   application_release pull
