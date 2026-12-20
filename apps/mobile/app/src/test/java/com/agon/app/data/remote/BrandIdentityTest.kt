@@ -17,6 +17,11 @@ class BrandIdentityTest {
         assertTrue(res.resolve("values/strings.xml").readText().contains(">ایرانی یراق<"))
         assertTrue(File("build.gradle.kts").readText().contains("applicationId = \"com.agon.app\""))
         assertTrue(File("../settings.gradle.kts").readText().contains("rootProject.name = \"iraniyaragh.com\""))
+        val launcher = res.walkTopDown().filter { it.isFile && it.nameWithoutExtension == "ic_launcher" }
+            .map { it.relativeTo(res).invariantSeparatorsPath }.toSet()
+        assertEquals(setOf("mipmap-anydpi/ic_launcher.xml", "mipmap-anydpi-v26/ic_launcher.xml"), launcher)
+        assertTrue(res.resolve("drawable/iraniyaragh_launch.xml").readText().contains("@drawable/iraniyaragh_mark"))
+        assertTrue(res.resolve("values-v31/themes.xml").readText().contains("@mipmap/ic_launcher"))
         for (dir in listOf("mipmap-anydpi", "mipmap-anydpi-v26")) {
             assertTrue(res.resolve("$dir/ic_launcher.xml").readText().contains("@drawable/iraniyaragh_mark"))
         }
