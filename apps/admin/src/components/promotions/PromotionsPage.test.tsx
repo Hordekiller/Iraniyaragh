@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PromotionAdmin } from '@iranyaragh/contracts';
 import { PromotionsPage } from './PromotionsPage';
@@ -111,21 +111,36 @@ describe('Admin promotions', () => {
     render(<PromotionsPage />);
     await screen.findByText('جشنوارهٔ پاییز');
     fireEvent.click(screen.getByRole('button', { name: 'کمپین جدید' }));
-    fireEvent.change(await screen.findByLabelText(/نام کمپین/), { target: { value: 'پلکان همکاری آزمون' } });
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'نوع تخفیف' }));
+    const editor = within(await screen.findByRole('dialog', { name: 'کمپین جدید' }));
+    // Resolve only the matching control instead of computing names for the entire page on every edit.
+    const changeField = (name: string | RegExp, value: string) => {
+      const { control } = editor.getByText<HTMLLabelElement>(name, { selector: 'label' });
+      expect(control).toHaveAccessibleName(name);
+      fireEvent.change(control!, { target: { value } });
+    };
+    const clickButton = (name: string) => {
+      const button = editor.getByText(name, { selector: 'button' });
+      expect(button).toHaveAccessibleName(name);
+      fireEvent.click(button);
+    };
+
+    changeField(/نام کمپین/, 'پلکان همکاری آزمون');
+    fireEvent.mouseDown(editor.getByRole('combobox', { name: 'نوع تخفیف' }));
     fireEvent.click(await screen.findByRole('option', { name: 'قیمت پلکانی' }));
-    fireEvent.click(screen.getByRole('button', { name: 'ایجاد کمپین' }));
-    await screen.findByText('حداقل تعداد و قیمت واحد را برای هر پله وارد کنید.');
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن پله' }));
-    fireEvent.click(screen.getByRole('button', { name: 'حذف پله' }));
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن پله' }));
-    fireEvent.change(screen.getByLabelText('حداقل تعداد'), { target: { value: '۱۲' } });
-    fireEvent.change(screen.getByLabelText('قیمت واحد (ریال)'), { target: { value: '۱۲۰۰۰' } });
-    fireEvent.click(screen.getByLabelText('فقط برای همکاران تأییدشده'));
-    fireEvent.click(screen.getByRole('button', { name: 'ایجاد کمپین' }));
+    clickButton('ایجاد کمپین');
+    await editor.findByText('حداقل تعداد و قیمت واحد را برای هر پله وارد کنید.');
+    expect(createPromotion).not.toHaveBeenCalled();
+    clickButton('افزودن پله');
+    clickButton('حذف پله');
+    clickButton('افزودن پله');
+    changeField('حداقل تعداد', '۱۲');
+    changeField('قیمت واحد (ریال)', '۱۲۰۰۰');
+    fireEvent.click(editor.getByRole('switch', { name: 'فقط برای همکاران تأییدشده' }));
+    clickButton('ایجاد کمپین');
     await waitFor(() => expect(createPromotion).toHaveBeenCalledWith(expect.objectContaining({
       name: 'پلکان همکاری آزمون', kind: 'TIERED_UNIT_PRICE', tradeOnly: true,
       quantityTiers: [{ minimumQuantity: 12, unitPrice: '12000' }], bundleComponents: [],
     }), expect.stringMatching(/^promo-/)));
+    expect(createPromotion).toHaveBeenCalledTimes(1);
   });
 });
