@@ -17,7 +17,7 @@ describe('website Android payment handoff', () => {
     ]) expect(androidPaymentReturnEnabled({ ...prod, PUBLIC_WEB_ORIGIN })).toBe(false)
   })
 
-  it('publishes the one approved release association, JSON and no redirects', async () => {
+  it('publishes both approved release certificate fingerprints, JSON and no redirects', async () => {
     const response = appLinksAssociation(prod)
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Type')).toContain('application/json')
@@ -26,7 +26,7 @@ describe('website Android payment handoff', () => {
       relation: ['delegate_permission/common.handle_all_urls'],
       target: {
         namespace: 'android_app', package_name: 'com.agon.app',
-        sha256_cert_fingerprints: ['32:0B:C0:60:6A:36:99:C5:66:BA:5E:70:3E:1F:17:E0:86:49:4B:C9:5D:23:59:07:B7:AB:03:CE:D0:63:8D:65'],
+        sha256_cert_fingerprints: ['32:0B:C0:60:6A:36:99:C5:66:BA:5E:70:3E:1F:17:E0:86:49:4B:C9:5D:23:59:07:B7:AB:03:CE:D0:63:8D:65', '3A:64:07:B7:A8:3A:49:AF:29:69:94:5B:39:91:A2:B9:87:7D:C8:86:63:05:1C:03:1C:FC:69:95:CD:83:41:DD'],
       },
     }])
     expect(appLinksAssociation({}).status).toBe(404)

@@ -1,7 +1,8 @@
 import { safePaymentOrderId } from '../lib/android-payment-link'
 import { publicOrigin } from './policy'
 
-const RELEASE_CERTIFICATE = '32:0B:C0:60:6A:36:99:C5:66:BA:5E:70:3E:1F:17:E0:86:49:4B:C9:5D:23:59:07:B7:AB:03:CE:D0:63:8D:65'
+// Keep the previous release association for existing installations; the second is the Myket release signer.
+const RELEASE_CERTIFICATES = ['32:0B:C0:60:6A:36:99:C5:66:BA:5E:70:3E:1F:17:E0:86:49:4B:C9:5D:23:59:07:B7:AB:03:CE:D0:63:8D:65', '3A:64:07:B7:A8:3A:49:AF:29:69:94:5B:39:91:A2:B9:87:7D:C8:86:63:05:1C:03:1C:FC:69:95:CD:83:41:DD'] as const
 const NO_STORE = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' }
 
 export function androidPaymentReturnEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
@@ -21,7 +22,7 @@ export function appLinksAssociation(env: Readonly<Record<string, string | undefi
   if (!androidPaymentReturnEnabled(env)) return new Response(null, { status: 404, headers: NO_STORE })
   return Response.json([{
     relation: ['delegate_permission/common.handle_all_urls'],
-    target: { namespace: 'android_app', package_name: 'com.agon.app', sha256_cert_fingerprints: [RELEASE_CERTIFICATE] },
+    target: { namespace: 'android_app', package_name: 'com.agon.app', sha256_cert_fingerprints: RELEASE_CERTIFICATES },
   }], { headers: { ...NO_STORE, 'X-Content-Type-Options': 'nosniff' } })
 }
 
