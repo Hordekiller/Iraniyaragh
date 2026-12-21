@@ -74,3 +74,22 @@ test('allows schema variation vocabulary only in the variesBy metadata mapping',
     'const url = ' + template,
   ]) assert.match(contentToInspect(file, source), /https?:\/\//);
 });
+
+test('merchant handoff allows only the guarded origin and explicit StartPay anchor', () => {
+  const path = fileURLToPath(new URL('../src/server/android-payment-start.ts', import.meta.url));
+  const origin = 'https://iraniyaragh.com';
+  const gateway = 'https://payment.zarinpal.com/pg/StartPay/';
+  const guard = "  if (match && location.origin === '" + origin + "') {";
+  const link = "        link.href = '" + gateway + "' + authority";
+  const allowed = guard + '\n' + link;
+  assert.doesNotMatch(contentToInspect(path, allowed), /https:/);
+  assert.match(contentToInspect(file, allowed), /https:/);
+  for (const url of [origin, gateway]) {
+    for (const load of ["fetch('" + url + "')", "img.src = '" + url + "'", "url(" + url + ")"]) {
+      assert.ok(contentToInspect(path, allowed + '\n' + load).includes(url));
+    }
+  }
+  for (const changed of [link.replace('link.href', 'location.href'), link + ' + input',
+    link.replace('StartPay', 'other'), link.replace('payment.', 'sandbox.'), guard.replace('com', 'com.invalid')])
+    assert.match(contentToInspect(path, changed), /https:/);
+});

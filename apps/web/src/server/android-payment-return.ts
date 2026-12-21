@@ -30,8 +30,12 @@ export function browserPaymentFallback(request: Request, env: Readonly<Record<st
   const query = new URL(request.url).searchParams
   const values = query.getAll('order')
   const id = values.length === 1 && Array.from(query.keys()).length === 1 ? safePaymentOrderId(values[0]) : null
-  const fallback = id === null ? '/payment-return' : '/payment/' + encodeURIComponent(id) + '/result'
-  const html = '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>بازگشت از پرداخت | ایرانی یراق</title><main><h1>بازگشت از پرداخت</h1><p>این لینک نتیجهٔ پرداخت نیست. اگر برنامه باز نشد، وضعیت را در سایت یا از بخش سفارش‌های حساب در برنامه بررسی کنید.</p><p><a href="' + fallback + '">بررسی وضعیت در سایت</a></p></main></html>'
+  // Never infer the order type or read customer data from this public route.
+  const fallback = id === null
+    ? '<p><a href="/payment-return">بررسی وضعیت در سایت</a></p>'
+    : '<p><a href="/payment/' + encodeURIComponent(id) + '/result">بررسی سفارش فروشگاه</a></p>'
+      + '<p><a href="/account/custom-doors/' + encodeURIComponent(id) + '">بررسی سفارش درب اختصاصی</a></p>'
+  const html = '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>بازگشت از پرداخت | ایرانی یراق</title><main><h1>بازگشت از پرداخت</h1><p>این لینک نتیجهٔ پرداخت نیست. اگر برنامه باز نشد، وضعیت را در سایت یا از بخش سفارش‌های حساب در برنامه بررسی کنید.</p>' + fallback + '</main></html>'
   return new Response(html, { headers: {
     ...NO_STORE, 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",

@@ -1,3 +1,4 @@
+import { AndroidContinuationController } from './android-continuation.controller';
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 import { InventoryModule } from '../inventory/inventory.module';
@@ -15,7 +16,7 @@ import { AdminPaymentRefundService } from './admin-payment-refund.service';
 
 @Module({
   imports: [PaymentProviderModule, AuditModule, InventoryModule],
-  controllers: [PaymentInitiationController, ZarinpalCallbackController, AdminPaymentReadController, AdminPaymentReconciliationController, AdminPaymentRefundController],
+  controllers: [AndroidContinuationController, PaymentInitiationController, ZarinpalCallbackController, AdminPaymentReadController, AdminPaymentReconciliationController, AdminPaymentRefundController],
   exports: [PaymentInitiationService, AdminPaymentRefundService],
   providers: [PaymentInitiationService, PaymentVerificationService, AdminPaymentReadService, AdminPaymentReconciliationService, AdminPaymentRefundService],
 })

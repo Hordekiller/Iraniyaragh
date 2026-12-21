@@ -41,6 +41,8 @@ describe('website Android payment handoff', () => {
     expect(response.headers.get('Location')).toBeNull()
     const html = await response.text()
     expect(html).toContain('href="/payment/fixture-id/result"')
+    expect(html).toContain('href="/account/custom-doors/fixture-id"')
+    expect(html.match(/<a href=/gu)).toHaveLength(2)
     expect(html).not.toMatch(/<script|token=|پرداخت موفق/u)
   })
 
@@ -48,6 +50,7 @@ describe('website Android payment handoff', () => {
     for (const q of ['', '?order=..%2fother', '?order=x&order=y', '?order=x&Status=OK', '?order=%3Cimg%3E']) {
       const body = await browserPaymentFallback(new Request('https://iraniyaragh.com/app/payment-return' + q), prod).text()
       expect(body).toContain('href="/payment-return"')
+      expect(body).not.toContain('/account/custom-doors/')
       expect(body).not.toMatch(/href="\/payment\//u)
     }
     expect(browserPaymentFallback(new Request('http://localhost/app/payment-return?order=test'), {}).status).toBe(404)

@@ -1,3 +1,5 @@
+import type { Response } from 'express';
+import { AndroidContinuationController } from './android-continuation.controller';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../database/prisma.service';
@@ -149,6 +151,40 @@ describe.sequential('PaymentInitiationService database integration', () => {
     createdOrderIds.push(id);
     return { id, number };
   }
+
+  it('continues only the issued pair without initiating, verifying or duplicating an attempt', async () => {
+    const { id } = await createOrder('handoff', customerId);
+    const origin = 'https://iraniyaragh.com';
+    const config = { ...gatewayConfig, mode: 'live' as const, callbackUrl: origin + '/api/v1/payments/zarinpal/callback' };
+    // Isolated fixture: the only provider is FakeProvider. No HTTP gateway calls.
+    const initiation = new PaymentInitiationService(prisma, provider as never, config);
+    const first = await initiation.initiate({ userId, orderId: id, idempotencyKey: 'key-' + runId + '-handoff', requestId: runId + '-handoff' });
+    const controller = new AndroidContinuationController(prisma, config);
+    const check = async (orderId: string, authority: string) => {
+      const response = { setHeader: vi.fn(), status: vi.fn().mockReturnThis(), end: vi.fn() };
+      await controller.check(origin, 'application/json', { orderId, authority }, response as unknown as Response);
+      expect(response.end).toHaveBeenCalledWith();
+      return response.status.mock.calls[0][0];
+    };
+    const { authority } = first.data.payment;
+    expect(await check(foreignOrderId, authority)).toBe(404);
+    expect(await check(id, authority + '-other')).toBe(404);
+    expect(await check(id, authority)).toBe(204);
+    expect(await check(id, authority)).toBe(204);
+    const duplicate = await prisma.payment.create({ data: {
+      orderId: foreignOrderId, authority, amount: 150n, provider: 'zarinpal', gatewayEnvironment: 'live',
+      idempotencyKey: runId + '-other', idempotencyFingerprint: hash(runId + '-other'),
+    } });
+    expect(await check(id, authority)).toBe(404);
+    expect(await check(foreignOrderId, authority)).toBe(404);
+    await prisma.payment.update({ where: { id: duplicate.id }, data: { authority: authority + '-distinct' } });
+    expect(await check(id, authority)).toBe(204);
+    await prisma.order.update({ where: { id }, data: { reservationExpiresAt: new Date(0) } });
+    expect(await check(id, authority)).toBe(404);
+    expect(provider.authorize).toHaveBeenCalledOnce();
+    expect(await prisma.payment.findMany({ where: { orderId: id }, select: { status: true, authority: true } }))
+      .toEqual([{ status: 'PENDING', authority }]);
+  });
 
   it('durably records the attempt, uses the server amount, and returns a redirect', async () => {
     const { id } = await createOrder('verify', customerId);
