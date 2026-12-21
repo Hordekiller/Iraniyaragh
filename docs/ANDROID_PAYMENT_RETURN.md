@@ -13,9 +13,7 @@ also requires `APP_ENVIRONMENT=production` and
 deployable image. Change only the storefront service flag to roll back. The
 website result page remains usable normally.
 
-The association file publishes exactly the release certificate verified for
-`com.agon.app`. Do not add a debug signing certificate. A different storefront
-distribution signer requires a separately verified certificate before rollout.
+The association file publishes distinct package/certificate pairs: the legacy `com.agon.app` with its original release certificate, and the owner-reserved `com.iraniyaragh.app` with the verified Myket release certificate. Never associate debug signing certificates or the conflicting package with the new signer. The new package constitutes a separate installation.
 The app-side intent filter must stay limited to `/app/payment-return`.
 
 ## No-charge smoke after approved rollout
@@ -27,11 +25,11 @@ The app-side intent filter must stay limited to `/app/payment-return`.
    and no initiation. Without the release app, selecting the link should show a
    static browser fallback with the original result link; this is not payment
    verification.
-3. On Android 12+, use `adb shell pm verify-app-links --re-verify com.agon.app`
-   and check `adb shell pm get-app-links com.agon.app` for the verified apex.
+3. On Android 12+, use `adb shell pm verify-app-links --re-verify com.iraniyaragh.app`
+   and check `adb shell pm get-app-links com.iraniyaragh.app` for the verified apex.
    Open the link by tapping it from the result page (an explicit launch is more
    reliable than a redirect from the browser). Chrome may keep navigating in
-   the current tab; system defaults can change behavior.
+   the current tab; system defaults can change behavior. A user-initiated package-specific Android Intent link is available on the fallback page, targeting only the Myket package. If opening fails, it returns to the same static HTTPS browser fallback, without initiating payment.
 4. Trigger the verified App Link via a synthetic test intent without creating
    an order. The app must not mark anything paid, expose order details, or
    launch a second payment. When testing an existing order, only the owner can

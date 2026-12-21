@@ -1,8 +1,7 @@
 # iraniyaragh.com
 
 Native Android customer app imported from the integrated Android tree at
-`431d3ea`. The project is named `iraniyaragh.com` and the launcher shows `ایرانی یراق`. Keep the existing application ID
-`com.agon.app` and use the original release signer for updates.
+`431d3ea`. The project is named `iraniyaragh.com` and the launcher shows `ایرانی یراق`. The Myket release uses the owner-reserved application ID `com.iraniyaragh.app` and the approved Myket release signer. The old `com.agon.app` was not accepted by Myket; Android treats the new package as a separate installation. The Kotlin namespace stays unchanged.
 
 Use JDK 17, Android platform 36 and Build Tools 36.0.0. From here run
 `./gradlew test lint assembleDebug assembleRelease bundleRelease`.
@@ -30,7 +29,7 @@ Both files are copied unchanged and checked by the identity test.
 
 The CI job runs the project Detekt rules against Kotlin sources, Android lint,
 JVM tests for both variants, API method/path checks, package integrity and
-16 KiB ZIP alignment. The debug APK installs as `com.agon.app.debug` so it
+16 KiB ZIP alignment. The debug APK installs as `com.iraniyaragh.app.debug` so it
 can coexist with the customer app. Release APK and bundle stay unsigned.
 
 For the Compose smoke check, install the debug APK on an authorized test

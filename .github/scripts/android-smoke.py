@@ -5,7 +5,7 @@ import subprocess
 import time
 from xml.etree import ElementTree
 
-PACKAGE = "com.agon.app.debug"
+PACKAGE = "com.iraniyaragh.app.debug"
 SERIAL = os.environ.get("ANDROID_SERIAL")
 ADB = ["adb"] + (["-s", SERIAL] if SERIAL else [])
 DUMP = "/data/local/tmp/iy-smoke.xml"

@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const PAYMENT_DOCUMENT = fileURLToPath(new URL('../src/server/android-payment-start.ts', import.meta.url));
+const PAYMENT_RETURN = fileURLToPath(new URL('../src/server/android-payment-return.ts', import.meta.url));
 const ROBOTS_FILE = fileURLToPath(new URL('../public/robots.txt', import.meta.url));
 const SITEMAP_FILE = fileURLToPath(new URL('../public/sitemap.xml', import.meta.url));
 const LEGAL_TXT = /(?:^|\/)(OFL\.txt|LICEN[CS]E.*|NOTICE.*|COPYING.*)$/i;
@@ -78,6 +79,11 @@ export function contentToInspect(file, content) {
     result = result
       .replace(/^  if \(match && location[.]origin === 'https:\/\/iraniyaragh[.]com'\) \{$/m, '')
       .replace(/^        link[.]href = 'https:\/\/payment[.]zarinpal[.]com\/pg\/StartPay\/' \+ authority$/m, '');
+  }
+  // A fixed first-party fallback URL is navigation, not a loaded asset.
+  // Match only the exact statement in the payment-return document.
+  if (file === PAYMENT_RETURN) {
+    result = result.replace(/^  const retryUrl = id === null \? null : new URL\('https:\/\/iraniyaragh[.]com\/app\/payment-return'\)$/m, '');
   }
   // Search-discovery declarations point to the canonical site, never an asset.
   // Keep these exceptions scoped to the two shipped files and their exact host.

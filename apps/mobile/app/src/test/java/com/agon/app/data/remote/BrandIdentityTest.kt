@@ -1,12 +1,13 @@
 package com.agon.app.data.remote
 
+import com.agon.app.BuildConfig
 import java.io.File
 import java.security.MessageDigest
 import org.junit.Assert.*
 import org.junit.Test
 
 class BrandIdentityTest {
-    @Test fun originalAssetsAndUpdateIdentityArePreserved() {
+    @Test fun originalAssetsAndReservedMyketIdentityArePreserved() {
         val res = File("src/main/res")
         fun digest(name: String) = MessageDigest.getInstance("SHA-256")
             .digest(res.resolve("drawable-nodpi/$name").readBytes()).joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -15,7 +16,8 @@ class BrandIdentityTest {
         assertEquals("a7779148f21d72b94158e2dc9e91198ab292cfef2ed4ecead818b5d314662078",
             digest("iraniyaragh_wordmark.webp"))
         assertTrue(res.resolve("values/strings.xml").readText().contains(">ایرانی یراق<"))
-        assertTrue(File("build.gradle.kts").readText().contains("applicationId = \"com.agon.app\""))
+        assertEquals("com.iraniyaragh.app", BuildConfig.APPLICATION_ID.removeSuffix(".debug"))
+        assertTrue(File("build.gradle.kts").readText().contains("applicationId = \"com.iraniyaragh.app\""))
         assertTrue(File("../settings.gradle.kts").readText().contains("rootProject.name = \"iraniyaragh.com\""))
         val launcher = res.walkTopDown().filter { it.isFile && it.nameWithoutExtension == "ic_launcher" }
             .map { it.relativeTo(res).invariantSeparatorsPath }.toSet()
