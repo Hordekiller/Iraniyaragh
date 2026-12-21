@@ -17,7 +17,7 @@ describe('website Android payment handoff', () => {
     ]) expect(androidPaymentReturnEnabled({ ...prod, PUBLIC_WEB_ORIGIN })).toBe(false)
   })
 
-  it('publishes both approved release certificate fingerprints, JSON and no redirects', async () => {
+  it('publishes the two exact package and release-certificate associations, JSON and no redirects', async () => {
     const response = appLinksAssociation(prod)
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Type')).toContain('application/json')
@@ -26,7 +26,13 @@ describe('website Android payment handoff', () => {
       relation: ['delegate_permission/common.handle_all_urls'],
       target: {
         namespace: 'android_app', package_name: 'com.agon.app',
-        sha256_cert_fingerprints: ['32:0B:C0:60:6A:36:99:C5:66:BA:5E:70:3E:1F:17:E0:86:49:4B:C9:5D:23:59:07:B7:AB:03:CE:D0:63:8D:65', '3A:64:07:B7:A8:3A:49:AF:29:69:94:5B:39:91:A2:B9:87:7D:C8:86:63:05:1C:03:1C:FC:69:95:CD:83:41:DD'],
+        sha256_cert_fingerprints: ['32:0B:C0:60:6A:36:99:C5:66:BA:5E:70:3E:1F:17:E0:86:49:4B:C9:5D:23:59:07:B7:AB:03:CE:D0:63:8D:65'],
+      },
+    }, {
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: {
+        namespace: 'android_app', package_name: 'com.iraniyaragh.app',
+        sha256_cert_fingerprints: ['3A:64:07:B7:A8:3A:49:AF:29:69:94:5B:39:91:A2:B9:87:7D:C8:86:63:05:1C:03:1C:FC:69:95:CD:83:41:DD'],
       },
     }])
     expect(appLinksAssociation({}).status).toBe(404)
@@ -42,7 +48,9 @@ describe('website Android payment handoff', () => {
     const html = await response.text()
     expect(html).toContain('href="/payment/fixture-id/result"')
     expect(html).toContain('href="/account/custom-doors/fixture-id"')
-    expect(html.match(/<a href=/gu)).toHaveLength(2)
+    expect(html.match(/<a href=/gu)).toHaveLength(3)
+    expect(html).toContain('intent://iraniyaragh.com/app/payment-return?order=fixture-id#Intent;scheme=https;package=com.iraniyaragh.app;S.browser_fallback_url=https%3A%2F%2Firaniyaragh.com%2Fapp%2Fpayment-return%3Forder%3Dfixture-id;end')
+    expect(html).not.toContain('package=com.agon.app')
     expect(html).not.toMatch(/<script|token=|پرداخت موفق/u)
   })
 
@@ -51,6 +59,7 @@ describe('website Android payment handoff', () => {
       const body = await browserPaymentFallback(new Request('https://iraniyaragh.com/app/payment-return' + q), prod).text()
       expect(body).toContain('href="/payment-return"')
       expect(body).not.toContain('/account/custom-doors/')
+      expect(body).not.toContain('intent://')
       expect(body).not.toMatch(/href="\/payment\//u)
     }
     expect(browserPaymentFallback(new Request('http://localhost/app/payment-return?order=test'), {}).status).toBe(404)

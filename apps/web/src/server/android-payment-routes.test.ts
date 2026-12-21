@@ -25,5 +25,5 @@ it('serves the three payment routes under one deployment gate and never starts a
   const html = await back().text()
   expect(html).toContain('href="' + ROUTES.paymentResult('qa_431') + '"')
   expect(html).not.toContain('href="' + ROUTES.payment('qa_431') + '"')
-  expect((await association().json())[0].target.package_name).toBe('com.agon.app')
+  expect((await association().json()).map((entry: { target: { package_name: string } }) => entry.target.package_name)).toEqual(['com.agon.app', 'com.iraniyaragh.app'])
 })

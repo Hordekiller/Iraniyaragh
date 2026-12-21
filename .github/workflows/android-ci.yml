@@ -66,6 +66,9 @@ jobs:
           cp bundle/release/app-release.aab "export/$name-unsigned.aab"
           cd export
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify debug.apk
+          test "$(jq -er .applicationId ../apk/release/output-metadata.json)" = com.iraniyaragh.app
+          test "$(jq -er .applicationId ../apk/debug/output-metadata.json)" = com.iraniyaragh.app.debug
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$name-unsigned.apk" | grep "^package: name='com.iraniyaragh.app'"
           for apk in ./*.apk; do "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"; done
           unzip -tq "$name-unsigned.aab"
           sha256sum -- *.apk *.aab > SHA256SUMS
@@ -109,5 +112,5 @@ jobs:
           disable-animations: true
           script: |
             adb install debug.apk
-            adb shell pm path com.agon.app.debug | grep '^package:'
+            adb shell pm path com.iraniyaragh.app.debug | grep '^package:'
             python3 .github/scripts/android-smoke.py
