@@ -227,7 +227,7 @@ internal class DoorController(context: Context, private val scope: CoroutineScop
     }
     private fun paymentSlot(user: String, id: String) = "gateway:" + hash("$user:$id")
     fun recognizesPayment(id: String): Boolean = owner()?.let { pending.contains(paymentSlot(it,id)) } == true
-    fun pay(order: DoorRecord, open: (String) -> Unit) = runTask {
+    fun pay(order: DoorRecord, open: (MerchantPayment) -> Unit) = runTask {
         val (user,header) = authorized()
         order.owned(user)
         val actual = api.get(header,order.id).data.order.owned(user,order.id)
@@ -246,8 +246,8 @@ internal class DoorController(context: Context, private val scope: CoroutineScop
         }
         val gateway = api.payment(header,actual.id,key).data.payment
         if (actual.hasPendingPayment) check(gateway.paymentId == actual.payments.single { it.status == "PENDING" }.id)
-        val uri = checkNotNull(gateway.safeGatewayUrl(amount, production = true))
+        val payment = checkNotNull(MerchantPayment.from(actual.id, gateway, amount))
         withContext(Dispatchers.IO) { check(pending.edit().putBoolean(paymentSlot(user,actual.id),true).commit()) }
-        if (owner() == user) open(uri)
+        if (owner() == user) open(payment)
     }
 }

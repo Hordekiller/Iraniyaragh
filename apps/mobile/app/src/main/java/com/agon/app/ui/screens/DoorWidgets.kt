@@ -13,8 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.agon.app.data.*
 import com.agon.app.data.remote.*
 import com.agon.app.ui.components.CatalogImage
@@ -86,12 +84,8 @@ internal fun DoorHistoryCard(record: DoorRecord, vm: AppViewModel, paymentResult
     val state = vm.doors
     val context = LocalContext.current
     var expanded by rememberSaveable(record.id) { mutableStateOf(paymentResult) }
-    var returning by rememberSaveable(record.id) { mutableStateOf(false) }
     val reading = state.paymentReadId == record.id && state.paymentResultLoading
     val refresh = { state.refreshPaymentResult(record.id, showInResult = paymentResult) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (returning) { returning = false; refresh() }
-    }
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("سفارش " + record.number, fontWeight = FontWeight.Bold)
@@ -122,8 +116,8 @@ internal fun DoorHistoryCard(record: DoorRecord, vm: AppViewModel, paymentResult
                     Text("پرداخت قبلی تأیید نشد.")
                 }
                 if (record.verifiedOutstanding(resumeExisting = true) != null) Button(enabled = !state.busy && !reading,onClick = {
-                    state.pay(record) { url ->
-                        if (launchPaymentBrowser(context, url, record.id)) returning = true
+                    state.pay(record) { payment ->
+                        if (launchPaymentBrowser(context, payment)) vm.browserReturn.launched(payment)
                         else vm.showMessage("مرورگر برای درگاه پیدا نشد.")
                     }
                 }) { Text(if (record.hasPendingPayment) "ادامهٔ همان پرداخت" else "پرداخت مانده در درگاه") }

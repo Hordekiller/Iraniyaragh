@@ -224,7 +224,7 @@ fun SupportAboutScreen(
                     border = BorderStroke(1.dp, brandColors.cardBorder),
                 ) {
                     Column(modifier = Modifier.padding(IraniyaraghSpacing.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IraniyaraghLogo(showSubtitle = true)
+                        IraniyaraghLogo(wordmark = true)
                         Text(
                             "پلتفرم تخصصی تامین یراق‌آلات کابینت، تجهیزات کمد، اکسسوری آشپزخانه و تولید سفارشی درب‌های فریم آلومینیومی فرملکس و دکوفیکس با تضمین اصالت کالا و ارسال سراسری.",
                             style = MaterialTheme.typography.bodyMedium,

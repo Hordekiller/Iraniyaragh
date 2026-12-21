@@ -130,7 +130,7 @@ internal fun NativePaymentSession.safeGatewayUrl(expectedTotalRial: Long, produc
     val target = runCatching { URI(redirectUrl) }.getOrNull() ?: return null
     val expectedHost = if (production) "payment.zarinpal.com" else "sandbox.zarinpal.com"
     if (expectedTotalRial <= 0 || !NATIVE_ORDER_ID.matches(paymentId) || provider != "zarinpal" || status != "PENDING" || amount.nonnegativeRial() != expectedTotalRial ||
-        !Regex("[A-Za-z0-9_-]{1,128}").matches(authority) || target.scheme != "https" ||
+        !Regex("[A-Za-z0-9-]{1,128}").matches(authority) || target.scheme != "https" ||
         target.rawAuthority != expectedHost || target.rawPath != "/pg/StartPay/$authority" ||
         target.rawFragment != null || target.rawQuery != null) return null
     return target.toASCIIString()
@@ -138,6 +138,21 @@ internal fun NativePaymentSession.safeGatewayUrl(expectedTotalRial: Long, produc
 
 private const val PAYMENT_RETURN_HOST = "iraniyaragh.com"
 private const val PAYMENT_RETURN_PATH = "/app/payment-return"
+
+/**
+ * Construct both destinations from the same authenticated order. The provider URL
+ * is evidence to check, never a browser destination. Keep the authority out of the
+ * initial HTTP request and out of the return URI. Do not log the start URI.
+ */
+internal class MerchantPayment private constructor(val orderId: String, val startHref: String, val returnHref: String) {
+    companion object {
+        fun from(orderId: String, session: NativePaymentSession, expectedTotalRial: Long): MerchantPayment? {
+            val back = paymentReturnHref(orderId) ?: return null
+            if (session.safeGatewayUrl(expectedTotalRial, production = true) == null) return null
+            return MerchantPayment(orderId, "https://$PAYMENT_RETURN_HOST/app/payment-start#$orderId.${session.authority}", back)
+        }
+    }
+}
 
 /** For the app-controlled browser action, use the known order ID, never the current web URL. */
 internal fun paymentReturnHref(orderId: String): String? =

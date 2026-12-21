@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Iraniyaragh" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/iraniyaragh_launch</item>
+    </style>
+</resources>

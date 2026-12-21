@@ -109,7 +109,7 @@ fun AuthScreen(
                 .padding(IraniyaraghSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(IraniyaraghSpacing.lg),
         ) {
-            IraniyaraghLogo(showSubtitle = true)
+            IraniyaraghLogo(wordmark = true)
 
             if (vm.authExpiredPrompt) {
                 Surface(

@@ -79,7 +79,7 @@ object IraniyaraghTheme {
 }
 
 @Composable
-fun AgonAppTheme(
+fun IraniyaraghAppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,

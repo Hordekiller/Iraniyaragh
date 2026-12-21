@@ -141,7 +141,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IraniyaraghLogo(showSubtitle = true)
+                        IraniyaraghLogo()
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             IconButton(onClick = onNavigateToNotifications) {
                                 BadgedBox(

@@ -39,8 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,7 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.viewModels
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -60,7 +58,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.agon.app.data.ThemeMode
-import com.agon.app.data.remote.paymentReturnOrderId
 import com.agon.app.data.toPersian
 import com.agon.app.ui.screens.AccountScreen
 import com.agon.app.ui.screens.ProjectListsScreen
@@ -87,37 +84,39 @@ import com.agon.app.ui.screens.SettingsScreen
 import com.agon.app.ui.screens.ShopScreen
 import com.agon.app.ui.screens.SupportAboutScreen
 import com.agon.app.ui.screens.WishlistScreen
-import com.agon.app.ui.theme.AgonAppTheme
+import com.agon.app.ui.theme.IraniyaraghAppTheme
 import com.agon.app.ui.theme.IraniyaraghTheme
 import com.agon.app.viewmodel.AppViewModel
 
 class MainActivity : ComponentActivity() {
-    private var paymentLink by mutableStateOf<String?>(null)
+    private val vm: AppViewModel by viewModels()
 
-    private fun acceptPaymentIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_VIEW) {
-            paymentLink = paymentReturnOrderId(intent.dataString)
-        }
-    }
+    private fun Intent.paymentLink() = dataString.takeIf { action == Intent.ACTION_VIEW }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        acceptPaymentIntent(intent)
+        vm.browserReturn.newLink(intent.paymentLink())
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("paymentOrder", vm.browserReturn.orderId ?: vm.requestedPaymentReturnOrder)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.browserReturn.take()?.let(vm::receivePaymentReturn)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        acceptPaymentIntent(intent)
+        vm.browserReturn.created(
+            restoring = savedInstanceState != null,
+            savedOrder = savedInstanceState?.getString("paymentOrder"),
+            launchLink = intent?.paymentLink(),
+        )
         setContent {
-            val vm: AppViewModel = viewModel()
-            val incoming = paymentLink
-            LaunchedEffect(incoming) {
-                if (incoming != null) {
-                    vm.receivePaymentReturn(incoming)
-                    paymentLink = null
-                }
-            }
             val darkTheme = when (vm.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.DARK -> true
@@ -125,7 +124,7 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                AgonAppTheme(darkTheme = darkTheme) {
+                IraniyaraghAppTheme(darkTheme = darkTheme) {
                     IraniyaraghApp(vm = vm)
                 }
             }
