@@ -37,9 +37,10 @@ export function browserPaymentFallback(request: Request, env: Readonly<Record<st
   const values = query.getAll('order')
   const id = values.length === 1 && Array.from(query.keys()).length === 1 ? safePaymentOrderId(values[0]) : null
   // Never infer the order type or read customer data from this public route.
-  const retryHref = id === null ? null : 'https://iraniyaragh.com/app/payment-return?order=' + encodeURIComponent(id)
-  const appIntent = retryHref === null ? null : 'intent://' + retryHref.slice('https://'.length) + '#Intent;scheme=https;package=' + MYKET_PACKAGE
-    + ';S.browser_fallback_url=' + encodeURIComponent(retryHref) + ';end'
+  const retryUrl = id === null ? null : new URL('https://iraniyaragh.com/app/payment-return')
+  if (retryUrl && id) retryUrl.searchParams.set('order', id)
+  const appIntent = retryUrl === null ? null : 'intent://' + retryUrl.host + retryUrl.pathname + retryUrl.search + '#Intent;scheme=https;package=' + MYKET_PACKAGE
+    + ';S.browser_fallback_url=' + encodeURIComponent(retryUrl.href) + ';end'
   const fallback = id === null
     ? '<p><a href="/payment-return">بررسی وضعیت در سایت</a></p>'
     : '<p><a href="' + appIntent + '" rel="noreferrer">باز کردن برنامه ایرانی یراق</a></p>'

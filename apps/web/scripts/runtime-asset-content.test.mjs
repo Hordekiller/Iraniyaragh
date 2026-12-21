@@ -93,3 +93,15 @@ test('merchant handoff allows only the guarded origin and explicit StartPay anch
     link.replace('StartPay', 'other'), link.replace('payment.', 'sandbox.'), guard.replace('com', 'com.invalid')])
     assert.match(contentToInspect(path, changed), /https:/);
 });
+
+
+test('payment return permits only the fixed first-party navigation fallback', () => {
+  const path = fileURLToPath(new URL('../src/server/android-payment-return.ts', import.meta.url));
+  const href = 'https://iraniyaragh.com/app/payment-return';
+  const allowed = "  const retryUrl = id === null ? null : new URL('" + href + "')";
+  assert.doesNotMatch(contentToInspect(path, allowed), /https:/);
+  assert.match(contentToInspect(file, allowed), /https:/);
+  for (const load of ["fetch('" + href + "')", "img.src = '" + href + "'", allowed.replace('/app/payment-return', '/checkout'), allowed.replace('iraniyaragh.com', 'other.example'), allowed + '.href']) {
+    assert.match(contentToInspect(path, allowed + '\n' + load), /https:/);
+  }
+});
