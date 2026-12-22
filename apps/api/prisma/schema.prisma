@@ -83,6 +83,31 @@ enum ShippingPackageRevisionStatus {
   RETIRED
 }
 
+enum ShippingTariffRevisionStatus {
+  DRAFT
+  APPROVED
+  RETIRED
+}
+
+enum ShippingTariffFormula {
+  TIER_TOTAL
+  BASE_PLUS_TIER
+}
+
+enum ShippingTariffChargeTreatment {
+  CARRIER_INCLUDED
+  SEPARATE
+}
+
+enum ShippingTariffRatingBasis {
+  ACTUAL_ONLY
+  MAX_ACTUAL_VOLUMETRIC
+}
+
+enum ShippingTariffBillingRounding {
+  CEIL_TO_INCREMENT
+}
+
 enum VariantStatus {
   ACTIVE
   INACTIVE
@@ -296,6 +321,7 @@ model User {
   invoicePolicyCommands       InvoicePolicyCommand[]
   inventoryCostPolicies       InventoryCostPolicyRevision[]
   shippingPackageRevisions    ShippingPackageRevision[]
+  shippingTariffRevisions     ShippingTariffRevision[]
   inventoryCostPolicyCommands InventoryCostPolicyCommand[]
   invoiceDraftRevisions       InvoiceDraftRevision[]
   invoiceDraftCommands        InvoiceDraftCommand[]
@@ -1585,6 +1611,7 @@ model ShippingPackageRevision {
   requestId          String                        @db.VarChar(100)
   createdAt          DateTime                      @default(now())
   actor              User                          @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  tariffRevisions    ShippingTariffRevision[]
 
   @@unique([code, revision])
   @@index([actorId, createdAt])
@@ -1601,10 +1628,102 @@ model ShippingMethod {
   version          Int               @default(0)
   quotes           ShippingQuote[]
   promotions       Promotion[]
+  tariffRevisions  ShippingTariffRevision[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
   @@index([isActive, code])
+}
+
+/// Immutable approved manual tariff evidence. Children are inserted first and
+/// the revision header last to seal the complete normalized snapshot.
+model ShippingTariffRevision {
+  id                         String                         @id @default(cuid())
+  shippingMethodId           String
+  shippingMethodPolicyRevision String                       @db.VarChar(100)
+  packageRevisionId          String
+  packageCode                String                         @db.VarChar(64)
+  geographyVersion           Int
+  geographySnapshotSha256    String                         @db.Char(64)
+  originProvinceId           String                         @db.VarChar(40)
+  originCityId               String                         @db.VarChar(40)
+  revision                   Int
+  status                     ShippingTariffRevisionStatus
+  sourceReference            String                         @db.VarChar(160)
+  approvalReference          String?                        @db.VarChar(160)
+  startsAt                   DateTime
+  endsAt                     DateTime
+  allowedClasses             ShippingClass[]
+  maxOuterLengthMm           Int
+  maxOuterWidthMm            Int
+  maxOuterHeightMm           Int
+  maxGrossWeightGrams        BigInt
+  minChargeableWeightGrams    BigInt
+  maxChargeableWeightGrams    BigInt
+  maxQuoteAmountRial         BigInt
+  ratingBasis                ShippingTariffRatingBasis
+  volumetricDivisorCm3PerKg   Int?
+  billingRounding            ShippingTariffBillingRounding
+  billingIncrementGrams      Int
+  reason                     String                         @db.VarChar(500)
+  actorId                    String
+  requestId                  String                         @db.VarChar(100)
+  createdAt                  DateTime                       @default(now())
+  shippingMethod             ShippingMethod                 @relation(fields: [shippingMethodId], references: [id], onDelete: Restrict)
+  packageRevision            ShippingPackageRevision        @relation(fields: [packageRevisionId], references: [id], onDelete: Restrict)
+  geography                  DeliveryGeographyRevision      @relation(fields: [geographyVersion], references: [version], onDelete: Restrict)
+  actor                      User                           @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  zones                      ShippingTariffZone[]
+  charges                    ShippingTariffCharge[]
+
+  @@unique([shippingMethodId, packageCode, originProvinceId, originCityId, revision], map: "ShippingTariffRevision_family_revision_key")
+  @@index([packageRevisionId])
+  @@index([geographyVersion])
+  @@index([actorId, createdAt])
+}
+
+model ShippingTariffZone {
+  tariffRevisionId String
+  code             String                @db.VarChar(40)
+  formula          ShippingTariffFormula
+  baseRateRial     BigInt?
+  tariffRevision   ShippingTariffRevision @relation(fields: [tariffRevisionId], references: [id], onDelete: Restrict)
+  destinations     ShippingTariffDestination[]
+  tiers            ShippingTariffTier[]
+
+  @@id([tariffRevisionId, code])
+}
+
+model ShippingTariffDestination {
+  tariffRevisionId String
+  zoneCode         String             @db.VarChar(40)
+  provinceId       String             @db.VarChar(40)
+  cityId           String             @db.VarChar(40)
+  zone             ShippingTariffZone @relation(fields: [tariffRevisionId, zoneCode], references: [tariffRevisionId, code], onDelete: Restrict)
+
+  @@id([tariffRevisionId, provinceId, cityId])
+  @@index([tariffRevisionId, zoneCode])
+}
+
+model ShippingTariffTier {
+  tariffRevisionId    String
+  zoneCode            String             @db.VarChar(40)
+  upperInclusiveGrams BigInt
+  rateRial            BigInt
+  zone                ShippingTariffZone @relation(fields: [tariffRevisionId, zoneCode], references: [tariffRevisionId, code], onDelete: Restrict)
+
+  @@id([tariffRevisionId, zoneCode, upperInclusiveGrams])
+}
+
+model ShippingTariffCharge {
+  tariffRevisionId   String
+  key                String                        @db.VarChar(64)
+  treatment          ShippingTariffChargeTreatment
+  amountRial         BigInt?
+  approvalReference  String                        @db.VarChar(160)
+  tariffRevision     ShippingTariffRevision        @relation(fields: [tariffRevisionId], references: [id], onDelete: Restrict)
+
+  @@id([tariffRevisionId, key])
 }
 
 /// Retry evidence for permissioned shipping configuration, never provider secrets.
@@ -3576,6 +3695,7 @@ model DeliveryGeographyRevision {
   sourceUrl String   @db.VarChar(500)
   provinces Json
   createdAt DateTime @default(now())
+  tariffRevisions ShippingTariffRevision[]
 }
 
 model Ga4FunnelDelivery {
