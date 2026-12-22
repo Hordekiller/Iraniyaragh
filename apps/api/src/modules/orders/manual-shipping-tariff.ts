@@ -98,7 +98,7 @@ const MAX_ZONES = 64;
 const MAX_DESTINATIONS = 5000;
 const MAX_TIERS = 100;
 const MAX_COST_KEYS = 32;
-const CLASSES: readonly TariffClass[] = ['STANDARD', 'HEAVY', 'LONG', 'BULKY', 'FRAGILE', 'RESTRICTED', 'FREIGHT_ONLY'];
+const CLASSES: ReadonlySet<TariffClass> = new Set(['STANDARD', 'HEAVY', 'LONG', 'BULKY', 'FRAGILE', 'RESTRICTED', 'FREIGHT_ONLY']);
 // Match the existing checkout-address DELIVERY_DESTINATION_ID grammar without
 // importing any Nest service into this pure calculator.
 const DESTINATION_ID = /^[A-Za-z0-9_-]{1,40}$/u;
@@ -140,8 +140,8 @@ function fits(value: TariffDimensions, limit: TariffDimensions): boolean {
   return value.lengthMm <= limit.lengthMm && value.widthMm <= limit.widthMm && value.heightMm <= limit.heightMm;
 }
 function classes(value: unknown): value is readonly TariffClass[] {
-  return Array.isArray(value) && value.length > 0 && value.length <= CLASSES.length &&
-    value.every((c: TariffClass) => CLASSES.includes(c)) && new Set(value).size === value.length;
+  return Array.isArray(value) && value.length > 0 && value.length <= CLASSES.size &&
+    value.every((c: TariffClass) => CLASSES.has(c)) && new Set(value).size === value.length;
 }
 function costKey(value: unknown): value is TariffCostKey {
   return value === 'PACKAGING' || value === 'INSURANCE' ||
@@ -262,7 +262,7 @@ export function calculateManualShippingTariff(
       zoneId: selectedZone.zoneId, packageCode: context.parcel.packageCode, outer: { ...context.parcel.outer },
       actualWeightGrams: context.parcel.actualWeightGrams, chargeableWeightGrams: context.parcel.chargeableWeightGrams,
       tierUpperInclusiveGrams: tier.upperInclusiveGrams, maxQuoteAmountRials: policy.maxQuoteAmountRials,
-      classes: [...context.parcel.classes].sort(), validUntil: new Date(policy.endsAt.getTime()),
+      classes: [...context.parcel.classes].sort((a, b) => a < b ? -1 : a > b ? 1 : 0), validUntil: new Date(policy.endsAt),
     },
   };
 }

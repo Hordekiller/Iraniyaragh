@@ -72,6 +72,17 @@ describe('calculateManualShippingTariff', () => {
     const reversed = success(calculateManualShippingTariff(tariff, { ...context, parcel: { ...context.parcel, classes: ['LONG', 'STANDARD'] } }));
     expect(reversed.evidence.classes).toEqual(result.evidence.classes);
   });
+  it('sorts class evidence deterministically using an explicit comparator without changing the input', () => {
+    const classes = ['FRAGILE', 'STANDARD', 'BULKY', 'HEAVY', 'LONG', 'FREIGHT_ONLY'] as const;
+    const multiClassTariff = { ...tariff, allowedClasses: classes };
+    const multiClassContext = { ...context, parcel: { ...context.parcel, classes } };
+    const expected = ['BULKY', 'FRAGILE', 'FREIGHT_ONLY', 'HEAVY', 'LONG', 'STANDARD'];
+    expect(success(calculateManualShippingTariff(multiClassTariff, multiClassContext)).evidence.classes).toEqual(expected);
+    expect(success(calculateManualShippingTariff(multiClassTariff, {
+      ...multiClassContext, parcel: { ...multiClassContext.parcel, classes: [...classes].reverse() },
+    })).evidence.classes).toEqual(expected);
+    expect(classes[0]).toBe('FRAGILE');
+  });
   it('uses explicit base-plus-tier semantics only for a policy that approves them', () => {
     const result = success(calculateManualShippingTariff(tariff, { ...context, destination: distant }));
     expect(result.amountRials).toBe(330000n);
