@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeedbackProvider } from '@/components/ui/FeedbackProvider';
 import type { ProductVariant } from '@iranyaragh/contracts';
 import { VariantEditDialog } from '../VariantEditDialog';
+import { ApiClientError } from '@/lib/api/client';
 
 const mocks = vi.hoisted(() => ({
   updateVariant: vi.fn(),
@@ -87,6 +88,21 @@ describe('VariantEditDialog', () => {
     expect(await screen.findByText(/ویرایش تنوع «LOCK-RED-M» ثبت شد/)).toBeInTheDocument();
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not claim a save when an older variant without a version is rejected as stale', async () => {
+    const onSaved = vi.fn();
+    const onClose = vi.fn();
+    mocks.updateVariant.mockRejectedValue(new ApiClientError({
+      code: 'STALE_VERSION', message: 'نسخهٔ تنوع تغییر کرده است.', requestId: 'stale-variant-test', statusCode: 409,
+    }));
+    renderDialog({ variant: { ...variant, version: undefined }, onSaved, onClose });
+    fireEvent.change(screen.getByLabelText('بارکد'), { target: { value: '626001' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+    await waitFor(() => expect(mocks.updateVariant).toHaveBeenCalledWith('v1', { barcode: '626001', expectedVersion: 0 }));
+    expect(await screen.findByText('نسخهٔ تنوع تغییر کرده است.')).toBeInTheDocument();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('sends null for cleared optional fields', async () => {

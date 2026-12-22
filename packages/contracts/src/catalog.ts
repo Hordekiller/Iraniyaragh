@@ -12,6 +12,16 @@ export type VariantDimensions = {
   heightCm?: number;
 };
 
+export type ShippingClass = 'STANDARD' | 'HEAVY' | 'LONG' | 'BULKY' | 'FRAGILE' | 'RESTRICTED' | 'FREIGHT_ONLY';
+export type VariantLogisticsMeasurement = {
+  lengthMm: number | null;
+  widthMm: number | null;
+  heightMm: number | null;
+  shippingClass: ShippingClass | null;
+  measurementStatus: 'UNVERIFIED' | 'VERIFIED';
+  measuredAt: string | null;
+};
+
 export type VariantAttributeValuePayload = {
   attributeCode: string;
   optionCode: string;
@@ -255,6 +265,8 @@ export type ProductVariant = Omit<ProductVariantPayload, 'status' | 'attributeVa
   status?: VariantStatus;
   isActive: boolean;
   version?: number;
+  /** Staff-only logistics data; absence in public/legacy responses is intentional. */
+  logistics?: VariantLogisticsMeasurement;
   attributeValues?: VariantAttributeValue[];
   createdAt: string;
   updatedAt: string;
@@ -363,6 +375,12 @@ export type ProductVariantUpdateRequest = {
   lengthCm?: number | null;
   widthCm?: number | null;
   heightCm?: number | null;
+  lengthMm?: number | null;
+  widthMm?: number | null;
+  heightMm?: number | null;
+  shippingClass?: ShippingClass | null;
+  /** Requires explicit complete measured weight, dimensions and class. */
+  verifyLogistics?: boolean;
   expectedVersion: number;
 };
 

@@ -157,6 +157,42 @@ describe.sequential('CatalogService database integration', () => {
     expect(persisted.salePrice).toBe(125000n);
   });
 
+  it('records measured SKU logistics privately, preserves legacy compatibility, and invalidates stale evidence', async () => {
+    const current = await prisma.productVariant.findUniqueOrThrow({ where: { sku: `CAT-SKU-${runId}` } });
+    const updated = await catalog.updateVariant(actorId, current.id, {
+      expectedVersion: current.version,
+      weightGrams: 250,
+      lengthMm: 207,
+      widthMm: 80,
+      heightMm: 40,
+      shippingClass: 'LONG',
+      verifyLogistics: true,
+    });
+    expect(updated.data.variant.logistics).toMatchObject({
+      lengthMm: 207, widthMm: 80, heightMm: 40, shippingClass: 'LONG', measurementStatus: 'VERIFIED',
+    });
+    expect(updated.data.variant.dimensions).toEqual({ lengthCm: undefined, widthCm: 8, heightCm: 4 });
+    await expect(catalog.updateVariant(actorId, current.id, {
+      expectedVersion: current.version, lengthMm: 210,
+    })).rejects.toBeInstanceOf(ConflictException);
+    const unrelated = await prisma.productVariant.update({ where: { id: current.id }, data: { title: 'Unrelated legacy edit' } });
+    expect(unrelated.logisticsMeasuredAt).not.toBeNull();
+    await expect(prisma.productVariant.update({
+      where: { id: current.id }, data: { lengthCm: 25, lengthMm: 251 },
+    })).rejects.toThrow();
+    const legacy = await prisma.productVariant.update({
+      where: { id: current.id }, data: { lengthCm: 25 },
+    });
+    expect(legacy).toMatchObject({ lengthMm: 250, lengthCm: 25, logisticsMeasuredAt: null });
+    await expect(prisma.productVariant.update({
+      where: { id: current.id }, data: { weightGrams: 0, logisticsMeasuredAt: new Date() },
+    })).rejects.toThrow();
+    const detail = await catalog.getAdminProduct(current.productId);
+    expect(detail.data.product.variants[0]?.logistics).toMatchObject({
+      lengthMm: 250, measurementStatus: 'UNVERIFIED', measuredAt: null,
+    });
+  });
+
   it('keeps unknown purchase cost null while a valid sale-priced SKU can be published', async () => {
     const sku = `NO-COST-SKU-${runId}`;
     const created = await catalog.createProduct(actorId, key('create-no-cost-product'), {
