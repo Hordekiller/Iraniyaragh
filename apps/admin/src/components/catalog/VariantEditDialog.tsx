@@ -13,7 +13,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import type { ProductVariant } from '@iranyaragh/contracts';
+import type { ProductVariant, ProductVariantUpdateRequest } from '@iranyaragh/contracts';
 import { DialogCloseButton } from '@/components/ui/DialogCloseButton';
 import { FormField } from '@/components/ui/FormField';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
@@ -76,7 +76,7 @@ export function VariantEditDialog({
     setFieldErrors(errors);
     if (Object.values(errors).some(Boolean)) return;
 
-    const input: Record<string, string | number | null> = { expectedVersion: variant.version ?? 0 };
+    const input: ProductVariantUpdateRequest = { expectedVersion: variant.version ?? 0 };
     if (barcode.trim() !== (variant.barcode ?? '')) input.barcode = barcode.trim() || null;
     if (title.trim() !== (variant.title ?? '')) input.title = title.trim() || null;
     for (const key of Object.keys(numeric) as NumericKey[]) {
@@ -91,7 +91,7 @@ export function VariantEditDialog({
 
     setSaving(true);
     try {
-      await updateVariant(variant.id, input as Parameters<typeof updateVariant>[1]);
+      await updateVariant(variant.id, input);
       feedback.success(`ویرایش تنوع «${variant.sku}» ثبت شد.`);
       onSaved();
       onClose();
