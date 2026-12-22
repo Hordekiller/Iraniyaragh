@@ -2,6 +2,9 @@ package com.agon.app.data.remote
 
 import com.agon.app.data.toAsciiDigits
 import java.net.URI
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.util.Locale
 import kotlinx.serialization.Serializable
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -107,6 +110,22 @@ internal fun CheckoutGeography.deliveryAddress(provinceId: String, cityId: Strin
 }
 
 internal fun MoneyDto.nonnegativeRial(): Long? = amount?.takeIf { currency == "IRR" && it.length in 1..19 && it.all { c -> c in '0'..'9' } }?.toLongOrNull()
+
+internal fun NativeShippingQuote.expiryMillis(): Long? {
+    val position = ParsePosition(0)
+    val expires = runCatching { SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.ROOT).apply { isLenient = false }
+        .parse(expiresAt, position) }.getOrNull() ?: return null
+    return expires.time.takeIf { position.index == expiresAt.length }
+}
+
+internal fun NativeCheckoutPreview.isQuoteCurrent(quote: NativeShippingQuote, serverCartVersion: Int?, nowMillis: Long): Boolean =
+    serverCartVersion == cart.version && quote.cartVersion == cart.version &&
+        quote.expiryMillis()?.let { it > nowMillis } == true
+
+// Recheck only during a live preview; never request new quotes automatically.
+internal fun NativeCheckoutPreview.nextExpiryCheckMillis(serverCartVersion: Int?, nowMillis: Long): Long? =
+    shipping.asSequence().filter { isQuoteCurrent(it, serverCartVersion, nowMillis) }
+        .mapNotNull { it.expiryMillis() }.minOrNull()?.let { (it - nowMillis).coerceIn(1L, 30_000L) }
 
 internal fun NativeCheckoutPreview.totalFor(quote: NativeShippingQuote): MoneyDto? {
     if (quote.cartVersion != cart.version || quote.quoteId.isBlank() || shipping.singleOrNull { it.quoteId == quote.quoteId } != quote ||

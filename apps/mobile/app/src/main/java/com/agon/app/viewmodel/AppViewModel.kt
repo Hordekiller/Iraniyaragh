@@ -13,8 +13,6 @@ import com.agon.app.R
 import com.agon.app.data.*
 import com.agon.app.data.remote.*
 import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -850,8 +848,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             val preview = requireNotNull(officialQuote)
             val chosen = requireNotNull(quote)
-            val quoteExpiry = parseServerInstant(chosen.expiresAt)
-            if (quoteExpiry <= System.currentTimeMillis() || serverCart?.version != preview.cart.version) {
+            if (!preview.isQuoteCurrent(chosen, serverCart?.version, System.currentTimeMillis())) {
                 officialQuote = null
                 previewAddress = null
                 checkoutErrorFa = "برآورد منقضی شده است. هزینه ارسال و قیمت را دوباره بررسی کنید."
@@ -937,9 +934,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun parseServerInstant(raw: String): Long = runCatching {
-        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.ROOT).apply { isLenient = false }.parse(raw)?.time
-    }.getOrNull() ?: 0L
 
     fun loadOrders(reset: Boolean = false) {
         if (!userProfile.isLoggedIn || orderListJob?.isActive == true ||

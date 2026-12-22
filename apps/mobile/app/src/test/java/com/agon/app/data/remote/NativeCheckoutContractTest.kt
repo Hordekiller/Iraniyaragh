@@ -35,6 +35,25 @@ class NativeCheckoutContractTest {
         assertNull(MoneyDto("100","USD").nonnegativeRial())
     }
 
+    @Test fun quoteAvailabilityRejectsExpiredInvalidAndChangedCartVersions() {
+        val valid = shipping.copy(expiresAt = "2026-01-01T00:00:00.000Z")
+        val current = preview.copy(shipping = listOf(valid))
+        val expiry = 1767225600000L
+        assertTrue(current.isQuoteCurrent(valid, cart.version, expiry - 1))
+        assertFalse(current.isQuoteCurrent(valid, cart.version, expiry))
+        assertFalse(current.isQuoteCurrent(valid, cart.version, expiry + 1))
+        assertFalse(current.isQuoteCurrent(valid, cart.version + 1, expiry - 1))
+        assertFalse(current.isQuoteCurrent(valid, null, expiry - 1))
+        assertFalse(current.isQuoteCurrent(valid.copy(cartVersion = 3), cart.version, expiry - 1))
+        assertFalse(current.isQuoteCurrent(valid.copy(expiresAt = "invalid"), cart.version, expiry - 1))
+        assertFalse(current.isQuoteCurrent(valid.copy(expiresAt = valid.expiresAt + "bad"), cart.version, expiry - 1))
+        assertEquals(1L, current.nextExpiryCheckMillis(cart.version, expiry - 1))
+        assertEquals(30_000L, current.nextExpiryCheckMillis(cart.version, expiry - 60_000))
+        assertNull(current.nextExpiryCheckMillis(cart.version, expiry))
+        assertNull(current.nextExpiryCheckMillis(cart.version + 1, expiry - 1))
+        assertNull(preview.nextExpiryCheckMillis(cart.version, expiry - 1))
+    }
+
     @Test fun checkoutCannotSilentlySwapAColorOrAmount() {
         val attempt = NativeCheckoutAttempt("key", input, "exp", mapOf("black" to 2), 1200)
         val item = PurchaseLineDto("black","B","پایه","مشکی",2,amount(650),amount(1300))
