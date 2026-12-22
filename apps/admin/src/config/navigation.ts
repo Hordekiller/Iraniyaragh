@@ -152,7 +152,7 @@ export const navigation: NavigationGroup[] = [
       { label: 'نقش‌ها و دسترسی', href: '/access', icon: ShieldCheck, permission: 'roles.manage' },
       { label: 'گزارش ممیزی', href: '/audit', icon: FileClock, permission: 'audit.read' },
       { label: 'سرویس پیامک', href: '/settings/sms', icon: Send, permission: 'settings.manage' },
-      { label: 'تعرفهٔ ارسال و بسته‌بندی', href: '/settings/shipping', icon: Truck, anyPermission: ['settings.manage', 'shipping.packages.read'] },
+      { label: 'تعرفهٔ ارسال و بسته‌بندی', href: '/settings/shipping', icon: Truck, anyPermission: ['settings.manage', 'shipping.packages.read', 'shipping.tariffs.read'] },
       { label: 'مهلت مرجوعی و تعطیلات', href: '/settings/returns', icon: CalendarX2, permission: 'settings.manage' },
       { label: 'تنظیمات فاکتور', href: '/settings/invoices', icon: ReceiptText, permission: 'settings.manage' },
       { label: 'روش هزینهٔ انبار', href: '/settings/inventory-cost', icon: Warehouse, permission: 'settings.manage' },
