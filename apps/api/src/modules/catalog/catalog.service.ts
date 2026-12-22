@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma, ProductStatus } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import type {
-  AttributeDefinitionResponse, AttributeListResponse, AttributeOptionResponse, BrandListResponse, BrandResponse, CategoryAliasRegistrationResponse, CategoryAliasRevocationResponse, CategoryAliasStatusResponse, CategoryListResponse, CategoryResponse, CategoryTreeResponse,
+  AdminProductListResponse, AttributeDefinitionResponse, AttributeListResponse, AttributeOptionResponse, BrandListResponse, BrandResponse, CategoryAliasRegistrationResponse, CategoryAliasRevocationResponse, CategoryAliasStatusResponse, CategoryListResponse, CategoryResponse, CategoryTreeResponse,
   ProductDetailPublicResponse, ProductDetailResponse, ProductListResponse, ProductStatusResponse, ProductVariantResponse, PublicProductMediaImage, VariantGeneratePreviewResponse, VariantGenerateResponse, VariantPriceHistoryResponse, VariantPriceResponse,
 } from '@iranyaragh/contracts';
 import { getRequestId } from '../../common/request-context';
@@ -12,7 +12,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { ContentTooLargeError, rewriteDescriptionImages, sanitizeDescriptionFragment, type ResolvedContentImage } from '../content/content-sanitizer';
 import { widestRenditionProjection } from '../media/media-url';
 import { AuditLogService } from '../audit/audit-log.service';
-import type { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import type { AdminProductListQueryDto, AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { SearchEngine } from '../search/search-engine.service';
 import { filteredCatalogSql } from './public-catalog-query';
 import { publicBrandWhere, publicCategoryWhere, publicCatalogProductSql, publicProductWhere } from './public-catalog-policy';
@@ -22,6 +22,7 @@ import { EMPTY_AXIS_SIGNATURE, canonicalizeSku, combinationSignature, legacyComb
 import { logisticsUpdate, logisticsView, touchesLogistics } from './variant-logistics';
 import { packingEvidenceUpdate, packingEvidenceView, type PackingRow } from './variant-packing-evidence';
 import { isCanonicalSlug } from '../discovery/discovery.policy';
+import { missingVariantEvidence } from './catalog-logistics-completeness';
 
 function duplicateProductSlug() {
   return new ConflictException({ code: 'DUPLICATE_SLUG', message: 'This product URL is already reserved.' });
@@ -97,7 +98,7 @@ export class CatalogService {
     } };
   }
 
-  async listAdminProducts(query: Partial<ProductListQueryDto>): Promise<ProductListResponse> {
+  async listAdminProducts(query: Partial<AdminProductListQueryDto>): Promise<AdminProductListResponse> {
     return this.listProducts(query, true);
   }
 
@@ -190,18 +191,21 @@ export class CatalogService {
     });
   }
 
-  private async listProducts(query: Partial<ProductListQueryDto>, includeDrafts: boolean): Promise<ProductListResponse> {
+  private async listProducts(query: Partial<AdminProductListQueryDto>, includeDrafts: boolean): Promise<AdminProductListResponse> {
     const page = Math.min(query.page || 1, 10_000);
     const perPage = Math.min(query.perPage || 25, 100);
     const status = includeDrafts ? statusesToDb(query.status) : [ProductStatus.ACTIVE];
     const categoryIds = query.categoryId && !includeDrafts ? await this.publicCategoryIds(query.categoryId) : null;
-    const where: Prisma.ProductWhereInput = {
+    const baseWhere: Prisma.ProductWhereInput = {
       ...(!includeDrafts ? publicProductWhere : {}),
       ...(status.length ? { status: { in: status } } : {}),
       ...(query.brandId ? { brandId: query.brandId } : {}),
       ...(query.categoryId ? { categoryId: categoryIds ? { in: categoryIds } : query.categoryId } : {}),
       ...(query.search ? { OR: [{ name: { contains: query.search, mode: 'insensitive' } }, { slug: { contains: query.search, mode: 'insensitive' } }] } : {}),
     };
+    const filter = includeDrafts ? query.logisticsCompleteness : undefined;
+    const matchingVariants = filter ? missingVariantEvidence(filter, this.prisma.productVariant.fields.logisticsMeasuredAt) : null;
+    const where: Prisma.ProductWhereInput = { ...baseWhere, ...(matchingVariants ? { variants: { some: matchingVariants } } : {}) };
     if (!includeDrafts && (query.sortBy === 'price' || query.minPrice || query.maxPrice || query.available || query.discounted || query.ids || query.slugs || query.attributes)) return this.listFilteredProducts(query, categoryIds, page, perPage);
     const requestedSort = query.sortBy && PRODUCT_SORT_FIELDS.has(query.sortBy as 'createdAt') ? query.sortBy : 'createdAt';
     const sortBy = requestedSort === 'price' || (includeDrafts && requestedSort === 'popular') ? 'createdAt' : requestedSort;
@@ -220,11 +224,13 @@ export class CatalogService {
       : sortBy === 'updatedAt'
         ? { updatedAt: sortDir }
         : { createdAt: sortDir };
-    const [rows, total] = await Promise.all([
+    const [rows, total, matchingVariantCount] = await Promise.all([
       this.prisma.product.findMany({ where, orderBy: [sortOrder, { id: 'asc' }], skip: (page - 1) * perPage, take: perPage, ...(includeDrafts ? {} : { include: this.publicListMediaInclude() }) }),
       this.prisma.product.count({ where }),
+      matchingVariants ? this.prisma.productVariant.count({ where: { ...matchingVariants, product: { is: baseWhere } } }) : Promise.resolve(null),
     ]);
-    return { data: { items: rows.map(row => this.productListItem(row)), meta: { page, perPage, total, pages: Math.ceil(total / perPage) } } };
+    return { data: { items: rows.map(row => this.productListItem(row)), meta: { page, perPage, total, pages: Math.ceil(total / perPage) },
+      ...(filter && matchingVariantCount !== null ? { logisticsSummary: { filter, matchingVariantCount } } : {}) } };
   }
 
   private async listFilteredProducts(query: Partial<ProductListQueryDto>, categoryIds: string[] | null, page: number, perPage: number): Promise<ProductListResponse> {

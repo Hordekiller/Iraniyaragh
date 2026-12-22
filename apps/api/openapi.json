@@ -4475,7 +4475,22 @@
     "/catalog/admin/products": {
       "get": {
         "operationId": "CatalogController_adminProducts",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "logisticsCompleteness",
+            "required": false,
+            "in": "query",
+            "description": "Staff-only active variant evidence filter; packing applies only to PIECE units.",
+            "schema": {
+              "enum": [
+                "MISSING_LOGISTICS",
+                "MISSING_PACKING",
+                "MISSING_EITHER"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""

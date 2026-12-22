@@ -285,6 +285,15 @@ export type ProductListQuery = {
   sortDir?: 'asc' | 'desc';
 };
 
+/** Staff-only evidence filter; public catalog queries do not accept it. */
+export type LogisticsCompletenessFilter = 'MISSING_LOGISTICS' | 'MISSING_PACKING' | 'MISSING_EITHER';
+export type AdminProductListQuery = ProductListQuery & { logisticsCompleteness?: LogisticsCompletenessFilter };
+export type LogisticsCompletenessSummary = {
+  filter: LogisticsCompletenessFilter;
+  /** Distinct active matching variants across the current product filters and all result pages. Packing applies only to PIECE SKUs. */
+  matchingVariantCount: number;
+};
+
 export type ProductListMeta = {
   page: number;
   perPage: number;
@@ -296,6 +305,8 @@ export type ProductListResponse = ApiSuccess<{
   items: ProductListItem[];
   meta: ProductListMeta;
 }>;
+
+export type AdminProductListResponse = ApiSuccess<ProductListResponse['data'] & { logisticsSummary?: LogisticsCompletenessSummary }>;
 
 export type ProductVariant = Omit<ProductVariantPayload, 'status' | 'attributeValues'> & {
   id: string;
