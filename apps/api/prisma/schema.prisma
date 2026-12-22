@@ -174,6 +174,11 @@ enum ReturnDisposition {
   NOT_RETURNED
 }
 
+/// Observation only. No proposal, adjustment, settlement or customer charge.
+enum ShippingReconciliationRevisionStatus {
+  OBSERVED
+}
+
 enum FulfillmentStatus {
   PENDING
   PROCESSING
@@ -294,6 +299,8 @@ model User {
   fulfillmentTransitions      FulfillmentTransition[]       @relation("FulfillmentActor")
   fulfillmentPicks            FulfillmentPick[]             @relation("FulfillmentPickActor")
   dispatchedShipments         Shipment[]                    @relation("ShipmentDispatcher")
+  shippingCostEvidence        ShippingCostEvidenceRevision[]
+  shippingReconciliations     ShippingReconciliationRevision[]
   customerNotesAuthored       CustomerNote[]                @relation("CustomerNoteAuthor")
   customerCommandRecords      CustomerCommandRecord[]       @relation("CustomerCommandActor")
   accessCommandRecords        AccessCommandRecord[]
@@ -1494,6 +1501,8 @@ model Order {
   reservations               StockReservation[]
   fulfillment                Fulfillment?
   shipment                   Shipment?
+  shippingCostEvidence       ShippingCostEvidenceRevision[]
+  shippingReconciliations    ShippingReconciliationRevision[]
   transitions                OrderTransition[]
   shippingQuote              ShippingQuote?
   checkoutIdempotencyRecords CheckoutIdempotencyRecord[]
@@ -1864,6 +1873,7 @@ model Payment {
   order                  Order                  @relation(fields: [orderId], references: [id])
   transitions            PaymentTransition[]
   refunds                Refund[]
+  shippingReconciliations ShippingReconciliationRevision[]
   createdAt              DateTime               @default(now())
   updatedAt              DateTime               @updatedAt
 
@@ -1950,6 +1960,7 @@ model Fulfillment {
   transitions FulfillmentTransition[]
   picks       FulfillmentPick[]
   shipment    Shipment?
+  shippingCostEvidence ShippingCostEvidenceRevision[]
 
   @@index([status, updatedAt])
 }
@@ -2008,6 +2019,7 @@ model Shipment {
   fulfillment Fulfillment    @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
   actor       User?          @relation("ShipmentDispatcher", fields: [actorId], references: [id], onDelete: SetNull)
   lines       ShipmentLine[]
+  shippingCostEvidence ShippingCostEvidenceRevision[]
 
   @@unique([carrier, trackingCode])
   @@unique([orderId, requestId])
@@ -2024,6 +2036,95 @@ model ShipmentLine {
   orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
 
   @@index([shipmentId])
+}
+
+/// Immutable weighing and actual expense evidence for the existing one-package fulfillment.
+/// Missing expense remains null; documented zero is distinct from unknown.
+model ShippingCostEvidenceRevision {
+  id                       String     @id @default(cuid())
+  orderId                  String
+  fulfillmentId            String
+  shipmentId               String?
+  revision                 Int
+  packageCount             Int
+  goodsWeightGrams         Int
+  packagingWeightGrams     Int
+  grossWeightGrams         Int
+  outerLengthMm            Int
+  outerWidthMm             Int
+  outerHeightMm            Int
+  measuredAt               DateTime
+  weighingReference        String     @db.VarChar(160)
+  carrier                  String?    @db.VarChar(80)
+  carrierCostRial           BigInt?
+  carrierCostReference      String?    @db.VarChar(160)
+  carrierCostRecordedAt     DateTime?
+  packagingCostRial         BigInt?
+  packagingCostReference    String?    @db.VarChar(160)
+  packagingCostRecordedAt   DateTime?
+  reason                    String     @db.VarChar(500)
+  actorId                   String
+  requestId                 String     @db.VarChar(100)
+  createdAt                 DateTime   @default(now())
+  order                     Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  fulfillment               Fulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
+  shipment                  Shipment?   @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  actor                     User        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  reconciliationRevisions   ShippingReconciliationRevision[]
+
+  @@unique([orderId, revision])
+  @@index([fulfillmentId])
+  @@index([shipmentId])
+  @@index([actorId, createdAt])
+}
+
+/// Immutable observation of verified paid shipping allocation and actual expenses.
+/// Source quote/transition IDs are historical snapshots, not restrictive cart FKs.
+/// Never authorizes a refund, additional charge, payout or changes to issued documents.
+model ShippingReconciliationRevision {
+  id                           String                               @id @default(cuid())
+  orderId                      String
+  costEvidenceRevisionId       String
+  revision                     Int
+  status                       ShippingReconciliationRevisionStatus
+  sourceQuoteId                String
+  sourceQuoteConsumedAt        DateTime
+  sourceShippingMethodCode     String                               @db.VarChar(64)
+  sourceShippingPolicyRevision String                               @db.VarChar(100)
+  sourcePricePolicyRevision    String                               @db.VarChar(100)
+  sourceOrderVersion           Int
+  sourceOrderGrandTotalRial    BigInt
+  paymentId                    String
+  sourcePaymentTransitionId    String
+  sourceOrderTransitionId      String
+  sourceGatewayEnvironment     String                               @db.VarChar(20)
+  invoiceId                    String?
+  invoicePayloadHash           String?                              @db.Char(64)
+  estimatedShippingRial        BigInt
+  shippingDiscountRial         BigInt
+  customerCollectedShippingRial BigInt
+  actualCarrierCostRial        BigInt
+  actualPackagingCostRial      BigInt
+  actualShippingCostRial       BigInt
+  grossVarianceRial            BigInt
+  merchantFundingBeforeSettlementRial BigInt
+  customerCollectedOverActualCostRial BigInt
+  amountCapRial                BigInt
+  reason                       String                               @db.VarChar(500)
+  actorId                      String
+  requestId                    String                               @db.VarChar(100)
+  createdAt                    DateTime                             @default(now())
+  order                        Order                                @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  costEvidenceRevision         ShippingCostEvidenceRevision         @relation(fields: [costEvidenceRevisionId], references: [id], onDelete: Restrict)
+  payment                      Payment                              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invoice                      InvoiceDocument?                     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  actor                        User                                 @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, revision])
+  @@index([costEvidenceRevisionId])
+  @@index([paymentId])
+  @@index([invoiceId])
+  @@index([actorId, createdAt])
 }
 
 model AuditLog {
@@ -2450,6 +2551,7 @@ model InvoiceSeriesCounter {
 
 model InvoiceDocument {
   returns             OrderReturn[]
+  shippingReconciliations ShippingReconciliationRevision[]
   pdfArtifacts        InvoicePdfArtifact[]
   pdfRenderJobs       InvoicePdfRenderJob[]
   pdfRenderCommands   InvoicePdfRenderJobCommand[]
