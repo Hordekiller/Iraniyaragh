@@ -20,6 +20,7 @@ export default async function CatalogPage({
     categoryId: first(params.categoryId),
     sortBy: first(params.sortBy),
     sortDir: first(params.sortDir),
+    logisticsCompleteness: first(params.logisticsCompleteness),
   };
 
   return <ProductsView initialQuery={query} />;

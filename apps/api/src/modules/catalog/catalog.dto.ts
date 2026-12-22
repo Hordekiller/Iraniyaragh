@@ -151,6 +151,10 @@ export class ProductListQueryDto {
   @IsOptional() @IsEnum(['asc', 'desc']) sortDir: 'asc' | 'desc' = 'desc';
 }
 
+export class AdminProductListQueryDto extends ProductListQueryDto {
+  @IsOptional() @IsIn(['MISSING_LOGISTICS', 'MISSING_PACKING', 'MISSING_EITHER']) logisticsCompleteness?: 'MISSING_LOGISTICS' | 'MISSING_PACKING' | 'MISSING_EITHER';
+}
+
 export class ProductStatusDto {
   @IsEnum(['publish', 'unpublish', 'archive']) action!: 'publish' | 'unpublish' | 'archive';
 }

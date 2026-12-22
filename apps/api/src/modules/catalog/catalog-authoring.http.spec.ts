@@ -9,12 +9,12 @@ import { AuthPrincipalService } from '../auth/auth-principal.service';
 import { AuthSessionException } from '../auth/auth-session.service';
 import { CatalogController } from './catalog.controller';
 import { CatalogService } from './catalog.service';
-import { ProductVariantAttributesUpdateDto } from './catalog.dto';
+import { AdminProductListQueryDto, ProductListQueryDto, ProductVariantAttributesUpdateDto } from './catalog.dto';
 import { CatalogImportService } from './catalog-import.service';
 
 // Guard/validation boundary unit test. Real mutations and browser flows are
 // separately exercised against PostgreSQL and the complete running stack.
-const domain = { updateVariantAttributes: vi.fn(async () => ({ data: { variant: { id: 'variant-1' } } })) };
+const domain = { updateVariantAttributes: vi.fn(async () => ({ data: { variant: { id: 'variant-1' } } })), listAdminProducts: vi.fn(async () => ({ data: { items: [], meta: { page: 1, total: 0, pages: 0, perPage: 25 }, logisticsSummary: { filter: 'MISSING_PACKING', matchingVariantCount: 0 } } })), listPublicProducts: vi.fn(async () => ({ data: { items: [], meta: { page: 1, total: 0, pages: 0, perPage: 25 } } })) };
 const resolver = { resolveBearerToken: vi.fn(async (header: string | undefined) => {
   if (!header || header === 'Bearer expired' || header === 'Bearer revoked') throw new AuthSessionException('AUTH_SESSION_INVALID');
   return { userId: 'actor-1', authenticationLevel: header === 'Bearer customer' ? 'CUSTOMER_OTP' : 'STAFF_MFA', permissions: new Set(header === 'Bearer read-only' ? ['catalog.read'] : ['catalog.write']) };
@@ -23,6 +23,8 @@ const resolver = { resolveBearerToken: vi.fn(async (header: string | undefined) 
 // types emitted by the production tsc compiler; authorization metadata is untouched.
 Reflect.defineMetadata('design:paramtypes', [CatalogService, CatalogImportService], CatalogController);
 Reflect.defineMetadata('design:paramtypes', [Object, String, String, ProductVariantAttributesUpdateDto], CatalogController.prototype, 'updateVariantAttributes');
+Reflect.defineMetadata('design:paramtypes', [AdminProductListQueryDto], CatalogController.prototype, 'adminProducts');
+Reflect.defineMetadata('design:paramtypes', [ProductListQueryDto], CatalogController.prototype, 'publicProducts');
 
 @Module({ imports: [ApiFoundationModule], controllers: [CatalogController], providers: [
   { provide: CatalogService, useValue: domain }, { provide: CatalogImportService, useValue: {} },
@@ -55,6 +57,20 @@ describe('Variant attribute mutation guard and validation', () => {
   it('uses the resolved principal, path, exact body and idempotency key', async () => {
     expect((await request('staff')).status).toBe(200);
     expect(domain.updateVariantAttributes).toHaveBeenCalledWith('actor-1', 'http-attribute-command', 'variant-1', input);
+  });
+  it('enforces staff catalog-read authorization and validates the evidence filter', async () => {
+    const requestList = (token?: string, value = 'MISSING_PACKING') => fetch(`${origin}/api/v1/catalog/admin/products?logisticsCompleteness=${value}&page=2`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    expect((await requestList()).status).toBe(401);
+    expect((await requestList('customer')).status).toBe(403);
+    expect((await requestList('staff')).status).toBe(403);
+    expect((await requestList('read-only', 'INVALID')).status).toBe(400);
+    expect(domain.listAdminProducts).not.toHaveBeenCalled();
+    const response = await requestList('read-only');
+    expect(response.status).toBe(200);
+    expect(domain.listAdminProducts).toHaveBeenCalledWith(expect.objectContaining({ logisticsCompleteness: 'MISSING_PACKING', page: 2 }));
+    expect(await response.json()).toMatchObject({ data: { logisticsSummary: { filter: 'MISSING_PACKING', matchingVariantCount: 0 } } });
+    expect((await fetch(`${origin}/api/v1/catalog/products?logisticsCompleteness=MISSING_PACKING`)).status).toBe(400);
+    expect(domain.listPublicProducts).not.toHaveBeenCalled();
   });
   it.each([
     { ...input, actorId: 'another-user' }, { ...input, expectedVersion: -1 }, { ...input, values: [{ attributeCode: 'color', optionId: 'foreign-id' }] },

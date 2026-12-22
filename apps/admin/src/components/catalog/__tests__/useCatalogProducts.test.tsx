@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiAbortError } from '@/lib/api/client';
 import { listProducts } from '@/lib/catalog/catalog-api';
@@ -56,6 +56,23 @@ describe('useCatalogProducts', () => {
 
     await waitFor(() => expect(mockedList).toHaveBeenCalledTimes(1));
     expect(mockedList.mock.calls[0][0]).toMatchObject({ status: 'PUBLISHED', categoryId: 'c1' });
+  });
+
+  it('does not request private catalog data while disabled', () => {
+    renderHook(() => useCatalogProducts(baseQuery, false));
+    expect(mockedList).not.toHaveBeenCalled();
+  });
+
+  it('does not publish an aborted older completeness response over the latest filter', async () => {
+    let resolveOlder!: (value: Awaited<ReturnType<typeof listProducts>>) => void;
+    mockedList.mockImplementationOnce(() => new Promise(resolve => { resolveOlder = resolve; }))
+      .mockResolvedValueOnce({ items: [sampleItem], meta: sampleMeta, logisticsSummary: { filter: 'MISSING_PACKING', matchingVariantCount: 4 } });
+    const { result, rerender } = renderHook(({ query }: { query: CatalogProductsQuery }) => useCatalogProducts(query), { initialProps: { query: { ...baseQuery, logisticsCompleteness: 'MISSING_LOGISTICS' } } });
+    rerender({ query: { ...baseQuery, logisticsCompleteness: 'MISSING_PACKING' } });
+    await waitFor(() => expect(result.current.logisticsSummary?.matchingVariantCount).toBe(4));
+    await act(async () => { resolveOlder({ items: [], meta: sampleMeta, logisticsSummary: { filter: 'MISSING_LOGISTICS', matchingVariantCount: 99 } }); });
+    expect(result.current.logisticsSummary).toEqual({ filter: 'MISSING_PACKING', matchingVariantCount: 4 });
+    expect(result.current.items).toEqual([sampleItem]);
   });
 
   it('surfaces a fetch error', async () => {
