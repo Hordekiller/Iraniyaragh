@@ -1669,6 +1669,8 @@ model ShippingTariffRevision {
   actorId                    String
   requestId                  String                         @db.VarChar(100)
   createdAt                  DateTime                       @default(now())
+  commandKeyHash             String?                        @db.Char(64)
+  commandFingerprint         String?                        @db.Char(64)
   shippingMethod             ShippingMethod                 @relation(fields: [shippingMethodId], references: [id], onDelete: Restrict)
   packageRevision            ShippingPackageRevision        @relation(fields: [packageRevisionId], references: [id], onDelete: Restrict)
   geography                  DeliveryGeographyRevision      @relation(fields: [geographyVersion], references: [version], onDelete: Restrict)
@@ -1677,6 +1679,7 @@ model ShippingTariffRevision {
   charges                    ShippingTariffCharge[]
 
   @@unique([shippingMethodId, packageCode, originProvinceId, originCityId, revision], map: "ShippingTariffRevision_family_revision_key")
+  @@unique([actorId, commandKeyHash])
   @@index([packageRevisionId])
   @@index([geographyVersion])
   @@index([actorId, createdAt])

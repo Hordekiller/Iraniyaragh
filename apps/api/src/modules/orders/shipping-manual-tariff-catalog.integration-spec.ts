@@ -3,6 +3,8 @@ import type { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaService } from '../../database/prisma.service';
 import { assertIsolatedTestDatabase } from '../../test/database-url.guard';
+import { ShippingTariffDraftService } from './shipping-tariff-draft.service';
+import { AuditLogService } from '../audit/audit-log.service';
 
 type Header = Prisma.ShippingTariffRevisionUncheckedCreateInput;
 type Fixture = { tx: Prisma.TransactionClient; header: Header; insertChildren: (options?: { skipDestination?: boolean; upper?: bigint; rate?: bigint; province?: string; city?: string }) => Promise<void>; seal: (override?: Partial<Header>) => Promise<unknown> };
@@ -70,6 +72,59 @@ describe.sequential('Normalized shipping tariff persistence in PostgreSQL', () =
     })).rejects.toBe(rollback);
     expect(await prisma.shippingTariffRevision.count({ where: { id: tariffId } })).toBe(0);
     expect(await prisma.shippingTariffZone.count({ where: { tariffRevisionId: tariffId } })).toBe(0);
+  });
+  it('allows tracked DRAFT only and rejects malformed or approval command provenance', async () => {
+    const key='a'.repeat(64), fingerprint='b'.repeat(64);
+    await expect(withFixture(async ({ tx, header, insertChildren, seal }) => {
+      await insertChildren(); await seal({status:'DRAFT',approvalReference:null,commandKeyHash:key,commandFingerprint:fingerprint});
+      const row=await tx.shippingTariffRevision.findUniqueOrThrow({where:{id:header.id!}});
+      expect(row).toMatchObject({status:'DRAFT',approvalReference:null,commandKeyHash:key,commandFingerprint:fingerprint});
+      await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
+    })).rejects.toBe(rollback);
+    await expect(withFixture(async ({insertChildren,seal})=>{
+      await insertChildren();await seal({commandKeyHash:key,commandFingerprint:fingerprint});
+    })).rejects.toThrow();
+    await expect(withFixture(async ({insertChildren,seal})=>{
+      await insertChildren();await seal({status:'DRAFT',approvalReference:null,commandKeyHash:key,commandFingerprint:null});
+    })).rejects.toThrow();
+  });
+  it('runs real draft SQL and audit in rollback-only PostgreSQL fixture; replay and latest head are exact', async () => {
+    await expect(withFixture(async ({tx,header})=>{
+      const method=await tx.shippingMethod.findUniqueOrThrow({where:{id:header.shippingMethodId}});
+      // The service joins the real isolated fixture transaction rather than
+      // committing permanent immutable test records. Concurrent committed
+      // requests are exercised by the separate CI acceptance scenario.
+      const adapter={
+        shippingMethod:tx.shippingMethod,shippingTariffRevision:tx.shippingTariffRevision,
+        $queryRaw:tx.$queryRaw.bind(tx),
+        $transaction:async(operation:(client:Prisma.TransactionClient)=>Promise<unknown>)=>{
+          await tx.$executeRaw`SET CONSTRAINTS "ShippingTariffZone_tariffRevisionId_fkey","ShippingTariffCharge_tariffRevisionId_fkey" DEFERRED`;
+          return operation(tx);
+        },
+      } as unknown as PrismaService;
+      const service=new ShippingTariffDraftService(adapter,new AuditLogService(prisma));
+      const input={methodCode:method.code,packageCode:header.packageCode,originProvinceId:header.originProvinceId,originCityId:header.originCityId,
+        expectedRevision:null,expectedMethodPolicyRevision:header.shippingMethodPolicyRevision,expectedPackageRevisionId:header.packageRevisionId,
+        expectedGeographyVersion:header.geographyVersion,expectedGeographySnapshotSha256:header.geographySnapshotSha256,sourceReference:'private-test-source',
+        startsAt:'2026-01-01T00:00:00.000Z',endsAt:'2027-01-01T00:00:00.000Z',allowedClasses:['STANDARD'],maxOuterLengthMm:250,maxOuterWidthMm:150,maxOuterHeightMm:150,
+        maxGrossWeightGrams:'10000',minChargeableWeightGrams:'100',maxChargeableWeightGrams:'10000',maxQuoteAmountRial:'10000',ratingBasis:'ACTUAL_ONLY',volumetricDivisorCm3PerKg:null,billingIncrementGrams:100,
+        zones:[{code:'near',formula:'TIER_TOTAL',baseRateRial:null,destinations:[{provinceId:'a',cityId:'local'}],tiers:[{upperInclusiveGrams:'10000',rateRial:'1000'}]}],
+        charges:[{key:'PACKAGING',treatment:'SEPARATE',amountRial:'100',approvalReference:'private-fee'}],reason:'fixture'};
+      const context={actorId:header.actorId,requestId:'draft-request',idempotencyKey:'draft-test'};
+      const first=await service.draft(input,context);
+      expect(first.data.tariff).toMatchObject({status:'DRAFT',revision:1,quoteEligible:false});
+      expect(await service.draft(input,{...context,requestId:'retry-request'})).toEqual(first);
+      await expect(service.draft({...input,reason:'other'},context)).rejects.toMatchObject({status:409});
+      const next=await service.draft({...input,expectedRevision:1},{...context,idempotencyKey:'next-test'});
+      expect(next.data.tariff.revision).toBe(2);
+      const list=await service.list({methodCode:method.code});
+      expect(list.data.items.map(x=>x.id)).toEqual([next.data.tariff.id]);
+      expect(JSON.stringify(list)).not.toContain('private');
+      expect(await service.read(first.data.tariff.id)).toMatchObject({data:{tariff:{sourceReference:'private-test-source',zones:[{tiers:[{rateRial:'1000'}]}]}}});
+      expect(await tx.auditLog.count({where:{actorId:header.actorId,action:'shipping.tariff.draft'}})).toBe(2);
+      expect((await tx.shippingMethod.findUniqueOrThrow({where:{id:method.id}})).amount).toBe(1234n);
+      expect(await tx.shippingTariffRevision.count({where:{shippingMethodId:method.id,status:'APPROVED'}})).toBe(0);
+    })).rejects.toBe(rollback);
   });
   it('rejects a deferred orphan zone or charge at transaction commit', async () => {
     const id = `orphan-${randomUUID()}`;

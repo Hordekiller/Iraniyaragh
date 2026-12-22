@@ -109,6 +109,14 @@ describe.sequential('Shipping package catalog database integration', () => {
     await expect(withFixture(async ({ tx, actorId, insert }) => {
       await insert();
       await tx.$executeRaw`DELETE FROM "User" WHERE "id" = ${actorId}`;
-    })).rejects.toMatchObject(sqlError('23503'));
+    })).rejects.toMatchObject({
+      code: 'P2010',
+      meta: {
+        // PostgreSQL 18 distinguishes RESTRICT from earlier FK violations.
+        // Match this precise provenance constraint, not arbitrary integrity errors.
+        code: expect.stringMatching(/^(23001|23503)$/),
+        message: expect.stringContaining('ShippingPackageRevision_actorId_fkey'),
+      },
+    });
   });
 });
