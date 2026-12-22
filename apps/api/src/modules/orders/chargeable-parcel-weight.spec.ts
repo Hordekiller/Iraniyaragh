@@ -29,6 +29,10 @@ describe('chargeableParcelWeight', () => {
     expect(chargeableParcelWeight(parcel, { ...policy, ratingBasis: 'ACTUAL_ONLY', volumetricDivisorCm3PerKg: null })).toEqual({
       actualGrams: 2000n, volumetricGrams: null, chargeableGrams: 2000n,
     });
+    expect(chargeableParcelWeight(
+      { ...parcel, weightGrams: 2001 },
+      { ...policy, ratingBasis: 'ACTUAL_ONLY', volumetricDivisorCm3PerKg: null },
+    )).toEqual({ actualGrams: 2001n, volumetricGrams: null, chargeableGrams: 2500n });
   });
 
   it.each([0, -1, 0.1, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])('rejects invalid measurements and rules (%s)', value => {
