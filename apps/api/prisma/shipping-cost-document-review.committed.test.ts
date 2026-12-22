@@ -66,5 +66,16 @@ describe('isolated committed documentary review concurrency',()=>{
     const privateDetail=await service.read(a.order.id,'1');
     expect(privateDetail.data.review).toMatchObject({status:'STAFF_DOCUMENTS_ATTESTED',providerVerified:false,financialAdjustmentAuthorized:false,reviewerId:reviewer.id,reviewReference:'fixture-review'});
     expect(await prisma.shippingCostEvidenceReview.count()).toBe(4);
+    expect(await service.readCurrent(a.order.id)).toEqual(privateDetail);
+    await expect(service.readCurrent('no-such-order')).rejects.toMatchObject({status:404});
+    const {id:oldId,createdAt:oldCreatedAt,...data}=a.evidence;void oldId;void oldCreatedAt;
+    const second=await prisma.shippingCostEvidenceRevision.create({data:{...data,revision:2}});
+    const latest=await service.readCurrent(a.order.id);
+    expect(latest.data).toMatchObject({evidence:{id:second.id,revision:2,isCurrent:true},review:null,providerVerified:false,financialAdjustmentAuthorized:false});
+    expect((await service.read(a.order.id,'1')).data.evidence.isCurrent).toBe(false);
+    expect(await prisma.shippingCostEvidenceReview.count()).toBe(4);
+    expect(await prisma.shippingCarrierReceiptClaim.count()).toBe(2);
+    expect(await prisma.auditLog.count({where:{actorId:reviewer.id,action:'shipping.cost.document-review.recorded'}})).toBe(4);
+
   });
 });

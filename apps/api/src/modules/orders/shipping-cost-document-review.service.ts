@@ -23,16 +23,23 @@ function complete(e:ShippingCostEvidenceRevision){
 @Injectable()
 export class ShippingCostDocumentReviewService{
   constructor(@Inject(PrismaService) private readonly prisma:PrismaService,@Inject(AuditLogService) private readonly audit:AuditLogService){}
-  async read(orderValue:unknown,revisionValue:unknown){
-    const orderId=evidenceId(orderValue),revision=evidenceRevision(revisionValue);
+  read(orderValue:unknown,revisionValue:unknown){
+    return this.readSnapshot(evidenceId(orderValue),evidenceRevision(revisionValue));
+  }
+  readCurrent(orderValue:unknown){
+    return this.readSnapshot(evidenceId(orderValue),null);
+  }
+  private async readSnapshot(orderId:string,revision:number|null){
     try{
       return await this.prisma.$transaction(async tx=>{
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-        const evidence=await tx.shippingCostEvidenceRevision.findUnique({where:{orderId_revision:{orderId,revision}}});
+        const evidence=revision===null
+          ? await tx.shippingCostEvidenceRevision.findFirst({where:{orderId},orderBy:{revision:'desc'}})
+          : await tx.shippingCostEvidenceRevision.findUnique({where:{orderId_revision:{orderId,revision}}});
         if(!evidence)throw missing();
-        const latest=await tx.shippingCostEvidenceRevision.findFirst({where:{orderId},orderBy:{revision:'desc'},select:{id:true}});
+        const latest=revision===null?evidence:await tx.shippingCostEvidenceRevision.findFirst({where:{orderId},orderBy:{revision:'desc'},select:{id:true}});
         const review=await tx.shippingCostEvidenceReview.findFirst({where:{evidenceRevisionId:evidence.id},orderBy:{revision:'desc'},include:{carrierReceiptClaim:true}});
-        return {data:{evidence:{id:evidence.id,orderId,fulfillmentId:evidence.fulfillmentId,shipmentId:evidence.shipmentId,revision,
+        return {data:{evidence:{id:evidence.id,orderId,fulfillmentId:evidence.fulfillmentId,shipmentId:evidence.shipmentId,revision:evidence.revision,
           isCurrent:latest?.id===evidence.id,goodsWeightGrams:evidence.goodsWeightGrams,packagingWeightGrams:evidence.packagingWeightGrams,grossWeightGrams:evidence.grossWeightGrams,
           outerLengthMm:evidence.outerLengthMm,outerWidthMm:evidence.outerWidthMm,outerHeightMm:evidence.outerHeightMm,measuredAt:evidence.measuredAt.toISOString(),
           weighingReference:evidence.weighingReference,carrier:evidence.carrier,carrierCostRial:evidence.carrierCostRial?.toString()??null,

@@ -69,6 +69,25 @@ describe('independent documentary review',()=>{
     expect(await service.record('o1','1',rejected,{...context,idempotencyKey:'other'})).toMatchObject({data:{review:{status:'REJECTED'}}});
     expect(tx.shippingCarrierReceiptClaim.create).not.toHaveBeenCalled();
   });
+  it('resolves latest real measurement and review from one read-only transaction',async()=>{
+    const{service,tx,audit}=setup();
+    tx.shippingCostEvidenceRevision.findFirst.mockResolvedValue({...evidence,id:'e3',revision:3} as never);
+    tx.shippingCostEvidenceReview.findFirst.mockResolvedValue(null);
+    const result=await service.readCurrent('o1');
+    expect(result.data).toMatchObject({evidence:{id:'e3',revision:3,isCurrent:true,weighingReference:'private-scale'},review:null,providerVerified:false,financialAdjustmentAuthorized:false});
+    expect(tx.shippingCostEvidenceRevision.findUnique).not.toHaveBeenCalled();
+    expect(tx.shippingCostEvidenceRevision.findFirst).toHaveBeenCalledWith({where:{orderId:'o1'},orderBy:{revision:'desc'}});
+    expect(tx.shippingCostEvidenceReview.findFirst).toHaveBeenCalledWith(expect.objectContaining({where:{evidenceRevisionId:'e3'}}));
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(tx.shippingCostEvidenceReview.create).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+  it('missing current measurement returns 404, never fabricates a revision',async()=>{
+    const{service,tx}=setup();
+    tx.shippingCostEvidenceRevision.findFirst.mockResolvedValue(null as never);
+    await expect(service.readCurrent('o1')).rejects.toMatchObject({status:404});
+    expect(tx.shippingCostEvidenceReview.findFirst).not.toHaveBeenCalled();
+  });
   it('reads private evidence under read-only transaction and never writes',async()=>{
     const{service,tx,audit}=setup();
     expect(await service.read('o1','1')).toMatchObject({data:{evidence:{weighingReference:'private-scale',isCurrent:true,completeCostsRecorded:true},review:null,providerVerified:false}});

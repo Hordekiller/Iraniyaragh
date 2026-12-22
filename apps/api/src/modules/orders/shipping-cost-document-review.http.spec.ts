@@ -21,7 +21,7 @@ const principalService = { resolveBearerToken: vi.fn(async (authorization?: stri
   if (!principal) throw new AuthSessionException('AUTH_SESSION_INVALID');
   return principal;
 }) };
-const service = { read: vi.fn(async () => ({ data: { measurement: {} } })), record: vi.fn(async () => ({ data: { measurement: {} } })) };
+const service = { readCurrent:vi.fn(async()=>({data:{evidence:{revision:7,isCurrent:true},review:null}})), read: vi.fn(async () => ({ data: { measurement: {} } })), record: vi.fn(async () => ({ data: { measurement: {} } })) };
 @Module({ imports: [ApiFoundationModule], controllers: [ShippingCostDocumentReviewController], providers: [
   { provide: ShippingCostDocumentReviewService, useValue: service }, { provide: AuthPrincipalService, useValue: principalService },
   { provide: APP_GUARD, useValue: new AuthGuard(principalService as unknown as AuthPrincipalService, { record: vi.fn(async () => undefined) } as unknown as AuditLogService) },
@@ -60,5 +60,20 @@ describe('Independent cost documentary authorization', () => {
     expect(service.record).not.toHaveBeenCalled();
     expect((await send('manager','POST')).status).toBe(200);
     expect(service.record).toHaveBeenCalledWith('order-1','1', {}, expect.objectContaining({ actorId: 'manager', idempotencyKey: 'fixture-key' }));
+  });
+  it('current literal resolves latest privately without shipments.read permission; no write alias',async()=>{
+    const path='/api/v1/orders/admin/order-1/shipping-measurements/current/document-review';
+    const current=(token?:string,method='GET')=>fetch(baseUrl+path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),'Idempotency-Key':'fixture-key','Content-Type':'application/json'},...(method==='POST'?{body:'{}'}:{})});
+    expect((await current()).status).toBe(401);
+    expect((await current('reader')).status).toBe(403);
+    expect((await current('stale')).status).toBe(401);
+    expect(service.readCurrent).not.toHaveBeenCalled();
+    const response=await current('manager');expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toMatchObject({data:{evidence:{revision:7,isCurrent:true}}});
+    expect(service.readCurrent).toHaveBeenCalledWith('order-1');
+    expect(service.read).not.toHaveBeenCalled();
+    expect((await current('manager','POST')).status).toBe(400);
+    expect(service.record).not.toHaveBeenCalled();
   });
 });

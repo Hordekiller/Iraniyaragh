@@ -1,6 +1,8 @@
 'use client';
 
 import { ShippingMeasurementsPanel } from './ShippingMeasurementsPanel';
+import { ShippingDocumentReviewPanel } from './ShippingDocumentReviewPanel';
+import { SHIPPING_COSTS_ATTEST } from '@/lib/shipments/shipping-document-review-api';
 import { canReadShipments } from '@/lib/shipments/shipments-permissions';
 import { CreditSaleCompensation } from '@/components/credit/CreditSaleCompensation';
 import { SaleFilePanel } from '@/components/sales/SaleFilePanel';
@@ -363,6 +365,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
             ) : <Alert severity="info">برای ثبت ارسال به مجوز مدیریت مرسوله نیاز دارید.</Alert>}
           </CardContent></Card>
         ) : null}
+        {hasOrderPermission(user, SHIPPING_COSTS_ATTEST) && user?.userId && <ShippingDocumentReviewPanel key={`${order.id}:${user.userId}:${user.sessionId}`} orderId={order.id} actorId={user.userId} />}
         {canReadShipments(user) && <ShippingMeasurementsPanel key={`${order.id}:${user?.userId}:${user?.sessionId}:${canDispatch}`} order={order} picks={picks} canManage={canDispatch} />}
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 3 }}>
           <Card>
