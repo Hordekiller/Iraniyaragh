@@ -62,7 +62,7 @@ function buildService() {
   const tx = createFakeClient();
   const prisma = {
     $queryRaw: vi.fn().mockResolvedValue([]),
-    product: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    product: { findFirst: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), count: vi.fn() },
     brand: {
       create: vi.fn(),
       update: vi.fn(),
@@ -110,7 +110,7 @@ describe('CatalogService', () => {
 
   describe('public product detail', () => {
     it('returns a published product with public variant shape that omits costPrice but keeps salePrice', async () => {
-      (ctx.prisma.product.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue({ ...productRow, media: [readyPrimaryMedia] });
+      (ctx.prisma.product.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue({ ...productRow, variants: [{ ...variant, inventoryUnit: 'PIECE' }], media: [readyPrimaryMedia] });
       const detail = await ctx.service.getPublicProduct('product-one');
       expect(ctx.prisma.product.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -128,6 +128,7 @@ describe('CatalogService', () => {
       });
       expect(detail.data.product.variants[0]).not.toHaveProperty('costPrice');
       expect(detail.data.product.variants[0]).not.toHaveProperty('barcode');
+      expect(detail.data.product.variants[0]).not.toHaveProperty('inventoryUnit');
       expect(detail.data.product.media).toEqual([
         expect.objectContaining({
           id: 'media-1', kind: 'IMAGE', role: 'PRIMARY', alt: 'نمای روبه‌روی محصول',
@@ -143,6 +144,16 @@ describe('CatalogService', () => {
       (ctx.prisma.product.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
       await expect(ctx.service.getPublicProduct('unknown')).rejects.toBeInstanceOf(NotFoundException);
     });
+  });
+
+  it('projects persisted inventory units exclusively from staff product detail without guessing missing units', async () => {
+    (ctx.prisma.product.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({ ...productRow, variants: [
+      { ...variant, inventoryUnit: 'PIECE' }, { ...variant, id: 'variant-2', inventoryUnit: 'MM' }, { ...variant, id: 'legacy' },
+    ] });
+    const detail = await ctx.service.getAdminProduct(productRow.id);
+    expect(detail.data.product.variants[0]?.inventoryUnit).toBe('PIECE');
+    expect(detail.data.product.variants[1]?.inventoryUnit).toBe('MM');
+    expect(detail.data.product.variants[2]).not.toHaveProperty('inventoryUnit');
   });
 
   describe('product list projections', () => {
