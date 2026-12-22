@@ -1,0 +1,79 @@
+import 'reflect-metadata';
+import {describe,expect,it,vi} from 'vitest';
+import type {PrismaService} from '../../database/prisma.service';
+import type {AuditLogService} from '../audit/audit-log.service';
+import {ShippingCostDocumentReviewService} from './shipping-cost-document-review.service';
+import {documentReviewInput} from './shipping-cost-document-review.validation';
+const accepted={expectedReviewRevision:null,decision:'STAFF_DOCUMENTS_ATTESTED',carrierReceiptIdentifier:'RECEIPT-1',reviewReference:'private-review',documentsInspected:true,
+  nonOverlappingCostsConfirmed:true,documentedZeroConfirmed:false,reason:'private reason'};
+const rejected={...accepted,decision:'REJECTED',carrierReceiptIdentifier:null,reviewReference:null,documentsInspected:false,nonOverlappingCostsConfirmed:false};
+const context={actorId:'reviewer',requestId:'review-request',idempotencyKey:'key'};
+const evidence={id:'e1',orderId:'o1',fulfillmentId:'f1',shipmentId:null,revision:1,goodsWeightGrams:100,packagingWeightGrams:10,grossWeightGrams:110,outerLengthMm:100,outerWidthMm:80,outerHeightMm:50,
+  measuredAt:new Date('2026-01-01'),weighingReference:'private-scale',carrier:'Post',carrierCostRial:80n,carrierCostReference:'private-carrier',carrierCostRecordedAt:new Date('2026-01-01'),
+  packagingCostRial:10n,packagingCostReference:'private-package',packagingCostRecordedAt:new Date('2026-01-01'),actorId:'physical'};
+function setup(){
+  const tx={$executeRaw:vi.fn(),$queryRaw:vi.fn(async()=>[{keyHash:'a'.repeat(64)}]),
+    shippingCostEvidenceRevision:{findUnique:vi.fn(async()=>({...evidence})),findFirst:vi.fn(async()=>({id:'e1'}))},
+    shippingCarrierReceiptClaim:{findUnique:vi.fn(),create:vi.fn(async(arg:{data:Record<string,unknown>})=>arg.data)},
+    shippingCostEvidenceReview:{findUnique:vi.fn(),findFirst:vi.fn(),create:vi.fn(async(arg:{data:Record<string,unknown>})=>({...arg.data,id:'review1',createdAt:new Date('2026-01-01')}))}};
+  const db={...tx,$transaction:vi.fn(async(fn:(t:typeof tx)=>unknown)=>fn(tx))};
+  const audit={record:vi.fn(async(input:unknown,tx:unknown)=>{void input;void tx;})};
+  return {service:new ShippingCostDocumentReviewService(db as unknown as PrismaService,audit as unknown as AuditLogService),tx,audit};
+}
+describe('documentary review input',()=>{
+  it('distinguishes actual documentary attestation from rejection',()=>{
+    expect(documentReviewInput(accepted).decision).toBe('STAFF_DOCUMENTS_ATTESTED');
+    expect(documentReviewInput(rejected).decision).toBe('REJECTED');
+  });
+  it.each([{carrierReceiptIdentifier:'lowercase'},{carrierReceiptIdentifier:'https://receipt'},{carrierReceiptIdentifier:null},{reviewReference:null},{documentsInspected:false},
+    {nonOverlappingCostsConfirmed:false},{expectedReviewRevision:0},{actorId:'spoof'},{carrier:'other'},{carrierCostRial:'100'},{providerVerified:true},{decision:'APPROVED'}])('rejects invalid or financial control inputs %j',patch=>expect(()=>documentReviewInput({...accepted,...patch})).toThrow());
+  it('rejection cannot reserve receipt or attest any flags',()=>expect(()=>documentReviewInput({...rejected,carrierReceiptIdentifier:'RECEIPT-1'})).toThrow());
+});
+describe('independent documentary review',()=>{
+  it('claims exact recorded carrier and receipt, records review and audit without monetary authorization',async()=>{
+    const{service,tx,audit}=setup();
+    const res=await service.record('o1','1',accepted,context);
+    expect(res.data.review).toMatchObject({status:'STAFF_DOCUMENTS_ATTESTED',providerVerified:false,financialAdjustmentAuthorized:false,revision:1});
+    expect(tx.shippingCarrierReceiptClaim.create.mock.calls[0][0].data).toMatchObject({orderId:'o1',carrier:'Post',receiptIdentifier:'RECEIPT-1',firstEvidenceId:'e1'});
+    expect(JSON.stringify(res)).not.toContain('private');
+    expect(JSON.stringify(audit.record.mock.calls[0][0])).not.toContain('RECEIPT-1');
+    expect(JSON.stringify(audit.record.mock.calls[0][0])).not.toContain('private');
+  });
+  it('exact retry replays immutable review; changed key payload conflicts',async()=>{
+    const{service,tx,audit}=setup();
+    const first=await service.record('o1','1',accepted,context);
+    tx.shippingCostEvidenceReview.findUnique.mockResolvedValue(await tx.shippingCostEvidenceReview.create.mock.results[0].value);
+    expect(await service.record('o1','1',accepted,context)).toEqual(first);
+    await expect(service.record('o1','1',{...accepted,reason:'other'},context)).rejects.toMatchObject({status:409});
+    expect(audit.record).toHaveBeenCalledTimes(1);
+  });
+  it.each(['self','stale-evidence','stale-review','unknown','missing-carrier','wrong-zero','receipt-other-order'])('rejects %s without review/audit',async scenario=>{
+    const{service,tx,audit}=setup();
+    if(scenario==='self')tx.shippingCostEvidenceRevision.findUnique.mockResolvedValue({...evidence,actorId:'reviewer'});
+    if(scenario==='stale-evidence')tx.shippingCostEvidenceRevision.findFirst.mockResolvedValue({id:'new'});
+    if(scenario==='stale-review')tx.shippingCostEvidenceReview.findFirst.mockResolvedValue({revision:1});
+    if(scenario==='unknown')tx.shippingCostEvidenceRevision.findUnique.mockResolvedValue({...evidence,carrierCostRial:null} as never);
+    if(scenario==='missing-carrier')tx.shippingCostEvidenceRevision.findUnique.mockResolvedValue({...evidence,carrier:null} as never);
+    if(scenario==='wrong-zero')tx.shippingCostEvidenceRevision.findUnique.mockResolvedValue({...evidence,packagingCostRial:0n});
+    if(scenario==='receipt-other-order')tx.shippingCarrierReceiptClaim.findUnique.mockResolvedValue({orderId:'o2',carrier:'Post',receiptIdentifier:'RECEIPT-1'});
+    await expect(service.record('o1','1',accepted,context)).rejects.toMatchObject({status:409});
+    expect(tx.shippingCostEvidenceReview.create).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+  it('explicit documented zero and same-order existing receipt work, rejection creates no claim',async()=>{
+    const{service,tx}=setup();
+    tx.shippingCostEvidenceRevision.findUnique.mockResolvedValue({...evidence,packagingCostRial:0n});
+    tx.shippingCarrierReceiptClaim.findUnique.mockResolvedValue({orderId:'o1',carrier:'Post',receiptIdentifier:'RECEIPT-1'});
+    expect(await service.record('o1','1',{...accepted,documentedZeroConfirmed:true},context)).toMatchObject({data:{review:{documentedZeroConfirmed:true}}});
+    expect(tx.shippingCarrierReceiptClaim.create).not.toHaveBeenCalled();
+    expect(await service.record('o1','1',rejected,{...context,idempotencyKey:'other'})).toMatchObject({data:{review:{status:'REJECTED'}}});
+    expect(tx.shippingCarrierReceiptClaim.create).not.toHaveBeenCalled();
+  });
+  it('reads private evidence under read-only transaction and never writes',async()=>{
+    const{service,tx,audit}=setup();
+    expect(await service.read('o1','1')).toMatchObject({data:{evidence:{weighingReference:'private-scale',isCurrent:true,completeCostsRecorded:true},review:null,providerVerified:false}});
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(tx.shippingCostEvidenceReview.create).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+});

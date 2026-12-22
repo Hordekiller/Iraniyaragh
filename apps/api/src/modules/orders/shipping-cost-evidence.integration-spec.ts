@@ -3,10 +3,13 @@ import type { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaService } from '../../database/prisma.service';
 import { assertIsolatedTestDatabase } from '../../test/database-url.guard';
+import { ShippingCostDocumentReviewService } from './shipping-cost-document-review.service';
+import { AuditLogService } from '../audit/audit-log.service';
 
 type Evidence = Prisma.ShippingCostEvidenceRevisionUncheckedCreateInput;
 type Observation = Prisma.ShippingReconciliationRevisionUncheckedCreateInput;
-type Fixture = { tx: Prisma.TransactionClient; orderId: string; paymentId: string; quoteId: string;
+type Fixture = { tx: Prisma.TransactionClient; orderId: string; paymentId: string; quoteId: string; actorId:string; reviewerId:string;
+  review: (patch?: Record<string,unknown>, key?: string) => Promise<{id:string;revision:number}>;
   evidence: (override?: Partial<Evidence>) => Promise<{ id: string; revision: number }>;
   observation: (override?: Partial<Observation>) => Promise<unknown> };
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -30,6 +33,8 @@ describe.sequential('Single-parcel shipping evidence and paid observation Postgr
     return prisma.$transaction(async tx => {
       const actorId = `weigh-actor-${suffix}`;
       const user = await tx.user.create({ data: { id: actorId, email: `${suffix}@example.test`, status: 'ACTIVE', isEmailVerified: true, emailVerifiedAt: new Date(), createdAt: new Date(Date.now() - 60_000) } });
+      const reviewerId = `weigh-reviewer-${suffix}`;
+      await tx.user.create({data:{id:reviewerId,email:`reviewer-${suffix}@example.test`,status:'ACTIVE',isEmailVerified:true,emailVerifiedAt:new Date(),createdAt:new Date(Date.now()-60000)}});
       const mobile = `+989${(BigInt(`0x${suffix}`) % 1_000_000_000n).toString().padStart(9,'0')}`;
       const customer = await tx.customer.create({ data: { userId: user.id, mobile } });
       const cart = await tx.cart.create({ data: { customerId: customer.id } });
@@ -58,14 +63,31 @@ describe.sequential('Single-parcel shipping evidence and paid observation Postgr
           packagingCostRial: 10n, packagingCostReference: 'receipt/2', packagingCostRecordedAt: costAt, reason: 'Fixture evidence', actorId, requestId: 'fixture', ...override } });
         currentEvidenceId = row.id; return row;
       };
-      const observation = (override: Partial<Observation> = {}) => tx.shippingReconciliationRevision.create({ data: { orderId: order.id, costEvidenceRevisionId: currentEvidenceId,
+      const adapter={ $transaction:async(operation:(client:Prisma.TransactionClient)=>Promise<unknown>)=>{
+        await tx.$executeRaw`SET CONSTRAINTS shipping_carrier_receipt_claim_has_review DEFERRED`;
+        return operation(tx);
+      }} as unknown as PrismaService;
+      const service=new ShippingCostDocumentReviewService(adapter,new AuditLogService(prisma));
+      let currentReviewId='';
+      const review=async(patch:Record<string,unknown>={},key:string=randomUUID())=>{
+        const current=await tx.shippingCostEvidenceRevision.findUniqueOrThrow({where:{id:currentEvidenceId}});
+        const head=await tx.shippingCostEvidenceReview.findFirst({where:{evidenceRevisionId:current.id},orderBy:{revision:'desc'}});
+        const result=await service.record(order.id,String(current.revision),{expectedReviewRevision:head?.revision??null,decision:'STAFF_DOCUMENTS_ATTESTED',carrierReceiptIdentifier:'DOCUMENT-1',reviewReference:'fixture-review',
+          documentsInspected:true,nonOverlappingCostsConfirmed:true,documentedZeroConfirmed:current.carrierCostRial===0n||current.packagingCostRial===0n,reason:'fixture review',...patch},
+          {actorId:reviewerId,requestId:'review-fixture',idempotencyKey:key});
+        currentReviewId=result.data.review.id;return result.data.review;
+      };
+      const observation = async (override: Partial<Observation> = {}) => {
+        if(!Object.hasOwn(override,'costEvidenceReviewId'))await review();
+        return tx.shippingReconciliationRevision.create({ data: { orderId: order.id, costEvidenceRevisionId: currentEvidenceId, costEvidenceReviewId: currentReviewId || null,
         revision: 1, status: 'OBSERVED', sourceQuoteId: quote.id, sourceQuoteConsumedAt: consumedAt, sourceShippingMethodCode: method.code, sourceShippingPolicyRevision: method.policyRevision,
         sourcePricePolicyRevision: order.pricePolicyRevision, sourceOrderVersion: order.version, sourceOrderGrandTotalRial: order.grandTotal, paymentId: payment.id,
         sourcePaymentTransitionId: payTransitionId, sourceOrderTransitionId: orderTransitionId, sourceGatewayEnvironment: 'sandbox', invoiceId: null, invoicePayloadHash: null,
         estimatedShippingRial: 100n, shippingDiscountRial: 0n, customerCollectedShippingRial: 100n, actualCarrierCostRial: 80n, actualPackagingCostRial: 10n,
         actualShippingCostRial: 90n, grossVarianceRial: -10n, merchantFundingBeforeSettlementRial: 0n, customerCollectedOverActualCostRial: 10n,
         amountCapRial: 10000n, reason: 'Fixture observation', actorId, requestId: 'fixture', ...override } });
-      await run({ tx, orderId: order.id, paymentId: payment.id, quoteId: quote.id, evidence, observation });
+      };
+      await run({ tx, orderId: order.id, paymentId: payment.id, quoteId: quote.id, actorId, reviewerId, evidence, review, observation });
       throw rollback;
     });
   }
@@ -125,6 +147,45 @@ describe.sequential('Single-parcel shipping evidence and paid observation Postgr
       await evidence({ commandKeyHash: key, commandFingerprint: fp });
       await tx.$executeRaw`UPDATE "ShippingCostEvidenceRevision" SET "commandKeyHash"=NULL,"commandFingerprint"=NULL WHERE "orderId"=${orderId}`;
     })).rejects.toMatchObject({ code: 'P2010', meta: { code: '23514' } });
+  });
+  it('requires an independent accepted exact-current review for every new observation', async()=>{
+    let physicalRecorded=false;
+    await expect(withFixture(async({evidence,observation})=>{
+      await evidence();physicalRecorded=true;await observation({costEvidenceReviewId:null});
+    })).rejects.toThrow();
+    expect(physicalRecorded).toBe(true);
+    await expect(withFixture(async({evidence,review,observation})=>{
+      await evidence();const accepted=await review();
+      await review({decision:'REJECTED',carrierReceiptIdentifier:null,reviewReference:null,documentsInspected:false,nonOverlappingCostsConfirmed:false,documentedZeroConfirmed:false});
+      await observation({costEvidenceReviewId:accepted.id});
+    })).rejects.toThrow();
+    await expect(withFixture(async({evidence,review,observation})=>{
+      await evidence();const prior=await review();await evidence({revision:2});
+      await observation({costEvidenceReviewId:prior.id});
+    })).rejects.toThrow();
+  });
+  it('rejects self-review and impossible zero attestation, even at SQL boundary', async()=>{
+    await expect(withFixture(async({tx,actorId,orderId,evidence})=>{
+      const e=await evidence();
+      await tx.shippingCostEvidenceReview.create({data:{orderId,evidenceRevisionId:e.id,revision:1,status:'REJECTED',documentsInspected:false,nonOverlappingCostsConfirmed:false,
+        documentedZeroConfirmed:false,reason:'fixture',actorId,requestId:'fixture',commandKeyHash:digest('key'),commandFingerprint:digest('fp')}});
+    })).rejects.toThrow();
+    await expect(withFixture(async({evidence,review})=>{await evidence();await review({documentedZeroConfirmed:true});})).rejects.toMatchObject({status:409});
+  });
+  it('requires the claim to bind carrier and known documents, and freezes claim/review',async()=>{
+    await expect(withFixture(async({tx,evidence,review})=>{
+      await evidence();const r=await review();
+      await tx.$executeRaw`UPDATE "ShippingCostEvidenceReview" SET "reason"='changed' WHERE "id"=${r.id}`;
+    })).rejects.toMatchObject({code:'P2010',meta:{code:'23514'}});
+    await expect(withFixture(async({tx,evidence,review})=>{
+      await evidence();const r=await review();
+      await tx.$executeRaw`DELETE FROM "ShippingCarrierReceiptClaim" WHERE "keyHash"=(SELECT "carrierReceiptKeyHash" FROM "ShippingCostEvidenceReview" WHERE "id"=${r.id})`;
+    })).rejects.toMatchObject({code:'P2010',meta:{code:'23514'}});
+    await expect(withFixture(async({tx,orderId,reviewerId,evidence})=>{
+      const e=await evidence();
+      const [key]=await tx.$queryRaw<{hash:string}[]>`SELECT shipping_carrier_receipt_key('OTHER','DOCUMENT-1') AS hash`;
+      await tx.shippingCarrierReceiptClaim.create({data:{keyHash:key.hash,orderId,firstEvidenceId:e.id,carrier:'OTHER',receiptIdentifier:'DOCUMENT-1',actorId:reviewerId,requestId:'fixture'}});
+    })).rejects.toThrow();
   });
   it('rejects normal update/delete of immutable previous evidence and observations', async () => {
     for (const [table, operation] of [['evidence','UPDATE'],['evidence','DELETE'],['observation','UPDATE'],['observation','DELETE']]) {

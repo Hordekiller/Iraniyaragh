@@ -35,6 +35,8 @@ import { ShipmentReadController } from './shipment-read.controller';
 import { ShipmentReadService } from './shipment-read.service';
 import { ShippingCostEvidenceController } from './shipping-cost-evidence.controller';
 import { ShippingCostEvidenceService } from './shipping-cost-evidence.service';
+import { ShippingCostDocumentReviewController } from './shipping-cost-document-review.controller';
+import { ShippingCostDocumentReviewService } from './shipping-cost-document-review.service';
 import { StaffOrderController } from './staff-order.controller';
 import { StaffOrderService } from './staff-order.service';
 import { ShippingSettingsController } from './shipping-settings.controller';
@@ -59,6 +61,7 @@ import { ShippingSettingsService } from './shipping-settings.service';
     ShipmentDeliveryController,
     ShipmentReadController,
     ShippingCostEvidenceController,
+    ShippingCostDocumentReviewController,
     CartController,
     CustomerProjectsController,
     CartCouponController,
@@ -89,6 +92,7 @@ import { ShippingSettingsService } from './shipping-settings.service';
     ShipmentDeliveryService,
     ShipmentReadService,
     ShippingCostEvidenceService,
+    ShippingCostDocumentReviewService,
     ConfiguredShippingQuoteAdapter,
     ShippingSettingsService,
     {
