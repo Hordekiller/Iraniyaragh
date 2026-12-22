@@ -77,6 +77,12 @@ enum ShippingClass {
   FREIGHT_ONLY
 }
 
+enum ShippingPackageRevisionStatus {
+  DRAFT
+  APPROVED
+  RETIRED
+}
+
 enum VariantStatus {
   ACTIVE
   INACTIVE
@@ -289,6 +295,7 @@ model User {
   invoicePolicies             InvoicePolicyRevision[]
   invoicePolicyCommands       InvoicePolicyCommand[]
   inventoryCostPolicies       InventoryCostPolicyRevision[]
+  shippingPackageRevisions    ShippingPackageRevision[]
   inventoryCostPolicyCommands InventoryCostPolicyCommand[]
   invoiceDraftRevisions       InvoiceDraftRevision[]
   invoiceDraftCommands        InvoiceDraftCommand[]
@@ -1550,6 +1557,37 @@ model OrderItem {
 
   @@unique([orderId, ordinal])
   @@index([orderId])
+}
+
+/// Measured reusable packaging definition. Append a revision for every change.
+/// Only the latest APPROVED revision may be considered for future quotes.
+model ShippingPackageRevision {
+  id                 String                        @id @default(cuid())
+  code               String                        @db.VarChar(64)
+  revision           Int
+  status             ShippingPackageRevisionStatus
+  title              String                        @db.VarChar(120)
+  emptyWeightGrams   Int
+  innerLengthMm      Int
+  innerWidthMm       Int
+  innerHeightMm      Int
+  outerLengthMm      Int
+  outerWidthMm       Int
+  outerHeightMm      Int
+  maxGrossWeightGrams Int
+  allowedClasses     ShippingClass[]
+  protectsFragile    Boolean
+  /// Null is unknown; no price quote may use an unknown packaging cost.
+  costRial           BigInt?
+  measuredAt         DateTime
+  reason             String                        @db.VarChar(500)
+  actorId            String
+  requestId          String                        @db.VarChar(100)
+  createdAt          DateTime                      @default(now())
+  actor              User                          @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([code, revision])
+  @@index([actorId, createdAt])
 }
 
 model ShippingMethod {
