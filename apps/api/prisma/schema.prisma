@@ -67,6 +67,16 @@ enum ProductStatus {
   ARCHIVED
 }
 
+enum ShippingClass {
+  STANDARD
+  HEAVY
+  LONG
+  BULKY
+  FRAGILE
+  RESTRICTED
+  FREIGHT_ONLY
+}
+
 enum VariantStatus {
   ACTIVE
   INACTIVE
@@ -790,6 +800,12 @@ model ProductVariant {
   lengthCm             Int?
   widthCm              Int?
   heightCm             Int?
+  /// Canonical measured dimensions; legacy centimeter projections remain for old clients.
+  lengthMm             Int?
+  widthMm              Int?
+  heightMm             Int?
+  shippingClass        ShippingClass?
+  logisticsMeasuredAt  DateTime?
   combinationSignature String
   status               VariantStatus                  @default(ACTIVE)
   version              Int                            @default(1)
