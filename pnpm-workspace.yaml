@@ -52,3 +52,5 @@ overrides:
   '@nestjs/cli>glob': 14.0.6
   '@typescript-eslint/typescript-estree>minimatch': 11.0.10
   'jsdom>ws': 8.23.0
+  # GHSA-wp8c-jm64-5g84: use the patched parser in the jsdom 26 test environment.
+  'jsdom@26.1.0>parse5': 8.1.1
