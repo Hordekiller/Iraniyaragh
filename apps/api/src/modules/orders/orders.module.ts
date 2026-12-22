@@ -41,6 +41,8 @@ import { CommerceEstimateService } from './commerce-estimate.service';
 import { DeliveryGeographyController } from './delivery-geography.controller';
 import { DeliveryGeographyService } from './delivery-geography.service';
 import { ShippingSettingsService } from './shipping-settings.service';
+import { ShippingPackageCatalogController } from './shipping-package-catalog.controller';
+import { ShippingPackageCatalogService } from './shipping-package-catalog.service';
 
 @Module({
   imports: [AuditModule, AuthModule, InventoryModule, PromotionsModule],
@@ -63,6 +65,7 @@ import { ShippingSettingsService } from './shipping-settings.service';
     GuestCartController,
     CheckoutController,
     ShippingSettingsController,
+    ShippingPackageCatalogController,
     DeliveryGeographyController,
     CommerceEstimateController,
   ],
@@ -87,6 +90,7 @@ import { ShippingSettingsService } from './shipping-settings.service';
     ShipmentReadService,
     ConfiguredShippingQuoteAdapter,
     ShippingSettingsService,
+    ShippingPackageCatalogService,
     {
       provide: SHIPPING_QUOTE_PORT,
       useExisting: ConfiguredShippingQuoteAdapter,
