@@ -49,6 +49,8 @@ describe('fingerprintShippingQuoteEvidence', () => {
   it('creates a digest and 15-minute TTL without exposing raw context or resetting TTL on recheck', () => {
     const actual = success(fingerprint(evidence));
     expect(actual.fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    // Golden digest captured from the pre-refactor v1 synthetic fixture.
+    expect(actual.fingerprint).toBe('de187ba017aee176e1327b28e1f7e8d05c7dcdc797a06e58e3a67d12b778d4a6');
     expect(actual.expiresAt.toISOString()).toBe('2026-12-22T18:15:00.000Z');
     expect(Object.keys(actual).sort()).toEqual(['expiresAt', 'fingerprint', 'ok']);
     expect(fingerprint(evidence, now, new Date(now.getTime() + 1000))).toEqual(actual);

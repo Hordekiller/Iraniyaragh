@@ -97,7 +97,7 @@ const METHOD = /^[a-z][a-z0-9-]{0,63}$/u;
 const REVISION = /^[A-Za-z0-9._:-]{1,100}$/u;
 const HASH = /^[a-f0-9]{64}$/u;
 const ADDITIONAL_COST_KEY = /^ADDITIONAL:[A-Z0-9_-]{1,48}$/u;
-const CLASSES: readonly ShippingClass[] = ['STANDARD', 'HEAVY', 'LONG', 'BULKY', 'FRAGILE', 'RESTRICTED', 'FREIGHT_ONLY'];
+const CLASSES: ReadonlySet<ShippingClass> = new Set(['STANDARD', 'HEAVY', 'LONG', 'BULKY', 'FRAGILE', 'RESTRICTED', 'FREIGHT_ONLY']);
 type FailureReason = Extract<ShippingEvidenceResult, { ok: false }>['reason'];
 const fail = (reason: FailureReason): ShippingEvidenceResult => ({ ok: false, reason });
 const matches = (value: unknown, pattern: RegExp): value is string => typeof value === 'string' && pattern.test(value);
@@ -184,7 +184,7 @@ export function fingerprintShippingQuoteEvidence(
     if (variantIds.has(line.variantId) || skuIds.has(line.sku)) return fail('DUPLICATE_EVIDENCE');
     if (line.measurementStatus !== 'VERIFIED' || !validDate(line.measuredAt) || line.measuredAt > issuedAt ||
         !exactInteger(line.unitWeightGrams, 1n) || !isDimensions(line.dimensions) ||
-        !CLASSES.includes(line.shippingClass)) return fail('UNKNOWN_MEASUREMENTS');
+        !CLASSES.has(line.shippingClass)) return fail('UNKNOWN_MEASUREMENTS');
     variantIds.add(line.variantId);
     skuIds.add(line.sku);
     classes.add(line.shippingClass);
@@ -201,7 +201,7 @@ export function fingerprintShippingQuoteEvidence(
       !safeLabel(parcel.packageCode) || !isDimensions(parcel.outer) || !exactInteger(parcel.tareGrams, 1n) ||
       !exactInteger(parcel.actualGrams, 1n) || !exactInteger(parcel.chargeableGrams, 1n) ||
       (parcel.volumetricGrams !== null && !exactInteger(parcel.volumetricGrams, 1n)) ||
-      !Array.isArray(parcel.classes) || parcel.classes.length === 0 || parcel.classes.length > CLASSES.length ||
+      !Array.isArray(parcel.classes) || parcel.classes.length === 0 || parcel.classes.length > CLASSES.size ||
       parcel.classes.some(c => !classes.has(c)) || new Set(parcel.classes).size !== parcel.classes.length ||
       parcel.classes.length !== classes.size) return fail('INVALID_EVIDENCE');
   if (unitMass + parcel.tareGrams > MAX_INT64) return fail('NUMERIC_LIMIT_EXCEEDED');
@@ -292,7 +292,7 @@ export function fingerprintShippingQuoteEvidence(
       line.measurementStatus, line.measuredAt.toISOString(), line.unitWeightGrams.toString(), dimensionTuple(line.dimensions), line.shippingClass,
     ]),
     [parcel.count, parcel.packageCode, dimensionTuple(parcel.outer), parcel.tareGrams.toString(), parcel.actualGrams.toString(),
-      parcel.volumetricGrams?.toString() ?? null, parcel.chargeableGrams.toString(), [...classes].sort()],
+      parcel.volumetricGrams?.toString() ?? null, parcel.chargeableGrams.toString(), [...classes].sort(compareText)],
     [subtotal.toString(), financial.maxShippingRials.toString(), grossShipping.toString(), itemDiscount.toString(),
       shippingDiscount.toString(), totalDiscount.toString(), netShipping.toString(), grandTotal.toString(),
       charges.sort((a, b) => compareText(a.key, b.key)).map(charge => [charge.key, charge.amountRials.toString()]),
@@ -306,6 +306,6 @@ export function fingerprintShippingQuoteEvidence(
   ];
   return {
     ok: true, fingerprint: createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex'),
-    expiresAt: new Date(expiresAt.getTime()),
+    expiresAt: new Date(expiresAt),
   };
 }
