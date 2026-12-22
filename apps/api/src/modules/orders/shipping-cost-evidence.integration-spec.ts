@@ -110,6 +110,22 @@ describe.sequential('Single-parcel shipping evidence and paid observation Postgr
   it('rejects physical evidence for fulfillment not prepared', async () => {
     await expect(withFixture(async ({ evidence }) => { await evidence(); }, { fulfillmentStatus: 'PROCESSING' })).rejects.toThrow();
   });
+  it('preserves immutable actor-key command evidence and rejects duplicate or malformed pairs', async () => {
+    const key = digest('command-key');
+    const fp = digest('payload');
+    await expect(withFixture(async ({ tx, orderId, evidence }) => {
+      await evidence({ commandKeyHash: key, commandFingerprint: fp });
+      expect(await tx.shippingCostEvidenceRevision.findFirst({ where: { orderId } })).toMatchObject({ commandKeyHash: key, commandFingerprint: fp });
+      await evidence({ revision: 2, commandKeyHash: key, commandFingerprint: digest('other-payload') });
+    })).rejects.toMatchObject({ code: 'P2002' });
+    await expect(withFixture(async ({ evidence }) => {
+      await evidence({ commandKeyHash: key, commandFingerprint: null });
+    })).rejects.toThrow();
+    await expect(withFixture(async ({ tx, orderId, evidence }) => {
+      await evidence({ commandKeyHash: key, commandFingerprint: fp });
+      await tx.$executeRaw`UPDATE "ShippingCostEvidenceRevision" SET "commandKeyHash"=NULL,"commandFingerprint"=NULL WHERE "orderId"=${orderId}`;
+    })).rejects.toMatchObject({ code: 'P2010', meta: { code: '23514' } });
+  });
   it('rejects normal update/delete of immutable previous evidence and observations', async () => {
     for (const [table, operation] of [['evidence','UPDATE'],['evidence','DELETE'],['observation','UPDATE'],['observation','DELETE']]) {
       await expect(withFixture(async ({ tx, orderId, evidence, observation }) => {

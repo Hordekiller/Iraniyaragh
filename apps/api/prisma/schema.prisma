@@ -2066,6 +2066,8 @@ model ShippingCostEvidenceRevision {
   actorId                   String
   requestId                 String     @db.VarChar(100)
   createdAt                 DateTime   @default(now())
+  commandKeyHash            String?    @db.Char(64)
+  commandFingerprint        String?    @db.Char(64)
   order                     Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
   fulfillment               Fulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
   shipment                  Shipment?   @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
@@ -2073,6 +2075,7 @@ model ShippingCostEvidenceRevision {
   reconciliationRevisions   ShippingReconciliationRevision[]
 
   @@unique([orderId, revision])
+  @@unique([actorId, commandKeyHash])
   @@index([fulfillmentId])
   @@index([shipmentId])
   @@index([actorId, createdAt])
