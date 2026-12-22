@@ -6,6 +6,7 @@ import { readShippingMethods, saveShippingMethod } from '@/lib/settings/shipping
 
 const auth = vi.hoisted(() => ({ user: { userId: 'operator', permissions: ['settings.manage'] }, isRestoring: false }));
 vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => auth }));
+vi.mock('./PackageCatalogSection', () => ({ PackageCatalogSection: ({ canManage, canApprove }: { canManage: boolean; canApprove: boolean }) => <div data-testid="packages">{String(canManage)}:{String(canApprove)}</div> }));
 vi.mock('@/lib/settings/shipping-settings-api', () => ({ readShippingMethods: vi.fn(), saveShippingMethod: vi.fn() }));
 const method = { code: 'post', title: 'پست', amount: { amount: '50000', currency: 'IRR' as const }, isActive: false, returnWindowKind: null, version: 0, policyRevision: 'r0', updatedAt: '2026-10-08T00:00:00Z' };
 
@@ -69,6 +70,12 @@ describe('Admin approved shipping tariffs', () => {
     auth.user.permissions = []; render(<ShippingSettingsPage />);
     expect(screen.getByRole('alert')).toHaveTextContent('دسترسی مدیریت تنظیمات لازم است.');
     expect(readShippingMethods).not.toHaveBeenCalled(); expect(saveShippingMethod).not.toHaveBeenCalled();
+  });
+  it('allows package-only readers without loading tariff/geography settings', () => {
+    auth.user.permissions = ['shipping.packages.read', 'shipping.packages.approve']; render(<ShippingSettingsPage />);
+    expect(screen.getByTestId('packages')).toHaveTextContent('false:true');
+    expect(readShippingMethods).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'ذخیره تعرفهٔ مصوب' })).not.toBeInTheDocument();
   });
   it('rejects floating point fees before sending a request', async () => {
     render(<ShippingSettingsPage />); await fill();

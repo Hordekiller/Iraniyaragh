@@ -32,6 +32,7 @@ export type NavigationItem = {
   href: string;
   icon: LucideIcon;
   permission?: string;
+  anyPermission?: readonly string[];
   status?: 'planned';
 };
 
@@ -52,7 +53,8 @@ export function filterNavigationByPermissions(
   const allowed = new Set(permissions);
   return groups.flatMap((group) => {
     const items = group.items.filter(
-      (item) => item.permission === undefined || allowed.has(item.permission),
+      (item) => (item.permission === undefined || allowed.has(item.permission)) &&
+      (item.anyPermission === undefined || item.anyPermission.some(permission => allowed.has(permission))),
     );
     return items.length > 0 ? [{ ...group, items }] : [];
   });
@@ -150,7 +152,7 @@ export const navigation: NavigationGroup[] = [
       { label: 'نقش‌ها و دسترسی', href: '/access', icon: ShieldCheck, permission: 'roles.manage' },
       { label: 'گزارش ممیزی', href: '/audit', icon: FileClock, permission: 'audit.read' },
       { label: 'سرویس پیامک', href: '/settings/sms', icon: Send, permission: 'settings.manage' },
-      { label: 'تعرفهٔ ارسال', href: '/settings/shipping', icon: Truck, permission: 'settings.manage' },
+      { label: 'تعرفهٔ ارسال و بسته‌بندی', href: '/settings/shipping', icon: Truck, anyPermission: ['settings.manage', 'shipping.packages.read'] },
       { label: 'مهلت مرجوعی و تعطیلات', href: '/settings/returns', icon: CalendarX2, permission: 'settings.manage' },
       { label: 'تنظیمات فاکتور', href: '/settings/invoices', icon: ReceiptText, permission: 'settings.manage' },
       { label: 'روش هزینهٔ انبار', href: '/settings/inventory-cost', icon: Warehouse, permission: 'settings.manage' },

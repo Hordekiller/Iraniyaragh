@@ -48,6 +48,14 @@ describe('filterNavigationByPermissions', () => {
       .toContainEqual(expect.objectContaining({ href: '/dashboard' }));
   });
 
+  it('exposes the existing shipping settings route for either settings managers or package readers', () => {
+    const shown = (permissions: string[]) => filterNavigationByPermissions(navigation, permissions).flatMap(group => group.items).some(item => item.href === '/settings/shipping');
+    expect(shown(['settings.manage'])).toBe(true);
+    expect(shown(['shipping.packages.read'])).toBe(true);
+    expect(shown(['shipping.packages.manage'])).toBe(false);
+    expect(shown([])).toBe(false);
+  });
+
   it('exposes the shipments reader as a live entry gated on shipments.read', () => {
     const shipments = navigation
       .flatMap((group) => group.items)
