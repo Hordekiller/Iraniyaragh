@@ -129,6 +129,16 @@ describe('ProductDetailView', () => {
     expect(screen.getByText('رنگ: قرمز')).toBeInTheDocument();
   });
 
+  it('marks SKU measurement status, including incomplete legacy variants, without granting edit access', async () => {
+    mocks.user = { permissions: [CATALOG_READ] };
+    const measured = { ...product.variants[0], logistics: { lengthMm: 101, widthMm: 51, heightMm: 31, shippingClass: 'LONG' as const, measurementStatus: 'VERIFIED' as const, measuredAt: '2026-12-22T18:00:00Z' } };
+    mocks.getProduct.mockResolvedValue({ product: { ...product, variants: [measured, { ...product.variants[0], id: 'legacy', sku: 'LEGACY' }] } });
+    renderView();
+    expect(await screen.findByText('اندازه‌گیری تأییدشده')).toBeInTheDocument();
+    expect(screen.getByText('نیازمند اندازه‌گیری')).toBeInTheDocument();
+    expect(screen.queryByLabelText('اقدامات LOCK-RED-M')).not.toBeInTheDocument();
+  });
+
   it('provides the media continuation path to users who can read product media', async () => {
     mocks.user = { permissions: [CATALOG_READ, CATALOG_MEDIA_READ] };
     renderView();
