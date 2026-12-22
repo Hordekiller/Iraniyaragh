@@ -305,6 +305,8 @@ export type ProductVariant = Omit<ProductVariantPayload, 'status' | 'attributeVa
   /** Staff-only logistics data; absence in public/legacy responses is intentional. */
   logistics?: VariantLogisticsMeasurement;
   packing?: VariantPackingEvidence;
+  /** Persisted inventory quantity unit for staff packing verification; omitted in public/legacy responses. */
+  inventoryUnit?: string;
   attributeValues?: VariantAttributeValue[];
   createdAt: string;
   updatedAt: string;
