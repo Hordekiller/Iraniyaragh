@@ -1496,6 +1496,7 @@ model Order {
   shipment                   Shipment?
   transitions                OrderTransition[]
   shippingQuote              ShippingQuote?
+  shippingEvidence           ShippingQuoteEvidence?
   checkoutIdempotencyRecords CheckoutIdempotencyRecord[]
   commandIdempotencyRecords  OrderCommandIdempotencyRecord[]
   receivableDocument         ReceivableDocument?
@@ -1706,12 +1707,25 @@ model CommerceWatch {
   @@index([kind, createdAt, id])
 }
 
+enum ShippingQuoteMode {
+  FIXED
+  DYNAMIC
+}
+
+enum ShippingEvidenceRateKind {
+  MANUAL
+  PROVIDER
+}
+
 model ShippingQuote {
   id                  String         @id @default(cuid())
   customerId          String
   cartId              String
   cartVersion         Int
   shippingMethodId    String
+  /// Null is the existing fixed-rate behavior. Dynamic quotes require evidence.
+  mode                ShippingQuoteMode?
+  evidence            ShippingQuoteEvidence?
   methodCode          String         @db.VarChar(64)
   methodTitle         String         @db.VarChar(120)
   addressHash         String         @db.Char(64)
@@ -1751,6 +1765,46 @@ model StaffOrderCommandRecord {
 
   @@unique([actorId, scope, keyHash])
   @@index([orderId])
+}
+
+/// Immutable, typed shipping evidence. The quote relation detaches only on
+/// deletion of a consumed quote; its order relation preserves the evidence.
+model ShippingQuoteEvidence {
+  id                     String                  @id @default(cuid())
+  quoteId                String?                 @unique
+  orderId                String?                 @unique
+  fingerprintVersion     Int
+  fingerprint            String                  @db.Char(64)
+  issuedAt               DateTime
+  expiresAt              DateTime
+  tariffRevision         String                  @db.VarChar(100)
+  packagingRevision      String                  @db.VarChar(100)
+  carrierPolicyRevision  String                  @db.VarChar(100)
+  geographyRevision      Int
+  originProvinceId       String                  @db.VarChar(40)
+  originCityId           String                  @db.VarChar(40)
+  destinationProvinceId  String                  @db.VarChar(40)
+  destinationCityId      String                  @db.VarChar(40)
+  rateKind               ShippingEvidenceRateKind
+  tariffStartsAt         DateTime
+  tariffEndsAt           DateTime
+  providerCode           String?                 @db.VarChar(64)
+  providerReferenceHash  String?                 @db.Char(64)
+  providerExpiresAt      DateTime?
+  packageCode            String                  @db.VarChar(64)
+  outerLengthMm          Int
+  outerWidthMm           Int
+  outerHeightMm          Int
+  tareGrams              BigInt
+  actualGrams            BigInt
+  volumetricGrams        BigInt?
+  chargeableGrams        BigInt
+  shippingClasses        String[]
+  maxShippingRials       BigInt
+  /// Canonical positive component keys and exact decimal IRR strings only.
+  costBreakdown          Json
+  quote                  ShippingQuote?          @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  order                  Order?                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
 }
 
 model CheckoutIdempotencyRecord {
