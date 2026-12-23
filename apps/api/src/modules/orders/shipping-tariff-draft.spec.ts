@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { describe,expect,it,vi } from 'vitest';
+import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
 import type { AuditLogService } from '../audit/audit-log.service';
 import { ShippingTariffDraftService } from './shipping-tariff-draft.service';
@@ -23,7 +24,7 @@ function setup(){
     shippingTariffZone:{createMany:child('zone')},shippingTariffDestination:{createMany:child('destination')},shippingTariffTier:{createMany:child('tier')},shippingTariffCharge:{createMany:child('charge')}};
   const db={...tx,$transaction:vi.fn(async(op:(t:typeof tx)=>unknown)=>op(tx))};
   const audit={record:vi.fn(async (input:unknown,tx:unknown)=>{void input;void tx;order.push('audit');})};
-  return {service:new ShippingTariffDraftService(db as unknown as PrismaService,audit as unknown as AuditLogService),tx,order,audit};
+  return {service:new ShippingTariffDraftService(db as unknown as PrismaService,audit as unknown as AuditLogService),tx,order,audit,db};
 }
 describe('bounded canonical tariff draft contract',()=>{
   it('canonicalizes reorderable sets and preserves exact IRR',()=>{
@@ -101,6 +102,72 @@ describe('authoritative draft editor reference',()=>{
     if(kind==='missing-geography')tx.$queryRaw.mockResolvedValue([]);
     if(kind==='invalid-origin')tx.$queryRaw.mockResolvedValue([{version:2,sha256:geoHash,validOrigin:false}]);
     await expect(service.reference(selected)).rejects.toMatchObject({status:409});
+    expect(tx.shippingTariffRevision.create).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+});
+
+describe('tariff staff read boundaries and durable failure outcomes',()=>{
+  it('lists bounded family heads without private evidence and exposes exact rates only in detail',async()=>{
+    const{service,tx,audit}=setup();
+    const changed={...input,zones:[{...input.zones[0],formula:'BASE_PLUS_TIER',baseRateRial:'50'}]};
+    await service.draft(changed,context);
+    const row=await tx.shippingTariffRevision.create.mock.results[0].value;
+    const second={...row,id:'second',packageCode:'next-box'};
+    tx.$queryRaw.mockResolvedValue([row,second] as never);
+    const list=await service.list({methodCode:'post',limit:'1'});
+    expect(list.data.items).toHaveLength(1);
+    expect(list.data.nextCursor).toEqual({afterPackageCode:'box',afterOriginProvinceId:'a',afterOriginCityId:'origin'});
+    expect(JSON.stringify(list)).not.toContain('private');
+    tx.$queryRaw.mockResolvedValue([row] as never);
+    expect((await service.list({methodCode:'post',limit:'1'})).data.nextCursor).toBeNull();
+    tx.shippingTariffRevision.findUnique.mockResolvedValue({...row,
+      zones:[{code:'near',formula:'BASE_PLUS_TIER',baseRateRial:50n,destinations:input.zones[0].destinations,tiers:[{upperInclusiveGrams:500n,rateRial:500n}]}],
+      charges:[{key:'PACKAGING',treatment:'SEPARATE',amountRial:100n,approvalReference:'private-fee'},
+        {key:'INSURANCE',treatment:'CARRIER_INCLUDED',amountRial:null,approvalReference:'private-included'}]});
+    const detail=await service.read(row.id);
+    expect(detail.data.tariff).toMatchObject({sourceReference:'private-source',status:'DRAFT',quoteEligible:false,zones:[{baseRateRial:'50',tiers:[{rateRial:'500'}]}],
+      charges:[{amountRial:'100'},{amountRial:null}]});
+    expect(tx.shippingTariffRevision.create).toHaveBeenCalledTimes(1);
+    expect(audit.record).toHaveBeenCalledTimes(1);
+  });
+  it('rejects unknown method and unknown tariff ID as 404, never returns an invented family',async()=>{
+    const{service,tx,audit}=setup();
+    tx.shippingMethod.findUnique.mockResolvedValue(null as never);
+    await expect(service.list({methodCode:'post'})).rejects.toMatchObject({status:404,response:{code:'NOT_FOUND'}});
+    await expect(service.read('unknown')).rejects.toMatchObject({status:404,response:{code:'NOT_FOUND'}});
+    expect(tx.shippingTariffRevision.create).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+  it('returns an empty family head rather than assuming an approved tariff; rejects missing package',async()=>{
+    const{service,tx}=setup();
+    const selected={methodCode:'post',packageCode:'box',originProvinceId:'a',originCityId:'origin'};
+    expect((await service.reference(selected)).data.reference).toMatchObject({expectedRevision:null,approvalAvailable:false,quoteEligible:false});
+    tx.shippingPackageRevision.findFirst.mockResolvedValue(null as never);
+    await expect(service.reference(selected)).rejects.toMatchObject({status:409});
+    expect(tx.shippingTariffRevision.create).not.toHaveBeenCalled();
+  });
+  it('retries serialization conflicts and performs just one tracked append/audit',async()=>{
+    const{service,tx,audit,db}=setup();
+    db.$transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('transaction aborted',{code:'P2034',clientVersion:'6.19.3'}));
+    expect((await service.draft(input,context)).data.tariff).toMatchObject({status:'DRAFT',revision:1,quoteEligible:false});
+    expect(db.$transaction).toHaveBeenCalledTimes(2);
+    expect(tx.shippingTariffRevision.create).toHaveBeenCalledTimes(1);
+    expect(audit.record).toHaveBeenCalledTimes(1);
+  });
+  it.each([{code:'P2004'},{code:'P2010',meta:{code:'23503'}},{code:'P2010',meta:{code:'55P03'}}])('maps integrity/lock failures to conflicts without sealing a revision',async error=>{
+    const{service,tx,audit}=setup();
+    tx.shippingTariffZone.createMany.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('sensitive database detail',{...error,clientVersion:'6.19.3'}));
+    await expect(service.draft(input,context)).rejects.toMatchObject({status:409,response:{code:'TARIFF_DRAFT_CONFLICT'}});
+    expect(tx.shippingTariffRevision.create).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+  it('rejects untracked actors and sanitizes unexpected DB failures before writes',async()=>{
+    const{service,db,tx,audit}=setup();
+    await expect(service.draft(input,{...context,requestId:'no-request-id'})).rejects.toMatchObject({status:500,response:{code:'TARIFF_DRAFT_UNAVAILABLE'}});
+    expect(db.$transaction).not.toHaveBeenCalled();
+    tx.shippingMethod.findUnique.mockRejectedValueOnce(new Error('private database connection detail'));
+    await expect(service.reference({methodCode:'post',packageCode:'box',originProvinceId:'a',originCityId:'origin'})).rejects.toMatchObject({status:500,response:{code:'TARIFF_DRAFT_UNAVAILABLE',message:'Tariff evidence could not be confirmed; retry the same tracked request.'}});
     expect(tx.shippingTariffRevision.create).not.toHaveBeenCalled();
     expect(audit.record).not.toHaveBeenCalled();
   });
