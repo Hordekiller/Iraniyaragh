@@ -29791,6 +29791,2137 @@
         ]
       }
     },
+    "/settings/admin/shipping-tariffs": {
+      "get": {
+        "operationId": "ShippingTariffDraftController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "number"
+            }
+          },
+          {
+            "name": "afterOriginCityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterOriginProvinceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterPackageCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "methodCode",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9-]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "id",
+                              "shippingMethodId",
+                              "shippingMethodPolicyRevision",
+                              "packageRevisionId",
+                              "geographyVersion",
+                              "geographySnapshotSha256",
+                              "packageCode",
+                              "originProvinceId",
+                              "originCityId",
+                              "startsAt",
+                              "endsAt",
+                              "allowedClasses",
+                              "maxOuterLengthMm",
+                              "maxOuterWidthMm",
+                              "maxOuterHeightMm",
+                              "maxGrossWeightGrams",
+                              "minChargeableWeightGrams",
+                              "maxChargeableWeightGrams",
+                              "maxQuoteAmountRial",
+                              "ratingBasis",
+                              "volumetricDivisorCm3PerKg",
+                              "billingIncrementGrams",
+                              "revision",
+                              "status",
+                              "billingRounding",
+                              "createdAt",
+                              "quoteEligible"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "shippingMethodId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "shippingMethodPolicyRevision": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[A-Za-z0-9._:-]+$"
+                              },
+                              "packageRevisionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "geographyVersion": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2147483647
+                              },
+                              "geographySnapshotSha256": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "packageCode": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                              },
+                              "originProvinceId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40,
+                                "pattern": "^[A-Za-z0-9_-]+$"
+                              },
+                              "originCityId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40,
+                                "pattern": "^[A-Za-z0-9_-]+$"
+                              },
+                              "startsAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "endsAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "allowedClasses": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "STANDARD",
+                                    "HEAVY",
+                                    "LONG",
+                                    "BULKY",
+                                    "FRAGILE",
+                                    "FREIGHT_ONLY"
+                                  ]
+                                },
+                                "minItems": 1,
+                                "maxItems": 6
+                              },
+                              "maxOuterLengthMm": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2147483647
+                              },
+                              "maxOuterWidthMm": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2147483647
+                              },
+                              "maxOuterHeightMm": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2147483647
+                              },
+                              "maxGrossWeightGrams": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 19,
+                                "pattern": "^[1-9][0-9]*$"
+                              },
+                              "minChargeableWeightGrams": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 19,
+                                "pattern": "^[1-9][0-9]*$"
+                              },
+                              "maxChargeableWeightGrams": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 19,
+                                "pattern": "^[1-9][0-9]*$"
+                              },
+                              "maxQuoteAmountRial": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 19,
+                                "pattern": "^[1-9][0-9]*$"
+                              },
+                              "ratingBasis": {
+                                "type": "string",
+                                "enum": [
+                                  "ACTUAL_ONLY",
+                                  "MAX_ACTUAL_VOLUMETRIC"
+                                ]
+                              },
+                              "volumetricDivisorCm3PerKg": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2147483647,
+                                "nullable": true
+                              },
+                              "billingIncrementGrams": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2147483647
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2147483647
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "DRAFT",
+                                  "APPROVED",
+                                  "RETIRED"
+                                ]
+                              },
+                              "billingRounding": {
+                                "type": "string",
+                                "enum": [
+                                  "CEIL_TO_INCREMENT"
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "quoteEligible": {
+                                "type": "boolean",
+                                "enum": [
+                                  false
+                                ]
+                              }
+                            }
+                          },
+                          "minItems": 0,
+                          "maxItems": 100
+                        },
+                        "nextCursor": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "afterPackageCode",
+                            "afterOriginProvinceId",
+                            "afterOriginCityId"
+                          ],
+                          "properties": {
+                            "afterPackageCode": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                            },
+                            "afterOriginProvinceId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            },
+                            "afterOriginCityId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            }
+                          },
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "List latest manual tariff evidence by family, including draft and retired heads",
+        "tags": [
+          "shipping-tariff-evidence"
+        ]
+      }
+    },
+    "/settings/admin/shipping-tariffs/reference": {
+      "get": {
+        "operationId": "ShippingTariffDraftController_reference",
+        "parameters": [
+          {
+            "name": "originCityId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "originProvinceId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "packageCode",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "methodCode",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9-]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "reference"
+                      ],
+                      "properties": {
+                        "reference": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "methodCode",
+                            "shippingMethodId",
+                            "methodPolicyRevision",
+                            "methodActive",
+                            "packageCode",
+                            "packageRevisionId",
+                            "packageRevision",
+                            "packageStatus",
+                            "packageLimits",
+                            "geographyVersion",
+                            "geographySnapshotSha256",
+                            "originProvinceId",
+                            "originCityId",
+                            "expectedRevision",
+                            "packageCostProvenance",
+                            "approvalAvailable",
+                            "quoteEligible"
+                          ],
+                          "properties": {
+                            "methodCode": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[a-z][a-z0-9-]*$"
+                            },
+                            "shippingMethodId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "methodPolicyRevision": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "pattern": "^[A-Za-z0-9._:-]+$"
+                            },
+                            "methodActive": {
+                              "type": "boolean"
+                            },
+                            "packageCode": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                            },
+                            "packageRevisionId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "packageRevision": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "packageStatus": {
+                              "type": "string",
+                              "enum": [
+                                "DRAFT",
+                                "APPROVED"
+                              ]
+                            },
+                            "packageLimits": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "emptyWeightGrams",
+                                "maxGrossWeightGrams",
+                                "outerLengthMm",
+                                "outerWidthMm",
+                                "outerHeightMm",
+                                "allowedClasses"
+                              ],
+                              "properties": {
+                                "emptyWeightGrams": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 2147483647
+                                },
+                                "maxGrossWeightGrams": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 2147483647
+                                },
+                                "outerLengthMm": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 2147483647
+                                },
+                                "outerWidthMm": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 2147483647
+                                },
+                                "outerHeightMm": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 2147483647
+                                },
+                                "allowedClasses": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "STANDARD",
+                                      "HEAVY",
+                                      "LONG",
+                                      "BULKY",
+                                      "FRAGILE",
+                                      "RESTRICTED",
+                                      "FREIGHT_ONLY"
+                                    ]
+                                  },
+                                  "minItems": 1,
+                                  "maxItems": 7
+                                }
+                              }
+                            },
+                            "geographyVersion": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "geographySnapshotSha256": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[0-9a-f]{64}$"
+                            },
+                            "originProvinceId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            },
+                            "originCityId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            },
+                            "expectedRevision": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647,
+                              "nullable": true
+                            },
+                            "packageCostProvenance": {
+                              "type": "string",
+                              "enum": [
+                                "UNAVAILABLE"
+                              ]
+                            },
+                            "approvalAvailable": {
+                              "type": "boolean",
+                              "enum": [
+                                false
+                              ]
+                            },
+                            "quoteEligible": {
+                              "type": "boolean",
+                              "enum": [
+                                false
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Resolve authoritative current draft references in a consistent read-only snapshot",
+        "tags": [
+          "shipping-tariff-evidence"
+        ]
+      }
+    },
+    "/settings/admin/shipping-tariffs/{id}": {
+      "get": {
+        "operationId": "ShippingTariffDraftController_read",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "tariff"
+                      ],
+                      "properties": {
+                        "tariff": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "id",
+                            "shippingMethodId",
+                            "shippingMethodPolicyRevision",
+                            "packageRevisionId",
+                            "geographyVersion",
+                            "geographySnapshotSha256",
+                            "packageCode",
+                            "originProvinceId",
+                            "originCityId",
+                            "startsAt",
+                            "endsAt",
+                            "allowedClasses",
+                            "maxOuterLengthMm",
+                            "maxOuterWidthMm",
+                            "maxOuterHeightMm",
+                            "maxGrossWeightGrams",
+                            "minChargeableWeightGrams",
+                            "maxChargeableWeightGrams",
+                            "maxQuoteAmountRial",
+                            "ratingBasis",
+                            "volumetricDivisorCm3PerKg",
+                            "billingIncrementGrams",
+                            "revision",
+                            "status",
+                            "billingRounding",
+                            "createdAt",
+                            "quoteEligible",
+                            "sourceReference",
+                            "zones",
+                            "charges",
+                            "approvalReference",
+                            "recordedReason",
+                            "recordedActorId"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "shippingMethodId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "shippingMethodPolicyRevision": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "pattern": "^[A-Za-z0-9._:-]+$"
+                            },
+                            "packageRevisionId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "geographyVersion": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "geographySnapshotSha256": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[0-9a-f]{64}$"
+                            },
+                            "packageCode": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                            },
+                            "originProvinceId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            },
+                            "originCityId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            },
+                            "startsAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "endsAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "allowedClasses": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "STANDARD",
+                                  "HEAVY",
+                                  "LONG",
+                                  "BULKY",
+                                  "FRAGILE",
+                                  "FREIGHT_ONLY"
+                                ]
+                              },
+                              "minItems": 1,
+                              "maxItems": 6
+                            },
+                            "maxOuterLengthMm": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "maxOuterWidthMm": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "maxOuterHeightMm": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "maxGrossWeightGrams": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 19,
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "minChargeableWeightGrams": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 19,
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "maxChargeableWeightGrams": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 19,
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "maxQuoteAmountRial": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 19,
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "ratingBasis": {
+                              "type": "string",
+                              "enum": [
+                                "ACTUAL_ONLY",
+                                "MAX_ACTUAL_VOLUMETRIC"
+                              ]
+                            },
+                            "volumetricDivisorCm3PerKg": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647,
+                              "nullable": true
+                            },
+                            "billingIncrementGrams": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "revision": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "DRAFT",
+                                "APPROVED",
+                                "RETIRED"
+                              ]
+                            },
+                            "billingRounding": {
+                              "type": "string",
+                              "enum": [
+                                "CEIL_TO_INCREMENT"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "quoteEligible": {
+                              "type": "boolean",
+                              "enum": [
+                                false
+                              ]
+                            },
+                            "sourceReference": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "zones": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "code",
+                                  "formula",
+                                  "baseRateRial",
+                                  "destinations",
+                                  "tiers"
+                                ],
+                                "properties": {
+                                  "code": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  },
+                                  "formula": {
+                                    "type": "string",
+                                    "enum": [
+                                      "TIER_TOTAL",
+                                      "BASE_PLUS_TIER"
+                                    ]
+                                  },
+                                  "baseRateRial": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 19,
+                                    "pattern": "^(0|[1-9][0-9]*)$",
+                                    "nullable": true
+                                  },
+                                  "destinations": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "provinceId",
+                                        "cityId"
+                                      ],
+                                      "properties": {
+                                        "provinceId": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40,
+                                          "pattern": "^[A-Za-z0-9_-]+$"
+                                        },
+                                        "cityId": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40,
+                                          "pattern": "^[A-Za-z0-9_-]+$"
+                                        }
+                                      }
+                                    },
+                                    "minItems": 1,
+                                    "maxItems": 5000
+                                  },
+                                  "tiers": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "upperInclusiveGrams",
+                                        "rateRial"
+                                      ],
+                                      "properties": {
+                                        "upperInclusiveGrams": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 19,
+                                          "pattern": "^[1-9][0-9]*$"
+                                        },
+                                        "rateRial": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 19,
+                                          "pattern": "^(0|[1-9][0-9]*)$"
+                                        }
+                                      }
+                                    },
+                                    "minItems": 1,
+                                    "maxItems": 100
+                                  }
+                                }
+                              },
+                              "minItems": 1,
+                              "maxItems": 64
+                            },
+                            "charges": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "key",
+                                  "treatment",
+                                  "amountRial",
+                                  "approvalReference"
+                                ],
+                                "properties": {
+                                  "key": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "treatment": {
+                                    "type": "string",
+                                    "enum": [
+                                      "CARRIER_INCLUDED",
+                                      "SEPARATE"
+                                    ]
+                                  },
+                                  "amountRial": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 19,
+                                    "pattern": "^[1-9][0-9]*$",
+                                    "nullable": true
+                                  },
+                                  "approvalReference": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 160
+                                  }
+                                }
+                              },
+                              "minItems": 0,
+                              "maxItems": 64
+                            },
+                            "approvalReference": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160,
+                              "nullable": true
+                            },
+                            "recordedReason": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            },
+                            "recordedActorId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Read private sealed tariff evidence including documentary references",
+        "tags": [
+          "shipping-tariff-evidence"
+        ]
+      }
+    },
+    "/settings/admin/shipping-tariffs/draft": {
+      "post": {
+        "operationId": "ShippingTariffDraftController_draft",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "methodCode",
+                  "packageCode",
+                  "originProvinceId",
+                  "originCityId",
+                  "startsAt",
+                  "endsAt",
+                  "allowedClasses",
+                  "maxOuterLengthMm",
+                  "maxOuterWidthMm",
+                  "maxOuterHeightMm",
+                  "maxGrossWeightGrams",
+                  "minChargeableWeightGrams",
+                  "maxChargeableWeightGrams",
+                  "maxQuoteAmountRial",
+                  "ratingBasis",
+                  "volumetricDivisorCm3PerKg",
+                  "billingIncrementGrams",
+                  "sourceReference",
+                  "zones",
+                  "charges",
+                  "expectedRevision",
+                  "expectedMethodPolicyRevision",
+                  "expectedPackageRevisionId",
+                  "expectedGeographyVersion",
+                  "expectedGeographySnapshotSha256",
+                  "reason"
+                ],
+                "properties": {
+                  "methodCode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[a-z][a-z0-9-]*$"
+                  },
+                  "packageCode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                  },
+                  "originProvinceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "originCityId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "startsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "endsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "allowedClasses": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "STANDARD",
+                        "HEAVY",
+                        "LONG",
+                        "BULKY",
+                        "FRAGILE",
+                        "FREIGHT_ONLY"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 6
+                  },
+                  "maxOuterLengthMm": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "maxOuterWidthMm": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "maxOuterHeightMm": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "maxGrossWeightGrams": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 19,
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "minChargeableWeightGrams": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 19,
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "maxChargeableWeightGrams": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 19,
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "maxQuoteAmountRial": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 19,
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "ratingBasis": {
+                    "type": "string",
+                    "enum": [
+                      "ACTUAL_ONLY",
+                      "MAX_ACTUAL_VOLUMETRIC"
+                    ]
+                  },
+                  "volumetricDivisorCm3PerKg": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647,
+                    "nullable": true
+                  },
+                  "billingIncrementGrams": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "sourceReference": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "zones": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "formula",
+                        "baseRateRial",
+                        "destinations",
+                        "tiers"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40,
+                          "pattern": "^[A-Za-z0-9_-]+$"
+                        },
+                        "formula": {
+                          "type": "string",
+                          "enum": [
+                            "TIER_TOTAL",
+                            "BASE_PLUS_TIER"
+                          ]
+                        },
+                        "baseRateRial": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 19,
+                          "pattern": "^(0|[1-9][0-9]*)$",
+                          "nullable": true
+                        },
+                        "destinations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "provinceId",
+                              "cityId"
+                            ],
+                            "properties": {
+                              "provinceId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40,
+                                "pattern": "^[A-Za-z0-9_-]+$"
+                              },
+                              "cityId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40,
+                                "pattern": "^[A-Za-z0-9_-]+$"
+                              }
+                            }
+                          },
+                          "minItems": 1,
+                          "maxItems": 5000
+                        },
+                        "tiers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "upperInclusiveGrams",
+                              "rateRial"
+                            ],
+                            "properties": {
+                              "upperInclusiveGrams": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 19,
+                                "pattern": "^[1-9][0-9]*$"
+                              },
+                              "rateRial": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 19,
+                                "pattern": "^(0|[1-9][0-9]*)$"
+                              }
+                            }
+                          },
+                          "minItems": 1,
+                          "maxItems": 100
+                        }
+                      }
+                    },
+                    "minItems": 1,
+                    "maxItems": 64
+                  },
+                  "charges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "key",
+                        "treatment",
+                        "amountRial",
+                        "approvalReference"
+                      ],
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "treatment": {
+                          "type": "string",
+                          "enum": [
+                            "CARRIER_INCLUDED",
+                            "SEPARATE"
+                          ]
+                        },
+                        "amountRial": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 19,
+                          "pattern": "^[1-9][0-9]*$",
+                          "nullable": true
+                        },
+                        "approvalReference": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        }
+                      }
+                    },
+                    "minItems": 0,
+                    "maxItems": 64
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483646,
+                    "nullable": true
+                  },
+                  "expectedMethodPolicyRevision": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[A-Za-z0-9._:-]+$"
+                  },
+                  "expectedPackageRevisionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "expectedGeographyVersion": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "expectedGeographySnapshotSha256": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "tariff"
+                      ],
+                      "properties": {
+                        "tariff": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "id",
+                            "shippingMethodId",
+                            "shippingMethodPolicyRevision",
+                            "packageRevisionId",
+                            "geographyVersion",
+                            "geographySnapshotSha256",
+                            "packageCode",
+                            "originProvinceId",
+                            "originCityId",
+                            "startsAt",
+                            "endsAt",
+                            "allowedClasses",
+                            "maxOuterLengthMm",
+                            "maxOuterWidthMm",
+                            "maxOuterHeightMm",
+                            "maxGrossWeightGrams",
+                            "minChargeableWeightGrams",
+                            "maxChargeableWeightGrams",
+                            "maxQuoteAmountRial",
+                            "ratingBasis",
+                            "volumetricDivisorCm3PerKg",
+                            "billingIncrementGrams",
+                            "revision",
+                            "status",
+                            "billingRounding",
+                            "createdAt",
+                            "quoteEligible"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "shippingMethodId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "shippingMethodPolicyRevision": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "pattern": "^[A-Za-z0-9._:-]+$"
+                            },
+                            "packageRevisionId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "geographyVersion": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "geographySnapshotSha256": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[0-9a-f]{64}$"
+                            },
+                            "packageCode": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                            },
+                            "originProvinceId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            },
+                            "originCityId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            },
+                            "startsAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "endsAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "allowedClasses": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "STANDARD",
+                                  "HEAVY",
+                                  "LONG",
+                                  "BULKY",
+                                  "FRAGILE",
+                                  "FREIGHT_ONLY"
+                                ]
+                              },
+                              "minItems": 1,
+                              "maxItems": 6
+                            },
+                            "maxOuterLengthMm": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "maxOuterWidthMm": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "maxOuterHeightMm": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "maxGrossWeightGrams": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 19,
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "minChargeableWeightGrams": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 19,
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "maxChargeableWeightGrams": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 19,
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "maxQuoteAmountRial": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 19,
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "ratingBasis": {
+                              "type": "string",
+                              "enum": [
+                                "ACTUAL_ONLY",
+                                "MAX_ACTUAL_VOLUMETRIC"
+                              ]
+                            },
+                            "volumetricDivisorCm3PerKg": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647,
+                              "nullable": true
+                            },
+                            "billingIncrementGrams": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "revision": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "DRAFT",
+                                "APPROVED",
+                                "RETIRED"
+                              ]
+                            },
+                            "billingRounding": {
+                              "type": "string",
+                              "enum": [
+                                "CEIL_TO_INCREMENT"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "quoteEligible": {
+                              "type": "boolean",
+                              "enum": [
+                                false
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Append an inactive manual tariff draft; never approve or activate it",
+        "tags": [
+          "shipping-tariff-evidence"
+        ]
+      }
+    },
     "/checkout/destinations": {
       "get": {
         "operationId": "DeliveryGeographyController_current",

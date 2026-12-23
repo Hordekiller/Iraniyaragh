@@ -69,6 +69,8 @@ export const CANONICAL_PERMISSIONS = [
   ["promotions.read", "Read promotions and coupons", "promotions"],
   ["promotions.manage", "Manage promotions and coupons", "promotions"],
   ["settings.manage", "Manage settings", "settings"],
+  ["shipping.tariffs.read", "Read shipping tariff evidence", "shipping"],
+  ["shipping.tariffs.manage", "Manage shipping tariff drafts", "shipping"],
   ["blog.read", "Read blog drafts and articles", "blog"],
   ["blog.write", "Write and submit blog articles", "blog"],
   ["blog.publish", "Publish and archive blog articles", "blog"],
