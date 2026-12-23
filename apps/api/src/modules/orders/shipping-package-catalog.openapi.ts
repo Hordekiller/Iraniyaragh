@@ -14,11 +14,12 @@ const fields: Record<string, SchemaObject> = {
   costRial: { type: 'string', nullable: true, pattern: '^(0|[1-9][0-9]{0,18})$', description: 'Exact nonnegative IRR decimal string or null when unknown; bounded to PostgreSQL signed BIGINT.' },
   measuredAt: { type: 'string', format: 'date-time' },
 };
-const view: SchemaObject = { type: 'object', additionalProperties: false, required: [...Object.keys(fields), 'id', 'code', 'revision', 'status', 'createdAt', 'physicalApproved', 'costKnown', 'quoteEligible'], properties: {
+const viewRequired = [...Object.keys(fields), 'id', 'code', 'revision', 'status', 'createdAt', 'physicalApproved', 'costKnown', 'quoteEligible'];
+const view: SchemaObject = { type: 'object', additionalProperties: false, required: viewRequired, properties: {
   ...fields, id: { type: 'string' }, code, revision: positive, status: { type: 'string', enum: ['DRAFT', 'APPROVED', 'RETIRED'] }, createdAt: { type: 'string', format: 'date-time' },
   physicalApproved: { type: 'boolean' }, costKnown: { type: 'boolean' }, quoteEligible: { type: 'boolean', enum: [false], description: 'Always false; no checkout use is activated.' },
 } };
-const detail: SchemaObject = { ...view, required: [...(view.required ?? []), 'evidenceTracked', 'costEvidenceReference', 'recordedReason', 'recordedActorId'], properties: {
+const detail: SchemaObject = { ...view, required: [...viewRequired, 'evidenceTracked', 'costEvidenceReference', 'recordedReason', 'recordedActorId'], properties: {
   ...view.properties, evidenceTracked: { type: 'boolean' }, costEvidenceReference: { type: 'string', nullable: true, maxLength: 120 },
   recordedReason: { type: 'string', maxLength: 500 }, recordedActorId: { type: 'string' },
 } };
