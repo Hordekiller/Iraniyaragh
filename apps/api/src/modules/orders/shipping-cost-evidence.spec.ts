@@ -82,3 +82,53 @@ describe('Shipping physical-only staff commands', () => {
     expect(await service.read('order-1', '1')).toMatchObject({ data: { measurement: { weighingReference: reference, reason: 'private reason' } } });
   });
 });
+
+describe('physical evidence dispatch and history safety',()=>{
+  it('appends a current dispatched measurement with exact carrier, known carrier cost and unknown packaging',async()=>{
+    const{service,tx,order,audit}=setup();
+    order.fulfillment.status='SHIPPED';
+    tx.order.findUnique.mockResolvedValue({...order,shipment:{id:'s1',fulfillmentId:'f1',carrier:'Post'}} as never);
+    tx.shippingCostEvidenceRevision.findFirst.mockResolvedValue({id:'old-revision',revision:1});
+    const next={...input,expectedRevision:1,shipmentId:'s1',carrier:'Post',carrierCost:{amountRial:'123',reference:'private-carrier',recordedAt:measuredAt},packagingCost:null};
+    const result=await service.record('order-1',next,context);
+    expect(result.data.measurement).toMatchObject({revision:2,shipmentId:'s1',carrierCostRial:'123',packagingCostRial:null,evidenceStatus:'STAFF_RECORDED_NOT_VERIFIED'});
+    expect(JSON.stringify(result)).not.toContain('private');
+    expect(tx.shippingCostEvidenceRevision.create.mock.calls[0][0].data).toMatchObject({carrierCostRial:123n,packagingCostRial:null,packagingCostReference:null,packagingCostRecordedAt:null});
+    expect(audit.record.mock.calls[0][0]).toMatchObject({metadata:{previousRevisionId:'old-revision',carrierCostRecorded:true,packagingCostRecorded:false,externallyVerified:false}});
+  });
+  it.each(['carrier-mismatch','shipment-fulfillment-mismatch','prepared-with-shipment','dispatched-without-shipment'])('rejects %s before recording physical evidence',async scenario=>{
+    const{service,tx,order,audit}=setup();
+    const shipment={id:'s1',fulfillmentId:scenario==='shipment-fulfillment-mismatch'?'other':'f1',carrier:scenario==='carrier-mismatch'?'Other':'Post'};
+    order.fulfillment.status=scenario==='prepared-with-shipment'?'READY_TO_SHIP':'SHIPPED';
+    const missingShipment=scenario==='dispatched-without-shipment';
+    tx.order.findUnique.mockResolvedValue({...order,shipment:missingShipment?null:shipment} as never);
+    await expect(service.record('order-1',{...input,shipmentId:missingShipment?null:'s1',carrier:'Post'},context)).rejects.toMatchObject({status:409});
+    expect(tx.shippingCostEvidenceRevision.create).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+  it('uses the bounded descending cursor and reports missing records without fabricated details',async()=>{
+    const{service,tx,audit}=setup();
+    await service.record('order-1',input,context);
+    const row=await tx.shippingCostEvidenceRevision.create.mock.results[0].value;
+    tx.shippingCostEvidenceRevision.findMany.mockResolvedValue([{...row,revision:3,id:'last'},{...row,revision:2,id:'older'}]);
+    const page=await service.list('order-1',{limit:'1',beforeRevision:'4'});
+    expect(page.data.nextBeforeRevision).toBe(3);
+    expect(page.data.items).toHaveLength(1);
+    expect(tx.shippingCostEvidenceRevision.findMany).toHaveBeenCalledWith({where:{orderId:'order-1',revision:{lt:4}},orderBy:{revision:'desc'},take:2});
+    expect(JSON.stringify(page)).not.toContain('private');
+    tx.shippingCostEvidenceRevision.findUnique.mockResolvedValue(null);
+    await expect(service.read('order-1','1')).rejects.toMatchObject({status:404,response:{code:'NOT_FOUND'}});
+    tx.order.findUnique.mockResolvedValue(null as never);
+    await expect(service.list('order-1',{})).rejects.toMatchObject({status:404});
+    await expect(service.record('order-1',input,{...context,idempotencyKey:'new'})).rejects.toMatchObject({status:404});
+    expect(audit.record).toHaveBeenCalledTimes(1);
+  });
+  it('blocks untracked requests and sanitizes unexpected database failures',async()=>{
+    const{service,tx,db,audit}=setup();
+    await expect(service.record('order-1',input,{...context,requestId:'no-request-id'})).rejects.toMatchObject({status:500,response:{code:'SHIPPING_EVIDENCE_UNAVAILABLE'}});
+    expect(db.$transaction).not.toHaveBeenCalled();
+    tx.shippingCostEvidenceRevision.create.mockRejectedValueOnce(new Error('private DB error'));
+    await expect(service.record('order-1',input,context)).rejects.toMatchObject({status:500,response:{code:'SHIPPING_EVIDENCE_UNAVAILABLE',message:'Measurement could not be confirmed; retry with the same key.'}});
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+});
