@@ -18,7 +18,7 @@ const secondLine: ShippingQuoteEvidence['skuLines'][number] = {
 const evidence: ShippingQuoteEvidence = {
   customerId: 'customer-fixture', cartId: 'cart-fixture', cartVersion: 10, addressHash: 'a'.repeat(64), methodCode: 'verified-manual',
   revisions: { methodPolicy: 'method-1', tariff: 'tariff-1', packaging: 'pack-1', carrier: 'carrier-1', pricing: 'catalog-sale-price-v1' },
-  geography: { revision: 3, origin: { provinceId: 'alborz', cityId: 'karaj' }, destination: { provinceId: 'tehran', cityId: 'tehran-city' } },
+  geography: { revision: 3, snapshotSha256: 'a'.repeat(64), origin: { provinceId: 'alborz', cityId: 'karaj' }, destination: { provinceId: 'tehran', cityId: 'tehran-city' } },
   skuLines: [firstLine, secondLine],
   parcel: {
     count: 1, packageCode: 'long-box', outer: { lengthMm: 750, widthMm: 200, heightMm: 100 },
@@ -49,8 +49,8 @@ describe('fingerprintShippingQuoteEvidence', () => {
   it('creates a digest and 15-minute TTL without exposing raw context or resetting TTL on recheck', () => {
     const actual = success(fingerprint(evidence));
     expect(actual.fingerprint).toMatch(/^[a-f0-9]{64}$/);
-    // Golden digest captured from the pre-refactor v1 synthetic fixture.
-    expect(actual.fingerprint).toBe('de187ba017aee176e1327b28e1f7e8d05c7dcdc797a06e58e3a67d12b778d4a6');
+    // Golden digest for v1 before activation, now including the geography snapshot SHA.
+    expect(actual.fingerprint).toBe('5ea4d88b4b10c70cadab3a52d9116bd754483fd312b81b9d97e9ba097f540abc');
     expect(actual.expiresAt.toISOString()).toBe('2026-12-22T18:15:00.000Z');
     expect(Object.keys(actual).sort()).toEqual(['expiresAt', 'fingerprint', 'ok']);
     expect(fingerprint(evidence, now, new Date(now.getTime() + 1000))).toEqual(actual);
@@ -103,6 +103,7 @@ describe('fingerprintShippingQuoteEvidence', () => {
       { ...evidence, addressHash: 'b'.repeat(64) },
       { ...evidence, methodCode: 'other-method' },
       { ...evidence, geography: { ...evidence.geography, revision: 4 } },
+      { ...evidence, geography: { ...evidence.geography, snapshotSha256: 'b'.repeat(64) } },
       { ...evidence, geography: { ...evidence.geography, origin: { provinceId: 'alborz', cityId: 'other-city' } } },
       { ...evidence, geography: { ...evidence.geography, destination: { provinceId: 'tehran', cityId: 'other-city' } } },
       ...Object.keys(evidence.revisions).map(key => ({ ...evidence, revisions: { ...evidence.revisions, [key]: 'revision-2' } })),

@@ -56,7 +56,7 @@ export type ShippingQuoteEvidence = {
     carrier: string;
     pricing: string;
   };
-  geography: { revision: number; origin: Location; destination: Location };
+  geography: { revision: number; snapshotSha256: string; origin: Location; destination: Location };
   skuLines: readonly ShippingSkuEvidence[];
   parcel: {
     count: 1;
@@ -149,7 +149,8 @@ export function fingerprintShippingQuoteEvidence(
   const { revisions, geography, parcel, rate, financial } = evidence;
   if (!hasExactKeys(revisions, ['methodPolicy', 'tariff', 'packaging', 'carrier', 'pricing']) ||
       !Object.values(revisions).every(value => matches(value, REVISION)) ||
-      !hasExactKeys(geography, ['revision', 'origin', 'destination']) || !boundedInt(geography.revision, 1) ||
+      !hasExactKeys(geography, ['revision', 'snapshotSha256', 'origin', 'destination']) || !boundedInt(geography.revision, 1) ||
+      !matches(geography.snapshotSha256, HASH) ||
       !isLocation(geography.origin) || !isLocation(geography.destination) ||
       !Array.isArray(evidence.skuLines) || !evidence.skuLines.length || evidence.skuLines.length > MAX_CART_LINES) {
     return fail('INVALID_EVIDENCE');
@@ -283,7 +284,7 @@ export function fingerprintShippingQuoteEvidence(
   const canonical = [
     'shipping-evidence-v1', evidence.customerId, evidence.cartId, evidence.cartVersion, evidence.addressHash, evidence.methodCode,
     [revisions.methodPolicy, revisions.tariff, revisions.packaging, revisions.carrier, revisions.pricing],
-    [geography.revision, locationTuple(geography.origin), locationTuple(geography.destination)],
+    [geography.revision, geography.snapshotSha256, locationTuple(geography.origin), locationTuple(geography.destination)],
     issuedAt.toISOString(), expiresAt.toISOString(),
     [rate.kind, rate.tariffStartsAt.toISOString(), rate.tariffEndsAt.toISOString(),
       ...(rate.kind === 'PROVIDER' ? [rate.providerCode, rate.providerReferenceHash, rate.providerExpiresAt.toISOString()] : [])],

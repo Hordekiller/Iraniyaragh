@@ -8,7 +8,7 @@ fail(){ echo "REHEARSAL_BLOCKED: $*" >&2; exit 1; }
 [[ ${GITHUB_EVENT_NAME:-} == pull_request || ${GITHUB_EVENT_NAME:-} == workflow_dispatch ]] || fail 'unsupported event'
 branch=integration/shipping-logistics-v2-rehearsal
 if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
-  [[ ${GITHUB_HEAD_REF:-} == "$branch" && -n ${GITHUB_REPOSITORY:-} && ${REHEARSAL_PR_REPO:-} == "$GITHUB_REPOSITORY" ]] || fail 'same-repository integration PR only'
+  [[ ${GITHUB_HEAD_REF:-} == "$branch" && -n ${GITHUB_REPOSITORY:-} && ${REHEARSAL_PR_REPO:-} == "$GITHUB_REPOSITORY" && ${REHEARSAL_PR_BASE:-} == main && ${REHEARSAL_PR_NUMBER:-} == 687 ]] || fail 'same-repository integration draft PR only'
 else
   [[ ${GITHUB_REF:-} == "refs/heads/$branch" ]] || fail 'integration branch manual dispatch only'
 fi
@@ -36,14 +36,21 @@ build_created=false
 clean(){ env -i PATH="$PATH" HOME="$HOME" "$@"; }
 compose(){ clean docker compose -p "$project" --env-file "$envfile" -f "$source/infrastructure/docker/compose.staging.yml" -f "$overlay" "$@"; }
 cleanup(){
-  local result=$?
+  local result=$? cleanup_failed=false tag
   trap - EXIT
-  if [[ $configured == true ]]; then compose down --volumes --remove-orphans --timeout 20 >/dev/null 2>&1 || true; fi
-  if [[ $build_created == true ]]; then docker buildx rm "$builder" >/dev/null 2>&1 || true; fi
+  if [[ $configured == true ]]; then compose down --volumes --remove-orphans --timeout 20 >/dev/null 2>&1 || cleanup_failed=true; fi
+  if [[ $build_created == true ]]; then docker buildx rm "$builder" >/dev/null 2>&1 || cleanup_failed=true; fi
   for image in api api-migrate admin storefront pdf-render-worker web; do
-    docker image rm "$registry/iranyaragh/$image:$sha" >/dev/null 2>&1 || true
+    tag="$registry/iranyaragh/$image:$sha"
+    if docker image inspect "$tag" >/dev/null 2>&1; then
+      docker image rm "$tag" >/dev/null 2>&1 || cleanup_failed=true
+    fi
   done
-  rm -rf -- "$root"
+  rm -rf -- "$root" || cleanup_failed=true
+  if [[ $cleanup_failed == true ]]; then
+    echo "REHEARSAL_BLOCKED: scoped cleanup failed; runner must be discarded" >&2
+    [[ $result != 0 ]] || result=1
+  fi
   exit "$result"
 }
 trap cleanup EXIT
@@ -147,6 +154,12 @@ space 2097152
 compose config --format json > "$root/resolved.json" || fail 'runtime Compose configuration failed'
 node "$guard" check "$project" "$sha" "$root" "$root/resolved.json"
 if docker network inspect "$network" >/dev/null 2>&1; then fail 'project network already exists'; fi
+existing_containers=$(docker ps -aq --filter "label=com.docker.compose.project=$project") || fail 'cannot verify empty project containers'
+existing_volumes=$(docker volume ls -q) || fail 'cannot verify empty project volumes'
+[[ -z $existing_containers ]] || fail 'project containers already exist'
+while IFS= read -r volume; do
+  [[ $volume != "${project}_"* ]] || fail 'project volume already exists'
+done <<< "$existing_volumes"
 configured=true
 compose up -d --no-build --pull never postgres redis object-store malware-scanner
 [[ $(docker network inspect -f '{{.Internal}}' "$network") == true ]] || fail 'runtime network not internal'

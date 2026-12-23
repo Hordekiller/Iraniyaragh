@@ -57,21 +57,29 @@ describe.sequential('Normalized shipping tariff persistence in PostgreSQL', () =
       throw rollback;
     });
   }
-  it('accepts child-before-header restore ordering, checks deferred references, preserves fixed rate, and rolls back fixtures', async () => {
+  it('accepts child-before-header tracked draft, checks deferred references, preserves fixed rate, and rolls back fixtures', async () => {
     let tariffId = '';
     await expect(withFixture(async ({ tx, header, insertChildren, seal }) => {
       tariffId = header.id!;
-      await insertChildren(); await seal();
+      await insertChildren(); await seal({ status:'DRAFT', approvalReference:null, commandKeyHash:'e'.repeat(64), commandFingerprint:'f'.repeat(64) });
       // Force deferred FK checks now instead of assuming rollback validated them.
       await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
       const stored = await tx.shippingTariffRevision.findUniqueOrThrow({ where: { id: tariffId }, include: { zones: { include: { destinations: true, tiers: true } }, charges: true } });
-      expect(stored).toMatchObject({ status: 'APPROVED', ratingBasis: 'ACTUAL_ONLY', maxQuoteAmountRial: 10000n });
+      expect(stored).toMatchObject({ status: 'DRAFT', ratingBasis: 'ACTUAL_ONLY', maxQuoteAmountRial: 10000n });
       expect(stored.zones[0].tiers).toHaveLength(1);
       expect(stored.charges).toHaveLength(2);
       expect((await tx.shippingMethod.findUniqueOrThrow({ where: { id: header.shippingMethodId } })).amount).toBe(1234n);
     })).rejects.toBe(rollback);
     expect(await prisma.shippingTariffRevision.count({ where: { id: tariffId } })).toBe(0);
     expect(await prisma.shippingTariffZone.count({ where: { tariffRevisionId: tariffId } })).toBe(0);
+  });
+  it('rejects untracked approval or retirement now that an immutable independent command is mandatory', async () => {
+    for (const status of ['APPROVED','RETIRED'] as const) {
+      await expect(withFixture(async ({tx,insertChildren,seal}) => {
+        await insertChildren(); await seal({status});
+        await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
+      })).rejects.toMatchObject({code:'P2010',meta:{code:'23514'}});
+    }
   });
   it('allows tracked DRAFT only and rejects malformed or approval command provenance', async () => {
     const key='a'.repeat(64), fingerprint='b'.repeat(64);

@@ -8,7 +8,7 @@ const prisma=new PrismaService();
 describe('disposable local committed concurrency probe',()=>{
   beforeAll(async()=>{
     // This probe intentionally commits immutable evidence only to the unique
-    // disposable local rehearsal DB. Never include it in shared CI.
+    // disposable loopback rehearsal DB. CI must provision this DB separately, never use the shared integration database.
     const guarded=assertIsolatedTestDatabase({databaseUrl:process.env.DATABASE_URL,nodeEnvironment:process.env.NODE_ENV});
     const url=new URL(guarded.databaseUrl);
     if(process.env.SHIPPING_TARIFF_COMMITTED_TEST!=='1'||guarded.databaseName!=='shipping_tariff_concurrency_test'||url.hostname!=='127.0.0.1')throw Error('Refusing committed probe: use a fresh, dedicated loopback shipping_tariff_concurrency_test with explicit opt-in.');

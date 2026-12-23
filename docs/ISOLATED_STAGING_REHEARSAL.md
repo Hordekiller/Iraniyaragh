@@ -1,6 +1,6 @@
 # Review candidate: ephemeral full-stack staging rehearsal
 
-This is **not** deployment, a release artifact or production staging acceptance. The draft workflow is intentionally outside `.github/workflows`. The harness refuses any environment except a fresh GitHub-hosted PR/manual runner on the exact same-repository `integration/shipping-logistics-v2-rehearsal` branch, exact checked-out SHA and clean tracked source; it checks PR merge second parent against the actual head SHA. No production environment, secrets, registry login/write, deployment script, real DNS lookup or owner host access. No actual Docker run has been verified in the development cloud.
+This is **not** deployment, a release artifact or production staging acceptance. The review-only example is retained in docs. The proposed active workflow is restricted to draft PR #687 from the same repository and targets main, with read-only content permissions; it must not be merged or used as release evidence. The harness refuses any environment except a fresh GitHub-hosted PR/manual runner on the exact same-repository `integration/shipping-logistics-v2-rehearsal` branch, exact checked-out SHA and clean tracked source; it checks PR merge second parent against the actual head SHA. No production environment, secrets, registry login/write, deployment script, real DNS lookup or owner host access. No actual Docker run has been verified in the development cloud.
 
 ## Sequence
 
@@ -14,6 +14,6 @@ This is **not** deployment, a release artifact or production staging acceptance.
 
 ## Checks run locally before review
 
-`node --test scripts/rehearsal/staging-topology.test.mjs`, `bash -n scripts/rehearsal/run-isolated-staging.sh`, `node --check scripts/rehearsal/staging-probe.mjs`. These validate guard logic, schema comparison key normalization and syntax only. Docker/Compose/rendered config, runtime health, real seed/auth, TLS and restore **remain unrun**; do not activate the example workflow until reviewed.
+`node --test scripts/rehearsal/staging-topology.test.mjs`, `bash -n scripts/rehearsal/run-isolated-staging.sh`, `node --check scripts/rehearsal/staging-probe.mjs`. These validate guard logic, schema comparison key normalization and syntax only. Docker/Compose/rendered config, runtime health, real seed/auth, TLS and restore **remain unrun locally**. The draft-only workflow permits their real disposable-runner rehearsal after review; build dependency/image pulls require network, while runtime remains isolated. No production release or full checkout acceptance is asserted.
 
 The existing production Publish Images, deployment, release signing, backup/restore and VPS configuration are deliberately untouched.

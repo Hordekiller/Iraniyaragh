@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 export const canonicalHost = 'iraniyaragh.com';
 export const serviceNames = ['postgres','redis','object-store','migrate','media-bucket','malware-scanner','api','media-worker','pdf-render-worker','admin','storefront','web'];
-export const disabledFlags = ['SHIPPING_DYNAMIC_QUOTES_ENABLED','TOROB_PRODUCT_API_ENABLED','GA4_FUNNEL_ENABLED','GA4_FUNNEL_STAGING_MODE','GA4_FUNNEL_PRIVACY_APPROVED','SMS_IR_TEST_SEND_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_POLLING_ENABLED','SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED','SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_BALE_TEXT_FORWARDING','ANDROID_PAYMENT_RETURN_ENABLED','ORDER_EXPIRY_ENABLED'];
+export const disabledFlags = ['SHIPPING_DYNAMIC_QUOTES_ENABLED','SHIPPING_V2_DYNAMIC_ENABLED','TOROB_PRODUCT_API_ENABLED','GA4_FUNNEL_ENABLED','GA4_FUNNEL_STAGING_MODE','GA4_FUNNEL_PRIVACY_APPROVED','SMS_IR_TEST_SEND_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_POLLING_ENABLED','SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED','SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_BALE_TEXT_FORWARDING','ANDROID_PAYMENT_RETURN_ENABLED','ORDER_EXPIRY_ENABLED'];
 const applications = {migrate:'api-migrate','media-bucket':'api',api:'api','media-worker':'api','pdf-render-worker':'pdf-render-worker',admin:'admin',storefront:'storefront',web:'web'};
 const sidecars = {
   postgres:'postgres:18-alpine',
@@ -47,7 +47,7 @@ export function assertIsolatedTopology(cfg,{project,sha,root}) {
   if (!cfg || cfg.name !== project || !keysEqual(cfg.services, serviceNames)) fail('unexpected services/project');
   if (!keysEqual(cfg.networks,['default']) || cfg.networks.default.name !== project+'_default' ||
       cfg.networks.default.internal !== true || cfg.networks.default.external ||
-      (cfg.networks.default.driver && cfg.networks.default.driver !== 'bridge')) fail('noninternal/external network');
+      (cfg.networks.default.driver && cfg.networks.default.driver !== 'bridge') || !empty(cfg.networks.default.driver_opts) || !empty(cfg.networks.default.ipam)) fail('noninternal/external network');
   if (!keysEqual(cfg.volumes,Object.values(requiredVolumes))) fail('unexpected named volumes');
   for (const [name,volume] of Object.entries(cfg.volumes)) {
     if (volume.external || volume.name !== project+'_'+name || (volume.driver && volume.driver !== 'local') || !empty(volume.driver_opts)) fail('nonlocal/shared volume');
@@ -60,6 +60,7 @@ export function assertIsolatedTopology(cfg,{project,sha,root}) {
     if (!Array.isArray(s.dns) || s.dns.length !== 1 || s.dns[0] !== '127.0.0.1') fail('uncontained DNS: '+name);
     const expectedImage = applications[name] ? localTag(project,sha,applications[name]) : sidecars[name];
     if (s.image !== expectedImage) fail('unexpected image: '+name);
+    if (Object.keys(s.networks.default ?? {}).some(key => key !== 'aliases')) fail('unexpected network endpoint options: '+name);
     if (name === 'web' && (s.networks.default?.aliases?.length !== 1 || s.networks.default.aliases[0] !== canonicalHost)) fail('canonical alias missing/unexpected');
     if (name !== 'web' && !empty(s.networks.default?.aliases)) fail('unexpected alias: '+name);
     if (name === 'pdf-render-worker') {

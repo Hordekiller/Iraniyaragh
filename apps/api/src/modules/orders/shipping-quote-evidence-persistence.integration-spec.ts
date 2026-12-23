@@ -171,21 +171,44 @@ describe.sequential('Dynamic shipping quote evidence persistence (inactive found
       await tx.shippingQuoteEvidence.create({ data: { ...f.evidenceData, quoteId: quote.id } });
     })).rejects.toThrow();
   });
-  it('old fixed adapter cannot consume even a matching dynamic quote without atomic order evidence', async () => {
+  it('current fixed adapter rejects even a matching dynamic quote before attempting consumption', async () => {
     const adapter = new ConfiguredShippingQuoteAdapter(prisma);
-    let validatedByOldAdapter = false;
+    await prove(async tx => {
+      const f = await fixture(tx);
+      const { quote } = await dynamicQuote(tx, f);
+      await expect(adapter.requireValidQuote(tx, {
+        quoteId: quote.id, customerId: f.customer.id, cartId: f.cart.id,
+        cartVersion: f.cart.version, address, now: new Date(),
+      })).rejects.toMatchObject({ response: { code: 'SHIPPING_QUOTE_CHANGED' } });
+      expect((await tx.shippingQuote.findUniqueOrThrow({ where: { id: quote.id } })).consumedAt).toBeNull();
+    });
+  });
+  it('database still rejects rollback to a pre-V2 writer without atomic order evidence', async () => {
+    let validatedByLegacyRules = false;
     let consumedByOldWriter = false;
     await expect(prisma.$transaction(async tx => {
       const f = await fixture(tx);
       const { quote } = await dynamicQuote(tx, f);
-      // Deliberately reproduce the currently deployed adapter's legacy checks.
-      // It matches the configured amount, so the DB must reject its consumption.
-      const legacyView = await adapter.requireValidQuote(tx, {
-        quoteId: quote.id, customerId: f.customer.id, cartId: f.cart.id,
-        cartVersion: f.cart.version, address, now: new Date(),
+      // Simulate the older binary, before it knew about the DYNAMIC marker.
+      // This intentionally bypasses the new application's early rejection and
+      // proves that rollback protection remains enforced in the database.
+      const old = await tx.shippingQuote.findUniqueOrThrow({
+        where: { id: quote.id }, include: { shippingMethod: true },
       });
-      expect(legacyView.id).toBe(quote.id);
-      validatedByOldAdapter = true;
+      const checkAt = new Date();
+      expect(old.customerId).toBe(f.customer.id);
+      expect(old.cartId).toBe(f.cart.id);
+      expect(old.cartVersion).toBe(f.cart.version);
+      expect(old.consumedAt).toBeNull();
+      expect(old.orderId).toBeNull();
+      expect(old.expiresAt > checkAt).toBe(true);
+      expect(old.addressHash).toBe(checkoutAddressHash(address));
+      expect(old.shippingMethod.isActive).toBe(true);
+      expect(old.methodCode).toBe(old.shippingMethod.code);
+      expect(old.methodTitle).toBe(old.shippingMethod.title);
+      expect(old.amount).toBe(old.shippingMethod.amount);
+      expect(old.policyRevision).toBe(old.shippingMethod.policyRevision);
+      validatedByLegacyRules = true;
       const order = await matchingOrder(tx, f);
       const consumed = await tx.shippingQuote.updateMany({
         where: { id: quote.id, consumedAt: null, orderId: null },
@@ -195,7 +218,7 @@ describe.sequential('Dynamic shipping quote evidence persistence (inactive found
       consumedByOldWriter = true;
       // No evidence order link, exactly like the old adapter+checkout path.
     })).rejects.toThrow();
-    expect(validatedByOldAdapter).toBe(true);
+    expect(validatedByLegacyRules).toBe(true);
     expect(consumedByOldWriter).toBe(true);
   });
   it.each([false, true])('preserves consumed order evidence on cart cascade (constraints immediate=%s)', async immediate => {

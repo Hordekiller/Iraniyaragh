@@ -352,6 +352,7 @@ model User {
   shippingPackageRevisions    ShippingPackageRevision[]
   shippingPackageCommands     ShippingPackageCommand[]
   shippingTariffRevisions     ShippingTariffRevision[]
+  shippingTariffReviewCommands ShippingTariffReviewCommand[]
 }
 
 model Role {
@@ -4013,12 +4014,44 @@ model ShippingTariffRevision {
   actor                      User                           @relation(fields: [actorId], references: [id], onDelete: Restrict)
   zones                      ShippingTariffZone[]
   charges                    ShippingTariffCharge[]
+  reviewFrom                  ShippingTariffReviewCommand? @relation("TariffReviewSource")
+  reviewDrafts                ShippingTariffReviewCommand[] @relation("TariffReviewDraft")
+  reviewResult                ShippingTariffReviewCommand? @relation("TariffReviewResult")
 
   @@unique([shippingMethodId, packageCode, originProvinceId, originCityId, revision], map: "ShippingTariffRevision_family_revision_key")
   @@unique([actorId, commandKeyHash])
   @@index([packageRevisionId])
   @@index([geographyVersion])
   @@index([actorId, createdAt])
+}
+
+
+model ShippingTariffReviewCommand {
+  id                       String                       @id @default(cuid())
+  actorId                  String
+  keyHash                  String                       @db.Char(64)
+  payloadHash              String                       @db.Char(64)
+  sourceRevisionId         String                       @unique
+  draftRevisionId          String
+  resultRevisionId         String                       @unique
+  decision                 ShippingTariffRevisionStatus
+  reviewEvidenceSha256     String                       @db.Char(64)
+  commercialPolicyRevision String                       @db.VarChar(100)
+  authorityReference       String                       @db.VarChar(160)
+  authorityExpiresAt       DateTime
+  maxQuoteAmountRial       BigInt
+  maxGrossWeightGrams      BigInt
+  maxChargeableWeightGrams BigInt
+  maxOuterDimensionMm      Int
+  maxValidityDays          Int
+  createdAt                DateTime                     @default(now())
+  actor                    User                         @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  source                   ShippingTariffRevision       @relation("TariffReviewSource", fields: [sourceRevisionId], references: [id], onDelete: Restrict)
+  draft                    ShippingTariffRevision       @relation("TariffReviewDraft", fields: [draftRevisionId], references: [id], onDelete: Restrict)
+  result                   ShippingTariffRevision       @relation("TariffReviewResult", fields: [resultRevisionId], references: [id], onDelete: Restrict)
+
+  @@unique([actorId, keyHash])
+  @@index([draftRevisionId])
 }
 
 

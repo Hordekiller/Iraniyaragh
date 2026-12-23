@@ -36,6 +36,10 @@ describe('isolated staging topology candidate',()=>{
   const tamper=[
     c=>c.services.web.ports=[{published:'443',target:443}],
     c=>c.networks.default.internal=false,
+    c=>c.networks.default.driver_opts={'com.docker.network.bridge.host_binding_ipv4':'0.0.0.0'},
+    c=>c.networks.default.ipam={config:[{subnet:'192.0.2.0/24'}]},
+    c=>c.services.api.networks.default={ipv4_address:'192.0.2.10'},
+    c=>c.services.api.environment.SHIPPING_V2_DYNAMIC_ENABLED='true',
     c=>c.networks.other={internal:true},
     c=>c.services.api.network_mode='host',
     c=>c.services.api.dns=['8.8.8.8'],

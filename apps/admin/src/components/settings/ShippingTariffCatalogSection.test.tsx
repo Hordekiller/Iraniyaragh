@@ -25,20 +25,39 @@ function editor() {
   return within(section);
 }
 const change = (label: string, value: string, scope: Pick<typeof screen, 'getByLabelText'> = screen) => fireEvent.change(scope.getByLabelText(label), { target: { value } });
-function editorChange(label: string, value: string) { change(label, value, editor()); }
+// Resolve ordinary inputs through the browser's actual <label for> link.
+// This preserves the label association without repeatedly scanning all
+// controls in the large MUI draft form via getByLabelText.
+function editorInput(label: string): HTMLInputElement {
+  const node = editor().getByText(label, { selector: 'label', exact: true });
+  const input = (node as HTMLLabelElement).control;
+  if (!(input instanceof HTMLInputElement)) throw new Error(`Missing associated input: ${label}`);
+  return input;
+}
+function editorChange(label: string, value: string) {
+  fireEvent.change(editorInput(label), { target: { value } });
+}
+function editorInputAbsent(label: string) {
+  expect(editor().queryByLabelText(label)).not.toBeInTheDocument();
+}
 function editorClick(label: string, index = 0) {
   // Native button and visible text still identify the real action. Avoid
   // repeatedly computing every accessible role/name in the full MUI form.
   fireEvent.click(editor().getAllByText(label, { selector: 'button', exact: true })[index]);
 }
 function select(label: string, option: string) {
-  fireEvent.mouseDown(editor().getByRole('combobox', { name: label }));
+  const field = editor().getByText(label, { selector: 'label', exact: true }).parentElement;
+  if (!field) throw new Error(`Missing select field: ${label}`);
+  fireEvent.mouseDown(within(field).getByRole('combobox', { name: label }));
   const menu = screen.getByRole('listbox');
   fireEvent.click(within(menu).getByRole('option', { name: option }));
 }
 function query() { change('کد روش برای فهرست تعرفه‌ها', 'post'); fireEvent.click(screen.getByRole('button', { name: 'دریافت فهرست' })); }
 async function reference() {
-  change('کد روش حمل', 'post'); change('کد بسته‌بندی', 'box'); change('شناسه استان مبدأ', 'p1'); change('شناسه شهر مبدأ', 'c1');
+  const fields = [
+    ['کد روش حمل', 'post'], ['کد بسته‌بندی', 'box'], ['شناسه استان مبدأ', 'p1'], ['شناسه شهر مبدأ', 'c1'],
+  ].map(([label, value]) => ({ input: screen.getByLabelText(label), value }));
+  act(() => { for (const { input, value } of fields) fireEvent.change(input, { target: { value } }); });
   fireEvent.click(screen.getByRole('button', { name: 'دریافت مرجع معتبر از سرور' }));
   await screen.findByText('ثبت مستندات تعرفه غیرفعال');
 }
@@ -53,7 +72,7 @@ function fill(volumetric = false) {
     'حداکثر وزن ناخالص (گرم)': '3000', 'حداقل وزن مبنای هزینه (گرم)': '100', 'حداکثر وزن مبنای هزینه (گرم)': '3000', 'سقف مبلغ مستند (ریال)': '10000',
     'گام گرد کردن رو به بالا (گرم)': '100',
   };
-  const fields = Object.entries(values).map(([label, value]) => ({ input: scope.getByLabelText(label), value }));
+  const fields = Object.entries(values).map(([label, value]) => ({ input: editorInput(label), value }));
   act(() => { for (const { input, value } of fields) fireEvent.change(input, { target: { value } }); });
   for (const [label, value] of Object.entries({
     'کد منطقه 1': 'near', 'استان مقصد 1-1': 'p2', 'شهر مقصد 1-1': 'c2',
@@ -130,30 +149,35 @@ describe('inactive tariff settings section', () => {
     await screen.findByText('پیش‌نویس غیرفعال ثبت شد؛ تأیید و استفاده در خرید انجام نشده است.');
     expect(mocks.draft.mock.calls[0][0]).toMatchObject({ volumetricDivisorCm3PerKg: 5000, charges: [{ amountRial: '50' }], zones: [{ baseRateRial: '10' }] });
   });
-  it('edits bounded region, destination, tier and charge rows without implicitly submitting', async () => {
+  it('edits bounded region and destination rows without implicitly submitting', async () => {
     render(<ShippingTariffCatalogSection canManage />);
     await reference();
     editorClick('افزودن منطقه');
-    expect(editor().getByLabelText('کد منطقه 2')).toBeInTheDocument();
+    expect(editorInput('کد منطقه 2')).toBeInTheDocument();
     editorClick('حذف منطقه', 1);
-    expect(editor().queryByLabelText('کد منطقه 2')).not.toBeInTheDocument();
+    editorInputAbsent('کد منطقه 2');
     editorClick('افزودن مقصد');
     editorChange('استان مقصد 1-2', 'p3');
     editorChange('شهر مقصد 1-2', 'c3');
-    expect(editor().getByLabelText('شهر مقصد 1-2')).toHaveValue('c3');
+    expect(editorInput('شهر مقصد 1-2')).toHaveValue('c3');
     editorClick('حذف مقصد', 1);
-    expect(editor().queryByLabelText('شهر مقصد 1-2')).not.toBeInTheDocument();
+    editorInputAbsent('شهر مقصد 1-2');
+    expect(mocks.draft).not.toHaveBeenCalled();
+  });
+  it('edits bounded tier and charge rows and toggles classes without implicitly submitting', async () => {
+    render(<ShippingTariffCatalogSection canManage />);
+    await reference();
     editorClick('افزودن پله');
     editorChange('تا وزن پله 1-2 (گرم)', '1000');
     editorChange('مبلغ پله 1-2 (ریال)', '100');
-    expect(editor().getByLabelText('مبلغ پله 1-2 (ریال)')).toHaveValue('100');
+    expect(editorInput('مبلغ پله 1-2 (ریال)')).toHaveValue('100');
     editorClick('حذف پله', 1);
-    expect(editor().queryByLabelText('مبلغ پله 1-2 (ریال)')).not.toBeInTheDocument();
+    editorInputAbsent('مبلغ پله 1-2 (ریال)');
     editorClick('افزودن هزینه مستند');
     editorClick('افزودن هزینه مستند');
-    expect(editor().getByLabelText('کد هزینه 2')).toBeInTheDocument();
+    expect(editorInput('کد هزینه 2')).toBeInTheDocument();
     editorClick('حذف هزینه', 1);
-    expect(editor().queryByLabelText('کد هزینه 2')).not.toBeInTheDocument();
+    editorInputAbsent('کد هزینه 2');
     fireEvent.click(editor().getByLabelText('عادی'));
     expect(editor().getByLabelText('عادی')).toBeChecked();
     fireEvent.click(editor().getByLabelText('عادی'));
