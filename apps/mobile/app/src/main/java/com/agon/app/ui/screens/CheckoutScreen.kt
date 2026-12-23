@@ -61,12 +61,12 @@ fun CheckoutScreen(vm: AppViewModel, onBack: () -> Unit, onNavigateToAuth: () ->
         }
     }
     val current = vm.officialQuote
-    val serverCartVersion = vm.serverCart?.version
-    var nowMillis by remember(current, serverCartVersion) { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(current, serverCartVersion) {
+    val serverCart = vm.serverCart
+    var nowMillis by remember(current, serverCart?.id, serverCart?.version) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(current, serverCart?.id, serverCart?.version) {
         while (current != null) {
             nowMillis = System.currentTimeMillis()
-            val wait = current.nextExpiryCheckMillis(serverCartVersion, nowMillis) ?: break
+            val wait = current.nextExpiryCheckMillis(serverCart, nowMillis) ?: break
             delay(wait)
         }
     }
@@ -171,9 +171,9 @@ fun CheckoutScreen(vm: AppViewModel, onBack: () -> Unit, onNavigateToAuth: () ->
                             style = MaterialTheme.typography.bodySmall)
                     }
                     if (current.shipping.isEmpty()) Text("برای این نشانی روش ارسال دریافت نشد.")
-                    val stale = quote?.let { !current.isQuoteCurrent(it, serverCartVersion, nowMillis) }
+                    val stale = quote?.let { !current.isQuoteCurrent(it, serverCart, nowMillis) }
                         ?: (current.shipping.isNotEmpty() && current.shipping.none {
-                            current.isQuoteCurrent(it, serverCartVersion, nowMillis)
+                            current.isQuoteCurrent(it, serverCart, nowMillis)
                         })
                     if (stale) {
                         Text("برآورد منقضی یا تغییر کرده است. هزینهٔ ارسال را دوباره بررسی کنید.",
@@ -185,7 +185,7 @@ fun CheckoutScreen(vm: AppViewModel, onBack: () -> Unit, onNavigateToAuth: () ->
                 }
                 items(current.shipping, key = { it.quoteId }) { option ->
                     val selectable = current.totalFor(option) != null &&
-                        current.isQuoteCurrent(option, serverCartVersion, nowMillis)
+                        current.isQuoteCurrent(option, serverCart, nowMillis)
                     Row(Modifier.fillMaxWidth().clickable(enabled = selectable && !locked) { quoteId = option.quoteId },
                         verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = quoteId == option.quoteId, enabled = selectable && !locked,
@@ -213,7 +213,7 @@ fun CheckoutScreen(vm: AppViewModel, onBack: () -> Unit, onNavigateToAuth: () ->
                                 fontWeight = FontWeight.Bold)
                         }
                     }
-                    Button(enabled = !locked && exact != null && current.isQuoteCurrent(quote, serverCartVersion, nowMillis),
+                    Button(enabled = !locked && exact != null && current.isQuoteCurrent(quote, serverCart, nowMillis),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         onClick = { vm.createNativeOrder(quote, onOrderCreated) }) { Text("تأیید و ثبت سفارش") }
                     Text("در گام بعد، پرداخت را جداگانه از صفحهٔ همین سفارش آغاز می‌کنید.", style = MaterialTheme.typography.bodySmall)

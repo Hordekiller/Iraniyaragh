@@ -118,13 +118,14 @@ internal fun NativeShippingQuote.expiryMillis(): Long? {
     return expires.time.takeIf { position.index == expiresAt.length }
 }
 
-internal fun NativeCheckoutPreview.isQuoteCurrent(quote: NativeShippingQuote, serverCartVersion: Int?, nowMillis: Long): Boolean =
-    serverCartVersion == cart.version && quote.cartVersion == cart.version &&
+internal fun NativeCheckoutPreview.isQuoteCurrent(quote: NativeShippingQuote, serverCart: NativeCart?, nowMillis: Long): Boolean =
+    serverCart != null && !cart.id.isNullOrBlank() && serverCart.id == cart.id &&
+        serverCart.version == cart.version && quote.cartVersion == cart.version &&
         quote.expiryMillis()?.let { it > nowMillis } == true
 
 // Recheck only during a live preview; never request new quotes automatically.
-internal fun NativeCheckoutPreview.nextExpiryCheckMillis(serverCartVersion: Int?, nowMillis: Long): Long? =
-    shipping.asSequence().filter { isQuoteCurrent(it, serverCartVersion, nowMillis) }
+internal fun NativeCheckoutPreview.nextExpiryCheckMillis(serverCart: NativeCart?, nowMillis: Long): Long? =
+    shipping.asSequence().filter { isQuoteCurrent(it, serverCart, nowMillis) }
         .mapNotNull { it.expiryMillis() }.minOrNull()?.let { (it - nowMillis).coerceIn(1L, 30_000L) }
 
 internal fun NativeCheckoutPreview.totalFor(quote: NativeShippingQuote): MoneyDto? {

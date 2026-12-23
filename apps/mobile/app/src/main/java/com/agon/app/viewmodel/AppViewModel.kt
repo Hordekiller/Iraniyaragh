@@ -848,7 +848,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             val preview = requireNotNull(officialQuote)
             val chosen = requireNotNull(quote)
-            if (!preview.isQuoteCurrent(chosen, serverCart?.version, System.currentTimeMillis())) {
+            if (!preview.isQuoteCurrent(chosen, serverCart, System.currentTimeMillis())) {
                 officialQuote = null
                 previewAddress = null
                 checkoutErrorFa = "برآورد منقضی شده است. هزینه ارسال و قیمت را دوباره بررسی کنید."

@@ -35,23 +35,29 @@ class NativeCheckoutContractTest {
         assertNull(MoneyDto("100","USD").nonnegativeRial())
     }
 
-    @Test fun quoteAvailabilityRejectsExpiredInvalidAndChangedCartVersions() {
+    @Test fun quoteAvailabilityRejectsExpiredInvalidAndChangedCartIdentity() {
         val valid = shipping.copy(expiresAt = "2026-01-01T00:00:00.000Z")
         val current = preview.copy(shipping = listOf(valid))
         val expiry = 1767225600000L
-        assertTrue(current.isQuoteCurrent(valid, cart.version, expiry - 1))
-        assertFalse(current.isQuoteCurrent(valid, cart.version, expiry))
-        assertFalse(current.isQuoteCurrent(valid, cart.version, expiry + 1))
-        assertFalse(current.isQuoteCurrent(valid, cart.version + 1, expiry - 1))
+        assertTrue(current.isQuoteCurrent(valid, cart, expiry - 1))
+        assertFalse(current.isQuoteCurrent(valid, cart, expiry))
+        assertFalse(current.isQuoteCurrent(valid, cart, expiry + 1))
+        assertFalse(current.isQuoteCurrent(valid, cart.copy(version = cart.version + 1), expiry - 1))
         assertFalse(current.isQuoteCurrent(valid, null, expiry - 1))
-        assertFalse(current.isQuoteCurrent(valid.copy(cartVersion = 3), cart.version, expiry - 1))
-        assertFalse(current.isQuoteCurrent(valid.copy(expiresAt = "invalid"), cart.version, expiry - 1))
-        assertFalse(current.isQuoteCurrent(valid.copy(expiresAt = valid.expiresAt + "bad"), cart.version, expiry - 1))
-        assertEquals(1L, current.nextExpiryCheckMillis(cart.version, expiry - 1))
-        assertEquals(30_000L, current.nextExpiryCheckMillis(cart.version, expiry - 60_000))
-        assertNull(current.nextExpiryCheckMillis(cart.version, expiry))
-        assertNull(current.nextExpiryCheckMillis(cart.version + 1, expiry - 1))
-        assertNull(preview.nextExpiryCheckMillis(cart.version, expiry - 1))
+        assertFalse(current.isQuoteCurrent(valid, cart.copy(id = "another"), expiry - 1))
+        assertFalse(current.isQuoteCurrent(valid, cart.copy(id = null), expiry - 1))
+        assertFalse(current.copy(cart = cart.copy(id = null)).isQuoteCurrent(valid, cart.copy(id = null), expiry - 1))
+        assertFalse(current.copy(cart = cart.copy(id = "")).isQuoteCurrent(valid, cart.copy(id = ""), expiry - 1))
+        assertFalse(current.isQuoteCurrent(valid.copy(cartVersion = 3), cart, expiry - 1))
+        assertFalse(current.isQuoteCurrent(valid.copy(expiresAt = "invalid"), cart, expiry - 1))
+        assertFalse(current.isQuoteCurrent(valid.copy(expiresAt = valid.expiresAt + "bad"), cart, expiry - 1))
+        assertEquals(1L, current.nextExpiryCheckMillis(cart, expiry - 1))
+        assertEquals(30_000L, current.nextExpiryCheckMillis(cart, expiry - 60_000))
+        assertNull(current.nextExpiryCheckMillis(cart, expiry))
+        assertNull(current.nextExpiryCheckMillis(cart.copy(version = cart.version + 1), expiry - 1))
+        assertNull(preview.nextExpiryCheckMillis(cart, expiry - 1))
+        assertNull(current.nextExpiryCheckMillis(cart.copy(id = "another"), expiry - 1))
+        assertNull(current.copy(cart = cart.copy(id = null)).nextExpiryCheckMillis(cart.copy(id = null), expiry - 1))
     }
 
     @Test fun checkoutCannotSilentlySwapAColorOrAmount() {
