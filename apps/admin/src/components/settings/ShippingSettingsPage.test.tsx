@@ -4,8 +4,10 @@ import { ShippingSettingsPage } from './ShippingSettingsPage';
 import { ApiClientError, ApiNetworkError } from '@/lib/api/client';
 import { readShippingMethods, saveShippingMethod } from '@/lib/settings/shipping-settings-api';
 
-const auth = vi.hoisted(() => ({ user: { userId: 'operator', permissions: ['settings.manage'] }, isRestoring: false }));
+const auth = vi.hoisted(() => ({ user: { userId: 'operator', sessionId: 'session', permissions: ['settings.manage'] }, isRestoring: false }));
 vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => auth }));
+vi.mock('./PackageCatalogSection', () => ({ PackageCatalogSection: ({ canManage, canApprove }: { canManage: boolean; canApprove: boolean }) => <div data-testid="packages">{String(canManage)}:{String(canApprove)}</div> }));
+vi.mock('./ShippingTariffCatalogSection', () => ({ ShippingTariffCatalogSection: ({ canManage }: { canManage: boolean }) => <div data-testid="tariffs">{String(canManage)}</div> }));
 vi.mock('@/lib/settings/shipping-settings-api', () => ({ readShippingMethods: vi.fn(), saveShippingMethod: vi.fn() }));
 const method = { code: 'post', title: 'پست', amount: { amount: '50000', currency: 'IRR' as const }, isActive: false, returnWindowKind: null, version: 0, policyRevision: 'r0', updatedAt: '2026-10-08T00:00:00Z' };
 
@@ -18,7 +20,7 @@ async function fill() {
 
 describe('Admin approved shipping tariffs', () => {
   beforeEach(() => {
-    auth.user.permissions = ['settings.manage']; vi.mocked(readShippingMethods).mockReset().mockResolvedValue([]);
+    auth.user.userId = 'operator'; auth.user.sessionId = 'session'; auth.user.permissions = ['settings.manage']; vi.mocked(readShippingMethods).mockReset().mockResolvedValue([]);
     vi.mocked(saveShippingMethod).mockReset().mockResolvedValue(method);
   });
   it('stores only explicit integer IRR values and defaults new methods to inactive', async () => {
@@ -70,6 +72,38 @@ describe('Admin approved shipping tariffs', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('دسترسی مدیریت تنظیمات لازم است.');
     expect(readShippingMethods).not.toHaveBeenCalled(); expect(saveShippingMethod).not.toHaveBeenCalled();
   });
+  it('allows package-only readers without loading tariff/geography settings', () => {
+    auth.user.permissions = ['shipping.packages.read', 'shipping.packages.approve']; render(<ShippingSettingsPage />);
+    expect(screen.getByTestId('packages')).toHaveTextContent('false:true');
+    expect(readShippingMethods).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'ذخیره تعرفهٔ مصوب' })).not.toBeInTheDocument();
+  });
+  it('shows tariff-only readers without fixed settings or package access, grants manage controls only separately', () => {
+    auth.user.permissions = ['shipping.tariffs.read'];
+    const view = render(<ShippingSettingsPage />);
+    expect(screen.getByTestId('tariffs')).toHaveTextContent('false');
+    expect(screen.queryByTestId('packages')).not.toBeInTheDocument();
+    expect(readShippingMethods).not.toHaveBeenCalled();
+    auth.user.permissions = ['shipping.tariffs.read', 'shipping.tariffs.manage'];
+    view.rerender(<ShippingSettingsPage />);
+    const manager = screen.getByTestId('tariffs');
+    expect(manager).toHaveTextContent('true');
+    auth.user.sessionId = 'new-session';
+    view.rerender(<ShippingSettingsPage />);
+    expect(screen.getByTestId('tariffs')).not.toBe(manager);
+    auth.user.permissions = ['shipping.tariffs.manage'];
+    view.rerender(<ShippingSettingsPage />);
+    expect(screen.queryByTestId('tariffs')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('دسترسی مدیریت تنظیمات لازم است.');
+  });
+
+  it('does not expose inactive tariff feature to old settings/package principals without the new read grant', () => {
+    auth.user.permissions = ['settings.manage', 'shipping.packages.read'];
+    render(<ShippingSettingsPage />);
+    expect(screen.getByTestId('packages')).toBeInTheDocument();
+    expect(screen.queryByTestId('tariffs')).not.toBeInTheDocument();
+  });
+
   it('rejects floating point fees before sending a request', async () => {
     render(<ShippingSettingsPage />); await fill();
     fireEvent.change(screen.getByLabelText(/هزینهٔ مصوب ارسال/), { target: { value: '1.5' } });
