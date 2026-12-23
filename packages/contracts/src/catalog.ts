@@ -12,6 +12,53 @@ export type VariantDimensions = {
   heightCm?: number;
 };
 
+export type ShippingClass = 'STANDARD' | 'HEAVY' | 'LONG' | 'BULKY' | 'FRAGILE' | 'RESTRICTED' | 'FREIGHT_ONLY';
+export type VariantLogisticsMeasurement = {
+  lengthMm: number | null;
+  widthMm: number | null;
+  heightMm: number | null;
+  shippingClass: ShippingClass | null;
+  measurementStatus: 'UNVERIFIED' | 'VERIFIED';
+  measuredAt: string | null;
+};
+
+export type SkuPackingOrientation = 'FIXED' | 'UPRIGHT_90' | 'ALL_ORTHOGONAL';
+export type SkuPackingStacking = 'SINGLE_LAYER_ONLY' | 'STACKING_ALLOWED';
+export type SkuPackingMixing = 'DEDICATED' | 'SAME_GROUP';
+export type FactoryPackageMeasurement = {
+  grossGrams: number;
+  lengthMm: number;
+  widthMm: number;
+  heightMm: number;
+};
+export type FactoryPackEvidence = {
+  units: number;
+  /** Null if measured gross weight and complete outer envelope are not known. */
+  measurement: FactoryPackageMeasurement | null;
+};
+export type FactoryCartonEvidence = FactoryPackEvidence & {
+  /** True only when the carton is explicitly known to consist of whole factory packs. */
+  containsFactoryPacks: boolean | null;
+};
+export type SkuPackingHandling = {
+  orientation: SkuPackingOrientation;
+  stacking: SkuPackingStacking;
+  mixing: SkuPackingMixing;
+  compatibilityGroup: string | null;
+};
+export type VariantPackingEvidence = {
+  factoryPack: FactoryPackEvidence | null;
+  carton: FactoryCartonEvidence | null;
+  handling: SkuPackingHandling | null;
+  /** Attestation of supplied facts, not permission to ship or proof of complete carton data. */
+  measurementStatus: 'UNVERIFIED' | 'VERIFIED';
+  measuredAt: string | null;
+};
+export type VariantPackingUpdate = Omit<VariantPackingEvidence, 'measurementStatus' | 'measuredAt'> & {
+  /** Explicit full replacement. Null groups remain unknown. */
+  verify: boolean;
+};
+
 export type VariantAttributeValuePayload = {
   attributeCode: string;
   optionCode: string;
@@ -238,6 +285,15 @@ export type ProductListQuery = {
   sortDir?: 'asc' | 'desc';
 };
 
+/** Staff-only evidence filter; public catalog queries do not accept it. */
+export type LogisticsCompletenessFilter = 'MISSING_LOGISTICS' | 'MISSING_PACKING' | 'MISSING_EITHER';
+export type AdminProductListQuery = ProductListQuery & { logisticsCompleteness?: LogisticsCompletenessFilter };
+export type LogisticsCompletenessSummary = {
+  filter: LogisticsCompletenessFilter;
+  /** Distinct active matching variants across the current product filters and all result pages. Packing applies only to PIECE SKUs. */
+  matchingVariantCount: number;
+};
+
 export type ProductListMeta = {
   page: number;
   perPage: number;
@@ -250,11 +306,18 @@ export type ProductListResponse = ApiSuccess<{
   meta: ProductListMeta;
 }>;
 
+export type AdminProductListResponse = ApiSuccess<ProductListResponse['data'] & { logisticsSummary?: LogisticsCompletenessSummary }>;
+
 export type ProductVariant = Omit<ProductVariantPayload, 'status' | 'attributeValues'> & {
   id: string;
   status?: VariantStatus;
   isActive: boolean;
   version?: number;
+  /** Staff-only logistics data; absence in public/legacy responses is intentional. */
+  logistics?: VariantLogisticsMeasurement;
+  packing?: VariantPackingEvidence;
+  /** Persisted inventory quantity unit for staff packing verification; omitted in public/legacy responses. */
+  inventoryUnit?: string;
   attributeValues?: VariantAttributeValue[];
   createdAt: string;
   updatedAt: string;
@@ -363,6 +426,13 @@ export type ProductVariantUpdateRequest = {
   lengthCm?: number | null;
   widthCm?: number | null;
   heightCm?: number | null;
+  lengthMm?: number | null;
+  widthMm?: number | null;
+  heightMm?: number | null;
+  shippingClass?: ShippingClass | null;
+  /** Requires explicit complete measured weight, dimensions and class. */
+  verifyLogistics?: boolean;
+  packing?: VariantPackingUpdate;
   expectedVersion: number;
 };
 

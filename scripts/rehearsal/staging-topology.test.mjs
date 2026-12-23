@@ -1,0 +1,77 @@
+import { describe,it } from 'node:test';
+import assert from 'node:assert/strict';
+import { assertIsolatedTopology, isolatedOverlay, canonicalHost, serviceNames, disabledFlags,localTag,canonicalSchemaDump } from './staging-topology.mjs';
+const project='iyr0123456789abcdef',sha='a'.repeat(40),root='/tmp/fixture';
+const inputs={project,sha,root};
+function fixture() {
+  const app={migrate:'api-migrate','media-bucket':'api',api:'api','media-worker':'api','pdf-render-worker':'pdf-render-worker',admin:'admin',storefront:'storefront',web:'web'};
+  const side={postgres:'postgres:18-alpine',redis:'redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99','object-store':'rustfs/rustfs:1.0.0','malware-scanner':'clamav/clamav:1.5.4-debian13-slim@sha256:9bb8712a50f0e75166e936c452cd82dd5e5be0b85586598930b5bbb84a99a578'};
+  const vols={postgres:'postgres_data',redis:'redis_data','object-store':'object_store_data','malware-scanner':'malware_signatures'};
+  const targets={postgres:'/var/lib/postgresql',redis:'/data','object-store':'/data','malware-scanner':'/var/lib/clamav'};
+  const services=Object.fromEntries(serviceNames.map(name=>[name,{
+    image:app[name]?localTag(project,sha,app[name]):side[name], networks:{default:name==='web'?{aliases:[canonicalHost]}:null},dns:['127.0.0.1'],
+    volumes:vols[name]?[{type:'volume',source:vols[name],target:targets[name]}]:name==='web'?
+      [{type:'bind',source:root+'/tls',target:'/etc/nginx/tls',read_only:true},{type:'bind',source:root+'/acme',target:'/var/www/certbot',read_only:true}]:[],
+    ...(name==='pdf-render-worker'?{security_opt:['seccomp='+root+'/source/infrastructure/docker/chromium-seccomp.json']}:{}),
+    ...(['postgres','redis','object-store'].includes(name)?{healthcheck:{test:['CMD-SHELL','fixture']}}:{}),
+    ...(name==='malware-scanner'?{healthcheck:{test:['CMD','clamdcheck.sh']}}:{}),
+    environment:{ NODE_ENV:name==='admin'?'production':'staging',APP_ENVIRONMENT:'staging', PUBLIC_WEB_ORIGIN:'https://'+canonicalHost,STOREFRONT_ORIGIN:'https://'+canonicalHost,CORS_ORIGINS:'https://'+canonicalHost,OBJECT_STORAGE_UPLOAD_ENDPOINT:'https://'+canonicalHost,
+      ...(name==='postgres'?{POSTGRES_DB:project+'_test',POSTGRES_USER:'iyr',POSTGRES_PASSWORD:'a'.repeat(64)}:{}),
+      PAYMENT_PROVIDER_MODE:'disabled', SMS_PROVIDER_MODE:'disabled', ALLOW_DATABASE_SEED:'false',
+      DATABASE_URL:'postgresql://iyr:'+'a'.repeat(64)+'@postgres:5432/'+project+'_test?schema=public',
+      REDIS_URL:'redis://:'+'a'.repeat(64)+'@redis:6379',OBJECT_STORAGE_ENDPOINT:'http://object-store:9000',
+      ...Object.fromEntries(disabledFlags.map(f=>[f,'false'])),
+      ...(name==='malware-scanner'?{CLAMAV_NO_FRESHCLAMD:'true'}:{}), ...(name==='storefront'?{APP_ENVIRONMENT:'staging',API_INTERNAL_URL:'http://api:4000'}:{}),
+    },
+  }]));
+  return {name:project,networks:{default:{name:project+'_default',internal:true}},services,
+    volumes:Object.fromEntries(Object.values(vols).map(v=>[v,{name:project+'_'+v}]))};
+}
+describe('isolated staging topology candidate',()=>{
+  it('requires explicit Compose reset and offline scanner',()=>{
+    const overlay=isolatedOverlay(project);
+    assert.match(overlay,/ports: !reset \[\]/);assert.match(overlay,/internal: true/);assert.match(overlay,/CLAMAV_NO_FRESHCLAMD: "true"/);
+    assert.throws(()=>isolatedOverlay('iranyaragh'));assert.equal(assertIsolatedTopology(fixture(),inputs),true);
+  });
+  const tamper=[
+    c=>c.services.web.ports=[{published:'443',target:443}],
+    c=>c.networks.default.internal=false,
+    c=>c.networks.other={internal:true},
+    c=>c.services.api.network_mode='host',
+    c=>c.services.api.dns=['8.8.8.8'],
+    c=>c.services.api.volumes=[{type:'bind',source:'/var/run/docker.sock'}],
+    c=>c.services.web.volumes[0].source='/srv/iranyaragh/tls',
+    c=>c.services.api.image='ghcr.io/real/production:latest',
+    c=>c.services.api.environment.DATABASE_URL='postgresql://user:pass@remote/db',
+    c=>c.services.api.environment.PAYMENT_PROVIDER_MODE='live',
+    c=>c.services.api.environment.SHIPPING_DYNAMIC_QUOTES_ENABLED='true',
+    c=>c.services.storefront.environment.GA4_FUNNEL_ENABLED='true',
+    c=>c.services['malware-scanner'].environment.CLAMAV_NO_FRESHCLAMD='false',
+    c=>c.services['malware-scanner'].environment.CLAMAV_NO_CLAMD='true',
+    c=>c.services.web.networks.default.aliases=[],
+    c=>c.services.extra={},
+    c=>c.volumes.postgres_data.external=true,
+    c=>delete c.services['pdf-render-worker'].security_opt,
+    c=>c.services['pdf-render-worker'].security_opt=['seccomp=unconfined'],
+    c=>c.services.postgres.volumes[0].target='/wrong',
+    c=>delete c.services['malware-scanner'].healthcheck,
+    c=>c.services.api.env_file=['/srv/secret.env'],
+    c=>c.services.api.environment.PUBLIC_WEB_ORIGIN='https://external.invalid',
+    c=>c.services.admin.environment.PAYMENT_PROVIDER_MODE='live',
+    c=>c.services.postgres.environment.POSTGRES_DB='real',
+  ];
+  for (const [i,change] of tamper.entries()) it('rejects unsafe topology '+i,()=>{const c=fixture();change(c);assert.throws(()=>assertIsolatedTopology(c,inputs),/ISOLATION_REFUSED/);});
+});
+describe('schema-only exact comparison',()=>{
+  const ddl = 'CREATE TABLE public.fixture(id integer);\nALTER TABLE public.fixture ADD PRIMARY KEY(id);\n';
+  const schema = (key, body=ddl) => '-- pg_dump\n\\restrict '+key+'\n'+body+'\\unrestrict '+key+'\n';
+  it('normalizes only matched tool key, not DDL or whitespace',()=>{
+    assert.equal(canonicalSchemaDump(schema('ABC123')), canonicalSchemaDump(schema('XYZ987')));
+    assert.notEqual(canonicalSchemaDump(schema('ABC123')),canonicalSchemaDump(schema('XYZ987',ddl.replace('PRIMARY KEY','UNIQUE'))));
+    assert.notEqual(canonicalSchemaDump(schema('ABC123')),canonicalSchemaDump(schema('XYZ987',ddl+'\n')));
+  });
+  it('rejects unsupported, mismatched and repeated markers',()=>{
+    for(const text of [ddl,schema('ABC123').replace('\\unrestrict ABC123','\\unrestrict WRONG'),
+      schema('ABC123')+'\\restrict ABC123\n',schema('bad key')]) assert.throws(()=>canonicalSchemaDump(text),/ISOLATION_REFUSED/);
+  });
+});

@@ -292,6 +292,12 @@ export function ProductDetailView({ productId }: { productId: string }) {
                       />
                     ),
                   },
+                  ...(product.variants.some(row => row.logistics !== undefined) ? [{
+                    id: 'logistics',
+                    label: 'اطلاعات لجستیکی',
+                    render: (row: ProductVariant) => <StatusChip label={row.logistics?.measurementStatus === 'VERIFIED' ? 'اندازه‌گیری تأییدشده' : 'نیازمند اندازه‌گیری'}
+                      tone={row.logistics?.measurementStatus === 'VERIFIED' ? 'success' : 'warning'} />,
+                  } as const] : []),
                   {
                     id: 'salePrice',
                     label: 'قیمت فروش',

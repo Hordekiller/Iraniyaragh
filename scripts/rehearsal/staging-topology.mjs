@@ -1,0 +1,137 @@
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+export const canonicalHost = 'iraniyaragh.com';
+export const serviceNames = ['postgres','redis','object-store','migrate','media-bucket','malware-scanner','api','media-worker','pdf-render-worker','admin','storefront','web'];
+export const disabledFlags = ['SHIPPING_DYNAMIC_QUOTES_ENABLED','TOROB_PRODUCT_API_ENABLED','GA4_FUNNEL_ENABLED','GA4_FUNNEL_STAGING_MODE','GA4_FUNNEL_PRIVACY_APPROVED','SMS_IR_TEST_SEND_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_POLLING_ENABLED','SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED','SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_BALE_TEXT_FORWARDING','ANDROID_PAYMENT_RETURN_ENABLED','ORDER_EXPIRY_ENABLED'];
+const applications = {migrate:'api-migrate','media-bucket':'api',api:'api','media-worker':'api','pdf-render-worker':'pdf-render-worker',admin:'admin',storefront:'storefront',web:'web'};
+const sidecars = {
+  postgres:'postgres:18-alpine',
+  redis:'redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99',
+  'object-store':'rustfs/rustfs:1.0.0',
+  'malware-scanner':'clamav/clamav:1.5.4-debian13-slim@sha256:9bb8712a50f0e75166e936c452cd82dd5e5be0b85586598930b5bbb84a99a578',
+};
+const requiredVolumes = { postgres:'postgres_data',redis:'redis_data','object-store':'object_store_data','malware-scanner':'malware_signatures' };
+const volumeTargets = { postgres:'/var/lib/postgresql',redis:'/data','object-store':'/data','malware-scanner':'/var/lib/clamav' };
+const canonicalOrigin = 'https://'+canonicalHost;
+const fail = label => { throw new Error('ISOLATION_REFUSED: '+label); };
+const keysEqual = (value, names) => value && Object.keys(value).sort().join(',') === [...names].sort().join(',');
+const empty = value => value == null || (Array.isArray(value) && value.length === 0) || (typeof value === 'object' && Object.keys(value).length === 0);
+function validateIdentity(project,sha) {
+  if (!/^iyr[0-9a-f]{16}$/u.test(project) || !/^[0-9a-f]{40}$/u.test(sha)) fail('invalid project or SHA');
+}
+export function localTag(project,sha,image) {
+  validateIdentity(project,sha);
+  if (!Object.values(applications).includes(image)) fail('unexpected application image');
+  return 'local/'+project+'/iranyaragh/'+image+':'+sha;
+}
+
+/** Compose must support the reset tag. A parser refusal is a blocker, not a reason to run the base topology. */
+export function isolatedOverlay(project) {
+  if (!/^iyr[0-9a-f]{16}$/u.test(project)) fail('invalid project');
+  return [
+    'networks:', '  default:', '    name: '+project+'_default', '    internal: true', 'services:',
+    ...serviceNames.flatMap(name => [
+      '  '+name+':', '    dns:', '      - 127.0.0.1',
+      ...(name === 'web' ? ['    ports: !reset []','    networks:','      default:','        aliases:','          - '+canonicalHost] : []),
+      ...(name === 'malware-scanner' ? ['    environment:', '      CLAMAV_NO_FRESHCLAMD: "true"'] : []),
+    ]),
+    '',
+  ].join('\n');
+}
+
+/** Validate the actual Compose-resolved JSON before building or starting anything. */
+export function assertIsolatedTopology(cfg,{project,sha,root}) {
+  validateIdentity(project,sha);
+  if (!cfg || cfg.name !== project || !keysEqual(cfg.services, serviceNames)) fail('unexpected services/project');
+  if (!keysEqual(cfg.networks,['default']) || cfg.networks.default.name !== project+'_default' ||
+      cfg.networks.default.internal !== true || cfg.networks.default.external ||
+      (cfg.networks.default.driver && cfg.networks.default.driver !== 'bridge')) fail('noninternal/external network');
+  if (!keysEqual(cfg.volumes,Object.values(requiredVolumes))) fail('unexpected named volumes');
+  for (const [name,volume] of Object.entries(cfg.volumes)) {
+    if (volume.external || volume.name !== project+'_'+name || (volume.driver && volume.driver !== 'local') || !empty(volume.driver_opts)) fail('nonlocal/shared volume');
+  }
+  for (const [name,s] of Object.entries(cfg.services)) {
+    if (!empty(s.ports) || s.network_mode || s.privileged || s.pid || s.ipc ||
+        !empty(s.devices) || !empty(s.cap_add) || !empty(s.extra_hosts) || !empty(s.external_links) ||
+        !empty(s.links) || !empty(s.volumes_from) || !empty(s.secrets) || !empty(s.configs) ||
+        s.container_name || s.build || !keysEqual(s.networks,['default'])) fail('unsafe service topology: '+name);
+    if (!Array.isArray(s.dns) || s.dns.length !== 1 || s.dns[0] !== '127.0.0.1') fail('uncontained DNS: '+name);
+    const expectedImage = applications[name] ? localTag(project,sha,applications[name]) : sidecars[name];
+    if (s.image !== expectedImage) fail('unexpected image: '+name);
+    if (name === 'web' && (s.networks.default?.aliases?.length !== 1 || s.networks.default.aliases[0] !== canonicalHost)) fail('canonical alias missing/unexpected');
+    if (name !== 'web' && !empty(s.networks.default?.aliases)) fail('unexpected alias: '+name);
+    if (name === 'pdf-render-worker') {
+      if (!Array.isArray(s.security_opt) || s.security_opt.length !== 1 ||
+          s.security_opt[0] !== 'seccomp='+resolve(root,'source/infrastructure/docker/chromium-seccomp.json')) fail('missing/unsafe PDF sandbox: '+name);
+    } else if (!empty(s.security_opt)) fail('unexpected security options: '+name);
+    const expectedEnvFile = resolve(root,'source/infrastructure/docker/.env.staging');
+    if (!empty(s.env_file) && (!Array.isArray(s.env_file) || s.env_file.length !== 1 ||
+      (typeof s.env_file[0] === 'string' ? s.env_file[0] : s.env_file[0]?.path) !== expectedEnvFile)) fail('unexpected env file: '+name);
+    const mounts = s.volumes ?? [];
+    if (name === 'web') {
+      const expected = new Map([
+        ['/etc/nginx/tls',resolve(root,'tls')],
+        ['/var/www/certbot',resolve(root,'acme')],
+      ]);
+      if (mounts.length !== expected.size || mounts.some(m=>m.type !== 'bind' || m.read_only !== true || expected.get(m.target) !== m.source)) fail('unsafe web mount');
+    } else if (requiredVolumes[name]) {
+      if (mounts.length !== 1 || mounts[0].type !== 'volume' || mounts[0].source !== requiredVolumes[name] ||
+          mounts[0].target !== volumeTargets[name] || mounts[0].read_only === true) fail('unsafe data mount');
+    } else if (mounts.length) fail('unexpected mount: '+name);
+    const env = s.environment ?? {};
+    if (name === 'malware-scanner' && (env.CLAMAV_NO_FRESHCLAMD !== 'true' || env.CLAMAV_NO_CLAMD === 'true' ||
+        !Array.isArray(s.healthcheck?.test) || s.healthcheck.test.join(' ') !== 'CMD clamdcheck.sh' || s.healthcheck.disable)) fail('offline scanner configuration/health');
+    if (['postgres','redis','object-store'].includes(name) &&
+      (!Array.isArray(s.healthcheck?.test) || s.healthcheck.test[0] !== 'CMD-SHELL' || s.healthcheck.disable)) fail('missing dependency healthcheck: '+name);
+    if (name === 'postgres' && (env.POSTGRES_DB !== project+'_test' || env.POSTGRES_USER !== 'iyr' ||
+      !/^[a-f0-9]{64}$/u.test(env.POSTGRES_PASSWORD ?? ''))) fail('unexpected PostgreSQL target');
+    if (name === 'admin' && (env.NODE_ENV !== 'production' || env.APP_ENVIRONMENT !== 'staging' ||
+        env.SMS_PROVIDER_MODE !== 'disabled' || env.PAYMENT_PROVIDER_MODE !== 'disabled' ||
+        disabledFlags.some(flag=>env[flag] !== 'false'))) fail('admin not isolated');
+    if (['migrate','media-bucket','api','media-worker','pdf-render-worker'].includes(name)) {
+      if (env.NODE_ENV !== 'staging' || env.PAYMENT_PROVIDER_MODE !== 'disabled' || env.SMS_PROVIDER_MODE !== 'disabled' ||
+          disabledFlags.some(flag=>env[flag] !== 'false') || env.ALLOW_DATABASE_SEED !== 'false' ||
+          !/^postgresql:\/\/iyr:[a-f0-9]{64}@postgres:5432\/iyr[0-9a-f]{16}_test\?schema=public$/u.test(env.DATABASE_URL ?? '') ||
+          !env.DATABASE_URL.includes('/'+project+'_test?') ||
+          !/^redis:\/\/:[a-f0-9]{64}@redis:6379$/u.test(env.REDIS_URL ?? '') ||
+          env.OBJECT_STORAGE_ENDPOINT !== 'http://object-store:9000' || env.PUBLIC_WEB_ORIGIN !== canonicalOrigin ||
+          env.STOREFRONT_ORIGIN !== canonicalOrigin || env.CORS_ORIGINS !== canonicalOrigin ||
+          env.OBJECT_STORAGE_UPLOAD_ENDPOINT !== canonicalOrigin) fail('provider/database/cache not isolated: '+name);
+      for (const key of ['SMS_IR_API_KEY','ZARINPAL_MERCHANT_ID','GA4_FUNNEL_API_SECRET','GA4_FUNNEL_MEASUREMENT_ID','BALE_BOT_TOKEN','SUPPORT_CHAT_BALE_BOT_TOKEN']) {
+        if (env[key]) fail('unexpected external credential: '+name);
+      }
+    }
+    if (name === 'storefront' && (env.APP_ENVIRONMENT !== 'staging' || env.API_INTERNAL_URL !== 'http://api:4000' || env.PUBLIC_WEB_ORIGIN !== canonicalOrigin ||
+        ['GA4_FUNNEL_ENABLED','GA4_FUNNEL_STAGING_MODE','ANDROID_PAYMENT_RETURN_ENABLED'].some(flag=>env[flag] !== 'false'))) fail('storefront not isolated');
+  }
+  return true;
+}
+
+/** PostgreSQL emits one paired random psql restriction key; normalize ONLY
+ * that value. Any other DDL, ACL, owner, comment, index, trigger or enum
+ * difference is a failure, even if a tool happens to reorder equivalent DDL.
+ */
+export function canonicalSchemaDump(text) {
+  if (typeof text !== 'string') fail('schema dump missing');
+  const lines = text.split('\n');
+  const controls = lines.flatMap((line,index)=>/^\\(?:un)?restrict(?:\s|$)/u.test(line)?[{line,index}]:[]);
+  if (controls.length !== 2) fail('unsupported schema dump restrict markers');
+  const begin = /^\\restrict ([A-Za-z0-9]+)$/u.exec(controls[0].line);
+  const end = /^\\unrestrict ([A-Za-z0-9]+)$/u.exec(controls[1].line);
+  if (!begin || !end || begin[1] !== end[1]) fail('schema dump restrict pair invalid');
+  lines[controls[0].index] = '\\restrict PG_DUMP_GENERATED_KEY';
+  lines[controls[1].index] = '\\unrestrict PG_DUMP_GENERATED_KEY';
+  return lines.join('\n');
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const [, , mode, project, sha, root, input] = process.argv;
+  if (mode === 'overlay') process.stdout.write(isolatedOverlay(project));
+  else if (mode === 'canonical-schema') process.stdout.write(canonicalSchemaDump(readFileSync(project,'utf8')));
+  else if (mode === 'check') {
+    assertIsolatedTopology(JSON.parse(readFileSync(input,'utf8')),{project,sha,root});
+    console.log('Resolved topology verified; runtime still untested until started.');
+  } else fail('unknown command');
+}
