@@ -67,6 +67,22 @@ enum ProductStatus {
   ARCHIVED
 }
 
+enum SkuPackingOrientation {
+  FIXED
+  UPRIGHT_90
+  ALL_ORTHOGONAL
+}
+
+enum SkuPackingStacking {
+  SINGLE_LAYER_ONLY
+  STACKING_ALLOWED
+}
+
+enum SkuPackingMixing {
+  DEDICATED
+  SAME_GROUP
+}
+
 enum ShippingClass {
   STANDARD
   HEAVY
@@ -806,6 +822,23 @@ model ProductVariant {
   heightMm             Int?
   shippingClass        ShippingClass?
   logisticsMeasuredAt  DateTime?
+  /// Optional factory packaging evidence; quantities refer to PIECE units only.
+  factoryPackUnits     Int?
+  factoryPackGrossGrams Int?
+  factoryPackLengthMm Int?
+  factoryPackWidthMm Int?
+  factoryPackHeightMm Int?
+  cartonUnits         Int?
+  cartonGrossGrams    Int?
+  cartonLengthMm      Int?
+  cartonWidthMm       Int?
+  cartonHeightMm      Int?
+  cartonContainsFactoryPacks Boolean?
+  packingOrientation  SkuPackingOrientation?
+  packingStacking     SkuPackingStacking?
+  packingMixing       SkuPackingMixing?
+  packingCompatibilityGroup String? @db.VarChar(128)
+  packingMeasuredAt   DateTime?
   combinationSignature String
   status               VariantStatus                  @default(ACTIVE)
   version              Int                            @default(1)
