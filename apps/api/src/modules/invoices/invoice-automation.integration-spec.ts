@@ -30,7 +30,7 @@ describe.sequential('Automatic invoice issuance and publication PostgreSQL accep
 
   async function clear() {
     assertIsolatedTestDatabase({ databaseUrl: process.env.DATABASE_URL, nodeEnvironment: process.env.NODE_ENV });
-    await prisma.$executeRawUnsafe('TRUNCATE "ShippingReconciliationRevision", "ShippingCostEvidenceRevision", "OrderReturnRefund", "OrderReturnLine", "OrderReturn", "InvoicePdfRenderJobCommand", "InvoicePdfRenderJob", "InvoicePdfArtifact", "InvoicePdfStorageCapacity", "InvoicePublicationCommand", "InvoicePublicationEvent", "InvoicePublication", "InvoiceIssueCommand", "InvoiceDocumentEvent", "InvoiceDocumentLine", "InvoiceDocument", "InvoiceSeriesCounter", "InvoiceDraftCommand", "InvoiceDraftRevision", "InvoiceDraftLine", "InvoiceDraft", "InvoicePolicyCommand", "InvoicePolicyRevision" CASCADE');
+    await prisma.$executeRawUnsafe('TRUNCATE "ShippingReconciliationRevision", "ShippingCostEvidenceReview", "ShippingCarrierReceiptClaim", "ShippingCostEvidenceRevision", "OrderReturnRefund", "OrderReturnLine", "OrderReturn", "InvoicePdfRenderJobCommand", "InvoicePdfRenderJob", "InvoicePdfArtifact", "InvoicePdfStorageCapacity", "InvoicePublicationCommand", "InvoicePublicationEvent", "InvoicePublication", "InvoiceIssueCommand", "InvoiceDocumentEvent", "InvoiceDocumentLine", "InvoiceDocument", "InvoiceSeriesCounter", "InvoiceDraftCommand", "InvoiceDraftRevision", "InvoiceDraftLine", "InvoiceDraft", "InvoicePolicyCommand", "InvoicePolicyRevision" CASCADE');
     await prisma.storefrontFeatureFlag.deleteMany({ where: { key: INVOICE_AUTOMATION_FLAG } });
     await prisma.auditLog.deleteMany({ where: { entityId: INVOICE_AUTOMATION_FLAG } });
   }

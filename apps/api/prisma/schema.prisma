@@ -175,6 +175,11 @@ enum ReturnDisposition {
 }
 
 /// Observation only. No proposal, adjustment, settlement or customer charge.
+enum ShippingCostEvidenceReviewStatus {
+  STAFF_DOCUMENTS_ATTESTED
+  REJECTED
+}
+
 enum ShippingReconciliationRevisionStatus {
   OBSERVED
 }
@@ -300,6 +305,8 @@ model User {
   fulfillmentPicks            FulfillmentPick[]             @relation("FulfillmentPickActor")
   dispatchedShipments         Shipment[]                    @relation("ShipmentDispatcher")
   shippingCostEvidence        ShippingCostEvidenceRevision[]
+  shippingCostEvidenceReviews ShippingCostEvidenceReview[]
+  shippingCarrierReceiptClaims ShippingCarrierReceiptClaim[]
   shippingReconciliations     ShippingReconciliationRevision[]
   customerNotesAuthored       CustomerNote[]                @relation("CustomerNoteAuthor")
   customerCommandRecords      CustomerCommandRecord[]       @relation("CustomerCommandActor")
@@ -1502,6 +1509,8 @@ model Order {
   fulfillment                Fulfillment?
   shipment                   Shipment?
   shippingCostEvidence       ShippingCostEvidenceRevision[]
+  shippingCostEvidenceReviews ShippingCostEvidenceReview[]
+  shippingCarrierReceiptClaims ShippingCarrierReceiptClaim[]
   shippingReconciliations    ShippingReconciliationRevision[]
   transitions                OrderTransition[]
   shippingQuote              ShippingQuote?
@@ -2066,15 +2075,72 @@ model ShippingCostEvidenceRevision {
   actorId                   String
   requestId                 String     @db.VarChar(100)
   createdAt                 DateTime   @default(now())
+  commandKeyHash            String?    @db.Char(64)
+  commandFingerprint        String?    @db.Char(64)
   order                     Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
   fulfillment               Fulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
   shipment                  Shipment?   @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
   actor                     User        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  documentaryReviews ShippingCostEvidenceReview[]
+  carrierReceiptClaims ShippingCarrierReceiptClaim[]
   reconciliationRevisions   ShippingReconciliationRevision[]
 
   @@unique([orderId, revision])
+  @@unique([actorId, commandKeyHash])
   @@index([fulfillmentId])
   @@index([shipmentId])
+  @@index([actorId, createdAt])
+}
+
+/// One documentary carrier receipt identity may belong to one order only.
+/// A staff-attested locator is not provider verification.
+model ShippingCarrierReceiptClaim {
+  keyHash             String @id @db.Char(64)
+  orderId             String
+  firstEvidenceId     String
+  carrier             String @db.VarChar(80)
+  receiptIdentifier   String @db.VarChar(128)
+  actorId             String
+  requestId           String @db.VarChar(100)
+  createdAt           DateTime @default(now())
+  order               Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  firstEvidence       ShippingCostEvidenceRevision @relation(fields: [firstEvidenceId], references: [id], onDelete: Restrict)
+  actor               User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  reviews             ShippingCostEvidenceReview[]
+
+  @@index([orderId])
+  @@index([firstEvidenceId])
+  @@index([actorId, createdAt])
+}
+
+/// Independent staff documentary review; not verified provider evidence or money authorization.
+model ShippingCostEvidenceReview {
+  id                       String @id @default(cuid())
+  orderId                  String
+  evidenceRevisionId       String
+  revision                 Int
+  status                   ShippingCostEvidenceReviewStatus
+  carrierReceiptKeyHash    String? @db.Char(64)
+  reviewReference          String? @db.VarChar(160)
+  documentsInspected       Boolean
+  nonOverlappingCostsConfirmed Boolean
+  documentedZeroConfirmed  Boolean
+  reason                   String @db.VarChar(500)
+  actorId                  String
+  requestId                String @db.VarChar(100)
+  commandKeyHash           String @db.Char(64)
+  commandFingerprint       String @db.Char(64)
+  createdAt                DateTime @default(now())
+  order                    Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  evidenceRevision         ShippingCostEvidenceRevision @relation(fields: [evidenceRevisionId], references: [id], onDelete: Restrict)
+  carrierReceiptClaim      ShippingCarrierReceiptClaim? @relation(fields: [carrierReceiptKeyHash], references: [keyHash], onDelete: Restrict)
+  actor                    User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  reconciliation           ShippingReconciliationRevision?
+
+  @@unique([evidenceRevisionId, revision])
+  @@unique([actorId, commandKeyHash])
+  @@index([orderId])
+  @@index([carrierReceiptKeyHash])
   @@index([actorId, createdAt])
 }
 
@@ -2085,6 +2151,7 @@ model ShippingReconciliationRevision {
   id                           String                               @id @default(cuid())
   orderId                      String
   costEvidenceRevisionId       String
+  costEvidenceReviewId         String? @unique
   revision                     Int
   status                       ShippingReconciliationRevisionStatus
   sourceQuoteId                String
@@ -2116,6 +2183,7 @@ model ShippingReconciliationRevision {
   createdAt                    DateTime                             @default(now())
   order                        Order                                @relation(fields: [orderId], references: [id], onDelete: Restrict)
   costEvidenceRevision         ShippingCostEvidenceRevision         @relation(fields: [costEvidenceRevisionId], references: [id], onDelete: Restrict)
+  costEvidenceReview           ShippingCostEvidenceReview? @relation(fields: [costEvidenceReviewId], references: [id], onDelete: Restrict)
   payment                      Payment                              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   invoice                      InvoiceDocument?                     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   actor                        User                                 @relation(fields: [actorId], references: [id], onDelete: Restrict)
