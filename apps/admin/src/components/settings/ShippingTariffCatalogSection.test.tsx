@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShippingTariffCatalogSection } from './ShippingTariffCatalogSection';
 import { ApiClientError } from '@/lib/api/client';
@@ -19,10 +19,22 @@ const detail = { ...row, sourceReference: 'private-source', recordedActorId: 'ac
   maxOuterLengthMm: 100, maxOuterWidthMm: 50, maxOuterHeightMm: 40, maxGrossWeightGrams: '3000',
   zones: [{ code: 'zone', formula: 'TIER_TOTAL', baseRateRial: null, destinations: [{ provinceId: 'p2', cityId: 'c2' }], tiers: [{ upperInclusiveGrams: '3000', rateRial: '500' }] }],
   charges: [{ key: 'INSURANCE', treatment: 'CARRIER_INCLUDED', amountRial: null, approvalReference: 'private-receipt' }] };
-const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+function editor() {
+  const section = screen.getByText('ثبت مستندات تعرفه غیرفعال').parentElement;
+  if (!section) throw new Error('Tariff draft editor missing');
+  return within(section);
+}
+const change = (label: string, value: string, scope: Pick<typeof screen, 'getByLabelText'> = screen) => fireEvent.change(scope.getByLabelText(label), { target: { value } });
+function editorChange(label: string, value: string) { change(label, value, editor()); }
+function editorClick(label: string, index = 0) {
+  // Native button and visible text still identify the real action. Avoid
+  // repeatedly computing every accessible role/name in the full MUI form.
+  fireEvent.click(editor().getAllByText(label, { selector: 'button', exact: true })[index]);
+}
 function select(label: string, option: string) {
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: label }));
-  fireEvent.click(screen.getByRole('option', { name: option }));
+  fireEvent.mouseDown(editor().getByRole('combobox', { name: label }));
+  const menu = screen.getByRole('listbox');
+  fireEvent.click(within(menu).getByRole('option', { name: option }));
 }
 function query() { change('کد روش برای فهرست تعرفه‌ها', 'post'); fireEvent.click(screen.getByRole('button', { name: 'دریافت فهرست' })); }
 async function reference() {
@@ -30,17 +42,26 @@ async function reference() {
   fireEvent.click(screen.getByRole('button', { name: 'دریافت مرجع معتبر از سرور' }));
   await screen.findByText('ثبت مستندات تعرفه غیرفعال');
 }
-function fill() {
-  for (const [label, value] of Object.entries({
+function fill(volumetric = false) {
+  const scope = editor();
+  // Distinct top-level draft properties use functional React updates, so
+  // populate them in a single act rather than rerendering this large form
+  // for every independent field. Nested rows remain separate user events.
+  const values = {
     'مرجع مستند تعرفه': 'source', 'علت ثبت': 'reason', 'شروع اعتبار': '2025-01-01T10:00', 'پایان اعتبار': '2027-01-01T10:00',
     'حداکثر طول (میلی‌متر)': '100', 'حداکثر عرض (میلی‌متر)': '50', 'حداکثر ارتفاع (میلی‌متر)': '40',
     'حداکثر وزن ناخالص (گرم)': '3000', 'حداقل وزن مبنای هزینه (گرم)': '100', 'حداکثر وزن مبنای هزینه (گرم)': '3000', 'سقف مبلغ مستند (ریال)': '10000',
-    'گام گرد کردن رو به بالا (گرم)': '100', 'کد منطقه 1': 'near', 'استان مقصد 1-1': 'p2', 'شهر مقصد 1-1': 'c2',
+    'گام گرد کردن رو به بالا (گرم)': '100',
+  };
+  const fields = Object.entries(values).map(([label, value]) => ({ input: scope.getByLabelText(label), value }));
+  act(() => { for (const { input, value } of fields) fireEvent.change(input, { target: { value } }); });
+  for (const [label, value] of Object.entries({
+    'کد منطقه 1': 'near', 'استان مقصد 1-1': 'p2', 'شهر مقصد 1-1': 'c2',
     'تا وزن پله 1-1 (گرم)': '3000', 'مبلغ پله 1-1 (ریال)': '500',
-  })) change(label, value);
-  fireEvent.click(screen.getByLabelText('عادی'));
-  select('مبنای وزن هزینه', 'فقط وزن واقعی');
-  select('فرمول منطقه 1', 'مبلغ کامل هر پله');
+  })) editorChange(label, value);
+  fireEvent.click(scope.getByLabelText('عادی'));
+  select('مبنای وزن هزینه', volumetric ? 'بیشترین وزن واقعی و حجمی' : 'فقط وزن واقعی');
+  select('فرمول منطقه 1', volumetric ? 'پایه + مبلغ پله' : 'مبلغ کامل هر پله');
 }
 describe('inactive tariff settings section', () => {
   beforeEach(() => {
@@ -79,51 +100,65 @@ describe('inactive tariff settings section', () => {
     mocks.draft.mockRejectedValueOnce(new Error('offline'));
     render(<ShippingTariffCatalogSection canManage />);
     await reference();
-    fireEvent.click(screen.getByRole('button', { name: 'مرور پیش‌نویس' }));
+    editorClick('مرور پیش‌نویس');
     expect(mocks.draft).not.toHaveBeenCalled();
     fill();
-    fireEvent.click(screen.getByRole('button', { name: 'مرور پیش‌نویس' }));
-    fireEvent.click(screen.getByRole('button', { name: 'بازگشت به ویرایش' }));
-    fireEvent.click(screen.getByRole('button', { name: 'مرور پیش‌نویس' }));
+    editorClick('مرور پیش‌نویس');
+    editorClick('بازگشت به ویرایش');
+    editorClick('مرور پیش‌نویس');
     expect(screen.getByLabelText('شناسه شهر مبدأ')).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'ثبت پیش‌نویس غیرفعال' }));
+    editorClick('ثبت پیش‌نویس غیرفعال');
     expect(await screen.findByText('offline')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'تلاش مجدد همان ثبت' }));
+    editorClick('تلاش مجدد همان ثبت');
     expect(await screen.findByText('پیش‌نویس غیرفعال ثبت شد؛ تأیید و استفاده در خرید انجام نشده است.')).toBeInTheDocument();
     expect(mocks.draft.mock.calls[0].slice(0, 2)).toEqual(mocks.draft.mock.calls[1].slice(0, 2));
     expect(mocks.draft.mock.calls[0][0]).toMatchObject({ expectedRevision: null, expectedPackageRevisionId: 'pkg1', expectedMethodPolicyRevision: 'policy-1', expectedGeographySnapshotSha256: 'a'.repeat(64), zones: [{ baseRateRial: null }] });
   });
-  it('uses explicit base, volumetric basis and documented fee controls with bounded row editing', async () => {
+  it('uses explicit base, volumetric basis and documented fee controls in the submitted draft', async () => {
     render(<ShippingTariffCatalogSection canManage />);
     await reference();
-    fill();
-    select('مبنای وزن هزینه', 'بیشترین وزن واقعی و حجمی');
-    change('ضریب حجمی (سانتی‌متر مکعب بر کیلوگرم)', '5000');
-    select('فرمول منطقه 1', 'پایه + مبلغ پله');
-    change('مبلغ پایه منطقه 1 (ریال)', '10');
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن منطقه' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'حذف منطقه' })[1]);
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن مقصد' }));
-    change('استان مقصد 1-2', 'p3');
-    change('شهر مقصد 1-2', 'c3');
-    fireEvent.click(screen.getAllByRole('button', { name: 'حذف مقصد' })[1]);
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن پله' }));
-    change('تا وزن پله 1-2 (گرم)', '1000');
-    change('مبلغ پله 1-2 (ریال)', '100');
-    fireEvent.click(screen.getAllByRole('button', { name: 'حذف پله' })[1]);
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن هزینه مستند' }));
-    change('کد هزینه 1', 'PACKAGING');
+    fill(true);
+    editorChange('ضریب حجمی (سانتی‌متر مکعب بر کیلوگرم)', '5000');
+    editorChange('مبلغ پایه منطقه 1 (ریال)', '10');
+    editorClick('افزودن هزینه مستند');
+    editorChange('کد هزینه 1', 'PACKAGING');
     select('نوع هزینه 1', 'هزینه جداگانه مستند');
-    change('مبلغ هزینه 1 (ریال)', '50');
-    change('مرجع مستند هزینه 1', 'receipt');
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن هزینه مستند' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'حذف هزینه' })[1]);
-    fireEvent.click(screen.getByLabelText('عادی'));
-    fireEvent.click(screen.getByLabelText('عادی'));
-    fireEvent.click(screen.getByRole('button', { name: 'مرور پیش‌نویس' }));
-    fireEvent.click(screen.getByRole('button', { name: 'ثبت پیش‌نویس غیرفعال' }));
+    editorChange('مبلغ هزینه 1 (ریال)', '50');
+    editorChange('مرجع مستند هزینه 1', 'receipt');
+    editorClick('مرور پیش‌نویس');
+    editorClick('ثبت پیش‌نویس غیرفعال');
     await screen.findByText('پیش‌نویس غیرفعال ثبت شد؛ تأیید و استفاده در خرید انجام نشده است.');
     expect(mocks.draft.mock.calls[0][0]).toMatchObject({ volumetricDivisorCm3PerKg: 5000, charges: [{ amountRial: '50' }], zones: [{ baseRateRial: '10' }] });
+  });
+  it('edits bounded region, destination, tier and charge rows without implicitly submitting', async () => {
+    render(<ShippingTariffCatalogSection canManage />);
+    await reference();
+    editorClick('افزودن منطقه');
+    expect(editor().getByLabelText('کد منطقه 2')).toBeInTheDocument();
+    editorClick('حذف منطقه', 1);
+    expect(editor().queryByLabelText('کد منطقه 2')).not.toBeInTheDocument();
+    editorClick('افزودن مقصد');
+    editorChange('استان مقصد 1-2', 'p3');
+    editorChange('شهر مقصد 1-2', 'c3');
+    expect(editor().getByLabelText('شهر مقصد 1-2')).toHaveValue('c3');
+    editorClick('حذف مقصد', 1);
+    expect(editor().queryByLabelText('شهر مقصد 1-2')).not.toBeInTheDocument();
+    editorClick('افزودن پله');
+    editorChange('تا وزن پله 1-2 (گرم)', '1000');
+    editorChange('مبلغ پله 1-2 (ریال)', '100');
+    expect(editor().getByLabelText('مبلغ پله 1-2 (ریال)')).toHaveValue('100');
+    editorClick('حذف پله', 1);
+    expect(editor().queryByLabelText('مبلغ پله 1-2 (ریال)')).not.toBeInTheDocument();
+    editorClick('افزودن هزینه مستند');
+    editorClick('افزودن هزینه مستند');
+    expect(editor().getByLabelText('کد هزینه 2')).toBeInTheDocument();
+    editorClick('حذف هزینه', 1);
+    expect(editor().queryByLabelText('کد هزینه 2')).not.toBeInTheDocument();
+    fireEvent.click(editor().getByLabelText('عادی'));
+    expect(editor().getByLabelText('عادی')).toBeChecked();
+    fireEvent.click(editor().getByLabelText('عادی'));
+    expect(editor().getByLabelText('عادی')).not.toBeChecked();
+    expect(mocks.draft).not.toHaveBeenCalled();
   });
   it('rejects mismatched reference and suppresses late response across family or permission change', async () => {
     mocks.reference.mockResolvedValueOnce({ ...ref, originCityId: 'other' });
@@ -144,8 +179,8 @@ describe('inactive tariff settings section', () => {
     mocks.draft.mockRejectedValueOnce(new ApiClientError({ code: 'TARIFF_DRAFT_CONFLICT', message: 'conflict', requestId: 'r', statusCode: 409 }));
     render(<ShippingTariffCatalogSection canManage />);
     await reference(); fill();
-    fireEvent.click(screen.getByRole('button', { name: 'مرور پیش‌نویس' }));
-    fireEvent.click(screen.getByRole('button', { name: 'ثبت پیش‌نویس غیرفعال' }));
+    editorClick('مرور پیش‌نویس');
+    editorClick('ثبت پیش‌نویس غیرفعال');
     expect(await screen.findByText('مرجع تغییر کرده است؛ پیش از ثبت، مرجع جدید و داده‌ها را دوباره بررسی کنید.')).toBeInTheDocument();
     expect(mocks.draft).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('ثبت مستندات تعرفه غیرفعال')).not.toBeInTheDocument();
