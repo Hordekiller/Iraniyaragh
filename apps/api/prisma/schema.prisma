@@ -296,6 +296,7 @@ model User {
   invoicePolicyCommands       InvoicePolicyCommand[]
   inventoryCostPolicies       InventoryCostPolicyRevision[]
   shippingPackageRevisions    ShippingPackageRevision[]
+  shippingPackageCommands     ShippingPackageCommand[]
   inventoryCostPolicyCommands InventoryCostPolicyCommand[]
   invoiceDraftRevisions       InvoiceDraftRevision[]
   invoiceDraftCommands        InvoiceDraftCommand[]
@@ -1585,9 +1586,25 @@ model ShippingPackageRevision {
   requestId          String                        @db.VarChar(100)
   createdAt          DateTime                      @default(now())
   actor              User                          @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  command            ShippingPackageCommand?
 
   @@unique([code, revision])
   @@index([actorId, createdAt])
+}
+
+/// Durable idempotency and provenance for an immutable packaging command.
+model ShippingPackageCommand {
+  id                    String                  @id @default(cuid())
+  actorId               String
+  keyHash               String                  @db.Char(64)
+  payloadHash           String                  @db.Char(64)
+  revisionId            String                  @unique
+  costEvidenceReference String?                 @db.VarChar(120)
+  createdAt             DateTime                @default(now())
+  actor                 User                    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  revision              ShippingPackageRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+
+  @@unique([actorId, keyHash])
 }
 
 model ShippingMethod {
