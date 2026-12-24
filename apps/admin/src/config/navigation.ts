@@ -163,6 +163,7 @@ export const navigation: NavigationGroup[] = [
       { label: 'کمپین‌های صندوق اعلان', href: '/settings/inbox-campaigns', icon: ReceiptText, permission: 'settings.manage' },
       { label: 'چیدمان صفحهٔ اصلی', href: '/settings/homepage', icon: Settings2, permission: 'settings.manage' },
       { label: 'بنرهای تبلیغاتی', href: '/settings/banners', icon: Settings2, permission: 'settings.manage' },
+      { label: 'استوری و هایلایت', href: '/settings/highlights', icon: Settings2, permission: 'settings.manage' },
       { label: 'اسلایدر بالای صفحه', href: '/settings/hero', icon: Settings2, permission: 'settings.manage' },
       { label: 'راهنمای تعاملی مشتری', href: '/settings/customer-helper', icon: Settings2, permission: 'settings.manage' },
       { label: 'راه‌های ارتباطی شناور', href: '/settings/contacts', icon: Settings2, permission: 'settings.manage' },

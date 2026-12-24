@@ -334,6 +334,7 @@ model User {
   stocktakeCommandRecords     StocktakeCommandRecord[]
   homepageCollectionCommands  HomepageCollectionCommand[]
   homepageBannerCommands      HomepageBannerCommand[]
+  homepageHighlightCommands   HomepageHighlightCommand[]
   homepageHeroCommands        HomepageHeroCommand[]
   blogPostsAuthored           BlogPost[]                    @relation("BlogPostAuthor")
   blogPostsReviewed           BlogPost[]                    @relation("BlogPostReviewer")
@@ -725,6 +726,7 @@ model ProductMedia {
   categoryImages Category[] @relation("CategoryImage")
   brandImages Brand[] @relation("BrandImage")
   shopReferences ShopAssetReference[]
+  highlightReferences HomepageHighlightMediaReference[]
   doorModels       DoorModel[]
   blogPostCovers   BlogPost[]
   blogBodyReferences BlogBodyImage[]
@@ -769,6 +771,7 @@ model ProductMedia {
   @@index([sourceDeleteAt])
   @@index([archivedAt])
   @@index([assetScope, createdAt, id])
+  @@unique([id, state])
 }
 
 model ProductMediaRendition {
@@ -4151,4 +4154,33 @@ model ShippingQuoteEvidence {
   costBreakdown          Json
   quote                  ShippingQuote?          @relation(fields: [quoteId], references: [id], onDelete: SetNull)
   order                  Order?                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+}
+// Versioned, empty-by-default highlights. Only verified media IDs are stored.
+model HomepageHighlightConfig {
+  id String @id @default("storefront") @db.VarChar(32)
+  version Int @default(0)
+  groups Json @default("[]")
+  updatedAt DateTime @updatedAt
+  references HomepageHighlightMediaReference[]
+}
+
+model HomepageHighlightMediaReference {
+  configId String @db.VarChar(32)
+  mediaId String
+  mediaState MediaState @default(READY)
+  config HomepageHighlightConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+  media ProductMedia @relation(fields: [mediaId, mediaState], references: [id, state], onDelete: Restrict, onUpdate: Restrict)
+  @@id([configId, mediaId])
+  @@index([mediaId])
+}
+
+model HomepageHighlightCommand {
+  id String @id @default(cuid())
+  actorId String
+  keyHash String @db.Char(64)
+  payloadHash String @db.Char(64)
+  response Json
+  createdAt DateTime @default(now())
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@unique([actorId, keyHash])
 }

@@ -47,6 +47,7 @@ export type EnvironmentVariables = {
   OBJECT_STORAGE_REGION: string;
   OBJECT_STORAGE_FORCE_PATH_STYLE: boolean;
   PUBLIC_MEDIA_ORIGIN: string;
+  HIGHLIGHT_VIDEO_ENABLED: boolean;
   PRODUCT_MEDIA_MAX_ASSETS: number;
   PRODUCT_MEDIA_MAX_VIDEOS: number;
   PRODUCT_MEDIA_IMAGE_MAX_BYTES: number;
@@ -548,6 +549,7 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
       !['staging', 'production'].includes(environment),
     ),
     PUBLIC_MEDIA_ORIGIN: publicMediaOrigin,
+    HIGHLIGHT_VIDEO_ENABLED: parseBoolean(config.HIGHLIGHT_VIDEO_ENABLED, 'HIGHLIGHT_VIDEO_ENABLED', false),
     PRODUCT_MEDIA_MAX_ASSETS: parseBoundedInteger(
       config.PRODUCT_MEDIA_MAX_ASSETS ?? 12,
       'PRODUCT_MEDIA_MAX_ASSETS',

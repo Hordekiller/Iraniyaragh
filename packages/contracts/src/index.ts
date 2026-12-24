@@ -66,3 +66,5 @@ export * from './delivery-geography';
 export * from './commerce-estimate';
 export * from './sku-quantity-list';
 export * from './shipping-packages';
+
+export * from './homepage-highlights';

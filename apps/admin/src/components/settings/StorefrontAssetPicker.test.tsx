@@ -60,4 +60,19 @@ describe('StorefrontAssetPicker', () => {
     await waitFor(() => expect(listAssets).toHaveBeenCalledTimes(2));
     expect(screen.getByText('برای آپلود ابتدا متن جایگزین تصویر را وارد کنید.')).toBeInTheDocument();
   });
+  it('polls for the pending upload ID even when replacing another image, then cancels selection safely',async()=>{
+    const onChange=vi.fn(),onWorkChange=vi.fn();
+    vi.mocked(startAsset).mockResolvedValue({mediaId:'new-image'} as never);
+    vi.mocked(listAssets).mockResolvedValue([ready,{...ready,id:'new-image',state:'PROCESSING',image:null}]);
+    const {container}=render(<StorefrontAssetPicker label="تصویر دسته" value={ready.id} alt="نمونه" onChange={onChange} onWorkChange={onWorkChange}/>);
+    await screen.findByAltText('نمونه');
+    fireEvent.change(container.querySelector('input[type=file]')!,{target:{files:[new File(['image'],'image.png',{type:'image/png'})]}});
+    const cancel=await screen.findByRole('button',{name:'لغو انتخاب خودکار'});
+    await waitFor(()=>expect(listAssets).toHaveBeenCalledWith(expect.any(AbortSignal),1,'new-image'));
+    expect(onWorkChange).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole('combobox',{name:'تصویر دسته'})).toHaveAttribute('aria-disabled','true');
+    fireEvent.click(cancel);await waitFor(()=>expect(onWorkChange).toHaveBeenLastCalledWith(false));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
 });
