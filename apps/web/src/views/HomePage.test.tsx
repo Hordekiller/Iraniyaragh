@@ -5,6 +5,7 @@ import { CatalogProvider } from '../state/CatalogProvider'
 import type { CatalogApi, CatalogCategory, CatalogProduct } from '../services/catalog/types'
 import type { HomepageBannerPublic } from '@iranyaragh/contracts'
 import { HomePage } from './HomePage'
+import { HomeHighlightsFeed } from '../components/content/HomeHighlights'
 
 const PRODUCT: CatalogProduct = {
   id: 'product-1',
@@ -34,12 +35,12 @@ function catalogApi(overrides: Partial<CatalogApi> = {}): CatalogApi {
   }
 }
 
-function renderHome(api: CatalogApi) {
+function renderHome(api: CatalogApi, highlightsSlot?: React.ReactNode) {
   return render(
     <MemoryRouter initialEntries={['/']}>
       <CatalogProvider api={api}>
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<HomePage highlightsSlot={highlightsSlot} />} />
           <Route path="/categories/:slug" element={<span>صفحه دسته</span>} />
           <Route path="/products/:slug" element={<span>صفحه محصول</span>} />
         </Routes>
@@ -69,6 +70,18 @@ describe('HomePage', () => {
     expect(container.querySelector('video[src="/media/clip.mp4"]')).toBeNull()
     expect(getHomepageHighlights).toHaveBeenCalledTimes(1)
     expect(await screen.findByRole('region',{name:'دسته‌بندی کالاها'})).toBeInTheDocument()
+  })
+  it('uses server snapshot without a duplicate mount request, including empty feeds',async()=>{
+    const feed=vi.fn(async()=>[])
+    const initial=[{id:'g',title:'آموزش',coverUrl:'/media/cover.webp',slides:[{id:'s',kind:'IMAGE' as const,url:'/media/photo.webp',alt:'آموزش',href:'/products/hinge',ctaLabel:'لولا'}]}]
+    const {unmount}=renderHome(catalogApi({getHomepageHighlights:feed}),<HomeHighlightsFeed initialHighlights={initial}/>)
+    expect(screen.getByRole('link',{name:'آموزش: لولا'})).toHaveAttribute('href','/products/hinge')
+    fireEvent(window,new Event('focus'))
+    expect(feed).not.toHaveBeenCalled()
+    unmount()
+    renderHome(catalogApi({getHomepageHighlights:feed}),<HomeHighlightsFeed initialHighlights={[]}/>)
+    expect(screen.queryByRole('region',{name:'استوری و هایلایت'})).toBeNull()
+    expect(feed).not.toHaveBeenCalled()
   })
   it('hides highlights when their API is unavailable without disrupting shopping',async()=>{
     renderHome(catalogApi({getHomepageHighlights:vi.fn(async()=>{throw new Error('unavailable')})}))

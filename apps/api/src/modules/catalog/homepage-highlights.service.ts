@@ -8,6 +8,8 @@ import { AuditLogService } from '../audit/audit-log.service';
 import { lockMediaReferences } from '../media/media-reference-lock';
 import { publicMediaUrl, widestRenditionProjection } from '../media/media-url';
 
+import { publicCategoryWhere, publicProductWhere } from './public-catalog-policy';
+
 const CONFIG_ID = 'storefront';
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 const MEDIA_ID = /^[A-Za-z0-9_-]{1,128}$/u;
@@ -106,10 +108,16 @@ export class HomepageHighlightsService {
       const ids = [...new Set(live.flatMap(g=>[g.coverMediaId,...g.slides.filter(s => s.kind === 'IMAGE').map(s=>s.mediaId)]))];
       const images = await this.images(ids,tx);
       const videos = await this.videos([...new Set(live.flatMap(g=>g.slides.filter(s=>s.kind==='VIDEO').map(s=>s.mediaId)))],tx);
+      const targetSlugs = (kind: string) => [...new Set(live.flatMap(g => g.slides.flatMap(s => s.href?.startsWith('/'+kind+'/') ? [s.href.slice(kind.length+2)] : [])))];
+      const productSlugs=targetSlugs('products'), categorySlugs=targetSlugs('categories'), blogSlugs=targetSlugs('blog');
+      const products=productSlugs.length ? await tx.product.findMany({where:{slug:{in:productSlugs},status:'ACTIVE',...publicProductWhere},select:{slug:true}}) : [];
+      const categories=categorySlugs.length ? await tx.category.findMany({where:{slug:{in:categorySlugs},...publicCategoryWhere},select:{slug:true}}) : [];
+      const posts=blogSlugs.length ? await tx.blogPost.findMany({where:{slug:{in:blogSlugs},status:'PUBLISHED',publishedAt:{lte:now}},select:{slug:true}}) : [];
+      const paths=new Set([...products.map(p=>'/products/'+p.slug),...categories.map(c=>'/categories/'+c.slug),...posts.map(p=>'/blog/'+p.slug)]);
       return {highlights: live.flatMap(g => {
         const coverUrl = images.get(g.coverMediaId)?.coverUrl;
         const slides = g.slides.flatMap<HighlightPublicSlide>(s => {
-          const base={id:s.id,alt:s.alt,caption:s.caption??undefined,href:s.href??undefined,ctaLabel:s.ctaLabel??undefined};
+          const base={id:s.id,alt:s.alt,caption:s.caption??undefined,...(s.href && paths.has(s.href) ? { href:s.href,ctaLabel:s.ctaLabel??undefined } : {})};
           if(s.kind==='VIDEO'){
             const video=videos.get(s.mediaId);return video?[{...base,kind:'VIDEO',...video}]:[];
           }

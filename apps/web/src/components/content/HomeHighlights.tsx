@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react'
 
 import type { HighlightPublicGroup } from '@iranyaragh/contracts'
+import { useCatalogApi } from '../../state/catalog-context'
 export type HomeHighlight = HighlightPublicGroup
 
 const IMAGE_DURATION_MS = 6000
@@ -11,7 +12,7 @@ const IMAGE_DURATION_MS = 6000
 function internalHref(href?: string) {
   if (!href?.startsWith('/') || href.startsWith('//') || href.includes('\\')) return undefined
   if (Array.from(href).some(ch => ch.charCodeAt(0) <= 32 || ch.charCodeAt(0) === 127)) return undefined
-  return href
+  return /^\/(?:products|categories|blog)\/[a-zA-Z0-9_-]{1,180}$/u.test(href) ? href : undefined
 }
 
 export function HomeHighlights({ highlights }: { highlights: HomeHighlight[] }) {
@@ -126,6 +127,10 @@ export function HomeHighlights({ highlights }: { highlights: HomeHighlight[] }) 
 
   if (!groups.length) return null
   const href = internalHref(slide?.href)
+  const links = [...new Map(groups.flatMap(item => item.slides.flatMap(entry => {
+    const path = internalHref(entry.href)
+    return path && entry.ctaLabel?.trim() ? [[path, { path, label: entry.ctaLabel, title: item.title }] as const] : []
+  }))).values()]
   return (
     <section dir="rtl" className="mx-auto mt-5 max-w-[1280px] px-4 lg:px-6" aria-label="استوری و هایلایت">
       <h2 className="mb-3 text-lg font-black text-slate-900">هایلایت‌های ایرانی یراق</h2>
@@ -141,6 +146,9 @@ export function HomeHighlights({ highlights }: { highlights: HomeHighlight[] }) 
           </li>
         ))}
       </ul>
+      {links.length > 0 && <ul aria-label="پیوندهای مرتبط با هایلایت‌ها" className="mb-2 flex gap-2 overflow-x-auto pb-2">
+        {links.map(link => <li key={link.path} className="shrink-0"><a href={link.path} className="block rounded-lg border border-slate-200 px-3 py-2 text-xs text-[#0054B8] underline">{`${link.title}: ${link.label}`}</a></li>)}
+      </ul>}
       <dialog ref={dialog} dir="rtl" aria-label={group?.title ?? 'هایلایت'} className="fixed inset-0 m-auto h-[100dvh] max-h-none w-screen max-w-none overflow-hidden bg-[#101827] text-white backdrop:bg-black/70 sm:h-[min(87dvh,760px)] sm:w-[min(100vw,430px)] sm:rounded-3xl" onCancel={event => { event.preventDefault(); close() }} onKeyDown={event => {
         if (event.target instanceof HTMLVideoElement) return
         if (event.key === 'ArrowLeft') { event.preventDefault(); move(1) }
@@ -183,4 +191,36 @@ export function HomeHighlights({ highlights }: { highlights: HomeHighlight[] }) 
       </dialog>
     </section>
   )
+}
+
+/** Server-fed initial snapshot; client-only views use the original one-request path. */
+export function HomeHighlightsFeed({ initialHighlights }: { initialHighlights?: HomeHighlight[] } = {}) {
+  const api = useCatalogApi()
+  const [highlights, setHighlights] = useState<HomeHighlight[]>(initialHighlights ?? [])
+  useEffect(() => {
+    if (!api.getHomepageHighlights) return
+    let controller: AbortController | undefined
+    let lastRequest = initialHighlights === undefined ? -Infinity : Date.now()
+    const refresh = () => {
+      // One decorative request on mount and at most one per 30 seconds on return.
+      if (document.hidden || Date.now() - lastRequest < 30_000) return
+      lastRequest = Date.now()
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      void api.getHomepageHighlights!(current.signal).then(items => {
+        if (!current.signal.aborted) setHighlights(Array.isArray(items) ? items : [])
+      }, () => { if (!current.signal.aborted) setHighlights([]) })
+    }
+    if (initialHighlights === undefined) refresh()
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      controller?.abort()
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [api, initialHighlights])
+
+  return <HomeHighlights highlights={highlights} />
 }

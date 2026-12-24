@@ -75,9 +75,15 @@ test('real isolated highlights upload, worker, feed, playback and archive protec
     const photo=await uploadAndWait(request,token,'IMAGE',readFileSync(resolve(__dirname,'../../apps/web/public/images/hero1.jpg')),created);
     const video=await uploadAndWait(request,token,'VIDEO',newVideo(),created);
     expect(video.asset.durationMs).toBe(2000);
+    const categories=await request.get(API+'/categories');
+    expect(categories.status()).toBe(200);
+    const category=(await categories.json()).data.items.find((item:{slug:string})=>/^[a-zA-Z0-9_-]{1,180}$/.test(item.slug));
+    expect(category).toBeTruthy();
+    const categoryHref='/categories/'+category.slug;
+    const linkLabel='Story category '+id.slice(0,8);
     const group={id,title,coverMediaId:photo.asset.id,enabled:true,publishAt:null,unpublishAt:null,slides:[
-      {id:'photo-'+id,mediaId:photo.asset.id,kind:'IMAGE',alt:'Story CI image',caption:null,href:null,ctaLabel:null},
-      {id:'video-'+id,mediaId:video.asset.id,kind:'VIDEO',alt:'Story CI video',caption:null,href:null,ctaLabel:null},
+      {id:'photo-'+id,mediaId:photo.asset.id,kind:'IMAGE',alt:'Story CI image',caption:null,href:categoryHref,ctaLabel:linkLabel},
+      {id:'video-'+id,mediaId:video.asset.id,kind:'VIDEO',alt:'Story CI video',caption:null,href:'/products/missing-'+id,ctaLabel:'Missing draft link'},
     ]};
     const payload={expectedVersion:original.version,groups:[group]};
     const key=randomUUID();
@@ -96,6 +102,11 @@ test('real isolated highlights upload, worker, feed, playback and archive protec
     expect(feed).toHaveLength(1);
     expect(feed[0].id).toBe(id);
     expect(feed[0].slides.map((s:{kind:string})=>s.kind)).toEqual(['IMAGE','VIDEO']);
+    expect(feed[0].slides[0]).toMatchObject({href:categoryHref,ctaLabel:linkLabel});
+    expect(feed[0].slides[1]).not.toHaveProperty('href');
+    const raw=await request.get(realWebUrl);
+    expect(raw.status()).toBe(200);
+    expect(await raw.text()).toContain('>'+title+': '+linkLabel+'</a>');
     const clip=feed[0].slides[1];
     expect(new URL(clip.url).hostname).toBe('127.0.0.1');
     expect(new URL(clip.posterUrl).hostname).toBe('127.0.0.1');
@@ -115,10 +126,13 @@ test('real isolated highlights upload, worker, feed, playback and archive protec
     const context=await browser.newContext({storageState:{cookies:[],origins:[{origin:new URL(realWebUrl).origin,localStorage:[{name:'iraniyaragh_analytics_consent',value:'rejected'}]}]}});
     try{
       const page=await context.newPage();
-      let videoRequests=0;
-      page.on('request',r=>{if(r.url()===clip.url)videoRequests++;});
+      let videoRequests=0, highlightRequests=0;
+      page.on('request',r=>{if(r.url()===clip.url)videoRequests++; if(new URL(r.url()).pathname===publicPath)highlightRequests++;});
       await page.goto(realWebUrl);
-      await page.getByRole('region',{name:'استوری و هایلایت'}).getByRole('button',{name:title}).click();
+      const strip=page.getByRole('region',{name:'استوری و هایلایت'});
+      await expect(strip.getByRole('link',{name:title+': '+linkLabel})).toHaveAttribute('href',categoryHref);
+      expect(highlightRequests).toBe(0);
+      await strip.getByRole('button',{name:title}).click();
       const dialog=page.getByRole('dialog',{name:title});
       await expect(dialog.getByRole('img',{name:'Story CI image'})).toBeVisible();
       expect(videoRequests).toBe(0);

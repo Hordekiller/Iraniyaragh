@@ -201,7 +201,7 @@ function Centered({
   return (
     <div className="mx-auto max-w-[620px] px-4 py-20 text-center">
       <h2 className="text-xl font-black text-slate-950">{title}</h2>
-      <p className="mt-2 text-sm leading-7 text-slate-600">{description}</p>
+      <p className="mt-2 text-sm leading-7 text-slate-500">{description}</p>
       {action}
     </div>
   )

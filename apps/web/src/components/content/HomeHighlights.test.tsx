@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HomeHighlights, type HomeHighlight } from './HomeHighlights'
 
@@ -25,16 +25,25 @@ describe('HomeHighlights', () => {
   it('loads only covers before opening and video only when its slide opens', () => {
     const {container}=render(<HomeHighlights highlights={groups} />)
     expect(container.querySelector('video')).toBeNull()
+    expect(screen.getByRole('link',{name:'آموزش: مشاهده محصول'})).toHaveAttribute('href','/products/hinge')
+    expect(container.querySelector('a[href="//unsafe.test"]')).toBeNull()
     expect(screen.queryByAltText('نصب لولا')).toBeNull()
     fireEvent.click(screen.getByRole('button',{name:'آموزش'}))
     expect(screen.getByAltText('نصب لولا')).toBeInTheDocument()
-    expect(screen.getByRole('link',{name:'مشاهده محصول'})).toHaveAttribute('href','/products/hinge')
+    expect(within(screen.getByRole('dialog')).getByRole('link',{name:'مشاهده محصول'})).toHaveAttribute('href','/products/hinge')
     fireEvent.click(screen.getByRole('button',{name:'بعدی'}))
     expect(container.querySelector('video')).toHaveAttribute('preload','none')
     expect(container.querySelector('video')).not.toHaveAttribute('autoplay')
     fireEvent.ended(container.querySelector('video')!)
     expect(screen.getByAltText('ریل کشو')).toBeInTheDocument()
     expect(screen.queryByRole('link',{name:'لینک نامعتبر'})).toBeNull()
+  })
+  it('renders only deduplicated current-route CTA links, never hidden or unsafe links',()=>{
+    const invalid=['javascript:alert(1)','/products/../login','/products/item?variant=x','/products/white space','/products/evil\\path','/admin/login']
+    const sample=[{...groups[0],slides:[...groups[0].slides,{...groups[0].slides[0],id:'same'},...invalid.map((href,i)=>({...groups[0].slides[0],id:'bad-'+i,href,ctaLabel:'بد'}))]}]
+    render(<HomeHighlights highlights={sample}/>)
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(screen.getByRole('link',{name:'آموزش: مشاهده محصول'})).toHaveAttribute('href','/products/hinge')
   })
   it('pauses images and restores focus and scrolling on close', () => {
     vi.useFakeTimers()
