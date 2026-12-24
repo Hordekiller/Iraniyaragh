@@ -11,7 +11,20 @@ export type ValidatedShippingQuote = ShippingQuote & {
   shippingMethod: ShippingMethod;
 };
 
+/**
+ * Unmounted checkout rehearsal only. The acknowledgement is validated by the
+ * synthetic candidate adapter, never by a client-side amount. The checkout
+ * service separately guards the actual database before permitting this seam.
+ */
+export type DynamicCheckoutRehearsal = {
+  acknowledgementFingerprint: string;
+  recordAcknowledgement(tx: Prisma.TransactionClient, input: {
+    quoteId: string; orderId: string; customerId: string; userId: string; requestId: string; now: Date;
+  }): Promise<void>;
+};
+
 export interface ShippingQuotePort {
+  readonly dynamicCheckoutRehearsal?: DynamicCheckoutRehearsal;
   previewForUser(
     userId: string,
     address: CheckoutAddress,

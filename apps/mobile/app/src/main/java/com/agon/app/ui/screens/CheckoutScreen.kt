@@ -41,11 +41,14 @@ import com.agon.app.data.remote.deliveryAddress
 import com.agon.app.data.remote.savedDestination
 import com.agon.app.data.remote.purchaseLabel
 import com.agon.app.data.remote.totalFor
+import com.agon.app.data.remote.isQuoteCurrent
+import com.agon.app.data.remote.nextExpiryCheckMillis
 import com.agon.app.data.toPersian
 import com.agon.app.data.toPersianDigits
 import com.agon.app.ui.theme.IraniyaraghSpacing
 import com.agon.app.ui.theme.IraniyaraghTheme
 import com.agon.app.viewmodel.AppViewModel
+import kotlinx.coroutines.delay
 
 @Composable
 fun CheckoutScreen(vm: AppViewModel, onBack: () -> Unit, onNavigateToAuth: () -> Unit,
@@ -58,6 +61,15 @@ fun CheckoutScreen(vm: AppViewModel, onBack: () -> Unit, onNavigateToAuth: () ->
         }
     }
     val current = vm.officialQuote
+    val serverCart = vm.serverCart
+    var nowMillis by remember(current, serverCart?.id, serverCart?.version) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(current, serverCart?.id, serverCart?.version) {
+        while (current != null) {
+            nowMillis = System.currentTimeMillis()
+            val wait = current.nextExpiryCheckMillis(serverCart, nowMillis) ?: break
+            delay(wait)
+        }
+    }
     var quoteId by remember(checkoutAccount, current) { mutableStateOf<String?>(null) }
     val geography = vm.deliveryGeography
     var provinceId by remember(checkoutAccount, geography?.version) { mutableStateOf("") }
@@ -159,9 +171,21 @@ fun CheckoutScreen(vm: AppViewModel, onBack: () -> Unit, onNavigateToAuth: () ->
                             style = MaterialTheme.typography.bodySmall)
                     }
                     if (current.shipping.isEmpty()) Text("برای این نشانی روش ارسال دریافت نشد.")
+                    val stale = quote?.let { !current.isQuoteCurrent(it, serverCart, nowMillis) }
+                        ?: (current.shipping.isNotEmpty() && current.shipping.none {
+                            current.isQuoteCurrent(it, serverCart, nowMillis)
+                        })
+                    if (stale) {
+                        Text("برآورد منقضی یا تغییر کرده است. هزینهٔ ارسال را دوباره بررسی کنید.",
+                            color = MaterialTheme.colorScheme.error)
+                        Button(enabled = !locked && vm.previewAddress != null, onClick = {
+                            vm.previewAddress?.let { vm.previewCheckout(it) }
+                        }) { Text("دریافت برآورد تازه") }
+                    }
                 }
                 items(current.shipping, key = { it.quoteId }) { option ->
-                    val selectable = current.totalFor(option) != null
+                    val selectable = current.totalFor(option) != null &&
+                        current.isQuoteCurrent(option, serverCart, nowMillis)
                     Row(Modifier.fillMaxWidth().clickable(enabled = selectable && !locked) { quoteId = option.quoteId },
                         verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = quoteId == option.quoteId, enabled = selectable && !locked,
@@ -189,7 +213,8 @@ fun CheckoutScreen(vm: AppViewModel, onBack: () -> Unit, onNavigateToAuth: () ->
                                 fontWeight = FontWeight.Bold)
                         }
                     }
-                    Button(enabled = !locked && exact != null, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    Button(enabled = !locked && exact != null && current.isQuoteCurrent(quote, serverCart, nowMillis),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         onClick = { vm.createNativeOrder(quote, onOrderCreated) }) { Text("تأیید و ثبت سفارش") }
                     Text("در گام بعد، پرداخت را جداگانه از صفحهٔ همین سفارش آغاز می‌کنید.", style = MaterialTheme.typography.bodySmall)
                 }
