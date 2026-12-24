@@ -50,7 +50,8 @@ async function uploadAndWait(request: APIRequestContext, token: string, kind: 'I
     if(kind==='VIDEO')expect(body.data.enabled).toBe(true);
     asset=(body.data.items as Asset[]).find(r=>r.id===upload.mediaId);
     return asset?.state;
-  },{timeout:60000,intervals:[500,1000,1500]}).toBe('READY');
+  },{timeout:60000,intervals:[500,1000,1500]}).toMatch(/^(READY|FAILED)$/);
+  expect(asset?.state, `Media worker terminal result: ${asset?.failureCode ?? 'no failure code'}`).toBe('READY');
   expect((await request.get(source.href)).status()).toBe(403);
   return {path,asset:asset!};
 }
