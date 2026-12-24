@@ -37,6 +37,15 @@ describe('sanitizeDescriptionFragment', () => {
     expect(result.html).not.toMatch(/onload|onmouseover/i);
   });
 
+  it('keeps Persian text and safe escaped attributes while excluding SVG animation markup', () => {
+    const input = '<p dir="rtl">یراق &amp; ابزار <a href="https://example.test/guide?a=1&amp;b=2" title="راهنما &lt;امن&gt;">راهنما</a></p><svg><animate attributeName="href" values="https://example.test" /></svg>';
+    const result = sanitizeDescriptionFragment(input);
+    expect(result.html).toContain('یراق &amp; ابزار');
+    expect(result.html).toContain('href="https://example.test/guide?a=1&amp;b=2"');
+    expect(result.html).not.toMatch(/<svg|<animate|attributeName/iu);
+    expect(result.imageIds).toEqual([]);
+  });
+
   it('drops embed, object and video fallback elements', () => {
     const input =
       '<p>ok</p><embed src="https://evil.example/a.swf"><object data="https://evil.example/b"><param name="x"></object><video src="https://evil.example/c.mp4"></video>';
