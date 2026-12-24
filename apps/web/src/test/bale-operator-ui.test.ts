@@ -301,6 +301,9 @@ describe('private operator panel', () => {
     expect(mock.mock.calls.filter(([, opt]) => opt.method === 'POST')).toHaveLength(1)
   })
   it('honors provider cooldowns and suppresses late responses after the view is closed', async () => {
+    // Only the wall clock is relevant to the cooldown; request timers remain real.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(now))
     const controller = new AbortController()
     const gate = { resumeAt: 0 }
     const send = client(token, controller.signal, () => {}, gate)
@@ -313,5 +316,11 @@ describe('private operator panel', () => {
     const next = client(token, new AbortController().signal, () => {}, gate)
     await expect(next('/orders')).rejects.toMatchObject({ status: 429 })
     expect(mock).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(new Date(Date.parse(now) + 59_999))
+    await expect(next('/orders?page=1')).rejects.toMatchObject({ status: 429, wait: 1 })
+    expect(mock).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(new Date(Date.parse(now) + 60_000))
+    await expect(next('/orders?page=1')).resolves.toEqual(list)
+    expect(mock).toHaveBeenCalledTimes(2)
   })
 })

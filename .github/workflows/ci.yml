@@ -25,7 +25,7 @@ jobs:
       - name: Check CI and release policies
         run: node --test .github/scripts/*.test.mjs
       - name: Verify exact-SHA deployment environment precedence
-        run: node --test --test-concurrency=2 scripts/deploy/runtime-provenance.test.mjs scripts/deploy/rollback-topology.test.mjs scripts/deploy/pdf-worker-playwright.test.mjs
+        run: node --test --test-concurrency=2 scripts/deploy/runtime-provenance.test.mjs scripts/deploy/rollback-topology.test.mjs scripts/deploy/pdf-worker-playwright.test.mjs scripts/deploy/restore-safety.test.mjs scripts/deploy/verify-live-media.test.mjs
       - name: Verify real TLS proxy route boundaries
         run: node --test scripts/deploy/storefront-routing.test.mjs
       - run: pnpm lint
@@ -137,6 +137,10 @@ jobs:
           SHIM
           sudo chmod 755 /usr/local/bin/psql
           psql --version
+      - name: Verify atomic recovery on disposable PostgreSQL 18
+        env:
+          PG_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/deploy/restore-postgres-docker-test.sh
       - name: Generate and validate Prisma client
         run: |
           pnpm --filter @iranyaragh/api prisma:generate
