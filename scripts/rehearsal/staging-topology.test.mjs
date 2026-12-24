@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync,readFileSync,rmSync,statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertIsolatedTopology, isolatedOverlay, canonicalHost, serviceNames, disabledFlags,localTag,canonicalSchemaDump,schemaMismatchSummary } from './staging-topology.mjs';
+import { assertIsolatedTopology, isolatedOverlay, canonicalHost, serviceNames, disabledFlags,localTag,canonicalSchemaDump,schemaMismatchSummary,catalogMismatchSummary } from './staging-topology.mjs';
 const project='iyr0123456789abcdef',sha='a'.repeat(40),root='/tmp/fixture';
 const inputs={project,sha,root};
 function fixture() {
@@ -124,6 +124,46 @@ describe('schema-only exact comparison',()=>{
     }
     assert.equal(schemaMismatchSummary(before.replace('CreditSaleReturn_bounds','other'),after.replace('CreditSaleReturn_bounds','other')).creditSaleReturnCastOnly,false);
     assert.notEqual(canonicalSchemaDump(schema('ABC123',before+'\n')),canonicalSchemaDump(schema('XYZ987',after+'\n')));
+  });
+  it('counts all positional differences and classifies known, new and unclassified evidence only',()=>{
+    const header='-- Name: CreditSaleReturn; Type: TABLE; Schema: public; Owner: iyr';
+    const before=`    CONSTRAINT "CreditSaleReturn_bounds" CHECK (kind = ANY ((ARRAY['CANCEL'::character varying, 'RETURN'::character varying])::text[]))`;
+    const after=`    CONSTRAINT "CreditSaleReturn_bounds" CHECK (kind = ANY (ARRAY[('CANCEL'::character varying)::text, ('RETURN'::character varying)::text]))`;
+    const extraHeader='-- Name: Other; Type: TABLE; Schema: public; Owner: iyr';
+    const extraA=before.replace('CreditSaleReturn_bounds','Other_bounds').replace('CANCEL','OTHER');
+    const extraB=after.replace('CreditSaleReturn_bounds','Other_bounds').replace('CANCEL','OTHER');
+    const a=[header,before,extraHeader,extraA,'-- private_a'].join('\n');
+    const b=[header,after,extraHeader,extraB,'-- private_b'].join('\n');
+    const result=schemaMismatchSummary(a,b).differences;
+    assert.equal(result.positionalDifferenceCount,3);
+    assert.equal(result.knownCastCount,1);
+    assert.equal(result.unapprovedCastCandidateCount,1);
+    assert.equal(result.unclassifiedCount,1);
+    assert.doesNotMatch(JSON.stringify(result),/CANCEL|RETURN'|OTHER|private_a|private_b/);
+    assert.equal(schemaMismatchSummary(a,b).differences.mismatchLedgerSha256,result.mismatchLedgerSha256);
+    const tampered=schemaMismatchSummary([header,before].join('\n'),[header,after.replace('kind =','kind <>')].join('\n')).differences;
+    assert.equal(tampered.unclassifiedCount,1);
+    const many=schemaMismatchSummary(Array.from({length:40},(_,i)=>'old'+i).join('\n'),Array.from({length:40},(_,i)=>'new'+i).join('\n')).differences;
+    assert.equal(many.positionalDifferenceCount,40);assert.equal(many.samples.length,32);assert.equal(many.truncated,true);
+    const added=schemaMismatchSummary('one','one\ntwo').differences;
+    assert.equal(added.positionalDifferenceCount,1);assert.equal(added.samples[0].leftHash,null);
+  });
+  it('compares all constraint catalog attributes and never prints definitions',()=>{
+    const row={schema:'public',table:'CreditSaleReturn',domain:null,name:'CreditSaleReturn_bounds',type:'c',validated:true,enforced:true,
+      keys:[1],definition:`CHECK (kind = ANY ((ARRAY['CANCEL'::character varying, 'RETURN'::character varying])::text[]))`};
+    const updated={...row,definition:`CHECK (kind = ANY (ARRAY[('CANCEL'::character varying)::text, ('RETURN'::character varying)::text]))`};
+    const other={...row,table:'Other',name:'other_check',definition:'CHECK (private_data > 0)'};
+    const lines=(...rows)=>rows.map(r=>JSON.stringify(r)).join('\n')+'\n';
+    const result=catalogMismatchSummary(lines(row,other),lines(other,updated));
+    assert.equal(result.different,1);
+    assert.equal(result.knownCastCount,1);
+    assert.equal(result.unclassifiedCount,0);
+    assert.doesNotMatch(JSON.stringify(result),/private_data|CANCEL|CHECK/);
+    const changed=catalogMismatchSummary(lines(row),lines({...updated,enforced:false}));
+    assert.equal(changed.unclassifiedCount,1);
+    assert.equal(catalogMismatchSummary(lines(row,other),lines(updated)).unclassifiedCount,1);
+    assert.throws(()=>catalogMismatchSummary(lines(row,row),lines(updated)),/duplicate constraint/);
+    assert.throws(()=>catalogMismatchSummary('',lines(updated)),/empty constraint/);
   });
   it('rejects unsupported, mismatched and repeated markers',()=>{
     for(const text of [ddl,schema('ABC123').replace('\\unrestrict ABC123','\\unrestrict WRONG'),

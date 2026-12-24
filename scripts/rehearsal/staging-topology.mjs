@@ -128,6 +128,48 @@ export function canonicalSchemaDump(text) {
   return lines.join('\n');
 }
 
+// Enumerate every positional difference without printing raw DDL or values.
+// Candidate classifications are evidence only and do not authorize normalization.
+export function exhaustiveSchemaDifferences(source, restored) {
+  const a=source.split('\n'), b=restored.split('\n');
+  let ma=null,mb=null,total=0,known=0,candidates=0;
+  const samples=[], tally=createHash('sha256');
+  const hash=value=>createHash('sha256').update(value).digest('hex');
+  const header=/^-- Name: ([A-Za-z0-9_ .,"()-]{1,160}); Type: ([A-Z_ ]{1,40}); Schema: ([A-Za-z0-9_-]{1,80}); Owner: [A-Za-z0-9_-]{1,80}$/u;
+  const nextHeader=(line,previous)=>{
+    if(!line?.startsWith('-- Name: '))return previous;
+    const m=header.exec(line);
+    return m?{name:m[1],type:m[2],schema:m[3]}:null;
+  };
+  const check=/^\s*CONSTRAINT "([A-Za-z0-9_]{1,128})" CHECK\s/u;
+  const sourceCast=/\(\(ARRAY\[('[A-Za-z0-9_-]{1,128}'::character varying(?:, '[A-Za-z0-9_-]{1,128}'::character varying){0,31})\]\)::text\[\]\)/gu;
+  const knownHash=hash("'CANCEL'::character varying, 'RETURN'::character varying");
+  for(let j=0;j<Math.max(a.length,b.length);j++){
+    const l=a[j],r=b[j];
+    ma=nextHeader(l,ma);mb=nextHeader(r,mb);
+    if(l===r)continue;
+    total++;
+    const name=check.exec(l??'')?.[1];
+    const same=ma&&mb&&ma.type==='TABLE'&&ma.schema==='public'&&JSON.stringify(ma)===JSON.stringify(mb)&&name&&name===check.exec(r??'')?.[1];
+    const captures=[];
+    const deduced=same&&l.length<=65536?l.replace(sourceCast,(_m,items)=>{
+      captures.push(hash(items));
+      return '(ARRAY['+items.split(', ').map(item=>'('+item+')::text').join(', ')+'])';
+    }):null;
+    const candidate=Boolean(same&&captures.length>0&&captures.length<=8&&deduced===r);
+    const knownCast=Boolean(candidate&&name==='CreditSaleReturn_bounds'&&ma.name==='CreditSaleReturn'&&captures.length===1&&captures[0]===knownHash);
+    known+=Number(knownCast);candidates+=Number(candidate&&!knownCast);
+    const entry={line:j+1,leftHash:l===undefined?null:hash(l),rightHash:r===undefined?null:hash(r),
+      sourceObject:ma,restoredObject:mb,constraint:candidate?name:null,
+      kind:knownCast?'known-cast-only':candidate?'unapproved-cast-candidate':'unclassified',castHashes:candidate?captures:[]};
+    tally.update(JSON.stringify(entry)+'\n');
+    if(samples.length<32)samples.push(entry);
+  }
+  return {positionalDifferenceCount:total,knownCastCount:known,unapprovedCastCandidateCount:candidates,
+    unclassifiedCount:total-known-candidates,sampleCount:samples.length,truncated:total>samples.length,
+    mismatchLedgerSha256:tally.digest('hex'),samples};
+}
+
 // Diagnostic only: never output SQL, data, raw identifiers outside ordinary
 // pg_dump metadata, or relax the independent byte-for-byte comparison.
 export function schemaMismatchSummary(source, restored) {
@@ -159,13 +201,51 @@ export function schemaMismatchSummary(source, restored) {
   const creditSaleReturnCastOnly = typeof left === 'string' && typeof right === 'string' &&
     /^\s*CONSTRAINT "CreditSaleReturn_bounds" CHECK\s/u.test(left) && left.includes(from) &&
     left.indexOf(from) === left.lastIndexOf(from) && left.replace(from, to) === right;
-  return {identical:false,firstDifferentLine:i+1,creditSaleReturnCastOnly,source:{sha256:hash(source),...describe(a)},restored:{sha256:hash(restored),...describe(b)}};
+  return {identical:false,firstDifferentLine:i+1,creditSaleReturnCastOnly,differences:exhaustiveSchemaDifferences(source,restored),source:{sha256:hash(source),...describe(a)},restored:{sha256:hash(restored),...describe(b)}};
+}
+
+// Compare every constraint record independently of pg_dump ordering.
+// Never emit raw definitions; any unmatched difference remains unclassified.
+export function catalogMismatchSummary(source,restored){
+  const hash=value=>createHash('sha256').update(value).digest('hex');
+  const read=text=>{
+    const result=new Map();
+    for(const line of text.split('\n').filter(Boolean)){
+      const row=JSON.parse(line);
+      if(!row||row.schema!=='public'||typeof row.name!=='string'||typeof row.definition!=='string')fail('invalid constraint evidence');
+      const key=JSON.stringify([row.schema,row.table,row.domain,row.name,row.type]);
+      if(result.has(key))fail('duplicate constraint evidence');
+      result.set(key,row);
+    }
+    if(!result.size)fail('empty constraint evidence');
+    return result;
+  };
+  const a=read(source),b=read(restored),samples=[];
+  const from="((ARRAY['CANCEL'::character varying, 'RETURN'::character varying])::text[])";
+  const to="(ARRAY[('CANCEL'::character varying)::text, ('RETURN'::character varying)::text])";
+  let different=0,known=0;
+  const ledger=createHash('sha256');
+  for(const key of [...new Set([...a.keys(),...b.keys()])].sort()){
+    const left=a.get(key),right=b.get(key);
+    if(JSON.stringify(left)===JSON.stringify(right))continue;
+    different++;
+    const castOnly=Boolean(left&&right&&left.table==='CreditSaleReturn'&&left.name==='CreditSaleReturn_bounds'&&left.type==='c'&&
+      left.definition.includes(from)&&left.definition.indexOf(from)===left.definition.lastIndexOf(from)&&
+      JSON.stringify({...left,definition:left.definition.replace(from,to)})===JSON.stringify(right));
+    known+=Number(castOnly);
+    const item={keySha256:hash(key),sourceSha256:left?hash(JSON.stringify(left)):null,restoredSha256:right?hash(JSON.stringify(right)):null,castOnly};
+    ledger.update(JSON.stringify(item)+'\n');
+    if(samples.length<32)samples.push(item);
+  }
+  return {sourceCount:a.size,restoredCount:b.size,different,knownCastCount:known,unclassifiedCount:different-known,
+    truncated:different>samples.length,mismatchLedgerSha256:ledger.digest('hex'),samples};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [, , mode, project, sha, root, input] = process.argv;
   if (mode === 'flags') process.stdout.write(disabledFlags.map(flag => flag+'=false').join('\n')+'\n');
   else if (mode === 'overlay') process.stdout.write(isolatedOverlay(project));
+  else if (mode === 'catalog-mismatch') process.stdout.write(JSON.stringify(catalogMismatchSummary(readFileSync(project,'utf8'),readFileSync(sha,'utf8')))+'\n');
   else if (mode === 'schema-mismatch') process.stdout.write(JSON.stringify(schemaMismatchSummary(readFileSync(project,'utf8'),readFileSync(sha,'utf8')))+'\n');
   else if (mode === 'canonical-schema') process.stdout.write(canonicalSchemaDump(readFileSync(project,'utf8')));
   else if (mode === 'check') {

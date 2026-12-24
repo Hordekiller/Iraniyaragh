@@ -226,6 +226,47 @@ for target in "$db" "$restore"; do
 done
 if ! cmp "$root/$db.schema.canonical" "$root/$restore.schema.canonical"; then
   node "$guard" schema-mismatch "$root/$db.schema.canonical" "$root/$restore.schema.canonical" || true
+  # Independently verify PostgreSQL 18's exact constant-array cast spelling and
+  # collect complete constraint evidence, never outputting definitions or data.
+  cat > "$root/cast-witness.sql" <<'SQL'
+BEGIN READ ONLY;
+SET LOCAL search_path=pg_catalog;
+SELECT current_setting('server_version_num')::int BETWEEN 180000 AND 189999
+ AND pg_typeof((ARRAY['CANCEL'::character varying, 'RETURN'::character varying])::text[])='text[]'::regtype
+ AND pg_typeof(ARRAY[('CANCEL'::character varying)::text, ('RETURN'::character varying)::text])='text[]'::regtype
+ AND array_send((ARRAY['CANCEL'::character varying, 'RETURN'::character varying])::text[])=array_send(ARRAY[('CANCEL'::character varying)::text, ('RETURN'::character varying)::text]);
+COMMIT;
+SQL
+  cat > "$root/constraint-catalog.sql" <<'SQL'
+BEGIN READ ONLY;
+SET LOCAL search_path=pg_catalog;
+SELECT jsonb_build_object('schema',n.nspname,'table',rel.relname,'domain',dt.typname,'name',c.conname,'type',c.contype,
+ 'keys',c.conkey,'foreignKeys',c.confkey,'foreignSchema',fn.nspname,'foreignTable',fr.relname,'indexName',ix.relname,
+ 'validated',c.convalidated,'enforced',c.conenforced,'deferrable',c.condeferrable,'deferred',c.condeferred,
+ 'local',c.conislocal,'inheritedCount',c.coninhcount,'noInherit',c.connoinherit,'period',c.conperiod,'definition',pg_get_constraintdef(c.oid,false))::text
+FROM pg_constraint c JOIN pg_namespace n ON n.oid=c.connamespace
+LEFT JOIN pg_class rel ON rel.oid=c.conrelid LEFT JOIN pg_type dt ON dt.oid=c.contypid
+LEFT JOIN pg_class fr ON fr.oid=c.confrelid LEFT JOIN pg_namespace fn ON fn.oid=fr.relnamespace
+LEFT JOIN pg_class ix ON ix.oid=c.conindid
+WHERE n.nspname='public'
+ORDER BY n.nspname COLLATE "C",coalesce(rel.relname,dt.typname) COLLATE "C",c.conname COLLATE "C",c.contype;
+COMMIT;
+SQL
+  evidence_ok=true
+  for target in "$db" "$restore"; do
+    if [[ $(compose exec -T postgres psql --username=iyr --dbname="$target" -qAtX -v ON_ERROR_STOP=1 < "$root/cast-witness.sql") == t ]]; then
+      echo "PG18 synthetic array binary equivalence witness passed."
+    else
+      evidence_ok=false
+      echo "PG18 synthetic array binary equivalence witness unavailable."
+    fi
+    if ! compose exec -T postgres psql --username=iyr --dbname="$target" -qAtX -v ON_ERROR_STOP=1 < "$root/constraint-catalog.sql" > "$root/$target.constraints.jsonl"; then
+      evidence_ok=false
+    fi
+  done
+  if [[ $evidence_ok == true ]]; then
+    node "$guard" catalog-mismatch "$root/$db.constraints.jsonl" "$root/$restore.constraints.jsonl" || true
+  fi
   fail 'restored exact schema parity not established'
 fi
 sha256sum "$root/$db.schema.canonical" | awk '{print "synthetic schema SHA256="$1}'
