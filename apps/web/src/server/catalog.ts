@@ -122,7 +122,7 @@ export const homeHighlights = cache(async (): Promise<HighlightPublicGroup[]> =>
   if (isolatedFixture()) return []
   try {
     const api = new CatalogHttpClient({ baseUrl: apiOrigin(), fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(1500) }) })
-    const items = await api.getHomepageHighlights()
-    return Array.isArray(items) ? items : []
+    // The adapter already checks the upstream array and returns [] for malformed data.
+    return await api.getHomepageHighlights()
   } catch { return [] }
 })
