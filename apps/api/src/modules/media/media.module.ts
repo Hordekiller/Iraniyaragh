@@ -1,3 +1,5 @@
+import { HighlightVideoController } from './highlight-video.controller';
+import { HighlightVideoProcessor } from './highlight-video-processor.service';
 import { IndependentImagesService } from './independent-images.service';
 import { StorefrontAssetsController } from './storefront-assets.controller';
 import { Module } from '@nestjs/common';
@@ -18,9 +20,10 @@ import { PRODUCT_MEDIA_STORAGE } from './storage.port';
 
 @Module({
   imports: [AuditModule, CatalogModule],
-  controllers: [MediaController, StorefrontAssetsController],
+  controllers: [MediaController, StorefrontAssetsController, HighlightVideoController],
   providers: [
     IndependentImagesService,
+    HighlightVideoProcessor,
     MediaPolicyService,
     MediaService,
     ProductMediaImageProcessor,
@@ -38,6 +41,6 @@ import { PRODUCT_MEDIA_STORAGE } from './storage.port';
       useFactory: (config: ConfigService<EnvironmentVariables, true>) => new S3ProductMediaStorage(config),
     },
   ],
-  exports: [IndependentImagesService, PRODUCT_MEDIA_MALWARE_SCANNER, MediaService, ProductMediaImageProcessor, ProductMediaCleanupService, PRODUCT_MEDIA_PROCESSING_QUEUE, PRODUCT_MEDIA_STORAGE],
+  exports: [HighlightVideoProcessor, IndependentImagesService, PRODUCT_MEDIA_MALWARE_SCANNER, MediaService, ProductMediaImageProcessor, ProductMediaCleanupService, PRODUCT_MEDIA_PROCESSING_QUEUE, PRODUCT_MEDIA_STORAGE],
 })
 export class MediaModule {}

@@ -1,9 +1,10 @@
 'use client'
 
 import type { BlogPublicSummary } from '@iranyaragh/contracts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CategoryGrid } from '../components/catalog/CategoryGrid'
+import { HomeHighlightsFeed } from '../components/content/HomeHighlights'
 import { HomeBanners } from '../components/content/HomeBanners'
 import { HeroSlider } from '../components/content/HeroSlider'
 import { NewsletterStatus } from '../components/content/NewsletterStatus'
@@ -25,7 +26,7 @@ export type HomeCatalog = {
 const fixtureCatalogEnabled = process.env.NEXT_PUBLIC_FIXTURE_CATALOG === 'true'
 const HOME_PRODUCT_LIMIT = 8
 
-export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatalog?: HomeCatalog; latestArticles?: BlogPublicSummary[] } = {}) {
+export function HomePage({ initialCatalog, latestArticles = [], highlightsSlot }: { initialCatalog?: HomeCatalog; latestArticles?: BlogPublicSummary[]; highlightsSlot?: ReactNode } = {}) {
   const api = useCatalogApi()
   const navigate = useNavigate()
   const location = useLocation()
@@ -36,6 +37,7 @@ export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatal
   const [attempt, setAttempt] = useState(0)
   const [banners, setBanners] = useState<HomepageBannerPublic[] | null>(api.getHomepageBanners ? null : [])
   const [heroSlides, setHeroSlides] = useState<HomepageBannerPublic[] | null>(null)
+
 
   useEffect(() => {
     if (!api.getHomepageHero) return
@@ -138,6 +140,8 @@ export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatal
       <section className="max-w-[1280px] mx-auto px-4 lg:px-6 pt-4 lg:pt-6">
         <HeroSlider banners={heroSlides ?? undefined} />
       </section>
+
+      {highlightsSlot ?? <HomeHighlightsFeed />}
 
       {error && (
         <div className="max-w-[1280px] mx-auto px-4 lg:px-6 mt-8" role="alert">

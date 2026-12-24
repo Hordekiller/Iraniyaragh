@@ -85,6 +85,11 @@ RUN --mount=type=bind,source=infrastructure/docker/node-runtime.sh,target=/tmp/n
     sh /tmp/node-runtime.sh
 
 FROM node-runtime AS runtime
+# Highlight MP4 processing shares the existing media worker. No additional service.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
+    && ffmpeg -version && ffprobe -version
 ENV NODE_ENV=production
 # `tini` reaps zombies and forwards SIGTERM, so `docker stop` reaches Nest and
 # lets in-flight requests finish instead of being cut off.

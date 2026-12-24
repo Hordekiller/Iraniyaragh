@@ -5,6 +5,7 @@ import { CatalogProvider } from '../state/CatalogProvider'
 import type { CatalogApi, CatalogCategory, CatalogProduct } from '../services/catalog/types'
 import type { HomepageBannerPublic } from '@iranyaragh/contracts'
 import { HomePage } from './HomePage'
+import { HomeHighlightsFeed } from '../components/content/HomeHighlights'
 
 const PRODUCT: CatalogProduct = {
   id: 'product-1',
@@ -34,12 +35,12 @@ function catalogApi(overrides: Partial<CatalogApi> = {}): CatalogApi {
   }
 }
 
-function renderHome(api: CatalogApi) {
+function renderHome(api: CatalogApi, highlightsSlot?: React.ReactNode) {
   return render(
     <MemoryRouter initialEntries={['/']}>
       <CatalogProvider api={api}>
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<HomePage highlightsSlot={highlightsSlot} />} />
           <Route path="/categories/:slug" element={<span>صفحه دسته</span>} />
           <Route path="/products/:slug" element={<span>صفحه محصول</span>} />
         </Routes>
@@ -59,6 +60,76 @@ describe('HomePage', () => {
     const grid = await screen.findByRole('region', { name: 'پیشنهادهای ویژه فروشگاه' })
     expect(within(grid).getAllByRole('link')).toHaveLength(4)
     expect(within(grid).queryByText('اسلاید مستقل')).toBeNull()
+  })
+
+  it('renders live highlight circles only and leaves video unloaded until selection', async () => {
+    const getHomepageHighlights=vi.fn(async()=>[{id:'g',title:'آموزش نصب',coverUrl:'/media/cover.webp',slides:[{id:'s',kind:'VIDEO' as const,url:'/media/clip.mp4',posterUrl:'/media/poster.jpg',alt:'آموزش'}]}])
+    const {container}=renderHome(catalogApi({getHomepageHighlights}))
+    const section=await screen.findByRole('region',{name:'استوری و هایلایت'})
+    expect(within(section).getByRole('button',{name:'آموزش نصب'})).toBeInTheDocument()
+    expect(container.querySelector('video[src="/media/clip.mp4"]')).toBeNull()
+    expect(getHomepageHighlights).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole('region',{name:'دسته‌بندی کالاها'})).toBeInTheDocument()
+  })
+  it('uses server snapshot without a duplicate mount request, including empty feeds',async()=>{
+    const feed=vi.fn(async()=>[])
+    const initial=[{id:'g',title:'آموزش',coverUrl:'/media/cover.webp',slides:[{id:'s',kind:'IMAGE' as const,url:'/media/photo.webp',alt:'آموزش',href:'/products/hinge',ctaLabel:'لولا'}]}]
+    const {unmount}=renderHome(catalogApi({getHomepageHighlights:feed}),<HomeHighlightsFeed initialHighlights={initial}/>)
+    expect(screen.getByRole('link',{name:'آموزش: لولا'})).toHaveAttribute('href','/products/hinge')
+    fireEvent(window,new Event('focus'))
+    expect(feed).not.toHaveBeenCalled()
+    unmount()
+    renderHome(catalogApi({getHomepageHighlights:feed}),<HomeHighlightsFeed initialHighlights={[]}/>)
+    expect(screen.queryByRole('region',{name:'استوری و هایلایت'})).toBeNull()
+    expect(feed).not.toHaveBeenCalled()
+  })
+  it('hides highlights when their API is unavailable without disrupting shopping',async()=>{
+    renderHome(catalogApi({getHomepageHighlights:vi.fn(async()=>{throw new Error('unavailable')})}))
+    expect(await screen.findByRole('link',{name:'یراق کابینت'})).toBeInTheDocument()
+    expect(screen.queryByRole('region',{name:'استوری و هایلایت'})).not.toBeInTheDocument()
+  })
+
+  it('coalesces repeated focus and revalidates published highlights when returning later',async()=>{
+    const now=vi.spyOn(Date,'now')
+    try {
+      now.mockReturnValue(1000)
+      const feed=vi.fn().mockResolvedValueOnce([{id:'g',title:'آموزش',coverUrl:'/media/cover.webp',slides:[{id:'s',kind:'IMAGE',url:'/media/photo.webp',alt:'آموزش'}]}]).mockResolvedValueOnce([])
+      renderHome(catalogApi({getHomepageHighlights:feed}))
+      expect(await screen.findByRole('region',{name:'استوری و هایلایت'})).toBeInTheDocument()
+      fireEvent(window,new Event('focus'));fireEvent(document,new Event('visibilitychange'))
+      expect(feed).toHaveBeenCalledTimes(1)
+      now.mockReturnValue(31_001)
+      fireEvent(window,new Event('focus'));fireEvent(document,new Event('visibilitychange'))
+      await waitFor(()=>expect(screen.queryByRole('region',{name:'استوری و هایلایت'})).not.toBeInTheDocument())
+      expect(feed).toHaveBeenCalledTimes(2)
+      expect(feed.mock.calls[0]?.[0].aborted).toBe(true)
+    } finally {now.mockRestore()}
+  })
+  it('aborts the highlight request when navigating away',()=>{
+    const feed=vi.fn<(signal?:AbortSignal)=>Promise<never>>(()=>new Promise<never>(()=>{}))
+    const {unmount}=renderHome(catalogApi({getHomepageHighlights:feed}))
+    const signal=feed.mock.calls[0]?.[0] as AbortSignal
+    expect(signal.aborted).toBe(false)
+    unmount()
+    expect(signal.aborted).toBe(true)
+  })
+
+  it('does not accept stale success or failure from an aborted feed; malformed data hides the section',async()=>{
+    const now=vi.spyOn(Date,'now').mockReturnValue(1000)
+    try {
+      let oldResolve!: (data:unknown)=>void
+      let oldReject!: (err:Error)=>void
+      const old=new Promise((resolve)=>{oldResolve=resolve})
+      const later=new Promise((_resolve,reject)=>{oldReject=reject})
+      const feed=vi.fn().mockReturnValueOnce(old).mockReturnValueOnce(later).mockResolvedValueOnce({bad:true})
+      renderHome(catalogApi({getHomepageHighlights:feed}))
+      now.mockReturnValue(31_001);fireEvent(window,new Event('focus'))
+      now.mockReturnValue(61_002);fireEvent(window,new Event('focus'))
+      await waitFor(()=>expect(feed).toHaveBeenCalledTimes(3))
+      oldResolve([{id:'g',title:'قدیمی',coverUrl:'/photo.webp',slides:[{id:'s',kind:'IMAGE',url:'/photo.webp',alt:'قدیمی'}]}])
+      oldReject(new Error('aborted'))
+      await waitFor(()=>expect(screen.queryByRole('region',{name:'استوری و هایلایت'})).not.toBeInTheDocument())
+    } finally {now.mockRestore()}
   })
 
   it('renders only products and categories received from the catalog API', async () => {

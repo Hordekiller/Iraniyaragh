@@ -1,7 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import { notFound, permanentRedirect } from 'next/navigation'
-import type { BrandListResponse, BrandSummary, ProductComplementsResponse, ShopPublicConfig, ShopPublicResponse } from '@iranyaragh/contracts'
+import type { HighlightPublicGroup, BrandListResponse, BrandSummary, ProductComplementsResponse, ShopPublicConfig, ShopPublicResponse } from '@iranyaragh/contracts'
 import { CatalogFixtureClient } from '../services/catalog/fixtures'
 import { fixtureAllProducts } from '../services/catalog/fixture-data'
 import type { CatalogApi } from '../services/catalog/types'
@@ -115,3 +115,14 @@ export const complementaryProducts = cache(async (slug: string) => {
     return [];
   }
 });
+
+/** Optional, bounded, uncached merchandising projection. Streamed independently
+ * of required homepage catalog/metadata; never forwards customer identity. */
+export const homeHighlights = cache(async (): Promise<HighlightPublicGroup[]> => {
+  if (isolatedFixture()) return []
+  try {
+    const api = new CatalogHttpClient({ baseUrl: apiOrigin(), fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(1500) }) })
+    // The adapter already checks the upstream array and returns [] for malformed data.
+    return await api.getHomepageHighlights()
+  } catch { return [] }
+})

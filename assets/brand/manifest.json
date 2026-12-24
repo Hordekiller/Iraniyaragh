@@ -64,5 +64,37 @@
       "width": 1086,
       "height": 370
     }
+  },
+  "storefrontFiles": {
+    "wordmark-ui-192.webp": {
+      "sha256": "c3a33103aeae3643427c4d9c1360281a0252dad9a7f4b83612918838875865a5",
+      "bytes": 10010,
+      "width": 192,
+      "height": 65
+    },
+    "wordmark-ui-288.webp": {
+      "sha256": "929ae6fcc96f5e353abe53e5a30555b4b5edaecf46af9d10ad24e45d91871794",
+      "bytes": 18592,
+      "width": 288,
+      "height": 98
+    },
+    "wordmark-ui-432.webp": {
+      "sha256": "9e43eb95ce6b65e76cf3ecfbd573ce0b13c3333928eeb285312f1b5f09713bb0",
+      "bytes": 34152,
+      "width": 432,
+      "height": 147
+    },
+    "wordmark-ui-576.webp": {
+      "sha256": "c7d5e933a1f370829298ccdbb33b97e52b3af467be96320ddf307f222b753863",
+      "bytes": 53644,
+      "width": 576,
+      "height": 196
+    },
+    "wordmark-ui-864.webp": {
+      "sha256": "c08a64c09beb1e1c61c3cdf43bbf8f5a0e880a28caf2e2f03b84441da07208c3",
+      "bytes": 104226,
+      "width": 864,
+      "height": 294
+    }
   }
 }

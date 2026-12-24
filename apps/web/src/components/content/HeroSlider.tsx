@@ -15,7 +15,8 @@ const fallback: HomepageBannerPublic[] = [
 export function HeroSlider({ banners, headingLevel = 1 }: { banners?: HomepageBannerPublic[]; headingLevel?: 1 | 2 } = {}) {
   const Heading = headingLevel === 2 ? 'h2' : 'h1'
   const slides = banners ?? fallback
-  const [index, setIndex] = useState(0)
+  // The first LCP image paints at full opacity; only actual slide changes animate.
+  const [position, setPosition] = useState({ index: 0, animated: false })
   const [paused, setPaused] = useState(false)
   const [manualPlay, setManualPlay] = useState(false)
   const [visible, setVisible] = useState(true)
@@ -37,15 +38,15 @@ export function HeroSlider({ banners, headingLevel = 1 }: { banners?: HomepageBa
 
   useEffect(() => {
     if (paused || !visible || (reducedMotion && !manualPlay) || slides.length < 2) return
-    const timer = window.setInterval(() => setIndex(current => (current + 1) % slides.length), 5000)
+    const timer = window.setInterval(() => setPosition(current => ({ index: (current.index + 1) % slides.length, animated: true })), 5000)
     return () => window.clearInterval(timer)
   }, [paused, visible, reducedMotion, manualPlay, slides.length])
 
-  const current = slides.length ? index % slides.length : 0
+  const current = slides.length ? position.index % slides.length : 0
   const slide = slides[current]
   const rotating = !paused && visible && (!reducedMotion || manualPlay)
   const controlClass = 'flex size-11 items-center justify-center rounded-full border border-white/30 bg-slate-950/70 text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white'
-  function select(next: number) { setIndex((next + slides.length) % slides.length); setPaused(true); setManualPlay(false) }
+  function select(next: number) { setPosition({ index: (next + slides.length) % slides.length, animated: true }); setPaused(true); setManualPlay(false) }
 
   if (!slide) return <section className="rounded-3xl bg-slate-900 px-6 py-14 text-white"><Heading className="text-3xl font-black">{SITE_TAGLINE}</Heading></section>
 
@@ -60,7 +61,7 @@ export function HeroSlider({ banners, headingLevel = 1 }: { banners?: HomepageBa
     {!failedImages.has(slide.desktopImage.url) && <picture key={slide.id}>
       {slide.mobileImage && <source media="(max-width: 639px)" srcSet={slide.mobileImage.url} />}
       <img src={slide.desktopImage.url} alt={slide.imageAlt} width={slide.desktopImage.width} height={slide.desktopImage.height} fetchPriority={current === 0 ? 'high' : 'auto'} decoding="async"
-        className="absolute inset-0 size-full object-cover motion-safe:animate-[hero-fade_420ms_ease-out]" onError={() => setFailedImages(value => new Set([...value, slide.desktopImage.url]))} />
+        className={`absolute inset-0 size-full object-cover${position.animated ? ' motion-safe:animate-[hero-fade_420ms_ease-out]' : ''}`} onError={() => setFailedImages(value => new Set([...value, slide.desktopImage.url]))} />
     </picture>}
     <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-l from-slate-950/90 via-slate-950/75 to-slate-950/20" />
     <div aria-live={rotating ? 'off' : 'polite'} aria-atomic="true" className="relative px-6 pb-28 pt-12 sm:px-12 lg:px-16 lg:pt-20">
