@@ -231,12 +231,20 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$REHEARSAL_POSTGRES_CONTAINER" =~ ^[a-f0-9]{64}$ ]]
+          # The pinned slim image lacks the OpenSSL CLI Prisma uses to select
+          # its generated engine. Build the isolated test image with OpenSSL 3.
+          test_image="local/shipping-consumption-test:$GITHUB_SHA"
+          docker build --tag "$test_image" - <<'DOCKERFILE'
+          FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+          RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/* && openssl version
+          DOCKERFILE
+          docker run --rm --network none "$test_image" openssl version | grep -q '^OpenSSL 3\.'
           docker run --rm --network "container:$REHEARSAL_POSTGRES_CONTAINER" \
             --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
             -e NODE_ENV=test -e SHIPPING_DYNAMIC_CONSUMPTION_TEST=1 \
             -e DATABASE_URL='postgresql://app_test:app_test@127.0.0.1:5432/shipping_dynamic_consumption_test?schema=public' \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/apps/api" \
-            node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 \
+            "$test_image" \
             node node_modules/vitest/vitest.mjs run --config vitest.shipping-dynamic-consumption.config.ts
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

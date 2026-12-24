@@ -104,6 +104,12 @@ describe('inactive bounded staff logistics page report', () => {
     expect(csv).not.toContain('staff-1');
     expect(csv).not.toContain('session-1');
     expect(csv).toContain('OBSERVED_PAGE_NON_ATOMIC');
+    const controls = String.fromCharCode(0, 31, 127);
+    const controlProduct = product([unverified()], 'p-1', 'یراق' + controls + '🔧');
+    const controlReport = await readSkuLogisticsReportPage(readerFor([controlProduct]), session, query());
+    const controlCsv = skuLogisticsReportCsv(controlReport, session);
+    expect(controlCsv).toContain(`"'یراق   🔧"`);
+    for (const control of controls) expect(controlCsv).not.toContain(control);
     expect(() => skuLogisticsReportCsv(report, () => ({ ...session(), sessionId: 'new' }))).toThrow('STALE_SESSION');
   });
 });

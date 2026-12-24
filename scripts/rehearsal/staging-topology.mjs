@@ -129,7 +129,8 @@ export function canonicalSchemaDump(text) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [, , mode, project, sha, root, input] = process.argv;
-  if (mode === 'overlay') process.stdout.write(isolatedOverlay(project));
+  if (mode === 'flags') process.stdout.write(disabledFlags.map(flag => flag+'=false').join('\n')+'\n');
+  else if (mode === 'overlay') process.stdout.write(isolatedOverlay(project));
   else if (mode === 'canonical-schema') process.stdout.write(canonicalSchemaDump(readFileSync(project,'utf8')));
   else if (mode === 'check') {
     assertIsolatedTopology(JSON.parse(readFileSync(input,'utf8')),{project,sha,root});

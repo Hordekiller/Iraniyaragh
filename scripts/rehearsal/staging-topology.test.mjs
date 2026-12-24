@@ -1,5 +1,7 @@
 import { describe,it } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { assertIsolatedTopology, isolatedOverlay, canonicalHost, serviceNames, disabledFlags,localTag,canonicalSchemaDump } from './staging-topology.mjs';
 const project='iyr0123456789abcdef',sha='a'.repeat(40),root='/tmp/fixture';
 const inputs={project,sha,root};
@@ -28,6 +30,11 @@ function fixture() {
     volumes:Object.fromEntries(Object.values(vols).map(v=>[v,{name:project+'_'+v}]))};
 }
 describe('isolated staging topology candidate',()=>{
+  it('emits the disabled flags through the actual standalone CLI',()=>{
+    const path=fileURLToPath(new URL('./staging-topology.mjs',import.meta.url));
+    const output=execFileSync(process.execPath,[path,'flags'],{encoding:'utf8'});
+    assert.equal(output,disabledFlags.map(flag=>flag+'=false').join('\n')+'\n');
+  });
   it('requires explicit Compose reset and offline scanner',()=>{
     const overlay=isolatedOverlay(project);
     assert.match(overlay,/ports: !reset \[\]/);assert.match(overlay,/internal: true/);assert.match(overlay,/CLAMAV_NO_FRESHCLAMD: "true"/);

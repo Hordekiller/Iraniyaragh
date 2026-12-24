@@ -111,7 +111,7 @@ E2E_STAFF_EMAIL=rehearsal@example.invalid
 E2E_STAFF_PASSWORD=$(openssl rand -hex 32)
 E2E_STAFF_TOTP_SECRET=$(openssl rand 20 | base32 | tr -d '=\n')
 EOF
-node --input-type=module -e 'const {disabledFlags}=await import(process.argv[1]);for(const flag of disabledFlags)console.log(flag+"=false")' "$guard" >> "$envfile"
+node "$guard" flags >> "$envfile"
 unset pg cache
 node "$guard" overlay "$project" > "$overlay"
 compose config --format json > "$root/resolved.json" || fail 'unsupported Compose override/config'

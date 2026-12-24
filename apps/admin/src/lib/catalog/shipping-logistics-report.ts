@@ -253,7 +253,10 @@ export async function readSkuLogisticsReportPage(reader: LogisticsReportReader, 
 function csvText(value: string | null | undefined): string {
   if (value == null) return '""';
   // Replace control characters (not ordinary spaces, Persian, quotes or commas).
-  const safe = value.replace(/[\u0000-\u001f\u007f]/gu, ' ');
+  const safe = Array.from(value, char => {
+    const code = char.charCodeAt(0);
+    return code < 32 || code === 127 ? ' ' : char;
+  }).join('');
   return '"' + ("'" + safe).replace(/"/gu, '""') + '"';
 }
 function csvNumber(value: number | null | undefined): string {
