@@ -34,7 +34,7 @@ export function SiteFooter() {
           </summary>
           <div className="py-8 lg:py-10 grid gap-8 lg:grid-cols-12">
             <div className="lg:col-span-5">
-              <Link to={ROUTES.home} aria-label="بازگشت به صفحهٔ اصلی فروشگاه"><StoreBrandLogo variant="wordmark" /></Link>
+              <Link to={ROUTES.home} aria-label="بازگشت به صفحهٔ اصلی فروشگاه"><StoreBrandLogo variant="wordmark" loading="lazy" /></Link>
               <p className="mt-2 text-[13px] leading-7 text-slate-600">{SITE_TAGLINE}</p>
             </div>
 

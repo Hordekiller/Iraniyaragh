@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   upgrade-and-recover:
-    if: github.event.pull_request.head.ref == 'release/highlights-only' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.ref == 'release/highlights-performance' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
