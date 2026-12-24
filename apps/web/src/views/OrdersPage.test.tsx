@@ -37,6 +37,13 @@ describe('OrdersPage', () => {
     ).toHaveAttribute('href', '/orders/order-1')
     expect(screen.getByText('در انتظار پرداخت')).toBeInTheDocument()
   })
+  it('renders the empty order history with accessible secondary text', async () => {
+    renderPage(signedInStore(), commerceStub({ listOrders: vi.fn().mockResolvedValue({ items: [], meta: { page: 1, perPage: 25, total: 0, pages: 0 } }) }))
+    expect(await screen.findByRole('heading', { name: 'هنوز سفارشی ندارید' })).toBeInTheDocument()
+    const description = screen.getByText('پس از ثبت سفارش، وضعیت پرداخت و ارسال از همین‌جا قابل پیگیری است.')
+    expect(description).toHaveClass('text-slate-600')
+    expect(description).not.toHaveClass('text-slate-500')
+  })
   it('shows a recoverable error', async () => {
     renderPage(
       signedInStore(),

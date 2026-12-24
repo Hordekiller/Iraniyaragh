@@ -11,6 +11,16 @@ function response(body: unknown, status = 200): Response {
 describe('CatalogHttpClient', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('requests the live highlights contract with cancellation and fails closed on malformed payloads', async () => {
+    const group = {id:'g',title:'آموزش',coverUrl:'/media/cover.webp',slides:[]}
+    const fetcher=vi.fn().mockResolvedValueOnce(response({data:{highlights:[group]}})).mockResolvedValueOnce(response({data:{highlights:null}}))
+    const client=new CatalogHttpClient({baseUrl:'/backend',fetch:fetcher})
+    const controller=new AbortController()
+    expect(await client.getHomepageHighlights(controller.signal)).toEqual([group])
+    expect(fetcher).toHaveBeenCalledWith('/backend/api/v1/catalog/homepage-highlights',expect.objectContaining({signal:controller.signal}))
+    expect(await client.getHomepageHighlights()).toEqual([])
+  })
+
   it('preserves the native browser fetch receiver', async () => {
     const nativeLikeFetch = vi.fn(function (this: unknown) {
       if (this !== globalThis) throw new TypeError('Illegal invocation')

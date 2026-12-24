@@ -79,6 +79,20 @@ export function assess(file, source, lines, hits, branches = new Map()) {
   };
 }
 
+export const shippingRehearsalReports = [
+  'tariff-concurrency', 'document-review', 'financial-observation',
+  'dynamic-candidate', 'tariff-review', 'dynamic-consumption',
+];
+
+// Each report is required; no absent or empty committed probe is silently ignored.
+export function readShippingRehearsalCoverage(root, coverage, branches, read = readFileSync) {
+  for (const probe of shippingRehearsalReports) {
+    const report = read(root + 'rehearsal/' + probe + '/lcov.info', 'utf8');
+    assert(/^DA:[1-9]\d*,[1-9]\d*(?:,|$)/m.test(report), 'Committed probe has no measured execution: ' + probe);
+    readCoverage(report, coverage, branches);
+  }
+}
+
 function main() {
   const base = process.env.BASE;
   assert(/^[a-f0-9]{40}$/.test(base) && !/^0+$/.test(base), 'Invalid base for coverage');
@@ -91,7 +105,10 @@ function main() {
     const root = 'apps/' + app + '/coverage/';
     const branches = new Map();
     const coverage = readCoverage(readFileSync(root + 'lcov.info', 'utf8'), new Map(), branches);
-    if (app === 'api') readCoverage(readFileSync(root + 'integration/lcov.info', 'utf8'), coverage, branches);
+    if (app === 'api') {
+      readCoverage(readFileSync(root + 'integration/lcov.info', 'utf8'), coverage, branches);
+      readShippingRehearsalCoverage(root, coverage, branches);
+    }
     reports.set(app, { coverage, branches });
   }
   const summary = [

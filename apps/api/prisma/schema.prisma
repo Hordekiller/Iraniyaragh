@@ -174,6 +174,16 @@ enum ReturnDisposition {
   NOT_RETURNED
 }
 
+/// Observation only. No proposal, adjustment, settlement or customer charge.
+enum ShippingCostEvidenceReviewStatus {
+  STAFF_DOCUMENTS_ATTESTED
+  REJECTED
+}
+
+enum ShippingReconciliationRevisionStatus {
+  OBSERVED
+}
+
 enum FulfillmentStatus {
   PENDING
   PROCESSING
@@ -294,6 +304,10 @@ model User {
   fulfillmentTransitions      FulfillmentTransition[]       @relation("FulfillmentActor")
   fulfillmentPicks            FulfillmentPick[]             @relation("FulfillmentPickActor")
   dispatchedShipments         Shipment[]                    @relation("ShipmentDispatcher")
+  shippingCostEvidence        ShippingCostEvidenceRevision[]
+  shippingCostEvidenceReviews ShippingCostEvidenceReview[]
+  shippingCarrierReceiptClaims ShippingCarrierReceiptClaim[]
+  shippingReconciliations     ShippingReconciliationRevision[]
   customerNotesAuthored       CustomerNote[]                @relation("CustomerNoteAuthor")
   customerCommandRecords      CustomerCommandRecord[]       @relation("CustomerCommandActor")
   accessCommandRecords        AccessCommandRecord[]
@@ -320,6 +334,7 @@ model User {
   stocktakeCommandRecords     StocktakeCommandRecord[]
   homepageCollectionCommands  HomepageCollectionCommand[]
   homepageBannerCommands      HomepageBannerCommand[]
+  homepageHighlightCommands   HomepageHighlightCommand[]
   homepageHeroCommands        HomepageHeroCommand[]
   blogPostsAuthored           BlogPost[]                    @relation("BlogPostAuthor")
   blogPostsReviewed           BlogPost[]                    @relation("BlogPostReviewer")
@@ -335,6 +350,10 @@ model User {
   @@index([status, createdAt])
   @@index([lockedUntil])
   @@index([deletedAt])
+  shippingPackageRevisions    ShippingPackageRevision[]
+  shippingPackageCommands     ShippingPackageCommand[]
+  shippingTariffRevisions     ShippingTariffRevision[]
+  shippingTariffReviewCommands ShippingTariffReviewCommand[]
 }
 
 model Role {
@@ -707,6 +726,7 @@ model ProductMedia {
   categoryImages Category[] @relation("CategoryImage")
   brandImages Brand[] @relation("BrandImage")
   shopReferences ShopAssetReference[]
+  highlightReferences HomepageHighlightMediaReference[]
   doorModels       DoorModel[]
   blogPostCovers   BlogPost[]
   blogBodyReferences BlogBodyImage[]
@@ -751,6 +771,7 @@ model ProductMedia {
   @@index([sourceDeleteAt])
   @@index([archivedAt])
   @@index([assetScope, createdAt, id])
+  @@unique([id, state])
 }
 
 model ProductMediaRendition {
@@ -811,6 +832,27 @@ model ProductVariant {
   @@unique([productId, combinationSignature])
   @@index([productId])
   @@index([productId, status, salePrice, id])
+  lengthMm             Int?
+  widthMm              Int?
+  heightMm             Int?
+  shippingClass        ShippingClass?
+  logisticsMeasuredAt  DateTime?
+  factoryPackUnits     Int?
+  factoryPackGrossGrams Int?
+  factoryPackLengthMm Int?
+  factoryPackWidthMm Int?
+  factoryPackHeightMm Int?
+  cartonUnits         Int?
+  cartonGrossGrams    Int?
+  cartonLengthMm      Int?
+  cartonWidthMm       Int?
+  cartonHeightMm      Int?
+  cartonContainsFactoryPacks Boolean?
+  packingOrientation  SkuPackingOrientation?
+  packingStacking     SkuPackingStacking?
+  packingMixing       SkuPackingMixing?
+  packingCompatibilityGroup String? @db.VarChar(128)
+  packingMeasuredAt   DateTime?
 }
 
 model AttributeDefinition {
@@ -1494,6 +1536,10 @@ model Order {
   reservations               StockReservation[]
   fulfillment                Fulfillment?
   shipment                   Shipment?
+  shippingCostEvidence       ShippingCostEvidenceRevision[]
+  shippingCostEvidenceReviews ShippingCostEvidenceReview[]
+  shippingCarrierReceiptClaims ShippingCarrierReceiptClaim[]
+  shippingReconciliations    ShippingReconciliationRevision[]
   transitions                OrderTransition[]
   shippingQuote              ShippingQuote?
   checkoutIdempotencyRecords CheckoutIdempotencyRecord[]
@@ -1510,6 +1556,7 @@ model Order {
   @@index([customerId, createdAt])
   @@index([status, createdAt])
   @@index([createdAt])
+  shippingEvidence           ShippingQuoteEvidence?
 }
 
 model OrderItem {
@@ -1551,6 +1598,7 @@ model ShippingMethod {
   updatedAt        DateTime          @updatedAt
 
   @@index([isActive, code])
+  tariffRevisions  ShippingTariffRevision[]
 }
 
 /// Retry evidence for permissioned shipping configuration, never provider secrets.
@@ -1735,6 +1783,8 @@ model ShippingQuote {
 
   @@index([customerId, expiresAt])
   @@index([cartId, cartVersion])
+  mode                ShippingQuoteMode?
+  evidence            ShippingQuoteEvidence?
 }
 
 model StaffOrderCommandRecord {
@@ -1864,6 +1914,7 @@ model Payment {
   order                  Order                  @relation(fields: [orderId], references: [id])
   transitions            PaymentTransition[]
   refunds                Refund[]
+  shippingReconciliations ShippingReconciliationRevision[]
   createdAt              DateTime               @default(now())
   updatedAt              DateTime               @updatedAt
 
@@ -1950,6 +2001,7 @@ model Fulfillment {
   transitions FulfillmentTransition[]
   picks       FulfillmentPick[]
   shipment    Shipment?
+  shippingCostEvidence ShippingCostEvidenceRevision[]
 
   @@index([status, updatedAt])
 }
@@ -2008,6 +2060,7 @@ model Shipment {
   fulfillment Fulfillment    @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
   actor       User?          @relation("ShipmentDispatcher", fields: [actorId], references: [id], onDelete: SetNull)
   lines       ShipmentLine[]
+  shippingCostEvidence ShippingCostEvidenceRevision[]
 
   @@unique([carrier, trackingCode])
   @@unique([orderId, requestId])
@@ -2024,6 +2077,154 @@ model ShipmentLine {
   orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
 
   @@index([shipmentId])
+}
+
+/// Immutable weighing and actual expense evidence for the existing one-package fulfillment.
+/// Missing expense remains null; documented zero is distinct from unknown.
+model ShippingCostEvidenceRevision {
+  id                       String     @id @default(cuid())
+  orderId                  String
+  fulfillmentId            String
+  shipmentId               String?
+  revision                 Int
+  packageCount             Int
+  goodsWeightGrams         Int
+  packagingWeightGrams     Int
+  grossWeightGrams         Int
+  outerLengthMm            Int
+  outerWidthMm             Int
+  outerHeightMm            Int
+  measuredAt               DateTime
+  weighingReference        String     @db.VarChar(160)
+  carrier                  String?    @db.VarChar(80)
+  carrierCostRial           BigInt?
+  carrierCostReference      String?    @db.VarChar(160)
+  carrierCostRecordedAt     DateTime?
+  packagingCostRial         BigInt?
+  packagingCostReference    String?    @db.VarChar(160)
+  packagingCostRecordedAt   DateTime?
+  reason                    String     @db.VarChar(500)
+  actorId                   String
+  requestId                 String     @db.VarChar(100)
+  createdAt                 DateTime   @default(now())
+  commandKeyHash            String?    @db.Char(64)
+  commandFingerprint        String?    @db.Char(64)
+  order                     Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  fulfillment               Fulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
+  shipment                  Shipment?   @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  actor                     User        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  documentaryReviews ShippingCostEvidenceReview[]
+  carrierReceiptClaims ShippingCarrierReceiptClaim[]
+  reconciliationRevisions   ShippingReconciliationRevision[]
+
+  @@unique([orderId, revision])
+  @@unique([actorId, commandKeyHash])
+  @@index([fulfillmentId])
+  @@index([shipmentId])
+  @@index([actorId, createdAt])
+}
+
+/// One documentary carrier receipt identity may belong to one order only.
+/// A staff-attested locator is not provider verification.
+model ShippingCarrierReceiptClaim {
+  keyHash             String @id @db.Char(64)
+  orderId             String
+  firstEvidenceId     String
+  carrier             String @db.VarChar(80)
+  receiptIdentifier   String @db.VarChar(128)
+  actorId             String
+  requestId           String @db.VarChar(100)
+  createdAt           DateTime @default(now())
+  order               Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  firstEvidence       ShippingCostEvidenceRevision @relation(fields: [firstEvidenceId], references: [id], onDelete: Restrict)
+  actor               User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  reviews             ShippingCostEvidenceReview[]
+
+  @@index([orderId])
+  @@index([firstEvidenceId])
+  @@index([actorId, createdAt])
+}
+
+/// Independent staff documentary review; not verified provider evidence or money authorization.
+model ShippingCostEvidenceReview {
+  id                       String @id @default(cuid())
+  orderId                  String
+  evidenceRevisionId       String
+  revision                 Int
+  status                   ShippingCostEvidenceReviewStatus
+  carrierReceiptKeyHash    String? @db.Char(64)
+  reviewReference          String? @db.VarChar(160)
+  documentsInspected       Boolean
+  nonOverlappingCostsConfirmed Boolean
+  documentedZeroConfirmed  Boolean
+  reason                   String @db.VarChar(500)
+  actorId                  String
+  requestId                String @db.VarChar(100)
+  commandKeyHash           String @db.Char(64)
+  commandFingerprint       String @db.Char(64)
+  createdAt                DateTime @default(now())
+  order                    Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  evidenceRevision         ShippingCostEvidenceRevision @relation(fields: [evidenceRevisionId], references: [id], onDelete: Restrict)
+  carrierReceiptClaim      ShippingCarrierReceiptClaim? @relation(fields: [carrierReceiptKeyHash], references: [keyHash], onDelete: Restrict)
+  actor                    User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  reconciliation           ShippingReconciliationRevision?
+
+  @@unique([evidenceRevisionId, revision])
+  @@unique([actorId, commandKeyHash])
+  @@index([orderId])
+  @@index([carrierReceiptKeyHash])
+  @@index([actorId, createdAt])
+}
+
+/// Immutable observation of verified paid shipping allocation and actual expenses.
+/// Source quote/transition IDs are historical snapshots, not restrictive cart FKs.
+/// Never authorizes a refund, additional charge, payout or changes to issued documents.
+model ShippingReconciliationRevision {
+  id                           String                               @id @default(cuid())
+  orderId                      String
+  costEvidenceRevisionId       String
+  costEvidenceReviewId         String? @unique
+  revision                     Int
+  status                       ShippingReconciliationRevisionStatus
+  sourceQuoteId                String
+  sourceQuoteConsumedAt        DateTime
+  sourceShippingMethodCode     String                               @db.VarChar(64)
+  sourceShippingPolicyRevision String                               @db.VarChar(100)
+  sourcePricePolicyRevision    String                               @db.VarChar(100)
+  sourceOrderVersion           Int
+  sourceOrderGrandTotalRial    BigInt
+  paymentId                    String
+  sourcePaymentTransitionId    String
+  sourceOrderTransitionId      String
+  sourceGatewayEnvironment     String                               @db.VarChar(20)
+  invoiceId                    String?
+  invoicePayloadHash           String?                              @db.Char(64)
+  estimatedShippingRial        BigInt
+  shippingDiscountRial         BigInt
+  customerCollectedShippingRial BigInt
+  actualCarrierCostRial        BigInt
+  actualPackagingCostRial      BigInt
+  actualShippingCostRial       BigInt
+  grossVarianceRial            BigInt
+  merchantFundingBeforeSettlementRial BigInt
+  customerCollectedOverActualCostRial BigInt
+  amountCapRial                BigInt
+  reason                       String                               @db.VarChar(500)
+  actorId                      String
+  requestId                    String                               @db.VarChar(100)
+  createdAt                    DateTime                             @default(now())
+  order                        Order                                @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  costEvidenceRevision         ShippingCostEvidenceRevision         @relation(fields: [costEvidenceRevisionId], references: [id], onDelete: Restrict)
+  costEvidenceReview           ShippingCostEvidenceReview? @relation(fields: [costEvidenceReviewId], references: [id], onDelete: Restrict)
+  payment                      Payment                              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invoice                      InvoiceDocument?                     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  actor                        User                                 @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, revision])
+  @@index([costEvidenceRevisionId])
+  @@index([paymentId])
+  @@index([invoiceId])
+  @@index([actorId, createdAt])
 }
 
 model AuditLog {
@@ -2450,6 +2651,7 @@ model InvoiceSeriesCounter {
 
 model InvoiceDocument {
   returns             OrderReturn[]
+  shippingReconciliations ShippingReconciliationRevision[]
   pdfArtifacts        InvoicePdfArtifact[]
   pdfRenderJobs       InvoicePdfRenderJob[]
   pdfRenderCommands   InvoicePdfRenderJobCommand[]
@@ -3522,6 +3724,7 @@ model DeliveryGeographyRevision {
   sourceUrl String   @db.VarChar(500)
   provinces Json
   createdAt DateTime @default(now())
+  tariffRevisions ShippingTariffRevision[]
 }
 
 model Ga4FunnelDelivery {
@@ -3657,4 +3860,327 @@ model SupportChatBaleOperatorStatus {
   leaseId         String?
 
   @@index([state, createdAt])
+}
+
+
+enum ShippingClass {
+  STANDARD
+  HEAVY
+  LONG
+  BULKY
+  FRAGILE
+  RESTRICTED
+  FREIGHT_ONLY
+}
+
+
+enum ShippingPackageRevisionStatus {
+  DRAFT
+  APPROVED
+  RETIRED
+}
+
+
+model ShippingPackageRevision {
+  id                 String                        @id @default(cuid())
+  code               String                        @db.VarChar(64)
+  revision           Int
+  status             ShippingPackageRevisionStatus
+  title              String                        @db.VarChar(120)
+  emptyWeightGrams   Int
+  innerLengthMm      Int
+  innerWidthMm       Int
+  innerHeightMm      Int
+  outerLengthMm      Int
+  outerWidthMm       Int
+  outerHeightMm      Int
+  maxGrossWeightGrams Int
+  allowedClasses     ShippingClass[]
+  protectsFragile    Boolean
+  /// Null is unknown; no price quote may use an unknown packaging cost.
+  costRial           BigInt?
+  measuredAt         DateTime
+  reason             String                        @db.VarChar(500)
+  actorId            String
+  requestId          String                        @db.VarChar(100)
+  createdAt          DateTime                      @default(now())
+  actor              User                          @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([code, revision])
+  @@index([actorId, createdAt])
+  command            ShippingPackageCommand?
+  tariffRevisions    ShippingTariffRevision[]
+}
+
+
+enum SkuPackingOrientation {
+  FIXED
+  UPRIGHT_90
+  ALL_ORTHOGONAL
+}
+
+
+enum SkuPackingStacking {
+  SINGLE_LAYER_ONLY
+  STACKING_ALLOWED
+}
+
+
+enum SkuPackingMixing {
+  DEDICATED
+  SAME_GROUP
+}
+
+
+model ShippingPackageCommand {
+  id                    String                  @id @default(cuid())
+  actorId               String
+  keyHash               String                  @db.Char(64)
+  payloadHash           String                  @db.Char(64)
+  revisionId            String                  @unique
+  costEvidenceReference String?                 @db.VarChar(120)
+  createdAt             DateTime                @default(now())
+  actor                 User                    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  revision              ShippingPackageRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+
+  @@unique([actorId, keyHash])
+}
+
+
+enum ShippingTariffRevisionStatus {
+  DRAFT
+  APPROVED
+  RETIRED
+}
+
+
+enum ShippingTariffFormula {
+  TIER_TOTAL
+  BASE_PLUS_TIER
+}
+
+
+enum ShippingTariffChargeTreatment {
+  CARRIER_INCLUDED
+  SEPARATE
+}
+
+
+enum ShippingTariffRatingBasis {
+  ACTUAL_ONLY
+  MAX_ACTUAL_VOLUMETRIC
+}
+
+
+enum ShippingTariffBillingRounding {
+  CEIL_TO_INCREMENT
+}
+
+
+model ShippingTariffRevision {
+  id                         String                         @id @default(cuid())
+  shippingMethodId           String
+  shippingMethodPolicyRevision String                       @db.VarChar(100)
+  packageRevisionId          String
+  packageCode                String                         @db.VarChar(64)
+  geographyVersion           Int
+  geographySnapshotSha256    String                         @db.Char(64)
+  originProvinceId           String                         @db.VarChar(40)
+  originCityId               String                         @db.VarChar(40)
+  revision                   Int
+  status                     ShippingTariffRevisionStatus
+  sourceReference            String                         @db.VarChar(160)
+  approvalReference          String?                        @db.VarChar(160)
+  startsAt                   DateTime
+  endsAt                     DateTime
+  allowedClasses             ShippingClass[]
+  maxOuterLengthMm           Int
+  maxOuterWidthMm            Int
+  maxOuterHeightMm           Int
+  maxGrossWeightGrams        BigInt
+  minChargeableWeightGrams    BigInt
+  maxChargeableWeightGrams    BigInt
+  maxQuoteAmountRial         BigInt
+  ratingBasis                ShippingTariffRatingBasis
+  volumetricDivisorCm3PerKg   Int?
+  billingRounding            ShippingTariffBillingRounding
+  billingIncrementGrams      Int
+  reason                     String                         @db.VarChar(500)
+  actorId                    String
+  requestId                  String                         @db.VarChar(100)
+  createdAt                  DateTime                       @default(now())
+  commandKeyHash             String?                        @db.Char(64)
+  commandFingerprint         String?                        @db.Char(64)
+  shippingMethod             ShippingMethod                 @relation(fields: [shippingMethodId], references: [id], onDelete: Restrict)
+  packageRevision            ShippingPackageRevision        @relation(fields: [packageRevisionId], references: [id], onDelete: Restrict)
+  geography                  DeliveryGeographyRevision      @relation(fields: [geographyVersion], references: [version], onDelete: Restrict)
+  actor                      User                           @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  zones                      ShippingTariffZone[]
+  charges                    ShippingTariffCharge[]
+  reviewFrom                  ShippingTariffReviewCommand? @relation("TariffReviewSource")
+  reviewDrafts                ShippingTariffReviewCommand[] @relation("TariffReviewDraft")
+  reviewResult                ShippingTariffReviewCommand? @relation("TariffReviewResult")
+
+  @@unique([shippingMethodId, packageCode, originProvinceId, originCityId, revision], map: "ShippingTariffRevision_family_revision_key")
+  @@unique([actorId, commandKeyHash])
+  @@index([packageRevisionId])
+  @@index([geographyVersion])
+  @@index([actorId, createdAt])
+}
+
+
+model ShippingTariffReviewCommand {
+  id                       String                       @id @default(cuid())
+  actorId                  String
+  keyHash                  String                       @db.Char(64)
+  payloadHash              String                       @db.Char(64)
+  sourceRevisionId         String                       @unique
+  draftRevisionId          String
+  resultRevisionId         String                       @unique
+  decision                 ShippingTariffRevisionStatus
+  reviewEvidenceSha256     String                       @db.Char(64)
+  commercialPolicyRevision String                       @db.VarChar(100)
+  authorityReference       String                       @db.VarChar(160)
+  authorityExpiresAt       DateTime
+  maxQuoteAmountRial       BigInt
+  maxGrossWeightGrams      BigInt
+  maxChargeableWeightGrams BigInt
+  maxOuterDimensionMm      Int
+  maxValidityDays          Int
+  createdAt                DateTime                     @default(now())
+  actor                    User                         @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  source                   ShippingTariffRevision       @relation("TariffReviewSource", fields: [sourceRevisionId], references: [id], onDelete: Restrict)
+  draft                    ShippingTariffRevision       @relation("TariffReviewDraft", fields: [draftRevisionId], references: [id], onDelete: Restrict)
+  result                   ShippingTariffRevision       @relation("TariffReviewResult", fields: [resultRevisionId], references: [id], onDelete: Restrict)
+
+  @@unique([actorId, keyHash])
+  @@index([draftRevisionId])
+}
+
+
+model ShippingTariffZone {
+  tariffRevisionId String
+  code             String                @db.VarChar(40)
+  formula          ShippingTariffFormula
+  baseRateRial     BigInt?
+  tariffRevision   ShippingTariffRevision @relation(fields: [tariffRevisionId], references: [id], onDelete: Restrict)
+  destinations     ShippingTariffDestination[]
+  tiers            ShippingTariffTier[]
+
+  @@id([tariffRevisionId, code])
+}
+
+
+model ShippingTariffDestination {
+  tariffRevisionId String
+  zoneCode         String             @db.VarChar(40)
+  provinceId       String             @db.VarChar(40)
+  cityId           String             @db.VarChar(40)
+  zone             ShippingTariffZone @relation(fields: [tariffRevisionId, zoneCode], references: [tariffRevisionId, code], onDelete: Restrict)
+
+  @@id([tariffRevisionId, provinceId, cityId])
+  @@index([tariffRevisionId, zoneCode])
+}
+
+
+model ShippingTariffTier {
+  tariffRevisionId    String
+  zoneCode            String             @db.VarChar(40)
+  upperInclusiveGrams BigInt
+  rateRial            BigInt
+  zone                ShippingTariffZone @relation(fields: [tariffRevisionId, zoneCode], references: [tariffRevisionId, code], onDelete: Restrict)
+
+  @@id([tariffRevisionId, zoneCode, upperInclusiveGrams])
+}
+
+
+model ShippingTariffCharge {
+  tariffRevisionId   String
+  key                String                        @db.VarChar(64)
+  treatment          ShippingTariffChargeTreatment
+  amountRial         BigInt?
+  approvalReference  String                        @db.VarChar(160)
+  tariffRevision     ShippingTariffRevision        @relation(fields: [tariffRevisionId], references: [id], onDelete: Restrict)
+
+  @@id([tariffRevisionId, key])
+}
+
+
+enum ShippingQuoteMode {
+  FIXED
+  DYNAMIC
+}
+
+
+enum ShippingEvidenceRateKind {
+  MANUAL
+  PROVIDER
+}
+
+
+model ShippingQuoteEvidence {
+  id                     String                  @id @default(cuid())
+  quoteId                String?                 @unique
+  orderId                String?                 @unique
+  fingerprintVersion     Int
+  fingerprint            String                  @db.Char(64)
+  issuedAt               DateTime
+  expiresAt              DateTime
+  tariffRevision         String                  @db.VarChar(100)
+  packagingRevision      String                  @db.VarChar(100)
+  carrierPolicyRevision  String                  @db.VarChar(100)
+  geographyRevision      Int
+  originProvinceId       String                  @db.VarChar(40)
+  originCityId           String                  @db.VarChar(40)
+  destinationProvinceId  String                  @db.VarChar(40)
+  destinationCityId      String                  @db.VarChar(40)
+  rateKind               ShippingEvidenceRateKind
+  tariffStartsAt         DateTime
+  tariffEndsAt           DateTime
+  providerCode           String?                 @db.VarChar(64)
+  providerReferenceHash  String?                 @db.Char(64)
+  providerExpiresAt      DateTime?
+  packageCode            String                  @db.VarChar(64)
+  outerLengthMm          Int
+  outerWidthMm           Int
+  outerHeightMm          Int
+  tareGrams              BigInt
+  actualGrams            BigInt
+  volumetricGrams        BigInt?
+  chargeableGrams        BigInt
+  shippingClasses        String[]
+  maxShippingRials       BigInt
+  /// Canonical positive component keys and exact decimal IRR strings only.
+  costBreakdown          Json
+  quote                  ShippingQuote?          @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  order                  Order?                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+}
+// Versioned, empty-by-default highlights. Only verified media IDs are stored.
+model HomepageHighlightConfig {
+  id String @id @default("storefront") @db.VarChar(32)
+  version Int @default(0)
+  groups Json @default("[]")
+  updatedAt DateTime @updatedAt
+  references HomepageHighlightMediaReference[]
+}
+
+model HomepageHighlightMediaReference {
+  configId String @db.VarChar(32)
+  mediaId String
+  mediaState MediaState @default(READY)
+  config HomepageHighlightConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+  media ProductMedia @relation(fields: [mediaId, mediaState], references: [id, state], onDelete: Restrict, onUpdate: Restrict)
+  @@id([configId, mediaId])
+  @@index([mediaId])
+}
+
+model HomepageHighlightCommand {
+  id String @id @default(cuid())
+  actorId String
+  keyHash String @db.Char(64)
+  payloadHash String @db.Char(64)
+  response Json
+  createdAt DateTime @default(now())
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@unique([actorId, keyHash])
 }

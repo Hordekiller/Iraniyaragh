@@ -66,7 +66,7 @@ export class OrderReadController {
   constructor(
     @Inject(OrderReadService) private readonly orders: OrderReadService,
     @Inject(OrderFunnelService) private readonly funnel: OrderFunnelService,
-    private readonly analyticsRate: RateLimitService,
+    @Inject(RateLimitService) private readonly analyticsRate: RateLimitService,
   ) {}
 
   @Get('admin')
@@ -177,6 +177,18 @@ export class OrderReadController {
     @Query(customerQueryPipe) query: CustomerOrderListQueryDto,
   ): Promise<CustomerOrderListResponse> {
     return this.orders.listCustomerOrders(principal.userId, query);
+  }
+
+  @Post('analytics/consent/status')
+  @ApiExcludeEndpoint()
+  @Header('Cache-Control', 'private, no-store')
+  @HttpCode(200)
+  async analyticsConsentStatus(@Req() request: Request) {
+    const origin = funnelOrigin(process.env);
+    if (!origin || !funnelConfig(process.env)) throw new NotFoundException();
+    requireFunnelOrigin(request, origin);
+    await this.analyticsRate.enforce({ dimension: 'ga4-consent-status:ip', value: request.ip ?? request.socket.remoteAddress ?? 'unknown', context: 'ip' });
+    return { active: await this.funnel.consentActive(funnelCookieDigest(request)) };
   }
 
   @Post('analytics/consent/grant')

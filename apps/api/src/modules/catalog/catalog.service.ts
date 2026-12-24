@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma, ProductStatus } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import type {
-  AttributeDefinitionResponse, AttributeListResponse, AttributeOptionResponse, BrandListResponse, BrandResponse, CategoryAliasRegistrationResponse, CategoryAliasRevocationResponse, CategoryAliasStatusResponse, CategoryListResponse, CategoryResponse, CategoryTreeResponse,
+  AdminProductListResponse, AttributeDefinitionResponse, AttributeListResponse, AttributeOptionResponse, BrandListResponse, BrandResponse, CategoryAliasRegistrationResponse, CategoryAliasRevocationResponse, CategoryAliasStatusResponse, CategoryListResponse, CategoryResponse, CategoryTreeResponse,
   ProductDetailPublicResponse, ProductDetailResponse, ProductListResponse, ProductStatusResponse, ProductVariantResponse, PublicProductMediaImage, VariantGeneratePreviewResponse, VariantGenerateResponse, VariantPriceHistoryResponse, VariantPriceResponse,
 } from '@iranyaragh/contracts';
 import { getRequestId } from '../../common/request-context';
@@ -12,14 +12,17 @@ import { PrismaService } from '../../database/prisma.service';
 import { ContentTooLargeError, rewriteDescriptionImages, sanitizeDescriptionFragment, type ResolvedContentImage } from '../content/content-sanitizer';
 import { widestRenditionProjection } from '../media/media-url';
 import { AuditLogService } from '../audit/audit-log.service';
-import type { AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import type { AdminProductListQueryDto, AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { SearchEngine } from '../search/search-engine.service';
 import { filteredCatalogSql } from './public-catalog-query';
 import { publicBrandWhere, publicCategoryWhere, publicCatalogProductSql, publicProductWhere } from './public-catalog-policy';
 import { publicProductStockStatus } from './public-product-stock';
 import { CatalogIdempotencyService, lockCategorySlugs } from './catalog-idempotency.service';
 import { EMPTY_AXIS_SIGNATURE, canonicalizeSku, combinationSignature, legacyCombinationSignature, pendingCombinationSignature } from './variant-identifiers';
+import { logisticsUpdate, logisticsView, touchesLogistics } from './variant-logistics';
+import { packingEvidenceUpdate, packingEvidenceView, type PackingRow } from './variant-packing-evidence';
 import { isCanonicalSlug } from '../discovery/discovery.policy';
+import { missingVariantEvidence } from './catalog-logistics-completeness';
 
 function duplicateProductSlug() {
   return new ConflictException({ code: 'DUPLICATE_SLUG', message: 'This product URL is already reserved.' });
@@ -65,7 +68,7 @@ function verifiedPreviousPrice(variant?: { salePrice: bigint; priceRecords?: { s
     : null;
 }
 
-type VariantRow = { id: string; sku: string; barcode: string | null; title: string | null; costPrice: bigint | null; salePrice: bigint; priceRecords?: { salePrice: bigint }[]; weightGrams: number | null; lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null; isActive: boolean; status?: string; version?: number; createdAt: Date; updatedAt: Date; attributeValues?: VariantAttributeValueRow[] };
+type VariantRow = PackingRow & { id: string; sku: string; barcode: string | null; title: string | null; costPrice: bigint | null; salePrice: bigint; priceRecords?: { salePrice: bigint }[]; weightGrams: number | null; lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null; isActive: boolean; status?: string; version?: number; createdAt: Date; updatedAt: Date; attributeValues?: VariantAttributeValueRow[] };
 type ProductAttributeRow = { attributeId: string; isVariantAxis: boolean; isRequired: boolean; attribute: { code: string; name: string } };
 type PublicRenditionRow = { objectKey: string; format: string; width: number; height: number; purpose: string };
 type PublicMediaRow = { id: string; kind: string; role: string; position: number; altText: string | null; caption: string | null; width: number | null; height: number | null; renditions: PublicRenditionRow[] };
@@ -95,7 +98,7 @@ export class CatalogService {
     } };
   }
 
-  async listAdminProducts(query: Partial<ProductListQueryDto>): Promise<ProductListResponse> {
+  async listAdminProducts(query: Partial<AdminProductListQueryDto>): Promise<AdminProductListResponse> {
     return this.listProducts(query, true);
   }
 
@@ -188,18 +191,21 @@ export class CatalogService {
     });
   }
 
-  private async listProducts(query: Partial<ProductListQueryDto>, includeDrafts: boolean): Promise<ProductListResponse> {
+  private async listProducts(query: Partial<AdminProductListQueryDto>, includeDrafts: boolean): Promise<AdminProductListResponse> {
     const page = Math.min(query.page || 1, 10_000);
     const perPage = Math.min(query.perPage || 25, 100);
     const status = includeDrafts ? statusesToDb(query.status) : [ProductStatus.ACTIVE];
     const categoryIds = query.categoryId && !includeDrafts ? await this.publicCategoryIds(query.categoryId) : null;
-    const where: Prisma.ProductWhereInput = {
+    const baseWhere: Prisma.ProductWhereInput = {
       ...(!includeDrafts ? publicProductWhere : {}),
       ...(status.length ? { status: { in: status } } : {}),
       ...(query.brandId ? { brandId: query.brandId } : {}),
       ...(query.categoryId ? { categoryId: categoryIds ? { in: categoryIds } : query.categoryId } : {}),
       ...(query.search ? { OR: [{ name: { contains: query.search, mode: 'insensitive' } }, { slug: { contains: query.search, mode: 'insensitive' } }] } : {}),
     };
+    const filter = includeDrafts ? query.logisticsCompleteness : undefined;
+    const matchingVariants = filter ? missingVariantEvidence(filter, this.prisma.productVariant.fields.logisticsMeasuredAt) : null;
+    const where: Prisma.ProductWhereInput = { ...baseWhere, ...(matchingVariants ? { variants: { some: matchingVariants } } : {}) };
     if (!includeDrafts && (query.sortBy === 'price' || query.minPrice || query.maxPrice || query.available || query.discounted || query.ids || query.slugs || query.attributes)) return this.listFilteredProducts(query, categoryIds, page, perPage);
     const requestedSort = query.sortBy && PRODUCT_SORT_FIELDS.has(query.sortBy as 'createdAt') ? query.sortBy : 'createdAt';
     const sortBy = requestedSort === 'price' || (includeDrafts && requestedSort === 'popular') ? 'createdAt' : requestedSort;
@@ -218,11 +224,13 @@ export class CatalogService {
       : sortBy === 'updatedAt'
         ? { updatedAt: sortDir }
         : { createdAt: sortDir };
-    const [rows, total] = await Promise.all([
+    const [rows, total, matchingVariantCount] = await Promise.all([
       this.prisma.product.findMany({ where, orderBy: [sortOrder, { id: 'asc' }], skip: (page - 1) * perPage, take: perPage, ...(includeDrafts ? {} : { include: this.publicListMediaInclude() }) }),
       this.prisma.product.count({ where }),
+      matchingVariants ? this.prisma.productVariant.count({ where: { ...matchingVariants, product: { is: baseWhere } } }) : Promise.resolve(null),
     ]);
-    return { data: { items: rows.map(row => this.productListItem(row)), meta: { page, perPage, total, pages: Math.ceil(total / perPage) } } };
+    return { data: { items: rows.map(row => this.productListItem(row)), meta: { page, perPage, total, pages: Math.ceil(total / perPage) },
+      ...(filter && matchingVariantCount !== null ? { logisticsSummary: { filter, matchingVariantCount } } : {}) } };
   }
 
   private async listFilteredProducts(query: Partial<ProductListQueryDto>, categoryIds: string[] | null, page: number, perPage: number): Promise<ProductListResponse> {
@@ -547,10 +555,13 @@ export class CatalogService {
       const current = await tx.productVariant.findUnique({ where: { id } });
       if (!current) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Variant not found.' });
       if (current.version !== input.expectedVersion) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict', details: { expected: input.expectedVersion, actual: current.version } });
-      const changed = await tx.productVariant.updateMany({ where: { id, version: input.expectedVersion }, data: { ...(input.barcode !== undefined ? { barcode: input.barcode?.trim() || null } : {}), ...(input.title !== undefined ? { title: input.title?.trim() || null } : {}), ...(input.weightGrams !== undefined ? { weightGrams: input.weightGrams } : {}), ...(input.lengthCm !== undefined ? { lengthCm: input.lengthCm } : {}), ...(input.widthCm !== undefined ? { widthCm: input.widthCm } : {}), ...(input.heightCm !== undefined ? { heightCm: input.heightCm } : {}), version: { increment: 1 } } });
+      const now = new Date();
+      const measurement = logisticsUpdate(input, now, current);
+      const packing = packingEvidenceUpdate(input.packing, current, now, touchesLogistics(input));
+      const changed = await tx.productVariant.updateMany({ where: { id, version: input.expectedVersion }, data: { ...(input.barcode !== undefined ? { barcode: input.barcode?.trim() || null } : {}), ...(input.title !== undefined ? { title: input.title?.trim() || null } : {}), ...(input.weightGrams !== undefined ? { weightGrams: input.weightGrams } : {}), ...(input.lengthCm !== undefined ? { lengthCm: input.lengthCm } : {}), ...(input.widthCm !== undefined ? { widthCm: input.widthCm } : {}), ...(input.heightCm !== undefined ? { heightCm: input.heightCm } : {}), ...measurement, ...packing, version: { increment: 1 } } });
       if (changed.count !== 1) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict', details: { expected: input.expectedVersion, actual: current.version } });
       const updated = await tx.productVariant.findUniqueOrThrow({ where: { id } });
-      await this.audit.record({ actorId, action: 'catalog.variant.updated', entityType: 'ProductVariant', entityId: id, requestId: getRequestId(), before: { version: current.version }, after: { version: updated.version } }, tx);
+      await this.audit.record({ actorId, action: 'catalog.variant.updated', entityType: 'ProductVariant', entityId: id, requestId: getRequestId(), before: { version: current.version, ...(touchesLogistics(input) ? { weightGrams: current.weightGrams, logistics: logisticsView(current) } : {}), ...(input.packing !== undefined || touchesLogistics(input) ? { packing: packingEvidenceView(current) } : {}) }, after: { version: updated.version, ...(touchesLogistics(input) ? { weightGrams: updated.weightGrams, logistics: logisticsView(updated) } : {}), ...(input.packing !== undefined || touchesLogistics(input) ? { packing: packingEvidenceView(updated) } : {}) } }, tx);
       return updated;
     });
     return { data: { variant: this.variantResponse(result) } };
@@ -980,9 +991,9 @@ export class CatalogService {
   }
   private productVariantPublic(variant: VariantRow, attributes?: readonly ProductAttributeRow[]) { return { id: variant.id, sku: variant.sku, title: variant.title ?? undefined, salePrice: { amount: variant.salePrice.toString(), currency: 'IRR' as const }, previousPrice: verifiedPreviousPrice(variant), weightGrams: variant.weightGrams ?? undefined, isActive: variant.isActive, attributeValues: this.variantAttributeValues(variant, attributes), createdAt: variant.createdAt.toISOString(), updatedAt: variant.updatedAt.toISOString() }; }
   private productVariantBase(variant: VariantRow) { return { id: variant.id, sku: variant.sku, barcode: variant.barcode ?? undefined, title: variant.title ?? undefined, salePrice: { amount: variant.salePrice.toString(), currency: 'IRR' as const }, weightGrams: variant.weightGrams ?? undefined, isActive: variant.isActive, createdAt: variant.createdAt.toISOString(), updatedAt: variant.updatedAt.toISOString() }; }
-  private productVariantPrivateDetail(variant: VariantRow, attributes?: readonly ProductAttributeRow[]) { return { ...this.productVariantBase(variant), costPrice: variant.costPrice === null ? null : { amount: variant.costPrice.toString(), currency: 'IRR' as const }, dimensions: { lengthCm: variant.lengthCm ?? undefined, widthCm: variant.widthCm ?? undefined, heightCm: variant.heightCm ?? undefined }, status: variant.status as 'ACTIVE' | 'INACTIVE' | 'ARCHIVED', version: variant.version, attributeValues: this.variantAttributeValues(variant, attributes) }; }
-  private variantResponse(variant: { id: string; sku: string; barcode?: string | null; title?: string | null; costPrice: bigint | null; salePrice: bigint; weightGrams?: number | null; lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null; status: string; isActive: boolean; version: number; createdAt: Date; updatedAt: Date; attributeValues?: VariantAttributeValueRow[] }) {
-    return { id: variant.id, sku: variant.sku, barcode: variant.barcode ?? undefined, title: variant.title ?? undefined, costPrice: variant.costPrice === null ? null : { amount: variant.costPrice.toString(), currency: 'IRR' as const }, salePrice: { amount: variant.salePrice.toString(), currency: 'IRR' as const }, weightGrams: variant.weightGrams ?? undefined, dimensions: { lengthCm: variant.lengthCm ?? undefined, widthCm: variant.widthCm ?? undefined, heightCm: variant.heightCm ?? undefined }, status: variant.status as 'ACTIVE' | 'INACTIVE' | 'ARCHIVED', isActive: variant.isActive, version: variant.version, attributeValues: variant.attributeValues?.map(value => ({ attributeCode: value.attribute.code, attributeName: value.attribute.name, optionCode: value.option.code, optionLabel: value.option.label, isVariantAxis: true })), createdAt: variant.createdAt.toISOString(), updatedAt: variant.updatedAt.toISOString() };
+  private productVariantPrivateDetail(variant: VariantRow, attributes?: readonly ProductAttributeRow[]) { return { ...this.productVariantBase(variant), costPrice: variant.costPrice === null ? null : { amount: variant.costPrice.toString(), currency: 'IRR' as const }, dimensions: { lengthCm: variant.lengthCm ?? undefined, widthCm: variant.widthCm ?? undefined, heightCm: variant.heightCm ?? undefined }, ...(logisticsView(variant) ? { logistics: logisticsView(variant) } : {}), ...(packingEvidenceView(variant) ? { packing: packingEvidenceView(variant) } : {}), ...(variant.inventoryUnit !== undefined ? { inventoryUnit: variant.inventoryUnit } : {}), status: variant.status as 'ACTIVE' | 'INACTIVE' | 'ARCHIVED', version: variant.version, attributeValues: this.variantAttributeValues(variant, attributes) }; }
+  private variantResponse(variant: PackingRow & { id: string; sku: string; barcode?: string | null; title?: string | null; costPrice: bigint | null; salePrice: bigint; weightGrams?: number | null; lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null; status: string; isActive: boolean; version: number; createdAt: Date; updatedAt: Date; attributeValues?: VariantAttributeValueRow[] }) {
+    return { id: variant.id, sku: variant.sku, barcode: variant.barcode ?? undefined, title: variant.title ?? undefined, costPrice: variant.costPrice === null ? null : { amount: variant.costPrice.toString(), currency: 'IRR' as const }, salePrice: { amount: variant.salePrice.toString(), currency: 'IRR' as const }, weightGrams: variant.weightGrams ?? undefined, dimensions: { lengthCm: variant.lengthCm ?? undefined, widthCm: variant.widthCm ?? undefined, heightCm: variant.heightCm ?? undefined }, ...(logisticsView(variant) ? { logistics: logisticsView(variant) } : {}), ...(packingEvidenceView(variant) ? { packing: packingEvidenceView(variant) } : {}), ...(variant.inventoryUnit !== undefined ? { inventoryUnit: variant.inventoryUnit } : {}), status: variant.status as 'ACTIVE' | 'INACTIVE' | 'ARCHIVED', isActive: variant.isActive, version: variant.version, attributeValues: variant.attributeValues?.map(value => ({ attributeCode: value.attribute.code, attributeName: value.attribute.name, optionCode: value.option.code, optionLabel: value.option.label, isVariantAxis: true })), createdAt: variant.createdAt.toISOString(), updatedAt: variant.updatedAt.toISOString() };
   }
   private priceRecordResponse(record: { id: string; variantId: string; costPrice: bigint | null; salePrice: bigint; effectiveAt: Date; source: string; actorUserId: string | null; reason: string | null; requestId: string | null; createdAt: Date }) {
     return { id: record.id, variantId: record.variantId, costPrice: record.costPrice === null ? null : { amount: record.costPrice.toString(), currency: 'IRR' as const }, salePrice: { amount: record.salePrice.toString(), currency: 'IRR' as const }, effectiveAt: record.effectiveAt.toISOString(), source: record.source as 'ADMIN' | 'IMPORT' | 'SYSTEM', actorUserId: record.actorUserId, reason: record.reason, requestId: record.requestId, createdAt: record.createdAt.toISOString() };

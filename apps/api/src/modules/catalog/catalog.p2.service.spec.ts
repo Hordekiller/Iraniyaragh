@@ -54,6 +54,14 @@ describe('CatalogService P2 variant mutations', () => {
     expect(result.data.variant.version).toBe(4);
   });
 
+  it('returns the persisted inventory unit from a staff mutation response', async () => {
+    const { service, tx } = setup();
+    tx.productVariant.findUniqueOrThrow.mockResolvedValue({ ...variant, version: 4, inventoryUnit: 'MM' });
+    const result = await service.updateVariant('actor-1', 'variant-1', { title: 'Reviewed', expectedVersion: 3 });
+    expect(result.data.variant.inventoryUnit).toBe('MM');
+    expect(tx.productVariant.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { title: 'Reviewed', version: { increment: 1 } } }));
+  });
+
   it('rejects a stale variant update without writing', async () => {
     const { service, tx } = setup();
     tx.productVariant.updateMany.mockResolvedValue({ count: 0 });
