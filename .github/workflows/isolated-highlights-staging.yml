@@ -57,8 +57,12 @@ jobs:
           test "$(git -C .highlights-rehearsal-base rev-parse HEAD)" = 137282690b734dabd90e3ad06f6288592adf4100
           test "$(query "$BASE_DB" 'SHOW server_version_num')" -ge 180000
           test "$(query "$BASE_DB" 'SHOW server_version_num')" -lt 190000
-          pnpm --filter @iranyaragh/api exec prisma migrate deploy --schema "$PWD/.highlights-rehearsal-base/apps/api/prisma/schema.prisma"
+          # Prisma 6 config fixes migration paths independently of --schema.
+          # Resolve the baseline's unmodified config against the candidate's pinned CLI installation.
+          ln -s "$PWD/apps/api/node_modules" .highlights-rehearsal-base/apps/api/node_modules
+          pnpm --filter @iranyaragh/api exec prisma migrate deploy --config "$PWD/.highlights-rehearsal-base/apps/api/prisma.config.mjs"
           ledger "$BASE_DB" > "$evidence/base.ledger"
+          test "$(wc -l < "$evidence/base.ledger")" -eq 119
           sql "$BASE_DB" scripts/rehearsal/highlights/base-fixture.sql
           sql "$BASE_DB" scripts/rehearsal/highlights/legacy-digest.sql > "$evidence/base.rows"
           pnpm --filter @iranyaragh/api exec prisma migrate deploy
