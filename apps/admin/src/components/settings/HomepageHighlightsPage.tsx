@@ -9,6 +9,8 @@ import { randomUuid } from '@/lib/crypto/random-uuid';
 import { readHomepageHighlights, saveHomepageHighlights } from '@/lib/settings/homepage-highlights-api';
 import { HighlightVideoPicker } from './HighlightVideoPicker';
 import { StorefrontAssetPicker } from './StorefrontAssetPicker';
+const clearReview=(g:HighlightGroupInput)=>g.webStory?{...g.webStory,rightsConfirmed:false,editorialConfirmed:false}:undefined;
+const readyEditorial=(g:HighlightGroupInput)=>!g.webStory||(g.webStory.description.trim().length>0&&g.webStory.rightsConfirmed&&g.webStory.editorialConfirmed&&g.slides.length>=3&&g.slides[0]?.kind==='IMAGE'&&g.slides[0]?.mediaId===g.coverMediaId&&g.slides.every(s=>s.caption?.trim()&&s.caption.trim().length<=180)&&new Set(g.slides.map(s=>s.caption?.trim())).size===g.slides.length&&(g.slides[0]?.caption?.trim().length??0)+g.title.trim().length<=180&&g.slides.filter(s=>s.href).length<=1);
 const newSlide = ():HighlightSlideInput => ({id:randomUuid(),mediaId:'',kind:'IMAGE',alt:'',caption:null,href:null,ctaLabel:null});
 const newGroup = ():HighlightGroupInput => ({id:randomUuid(),title:'',coverMediaId:'',enabled:false,publishAt:null,unpublishAt:null,slides:[newSlide()]});
 const local = (s:string|null) => s ? new Date(new Date(s).getTime()-new Date(s).getTimezoneOffset()*60000).toISOString().slice(0,16) : '';
@@ -50,8 +52,8 @@ function HighlightsEditor() {
   const group=groups.find(g=>g.id===groupId);
   const slide=group?.slides.find(s=>s.id===slideId);
   const edit=(next:(current:HighlightGroupInput[])=>HighlightGroupInput[])=>{if(saving.current)return;setConfig(c=>c?{...c,groups:next(c.groups)}:c);retry.current=null;setNotice('');setError('');};
-  const patch=(change:Partial<HighlightGroupInput>)=>edit(current=>current.map(g=>g.id===groupId?{...g,...change}:g));
-  const patchSlide=(change:Partial<HighlightSlideInput>)=>edit(current=>current.map(g=>g.id===groupId?{...g,slides:g.slides.map(s=>s.id===slideId?{...s,...change}:s)}:g));
+  const patch=(change:Partial<HighlightGroupInput>)=>edit(current=>current.map(g=>g.id===groupId?{...g,...((change.title!==undefined||change.coverMediaId!==undefined||change.slides!==undefined)&&g.webStory?{webStory:clearReview(g)}:{}),...change}:g));
+  const patchSlide=(change:Partial<HighlightSlideInput>)=>edit(current=>current.map(g=>g.id===groupId?{...g,...(g.webStory?{webStory:clearReview(g)}:{}),slides:g.slides.map(s=>s.id===slideId?{...s,...change}:s)}:g));
   async function save(){
     if(!config || saving.current || mediaBusy || !life.current) return;
     saving.current=true;
@@ -66,7 +68,7 @@ function HighlightsEditor() {
     }catch(error){if(!controller.signal.aborted)setError(error instanceof ApiClientError&&error.code==='STALE_VERSION'?'نسخه تغییر کرده است؛ ابتدا بارگذاری مجدد کنید.': error instanceof ApiClientError&&error.code==='AUTH_REAUTHENTICATION_REQUIRED'?'برای ذخیره، احراز هویت دومرحله‌ای تازه لازم است.':'ذخیره تأیید نشد. رسانه و فیلدهای الزامی را بررسی کنید.');}
     finally{saving.current=false;if(!controller.signal.aborted)setBusy(false);}
   }
-  const valid=groups.every(g=>g.title.trim()&&g.coverMediaId&&(!g.publishAt||!g.unpublishAt||Date.parse(g.publishAt)<Date.parse(g.unpublishAt))&&g.slides.length&&g.slides.every(s=>s.alt.trim()&&s.mediaId&&Boolean(s.href)===Boolean(s.ctaLabel?.trim())&&(!s.href||/^\/(?:products|categories|blog)\/[a-zA-Z0-9_-]{1,180}$/u.test(s.href))));
+  const valid=groups.every(g=>readyEditorial(g)&&g.title.trim()&&g.coverMediaId&&(!g.publishAt||!g.unpublishAt||Date.parse(g.publishAt)<Date.parse(g.unpublishAt))&&g.slides.length&&g.slides.every(s=>s.alt.trim()&&s.mediaId&&Boolean(s.href)===Boolean(s.ctaLabel?.trim())&&(!s.href||/^\/(?:products|categories|blog)\/[a-zA-Z0-9_-]{1,180}$/u.test(s.href))));
   return <Stack gap={2}>
     <Typography variant="h5" fontWeight={800}>استوری و هایلایت فروشگاه</Typography>
     <Alert severity="info">گروه جدید پیش‌نویس و خاموش است. تصاویر و ویدیوها پس از بررسی امنیتی و پردازش قابل انتخاب هستند.</Alert>
@@ -88,6 +90,17 @@ function HighlightsEditor() {
         <TextField label="زمان شروع (اختیاری)" type="datetime-local" value={local(group.publishAt)} disabled={busy} onChange={e=>patch({publishAt:utc(e.target.value)})} slotProps={{inputLabel:{shrink:true}}}/>
         <TextField label="پایان انتشار (اختیاری)" type="datetime-local" value={local(group.unpublishAt)} disabled={busy} onChange={e=>patch({unpublishAt:utc(e.target.value)})} slotProps={{inputLabel:{shrink:true}}}/>
         <StorefrontAssetPicker key={group.id} label="تصویر کاور" alt={group.title} value={group.coverMediaId||null} disabled={busy} onWorkChange={active=>reportWork('cover:'+group.id,active)} onChange={id=>patch({coverMediaId:id??''})}/>
+        <Paper variant="outlined" sx={{p:2}}><Stack gap={1}>
+          <Typography fontWeight={700}>استوری آموزشی گوگل (آزمایشی)</Typography>
+          <FormControlLabel label="انتخاب برای انتشار Web Story" control={<Switch checked={Boolean(group.webStory)} disabled={busy} onChange={e=>patch({webStory:e.target.checked?{description:'',rightsConfirmed:false,editorialConfirmed:false}:null})}/>}/>
+          {group.webStory&&<>
+            <Alert severity="info">این انتخاب علاوه بر هایلایت معمولی است؛ انتشار واقعی فقط هنگام فعال بودن قابلیت سراسری و بازه انتشار انجام می‌شود. سه اسلاید آموزشی یا بیشتر، کاور JPEG عمودی ۳:۴ با حداقل ۶۴۰×۸۵۳ (همان اسلاید اول)، توضیح یکتای حداکثر ۱۸۰ نویسه برای هر صفحه، و حداکثر یک پیوند لازم است. ویدیوهای آزمایشی باید بی‌صدا و دارای توضیح قابل خواندن باشند.</Alert>
+            <TextField label="خلاصه آموزشی Web Story" value={group.webStory.description} inputProps={{maxLength:160}} disabled={busy} onChange={e=>patch({webStory:{...group.webStory!,description:e.target.value,editorialConfirmed:false}})}/>
+            <FormControlLabel label="حق انتشار تمام تصاویر و ویدیوها را تأیید می‌کنم" control={<Switch checked={group.webStory.rightsConfirmed} disabled={busy} onChange={e=>patch({webStory:{...group.webStory!,rightsConfirmed:e.target.checked}})}/>}/>
+            <FormControlLabel label="کامل بودن روایت آموزشی، صحت متن و غیرتبلیغاتی بودن را تأیید می‌کنم" control={<Switch checked={group.webStory.editorialConfirmed} disabled={busy} onChange={e=>patch({webStory:{...group.webStory!,editorialConfirmed:e.target.checked}})}/>}/>
+            {!readyEditorial(group)&&<Alert severity="warning">شرایط انتشار آموزشی کامل نیست؛ ابتدا موارد آموزشی را تکمیل یا انتخاب Web Story را خاموش کنید.</Alert>}
+          </>}
+        </Stack></Paper>
         <Stack direction="row" gap={1} flexWrap="wrap">
           <Button disabled={busy} onClick={()=>edit(current=>reorder(current,current.findIndex(g=>g.id===groupId),-1))}>یک مرحله جلو</Button>
           <Button disabled={busy} onClick={()=>edit(current=>reorder(current,current.findIndex(g=>g.id===groupId),1))}>یک مرحله عقب</Button>
