@@ -26,6 +26,8 @@ describe.sequential('Product media database invariants', () => {
 
   afterAll(async () => {
     if (!connected) return;
+    await prisma.productMedia.deleteMany({ where: { assetScope: 'HIGHLIGHT', createdById: actorId } });
+    await prisma.productMedia.deleteMany({ where: { productId, kind: 'VIDEO' } });
     await prisma.productMedia.deleteMany({ where: { productId } });
     await prisma.product.deleteMany({ where: { id: productId } });
     await prisma.user.deleteMany({ where: { id: actorId } });
@@ -73,4 +75,47 @@ describe.sequential('Product media database invariants', () => {
       role: 'PRIMARY',
     });
   });
+  it('commits a highlight with its own two renditions without weakening legacy product-video metadata', async () => {
+    const video = {
+      ...mediaData(10), kind: 'VIDEO' as const, role: 'GALLERY' as const,
+      objectKey: `test/${runId}/${randomUUID()}.mp4`, originalFilename: 'highlight.mp4',
+      declaredMime: 'video/mp4', detectedMime: 'video/mp4',
+      durationMs: 2000, hasAudio: false,
+    };
+    const highlight = { ...video, productId: null, assetScope: 'HIGHLIGHT' as const };
+    const pending = await prisma.productMedia.create({
+      data: { ...highlight, state: 'PROCESSING', detectedMime: null, bytes: null, width: null,
+        height: null, checksumSha256: null, durationMs: null, hasAudio: null },
+    });
+    const ready = await prisma.$transaction(async tx => {
+      const result = await tx.productMedia.update({
+        where: { id: pending.id },
+        data: { state: 'READY', bytes: 100n, width: 100, height: 100,
+          detectedMime: 'video/mp4', durationMs: 2000, hasAudio: false,
+          checksumSha256: video.checksumSha256 },
+      });
+      await tx.productMediaRendition.createMany({
+        data: (['VIDEO_PLAYBACK','THUMBNAIL'] as const).map((purpose,index) => ({
+          mediaId: result.id, purpose, format: index === 0 ? 'mp4' : 'jpeg',
+          objectKey: `test/${runId}/${randomUUID()}`,
+          bytes: 100n, width: 100, height: 100, checksumSha256: video.checksumSha256,
+        })),
+      });
+      return result;
+    });
+    expect(ready.posterMediaId).toBeNull();
+    await expect(prisma.productMediaRendition.count({ where: { mediaId: ready.id } })).resolves.toBe(2);
+    await expect(prisma.productMedia.update({ where: { id: ready.id }, data: { durationMs: 30001 } })).rejects.toThrow();
+    await expect(prisma.productMedia.update({ where: { id: ready.id }, data: { detectedMime: 'video/webm' } })).rejects.toThrow();
+    await expect(prisma.productMedia.update({ where: { id: ready.id }, data: { declaredMime: 'video/webm' } })).rejects.toThrow();
+    await expect(prisma.productMedia.update({ where: { id: ready.id }, data: { width: null } })).rejects.toThrow();
+    await expect(prisma.productMedia.update({ where: { id: ready.id }, data: { hasAudio: null } })).rejects.toThrow();
+    await expect(prisma.productMedia.create({ data: { ...video, objectKey: `test/${runId}/${randomUUID()}` } })).rejects.toThrow();
+    const poster = await prisma.productMedia.create({ data: { ...mediaData(11), role: 'VIDEO_POSTER' } });
+    await expect(prisma.productMedia.update({ where: { id: ready.id }, data: { posterMediaId: poster.id } })).rejects.toThrow();
+    await expect(prisma.productMedia.create({
+      data: { ...video, objectKey: `test/${runId}/${randomUUID()}`, posterMediaId: poster.id },
+    })).resolves.toMatchObject({ posterMediaId: poster.id, state: 'READY' });
+  });
+
 });
