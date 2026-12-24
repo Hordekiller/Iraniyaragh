@@ -137,6 +137,10 @@ jobs:
           SHIM
           sudo chmod 755 /usr/local/bin/psql
           psql --version
+      - name: Verify atomic recovery on disposable PostgreSQL 18
+        env:
+          PG_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/deploy/restore-postgres-docker-test.sh
       - name: Generate and validate Prisma client
         run: |
           pnpm --filter @iranyaragh/api prisma:generate
