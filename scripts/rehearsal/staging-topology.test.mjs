@@ -2,6 +2,9 @@ import { describe,it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { mkdtempSync,readFileSync,rmSync,statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { assertIsolatedTopology, isolatedOverlay, canonicalHost, serviceNames, disabledFlags,localTag,canonicalSchemaDump } from './staging-topology.mjs';
 const project='iyr0123456789abcdef',sha='a'.repeat(40),root='/tmp/fixture';
 const inputs={project,sha,root};
@@ -34,6 +37,20 @@ describe('isolated staging topology candidate',()=>{
     const path=fileURLToPath(new URL('./staging-topology.mjs',import.meta.url));
     const output=execFileSync(process.execPath,[path,'flags'],{encoding:'utf8'});
     assert.equal(output,disabledFlags.map(flag=>flag+'=false').join('\n')+'\n');
+  });
+  it('preserves readable archived build source under the private runner umask',()=>{
+    const script=readFileSync(fileURLToPath(new URL('./run-isolated-staging.sh',import.meta.url)),'utf8');
+    const extraction=script.split('\n').find(line=>line.includes('git archive "$sha"'));
+    assert.equal(extraction,'(umask 022; git archive "$sha" | tar --no-same-owner -xf - -C "$source")');
+    const folder=mkdtempSync(join(tmpdir(),'iyr-source-mode-'));
+    try{
+      const fixture=extraction.replace('git archive "$sha"','git archive "$sha" apps/api/prisma.config.mjs');
+      const cwd=fileURLToPath(new URL('../..',import.meta.url));
+      execFileSync('bash',['-c','set -euo pipefail; umask 077; sha=HEAD; source="$1"; '+fixture+'; test "$(umask)" = 0077','_',folder],{cwd});
+      assert.equal(statSync(folder).mode & 0o077,0);
+      assert.equal(statSync(join(folder,'apps/api/prisma.config.mjs')).mode & 0o777,0o644);
+      assert.equal(statSync(join(folder,'apps/api')).mode & 0o777,0o755);
+    } finally {rmSync(folder,{recursive:true,force:true});}
   });
   it('requires explicit Compose reset and offline scanner',()=>{
     const overlay=isolatedOverlay(project);
