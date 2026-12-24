@@ -82,8 +82,11 @@ export class CatalogHttpClient implements CatalogApi {
     return response.data.banners
   }
 
-  async getHomepageHighlights() {
-    return (await this.request<HomepageHighlightsPublicResponse>('/api/v1/catalog/homepage-highlights')).data.highlights
+  async getHomepageHighlights(signal?: AbortSignal) {
+    const { data } = await this.request<HomepageHighlightsPublicResponse>('/api/v1/catalog/homepage-highlights', signal)
+    // Decorative data must never break browsing when the upstream contract is malformed.
+    if (!Array.isArray(data?.highlights)) return []
+    return data.highlights
   }
 
   async popularSearches(signal: AbortSignal) {

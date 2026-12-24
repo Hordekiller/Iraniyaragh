@@ -45,4 +45,38 @@ describe('highlight video worker',()=>{
   expect(await f.processor.process('media-1',true)).toBe(false);
   expect(f.storage.getObject).not.toHaveBeenCalled();
  });
+ it('ignores missing media and a stale processing claim',async()=>{
+  const missing=fixture();missing.tx.productMedia.findUnique.mockResolvedValue(null as never);
+  expect(await missing.processor.process('missing',true)).toBe(false);
+  const absent=fixture();absent.tx.productMedia.findFirst.mockResolvedValue(null as never);
+  expect(await absent.processor.process('media-1',true)).toBe(true);
+  const claimed=fixture();claimed.tx.productMedia.updateMany.mockResolvedValueOnce({count:0});
+  await claimed.processor.process('media-1',true);
+  expect(claimed.storage.getObject).not.toHaveBeenCalled();
+ });
+ it('rejects mismatched object bytes and retries scanner outages without marking READY',async()=>{
+  const f=fixture();f.storage.getObject.mockResolvedValueOnce(Readable.from([Buffer.from('bad')]));
+  await expect(f.processor.process('media-1',true)).rejects.toThrow('MEDIA_TYPE_UNSUPPORTED');
+  expect(f.scanner.scan).not.toHaveBeenCalled();
+  const retry=fixture('UNAVAILABLE');
+  await expect(retry.processor.process('media-1',false)).rejects.toThrow('MEDIA_SCANNER_UNAVAILABLE');
+  expect(retry.tx.productMedia.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({data:{failureCode:'MEDIA_SCANNER_UNAVAILABLE'}}));
+  expect(retry.storage.putObject).not.toHaveBeenCalled();
+ });
+ it('does not delete already-recorded renditions after an ambiguous write; deletes only unreferenced outputs',async()=>{
+  const f=fixture();f.storage.putObject.mockRejectedValueOnce(new Error('storage outage'));
+  const key='renditions/products/storefront/media-1/v4/video_playback.mp4';
+  f.tx.productMediaRendition.findMany.mockResolvedValueOnce([{objectKey:key}] as never);
+  await expect(f.processor.process('media-1',true)).rejects.toThrow('MEDIA_VIDEO_PROCESSING_FAILED');
+  expect(f.storage.deleteObject).not.toHaveBeenCalled();
+  const g=fixture();g.storage.putObject.mockRejectedValueOnce(new Error('storage outage'));
+  await expect(g.processor.process('media-1',true)).rejects.toThrow('MEDIA_VIDEO_PROCESSING_FAILED');
+  expect(g.storage.deleteObject).toHaveBeenCalledWith(key);
+ });
+ it('preserves uncertain objects when checking committed references fails',async()=>{
+  const f=fixture();f.storage.putObject.mockRejectedValueOnce(new Error('storage outage'));f.tx.productMediaRendition.findMany.mockRejectedValueOnce(new Error('db outage'));
+  await expect(f.processor.process('media-1',true)).rejects.toThrow('MEDIA_VIDEO_PROCESSING_FAILED');
+  expect(f.storage.deleteObject).not.toHaveBeenCalled();
+ });
+
 });

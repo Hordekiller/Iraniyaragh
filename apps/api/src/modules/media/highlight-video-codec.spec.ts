@@ -12,6 +12,12 @@ describe('highlight MP4 validation',()=>{
  expect(()=>validateHighlightVideoInfo({streams:[stream,{codec_type:'data'}],format:{duration:'2.0'}})).toThrow();
  expect(()=>validateHighlightVideoInfo({streams:[stream],format:{duration:'31'}})).toThrow();
  });
+ it.each([null,{}, {streams:[]}, {streams:[stream,stream]}, {streams:[stream,stream,stream]}, {streams:[{...stream,width:0}]}, {streams:[{...stream,width:1.5}]}, {streams:[{...stream,duration:'0'}]}, {streams:[{...stream,duration:'NaN'}]}, {streams:[{...stream,avg_frame_rate:'1/2/3'}]}, {streams:[{...stream,avg_frame_rate:'0/1'}]}, {streams:[{...stream,avg_frame_rate:'1/0'}]}])('rejects malformed stream metadata %j',input=>expect(()=>validateHighlightVideoInfo(input&&{format:{duration:'2'},...input})).toThrow('MEDIA_VIDEO_UNSUPPORTED'));
+ const audio={codec_type:'audio',codec_name:'aac',channels:2,duration:'2.05'};
+ it('reports longest valid stream duration and audio metadata',()=>expect(validateHighlightVideoInfo({streams:[stream,audio],format:{duration:'2'}})).toEqual({width:480,height:640,durationMs:2050,hasAudio:true}));
+ it.each([{codec_name:'mp3'},{channels:-1},{channels:0},{channels:3},{channels:1.5},{duration:'0'},{duration:'31'},{duration:'NaN'}])('rejects invalid audio %j',change=>expect(()=>validateHighlightVideoInfo({streams:[stream,{...audio,...change}],format:{duration:'2'}})).toThrow('MEDIA_VIDEO_UNSUPPORTED'));
+ it.each(['0','-1','NaN','Infinity'])('rejects invalid container duration %s',duration=>expect(()=>validateHighlightVideoInfo({streams:[stream],format:{duration}})).toThrow('MEDIA_VIDEO_UNSUPPORTED'));
+ it('rejects empty input before touching the filesystem',async()=>expect(prepareHighlightVideo(Buffer.alloc(0))).rejects.toThrow('MEDIA_TOO_LARGE'));
  it('rejects corrupt MP4',async()=>expect(prepareHighlightVideo(Buffer.from('not-an-mp4'))).rejects.toThrow('MEDIA_VIDEO_PROCESSING_FAILED'));
  it('remuxes genuine short H264 MP4 and extracts a bounded JPEG poster',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'iy-video-test-'));

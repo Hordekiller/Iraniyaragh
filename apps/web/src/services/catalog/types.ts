@@ -121,7 +121,7 @@ export interface CatalogApi {
   getHomepageBanners?(): Promise<HomepageBannerPublic[]>
   /** The separate hero slider at the top of the home page. */
   getHomepageHero?(): Promise<HomepageBannerPublic[]>
-  getHomepageHighlights?(): Promise<HighlightPublicGroup[]>
+  getHomepageHighlights?(signal?: AbortSignal): Promise<HighlightPublicGroup[]>
   listProducts(query?: CatalogQuery): Promise<CatalogListResult>
   getProductBySlug(slug: string): Promise<CatalogProduct>
 }

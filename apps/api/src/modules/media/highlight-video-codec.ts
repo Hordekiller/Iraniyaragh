@@ -22,13 +22,14 @@ export function validateHighlightVideoInfo(raw:unknown):VideoInfo {
   const duration=Number(format?.duration);
   const videoDuration=Number(video.duration);
   const audioDuration=audio?Number(audio.duration):0;
-  const [num,den]=String(video.avg_frame_rate).split('/').map(Number);
+  const rate=String(video.avg_frame_rate).split('/');
+  const [num,den]=rate.map(Number);
   if(video.codec_name!=='h264'||video.pix_fmt!=='yuv420p'||video.disposition?.attached_pic===1||
     !Number.isInteger(w)||!Number.isInteger(h)||Math.max(w,h)>1920||Math.min(w,h)>1080||Math.min(w,h)<16||
     !Number.isFinite(duration)||duration<=0||duration>MAX_DURATION||!Number.isFinite(videoDuration)||videoDuration<=0||videoDuration>MAX_DURATION||
-    !Number.isFinite(num)||!Number.isFinite(den)||(num??0)<=0||(den??0)<=0||(num??0)/(den??1)>30||
-    (audio&&(audio.codec_name!=='aac'||!audio.channels||audio.channels>2||!Number.isFinite(audioDuration)||audioDuration<=0||audioDuration>MAX_DURATION))) throw bad();
-  return {width:w,height:h,durationMs:Math.ceil(duration*1000),hasAudio:Boolean(audio)};
+    rate.length!==2||!Number.isSafeInteger(num)||!Number.isSafeInteger(den)||(num??0)<=0||(den??0)<=0||(num??0)/(den??1)>30||
+    (audio&&(audio.codec_name!=='aac'||!Number.isInteger(audio.channels)||(audio.channels??0)<1||(audio.channels??0)>2||!Number.isFinite(audioDuration)||audioDuration<=0||audioDuration>MAX_DURATION))) throw bad();
+  return {width:w,height:h,durationMs:Math.ceil(Math.max(duration,videoDuration,audioDuration)*1000),hasAudio:Boolean(audio)};
 }
 
 async function probe(file:string):Promise<VideoInfo>{

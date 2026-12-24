@@ -83,4 +83,23 @@ describe('highlight video picker',()=>{
   await waitFor(()=>expect(container.querySelector('label.Mui-disabled')).toBeNull());
  });
 
+ it('locks the editor during processing and lets the operator cancel automatic selection',async()=>{
+  const old={id:'old',state:'READY',version:1,altText:'قدیمی',failureCode:null,posterUrl:'/media/old.jpg',durationMs:1000};
+  const pending={...old,id:'new',state:'PROCESSING',posterUrl:null};
+  vi.mocked(listHighlightVideos).mockResolvedValue({enabled:true,items:[old,pending]});
+  vi.mocked(startHighlightVideo).mockResolvedValue({mediaId:'new',uploadUrl:'https://upload.example.test',method:'PUT',requiredHeaders:{},expiresAt:'2026-12-23T12:00:00Z',version:1});
+  vi.mocked(uploadMediaObject).mockResolvedValue(undefined);
+  vi.mocked(confirmHighlightVideo).mockResolvedValue({id:'new'} as never);
+  const onChange=vi.fn(),onWorkChange=vi.fn();
+  const {container}=render(<HighlightVideoPicker value="old" alt="نصب" disabled={false} onChange={onChange} onWorkChange={onWorkChange}/>);
+  await waitFor(()=>expect(container.querySelector('label.Mui-disabled')).toBeNull());
+  fireEvent.change(container.querySelector('input[type=file]')!,{target:{files:[new File(['video'],'test.mp4',{type:'video/mp4'})]}});
+  const cancel=await screen.findByRole('button',{name:'لغو انتخاب خودکار'});
+  expect(onWorkChange).toHaveBeenLastCalledWith(true);
+  expect(screen.getByRole('combobox',{name:'انتخاب ویدیو'})).toHaveAttribute('aria-disabled','true');
+  expect(screen.getByRole('button',{name:'بایگانی ویدیو'})).toBeDisabled();
+  fireEvent.click(cancel);await waitFor(()=>expect(onWorkChange).toHaveBeenLastCalledWith(false));
+  expect(onChange).not.toHaveBeenCalled();
+ });
+
 });

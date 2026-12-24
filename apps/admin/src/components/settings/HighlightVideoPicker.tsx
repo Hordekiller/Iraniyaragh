@@ -4,7 +4,7 @@ import { Alert,Box,Button,MenuItem,Stack,TextField } from '@mui/material';
 import type { HighlightVideoAsset } from '@iranyaragh/contracts';
 import { archiveHighlightVideo,confirmHighlightVideo,listHighlightVideos,startHighlightVideo } from '@/lib/settings/highlight-video-api';
 import { uploadMediaObject } from '@/lib/catalog/media-api';
-export function HighlightVideoPicker({value,alt,disabled,onChange}:{value:string|null;alt:string;disabled:boolean;onChange:(id:string|null)=>void}){
+export function HighlightVideoPicker({value,alt,disabled,onChange,onWorkChange}:{value:string|null;alt:string;disabled:boolean;onChange:(id:string|null)=>void;onWorkChange?:(busy:boolean)=>void}){
  const [items,setItems]=useState<HighlightVideoAsset[]>([]);
  const [enabled,setEnabled]=useState(false);
  const [busy,setBusy]=useState(false);
@@ -14,6 +14,8 @@ export function HighlightVideoPicker({value,alt,disabled,onChange}:{value:string
  const [error,setError]=useState('');
  const alive=useRef(false);const change=useRef(onChange);change.current=onChange;
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ const work=useRef(onWorkChange);work.current=onWorkChange;
+ useEffect(()=>{work.current?.(busy||Boolean(pending));return()=>work.current?.(false);},[busy,pending]);
  useEffect(()=>{
   const controller=new AbortController();
   let timer:ReturnType<typeof setTimeout>|undefined;let polls=0;
@@ -34,7 +36,7 @@ export function HighlightVideoPicker({value,alt,disabled,onChange}:{value:string
   void refresh();return()=>{controller.abort();clearTimeout(timer);};
  },[attempt,pending,value]);
  async function upload(file:File){
-  if(!enabled||disabled||!alt.trim()||file.type!=='video/mp4'||file.size<1||file.size>20*1024*1024){setError('فقط MP4 معتبر تا ۲۰ مگابایت مجاز است.');return;}
+  if(!enabled||disabled||busy||Boolean(pending)||!alt.trim()||file.type!=='video/mp4'||file.size<1||file.size>20*1024*1024){setError('فقط MP4 معتبر تا ۲۰ مگابایت مجاز است.');return;}
   setBusy(true);setError('');setStatus('در حال ارسال ویدیو…');
   try{
    const intent=await startHighlightVideo(file,alt.trim());
@@ -48,7 +50,7 @@ export function HighlightVideoPicker({value,alt,disabled,onChange}:{value:string
  return <Stack gap={1}>
   {!enabled&&<Alert severity="info">آپلود ویدیو در این محیط فعال نیست.</Alert>}
   {error&&<Alert severity="error">{error}</Alert>}
-  <TextField select label="انتخاب ویدیو" value={value??''} disabled={disabled||busy||!enabled} onChange={e=>change.current(e.target.value||null)}>
+  <TextField select label="انتخاب ویدیو" value={value??''} disabled={disabled||busy||Boolean(pending)||!enabled} onChange={e=>change.current(e.target.value||null)}>
    <MenuItem value="">بدون ویدیو</MenuItem>
    {value&&!selected&&<MenuItem value={value}>ویدیو انتخاب‌شده</MenuItem>}
    {items.filter(i=>i.state==='READY').map(i=><MenuItem key={i.id} value={i.id}>{i.altText??i.id}</MenuItem>)}
@@ -57,7 +59,8 @@ export function HighlightVideoPicker({value,alt,disabled,onChange}:{value:string
   <Stack direction="row" gap={1} flexWrap="wrap">
    <Button component="label" disabled={disabled||busy||Boolean(pending)||!enabled||!alt.trim()}>آپلود MP4<input type="file" hidden accept="video/mp4" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/></Button>
    <Button disabled={disabled||busy} onClick={()=>{setError('');setAttempt(n=>n+1);}}>تازه‌سازی</Button>
-   {selected&&<Button color="error" disabled={disabled||busy} onClick={async()=>{setBusy(true);try{await archiveHighlightVideo(selected.id,selected.version);change.current(null);setAttempt(n=>n+1);}catch{setError('ابتدا ارجاع‌های ویدیو را حذف و ذخیره کنید.');}finally{setBusy(false);}}}>بایگانی ویدیو</Button>}
+   {pending&&<Button disabled={disabled||busy} onClick={()=>{setPending(null);setStatus('انتخاب خودکار لغو شد؛ پردازش در کتابخانه ادامه دارد.');}}>لغو انتخاب خودکار</Button>}
+   {selected&&<Button color="error" disabled={disabled||busy||Boolean(pending)} onClick={async()=>{setBusy(true);try{await archiveHighlightVideo(selected.id,selected.version);if(alive.current){change.current(null);setAttempt(n=>n+1);}}catch{setError('ابتدا ارجاع‌های ویدیو را حذف و ذخیره کنید.');}finally{setBusy(false);}}}>بایگانی ویدیو</Button>}
   </Stack>
   <small>MP4 با H.264، حداکثر ۳۰ ثانیه / ۲۰ مگابایت. صدای AAC اختیاری.</small>
   {status&&<small role="status">{status}</small>}

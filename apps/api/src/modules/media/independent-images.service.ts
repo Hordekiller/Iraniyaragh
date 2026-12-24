@@ -25,7 +25,7 @@ export class IndependentImagesService {
 
   async upload(scope: Scope, actorId: string, key: string, input: BlogMediaUploadRequest | (Omit<BlogMediaUploadRequest,'declaredMime'> & { declaredMime:'video/mp4' })): Promise<ProductMediaUploadResponse> {
     const video = scope === 'HIGHLIGHT';
-    if ((input.declaredMime === 'video/mp4') !== video || input.bytes > (video ? VIDEO_MAX_BYTES : this.policy.imageMaxBytes) || !input.altText.trim()) throw new UnprocessableEntityException({ code: 'VALIDATION_ERROR', message: 'Image size or alternative text is invalid.' });
+    if ((input.declaredMime === 'video/mp4') !== video || !Number.isSafeInteger(input.bytes) || input.bytes < 1 || input.bytes > (video ? VIDEO_MAX_BYTES : this.policy.imageMaxBytes) || !input.altText.trim()) throw new UnprocessableEntityException({ code: 'VALIDATION_ERROR', message: 'Image size or alternative text is invalid.' });
     const result = await this.idempotency.run({ actorId: actorId, scope: `${scope.toLowerCase()}.asset.upload`, key, payload: input, execute: async tx => {
       if (video) {
         await lockMediaReferences(tx);

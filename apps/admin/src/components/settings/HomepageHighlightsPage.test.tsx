@@ -1,15 +1,16 @@
-import { fireEvent,render,screen } from '@testing-library/react';
+import { fireEvent,render,screen,waitFor } from '@testing-library/react';
 import { beforeEach,describe,expect,it,vi } from 'vitest';
 import { HomepageHighlightsPage } from './HomepageHighlightsPage';
+import { ApiClientError } from '@/lib/api/client';
 import { readHomepageHighlights,saveHomepageHighlights } from '@/lib/settings/homepage-highlights-api';
 const auth=vi.hoisted(()=>({user:{userId:'staff',permissions:['settings.manage']},isRestoring:false}));
 vi.mock('@/lib/auth/AuthProvider',()=>({useAuth:()=>auth}));
 vi.mock('@/lib/settings/homepage-highlights-api',()=>({readHomepageHighlights:vi.fn(),saveHomepageHighlights:vi.fn()}));
-vi.mock('./StorefrontAssetPicker',()=>({StorefrontAssetPicker:({label,onChange}:{label:string;onChange:(id:string)=>void})=><button onClick={()=>onChange('ready-image')}>{label}</button>}));
-vi.mock('./HighlightVideoPicker',()=>({HighlightVideoPicker:()=> <div>video picker</div>}));
+vi.mock('./StorefrontAssetPicker',()=>({StorefrontAssetPicker:({label,onChange,onWorkChange}:{label:string;onChange:(id:string)=>void;onWorkChange?:(busy:boolean)=>void})=><><button onClick={()=>onChange('ready-image')}>{label}</button><button onClick={()=>onWorkChange?.(true)}>{label} پردازش</button><button onClick={()=>onWorkChange?.(false)}>{label} آماده</button></>}));
+vi.mock('./HighlightVideoPicker',()=>({HighlightVideoPicker:({onChange,onWorkChange}:{onChange:(id:string|null)=>void;onWorkChange?:(busy:boolean)=>void})=> <><button onClick={()=>onChange('ready-video')}>انتخاب ویدیو نمونه</button><button onClick={()=>onChange(null)}>حذف ویدیو نمونه</button><button onClick={()=>onWorkChange?.(true)}>پردازش ویدیو نمونه</button><button onClick={()=>onWorkChange?.(false)}>پایان پردازش ویدیو نمونه</button></>}));
 describe('homepage highlights admin',()=>{
  beforeEach(()=>{
-  auth.user.permissions=['settings.manage'];vi.mocked(readHomepageHighlights).mockReset().mockResolvedValue({version:0,groups:[]});
+  auth.isRestoring=false;auth.user.permissions=['settings.manage'];vi.mocked(readHomepageHighlights).mockReset().mockResolvedValue({version:0,groups:[]});
   vi.mocked(saveHomepageHighlights).mockReset().mockImplementation(async body=>({version:1,groups:body.groups}));
  });
  it('creates a disabled group by default and saves only after required media and text',async()=>{
@@ -31,4 +32,96 @@ describe('homepage highlights admin',()=>{
   expect(screen.getByRole('alert')).toHaveTextContent('مجوز مدیریت تنظیمات لازم است.');
   expect(readHomepageHighlights).not.toHaveBeenCalled();
  });
+ it('locks saving until all active media work ends, then rejects invalid dates and links before API submission',async()=>{
+  render(<HomepageHighlightsPage/>);
+  fireEvent.click(await screen.findByRole('button',{name:'افزودن هایلایت'}));
+  fireEvent.change(screen.getByLabelText('عنوان'),{target:{value:'آموزش'}});
+  fireEvent.click(screen.getByRole('button',{name:'تصویر کاور'}));
+  fireEvent.change(screen.getByLabelText('متن جایگزین'),{target:{value:'نصب ریل'}});
+  fireEvent.click(screen.getByRole('button',{name:'تصویر اسلاید'}));
+  const save=screen.getByRole('button',{name:'ذخیره تنظیمات'});
+  expect(save).toBeEnabled();
+  fireEvent.click(screen.getByRole('button',{name:'تصویر اسلاید پردازش'}));
+  fireEvent.click(screen.getByRole('button',{name:'تصویر کاور پردازش'}));
+  expect(save).toBeDisabled();
+  fireEvent.click(screen.getByRole('button',{name:'تصویر کاور آماده'}));expect(save).toBeDisabled();
+  fireEvent.click(screen.getByRole('button',{name:'تصویر اسلاید آماده'}));expect(save).toBeEnabled();
+  fireEvent.change(screen.getByLabelText('زمان شروع (اختیاری)'),{target:{value:'2026-12-25T12:00'}});
+  fireEvent.change(screen.getByLabelText('پایان انتشار (اختیاری)'),{target:{value:'2026-12-24T12:00'}});expect(save).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('پایان انتشار (اختیاری)'),{target:{value:'2026-12-26T12:00'}});expect(save).toBeEnabled();
+  fireEvent.change(screen.getByLabelText('مسیر داخلی محصول، دسته یا مقاله'),{target:{value:'//example.test'}});expect(save).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('متن دکمه'),{target:{value:'مشاهده'}});expect(save).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('مسیر داخلی محصول، دسته یا مقاله'),{target:{value:'/products/rail'}});expect(save).toBeEnabled();
+  fireEvent.click(screen.getByRole('switch',{name:'فعال برای انتشار'}));
+  fireEvent.change(screen.getByLabelText('توضیح کوتاه'),{target:{value:'نمونه راهنما'}});
+  fireEvent.click(save);await screen.findByText(/تنظیمات ذخیره شد/);
+  expect(saveHomepageHighlights).toHaveBeenCalledWith(expect.objectContaining({groups:[expect.objectContaining({enabled:true,publishAt:expect.any(String),unpublishAt:expect.any(String),slides:[expect.objectContaining({href:'/products/rail',ctaLabel:'مشاهده',caption:'نمونه راهنما'})]})]}),expect.any(String),expect.any(AbortSignal));
+ });
+ it('preserves the idempotency key on retry and reports a stale revision without discarding the edit',async()=>{
+  const group={id:'g',title:'آموزش',coverMediaId:'ready-image',enabled:false,publishAt:null,unpublishAt:null,slides:[{id:'s',kind:'IMAGE' as const,mediaId:'ready-image',alt:'نصب',caption:null,href:null,ctaLabel:null}]};
+  vi.mocked(readHomepageHighlights).mockResolvedValue({version:4,groups:[group]});
+  const retry=new ApiClientError({code:'STALE_VERSION',message:'stale',requestId:'test',statusCode:409} as never);
+  vi.mocked(saveHomepageHighlights).mockRejectedValueOnce(retry).mockResolvedValueOnce({version:5,groups:[group]});
+  render(<HomepageHighlightsPage/>);
+  const save=await screen.findByRole('button',{name:'ذخیره تنظیمات'});
+  fireEvent.click(save);await screen.findByText(/نسخه تغییر کرده است/);
+  fireEvent.click(save);await screen.findByText(/تنظیمات ذخیره شد/);
+  const calls=vi.mocked(saveHomepageHighlights).mock.calls;
+  expect(calls[0]?.[0]).toEqual(calls[1]?.[0]);expect(calls[0]?.[1]).toEqual(calls[1]?.[1]);
+  fireEvent.click(screen.getByRole('button',{name:'بارگذاری مجدد'}));await waitFor(()=>expect(readHomepageHighlights).toHaveBeenCalledTimes(2));
+ });
+ it('shows restoration and recovers from a failed initial read',async()=>{
+  auth.isRestoring=true;const {rerender}=render(<HomepageHighlightsPage/>);
+  expect(screen.getByRole('status')).toHaveTextContent('در حال بررسی نشست');
+  auth.isRestoring=false;vi.mocked(readHomepageHighlights).mockRejectedValueOnce(new Error('offline'));
+  rerender(<HomepageHighlightsPage/>);await screen.findByText('دریافت تنظیمات ناموفق بود.');
+  fireEvent.click(screen.getByRole('button',{name:'دریافت دوباره'}));await screen.findByRole('button',{name:'افزودن هایلایت'});
+ });
+
+ it('edits, reorders and removes groups and slides without retaining an old media ID across kinds',async()=>{
+  render(<HomepageHighlightsPage/>);
+  fireEvent.click(await screen.findByRole('button',{name:'افزودن هایلایت'}));
+  fireEvent.change(screen.getByLabelText('عنوان'),{target:{value:'گروه نخست'}});
+  fireEvent.click(screen.getByRole('button',{name:'تصویر کاور'}));
+  fireEvent.change(screen.getByLabelText('متن جایگزین'),{target:{value:'عکس اول'}});
+  fireEvent.click(screen.getByRole('button',{name:'تصویر اسلاید'}));
+  fireEvent.click(screen.getByRole('button',{name:'افزودن اسلاید'}));
+  const pick=async(label:string,option:string)=>{fireEvent.mouseDown(screen.getByRole('combobox',{name:label}));fireEvent.click(await screen.findByRole('option',{name:option}));};
+  await pick('نوع رسانه','ویدیو');
+  fireEvent.change(screen.getByLabelText('متن جایگزین'),{target:{value:'ویدیو دوم'}});
+  fireEvent.click(screen.getByRole('button',{name:'انتخاب ویدیو نمونه'}));
+  fireEvent.click(screen.getByRole('button',{name:'پردازش ویدیو نمونه'}));
+  expect(screen.getByRole('button',{name:'ذخیره تنظیمات'})).toBeDisabled();
+  fireEvent.click(screen.getByRole('button',{name:'پایان پردازش ویدیو نمونه'}));
+  fireEvent.click(screen.getByRole('button',{name:'حذف ویدیو نمونه'}));
+  expect(screen.getByRole('button',{name:'ذخیره تنظیمات'})).toBeDisabled();
+  fireEvent.click(screen.getByRole('button',{name:'انتخاب ویدیو نمونه'}));
+  fireEvent.click(screen.getByRole('button',{name:'قبلی'}));
+  fireEvent.click(screen.getByRole('button',{name:'قبلی'}));
+  fireEvent.click(screen.getByRole('button',{name:'بعدی'}));
+  await pick('انتخاب اسلاید','1. عکس اول');
+  fireEvent.change(screen.getByLabelText('توضیح کوتاه'),{target:{value:'تست'}});
+  fireEvent.change(screen.getByLabelText('توضیح کوتاه'),{target:{value:''}});
+  fireEvent.change(screen.getByLabelText('زمان شروع (اختیاری)'),{target:{value:'2026-12-25T12:00'}});
+  fireEvent.change(screen.getByLabelText('زمان شروع (اختیاری)'),{target:{value:''}});
+  fireEvent.click(screen.getByRole('button',{name:'حذف اسلاید'}));
+  fireEvent.click(screen.getByRole('button',{name:'افزودن هایلایت'}));
+  fireEvent.change(screen.getByLabelText('عنوان'),{target:{value:'گروه دوم'}});
+  fireEvent.click(screen.getByRole('button',{name:'یک مرحله جلو'}));
+  fireEvent.click(screen.getByRole('button',{name:'یک مرحله جلو'}));
+  fireEvent.click(screen.getByRole('button',{name:'یک مرحله عقب'}));
+  fireEvent.click(screen.getByRole('button',{name:'حذف گروه از تنظیمات'}));
+  await pick('انتخاب هایلایت','گروه نخست');
+  fireEvent.click(screen.getByRole('button',{name:'ذخیره تنظیمات'}));
+  await screen.findByText(/تنظیمات ذخیره شد/);
+  expect(saveHomepageHighlights).toHaveBeenCalledWith(expect.objectContaining({groups:[expect.objectContaining({title:'گروه نخست',publishAt:null,slides:[expect.objectContaining({kind:'VIDEO',alt:'ویدیو دوم',mediaId:'ready-video'})]})]}),expect.any(String),expect.any(AbortSignal));
+ });
+ it('shows explicit MFA and generic failure messages without replacing the current configuration',async()=>{
+  vi.mocked(saveHomepageHighlights).mockRejectedValueOnce(new ApiClientError({code:'AUTH_REAUTHENTICATION_REQUIRED',message:'reauth',requestId:'fixture',statusCode:401} as never)).mockRejectedValueOnce(new Error('offline'));
+  render(<HomepageHighlightsPage/>);
+  const save=await screen.findByRole('button',{name:'ذخیره تنظیمات'});
+  fireEvent.click(save);await screen.findByText(/برای ذخیره، احراز هویت دومرحله‌ای تازه لازم است/);
+  fireEvent.click(save);await screen.findByText(/ذخیره تأیید نشد/);
+ });
+
 });

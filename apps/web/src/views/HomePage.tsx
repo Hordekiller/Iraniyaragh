@@ -41,9 +41,27 @@ export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatal
 
   useEffect(() => {
     if (!api.getHomepageHighlights) return
-    let cancelled = false
-    void api.getHomepageHighlights().then(items => { if (!cancelled) setHighlights(items) }, () => { if (!cancelled) setHighlights([]) })
-    return () => { cancelled = true }
+    let controller: AbortController | undefined
+    let lastRequest = -Infinity
+    const refresh = () => {
+      // One decorative request on mount and at most one per 30 seconds on return.
+      if (document.hidden || Date.now() - lastRequest < 30_000) return
+      lastRequest = Date.now()
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      void api.getHomepageHighlights!(current.signal).then(items => {
+        if (!current.signal.aborted) setHighlights(Array.isArray(items) ? items : [])
+      }, () => { if (!current.signal.aborted) setHighlights([]) })
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      controller?.abort()
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [api])
 
   useEffect(() => {
