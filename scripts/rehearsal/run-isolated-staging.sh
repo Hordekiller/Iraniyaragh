@@ -217,26 +217,18 @@ compose exec -T postgres pg_dump --username=iyr --dbname="$db" --format=custom -
 compose exec -T postgres createdb --username=iyr --template=template0 "$restore"
 [[ $(printf "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public';\n" | sql "$restore") == 0 ]] || fail 'restore database not empty'
 compose exec -T postgres pg_restore --username=iyr --dbname="$restore" --single-transaction --exit-on-error --no-owner --no-acl < "$root/synthetic.dump"
-# Full schema-only dumps including ownership and ACL. Remove only the paired
-# pg_dump-generated restriction key; every other byte must match.
+# Full schema-only dumps including ownership and ACL. Raw equality is the
+# default; only the exact, independently reproduced PG18 reparse pairs below
+# qualify for the additional live semantic/SQL-reparse witness.
 for target in "$db" "$restore"; do
   compose exec -T postgres pg_dump --username=iyr --dbname="$target" --schema-only > "$root/$target.schema.sql"
   [[ -s $root/$target.schema.sql ]] || fail 'schema dump empty'
   node "$guard" canonical-schema "$root/$target.schema.sql" > "$root/$target.schema.canonical"
 done
 if ! cmp "$root/$db.schema.canonical" "$root/$restore.schema.canonical"; then
-  node "$guard" schema-mismatch "$root/$db.schema.canonical" "$root/$restore.schema.canonical" || true
-  # Independently verify PostgreSQL 18's exact constant-array cast spelling and
-  # collect complete constraint evidence, never outputting definitions or data.
-  cat > "$root/cast-witness.sql" <<'SQL'
-BEGIN READ ONLY;
-SET LOCAL search_path=pg_catalog;
-SELECT current_setting('server_version_num')::int BETWEEN 180000 AND 189999
- AND pg_typeof((ARRAY['CANCEL'::character varying, 'RETURN'::character varying])::text[])='text[]'::regtype
- AND pg_typeof(ARRAY[('CANCEL'::character varying)::text, ('RETURN'::character varying)::text])='text[]'::regtype
- AND array_send((ARRAY['CANCEL'::character varying, 'RETURN'::character varying])::text[])=array_send(ARRAY[('CANCEL'::character varying)::text, ('RETURN'::character varying)::text]);
-COMMIT;
-SQL
+  node "$guard" schema-mismatch "$root/$db.schema.canonical" "$root/$restore.schema.canonical" > "$root/schema-differences.json"
+  cat "$root/schema-differences.json"
+  node "$guard" prove-schema-witness > "$root/cast-witness.sql"
   cat > "$root/constraint-catalog.sql" <<'SQL'
 BEGIN READ ONLY;
 SET LOCAL search_path=pg_catalog;
@@ -252,22 +244,28 @@ WHERE n.nspname='public'
 ORDER BY n.nspname COLLATE "C",coalesce(rel.relname,dt.typname) COLLATE "C",c.conname COLLATE "C",c.contype;
 COMMIT;
 SQL
-  evidence_ok=true
   for target in "$db" "$restore"; do
-    if [[ $(compose exec -T postgres psql --username=iyr --dbname="$target" -qAtX -v ON_ERROR_STOP=1 < "$root/cast-witness.sql") == t ]]; then
-      echo "PG18 synthetic array binary equivalence witness passed."
-    else
-      evidence_ok=false
-      echo "PG18 synthetic array binary equivalence witness unavailable."
-    fi
-    if ! compose exec -T postgres psql --username=iyr --dbname="$target" -qAtX -v ON_ERROR_STOP=1 < "$root/constraint-catalog.sql" > "$root/$target.constraints.jsonl"; then
-      evidence_ok=false
-    fi
+    [[ $(compose exec -T postgres psql --username=iyr --dbname="$target" -qAtX -v ON_ERROR_STOP=1 < "$root/cast-witness.sql") == t ]] || fail 'PG18 typed-array/boolean witness rejected'
+    compose exec -T postgres psql --username=iyr --dbname="$target" -qAtX -v ON_ERROR_STOP=1 < "$root/constraint-catalog.sql" > "$root/$target.constraints.jsonl"
   done
-  if [[ $evidence_ok == true ]]; then
-    node "$guard" catalog-mismatch "$root/$db.constraints.jsonl" "$root/$restore.constraints.jsonl" || true
-  fi
-  fail 'restored exact schema parity not established'
+  node "$guard" catalog-mismatch "$root/$db.constraints.jsonl" "$root/$restore.constraints.jsonl" > "$root/catalog-differences.json"
+  cat "$root/catalog-differences.json"
+  node "$guard" prove-schema-pairs "$root/schema-differences.json" "$root/catalog-differences.json" || fail 'unproven PG18 schema or catalog drift'
+  # Independent path: execute the source's plain schema-only DDL into an
+  # empty database, not the custom data dump or a text normalization.
+  proof="${project}_schema_proof_test"
+  [[ $(printf "SELECT count(*) FROM pg_database WHERE datname='%s';\n" "$proof" | sql "$db") == 0 ]] || fail 'schema proof database already exists'
+  compose exec -T postgres createdb --username=iyr --template=template0 "$proof"
+  [[ $(printf "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public';\n" | sql "$proof") == 0 ]] || fail 'schema proof database not empty'
+  compose exec -T postgres psql --username=iyr --dbname="$proof" -qX --single-transaction --file=- -v ON_ERROR_STOP=1 < "$root/$db.schema.sql" > "$root/schema-proof.log"
+  compose exec -T postgres pg_dump --username=iyr --dbname="$proof" --schema-only > "$root/$proof.schema.sql"
+  node "$guard" canonical-schema "$root/$proof.schema.sql" > "$root/$proof.schema.canonical"
+  cmp "$root/$proof.schema.canonical" "$root/$restore.schema.canonical" || fail 'independently reparsed schema mismatch'
+  compose exec -T postgres psql --username=iyr --dbname="$proof" -qAtX -v ON_ERROR_STOP=1 < "$root/constraint-catalog.sql" > "$root/$proof.constraints.jsonl"
+  cmp "$root/$proof.constraints.jsonl" "$root/$restore.constraints.jsonl" || fail 'independently reparsed catalog mismatch'
+  [[ $(compose exec -T postgres psql --username=iyr --dbname="$proof" -qAtX -v ON_ERROR_STOP=1 < "$root/cast-witness.sql") == t ]] || fail 'schema proof witness rejected'
+  echo 'PG18 exact 27 raw pairs/26 catalog pairs and independent schema reparse passed.'
+
 fi
 sha256sum "$root/$db.schema.canonical" | awk '{print "synthetic schema SHA256="$1}'
 assert_quiescent
