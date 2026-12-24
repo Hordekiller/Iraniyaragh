@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 
 export const canonicalHost = 'iraniyaragh.com';
 export const serviceNames = ['postgres','redis','object-store','migrate','media-bucket','malware-scanner','api','media-worker','pdf-render-worker','admin','storefront','web'];
@@ -127,10 +128,35 @@ export function canonicalSchemaDump(text) {
   return lines.join('\n');
 }
 
+// Diagnostic only: never output SQL, data, raw identifiers outside ordinary
+// pg_dump metadata, or relax the independent byte-for-byte comparison.
+export function schemaMismatchSummary(source, restored) {
+  if (typeof source !== 'string' || typeof restored !== 'string') fail('schema inputs missing');
+  if (source === restored) return { identical: true };
+  const a = source.split('\n'), b = restored.split('\n');
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const describe = lines => {
+    const line = lines[i];
+    const statement = line === undefined ? 'EOF' : line.trim() === '' ? 'blank' :
+      /^(CREATE|ALTER|DROP|COMMENT|GRANT|REVOKE|SET|SELECT|COPY|INSERT)(?:\s|$)/u.exec(line)?.[1] ??
+      (line.startsWith('--') ? 'comment' : 'other');
+    let object = null;
+    for (let n = Math.min(i, lines.length - 1); n >= 0 && n >= i - 200; n--) {
+      const header = /^-- Name: ([A-Za-z0-9_ .,"()-]{1,160}); Type: ([A-Z_ ]{1,40}); Schema: ([A-Za-z0-9_-]{1,80}); Owner: [A-Za-z0-9_-]{1,80}$/u.exec(lines[n]);
+      if (header) { object = {name:header[1],type:header[2],schema:header[3]}; break; }
+    }
+    return {lineCount:lines.length,statement,object};
+  };
+  const hash = value => createHash('sha256').update(value).digest('hex');
+  return {identical:false,firstDifferentLine:i+1,source:{sha256:hash(source),...describe(a)},restored:{sha256:hash(restored),...describe(b)}};
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [, , mode, project, sha, root, input] = process.argv;
   if (mode === 'flags') process.stdout.write(disabledFlags.map(flag => flag+'=false').join('\n')+'\n');
   else if (mode === 'overlay') process.stdout.write(isolatedOverlay(project));
+  else if (mode === 'schema-mismatch') process.stdout.write(JSON.stringify(schemaMismatchSummary(readFileSync(project,'utf8'),readFileSync(sha,'utf8')))+'\n');
   else if (mode === 'canonical-schema') process.stdout.write(canonicalSchemaDump(readFileSync(project,'utf8')));
   else if (mode === 'check') {
     assertIsolatedTopology(JSON.parse(readFileSync(input,'utf8')),{project,sha,root});

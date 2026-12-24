@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync,readFileSync,rmSync,statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertIsolatedTopology, isolatedOverlay, canonicalHost, serviceNames, disabledFlags,localTag,canonicalSchemaDump } from './staging-topology.mjs';
+import { assertIsolatedTopology, isolatedOverlay, canonicalHost, serviceNames, disabledFlags,localTag,canonicalSchemaDump,schemaMismatchSummary } from './staging-topology.mjs';
 const project='iyr0123456789abcdef',sha='a'.repeat(40),root='/tmp/fixture';
 const inputs={project,sha,root};
 function fixture() {
@@ -97,6 +97,20 @@ describe('schema-only exact comparison',()=>{
     assert.equal(canonicalSchemaDump(schema('ABC123')), canonicalSchemaDump(schema('XYZ987')));
     assert.notEqual(canonicalSchemaDump(schema('ABC123')),canonicalSchemaDump(schema('XYZ987',ddl.replace('PRIMARY KEY','UNIQUE'))));
     assert.notEqual(canonicalSchemaDump(schema('ABC123')),canonicalSchemaDump(schema('XYZ987',ddl+'\n')));
+  });
+  it('describes first schema difference without exposing SQL or changing parity',()=>{
+    const header='-- Name: Fixture; Type: TABLE; Schema: public; Owner: iyr';
+    const source=header+'\nCREATE TABLE private_value_a(id int);\n';
+    const restored=header+'\nCREATE TABLE private_value_b(id int);\n';
+    const report=schemaMismatchSummary(source,restored);
+    assert.equal(report.firstDifferentLine,2);
+    assert.equal(report.source.statement,'CREATE');
+    assert.deepEqual(report.source.object,{name:'Fixture',type:'TABLE',schema:'public'});
+    assert.notEqual(report.source.sha256,report.restored.sha256);
+    assert.doesNotMatch(JSON.stringify(report),/private_value/);
+    assert.deepEqual(schemaMismatchSummary(source,source),{identical:true});
+    const runner=readFileSync(fileURLToPath(new URL('./run-isolated-staging.sh',import.meta.url)),'utf8');
+    assert.match(runner,/if ! cmp "\$root\/\$db\.schema\.canonical" "\$root\/\$restore\.schema\.canonical"; then[\s\S]*?fail 'restored exact schema parity not established'/u);
   });
   it('rejects unsupported, mismatched and repeated markers',()=>{
     for(const text of [ddl,schema('ABC123').replace('\\unrestrict ABC123','\\unrestrict WRONG'),

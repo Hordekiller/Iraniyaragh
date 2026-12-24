@@ -224,7 +224,10 @@ for target in "$db" "$restore"; do
   [[ -s $root/$target.schema.sql ]] || fail 'schema dump empty'
   node "$guard" canonical-schema "$root/$target.schema.sql" > "$root/$target.schema.canonical"
 done
-cmp "$root/$db.schema.canonical" "$root/$restore.schema.canonical" || fail 'restored exact schema parity not established'
+if ! cmp "$root/$db.schema.canonical" "$root/$restore.schema.canonical"; then
+  node "$guard" schema-mismatch "$root/$db.schema.canonical" "$root/$restore.schema.canonical" || true
+  fail 'restored exact schema parity not established'
+fi
 sha256sum "$root/$db.schema.canonical" | awk '{print "synthetic schema SHA256="$1}'
 assert_quiescent
 # Compare all public normal tables by exact sorted JSON row hashes; synthetic dataset only.
