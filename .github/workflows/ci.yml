@@ -25,7 +25,7 @@ jobs:
       - name: Check CI and release policies
         run: node --test .github/scripts/*.test.mjs
       - name: Verify exact-SHA deployment environment precedence
-        run: node --test --test-concurrency=2 scripts/deploy/runtime-provenance.test.mjs scripts/deploy/rollback-topology.test.mjs scripts/deploy/pdf-worker-playwright.test.mjs
+        run: node --test --test-concurrency=2 scripts/deploy/runtime-provenance.test.mjs scripts/deploy/rollback-topology.test.mjs scripts/deploy/pdf-worker-playwright.test.mjs scripts/deploy/restore-safety.test.mjs scripts/deploy/verify-live-media.test.mjs
       - name: Verify real TLS proxy route boundaries
         run: node --test scripts/deploy/storefront-routing.test.mjs
       - run: pnpm lint

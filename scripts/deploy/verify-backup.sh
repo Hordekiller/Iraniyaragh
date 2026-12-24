@@ -35,6 +35,16 @@ done
 docker exec -i "$network-pg" pg_restore --exit-on-error --no-owner --no-acl -U postgres -d restore_test < "$dump"
 docker exec "$network-pg" psql -U postgres -d restore_test -At -v ON_ERROR_STOP=1 \
   -c 'SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL' | grep -Eq '^[1-9][0-9]*$'
+if [[ $# == 4 ]]; then
+  expected_migrations=$4
+  test -s "$expected_migrations"
+  migrations=$(docker exec "$network-pg" psql -U postgres -d restore_test -At -v ON_ERROR_STOP=1 \
+    -c "SELECT migration_name || '|' || checksum FROM public._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name")
+  [[ -n $migrations && $(printf '%s\n' "$migrations" | LC_ALL=C sort) == "$(cat "$expected_migrations")" ]] ||
+    { echo "Isolated restore migration set does not match target release" >&2; exit 1; }
+  docker exec "$network-pg" psql -U postgres -d restore_test -At -v ON_ERROR_STOP=1 \
+    -c 'SELECT count(*) FROM public._prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL' | grep -qx '0'
+fi
 docker run -i --rm --network "$network" -v "$objects:/backup:ro" \
   -e OBJECT_STORAGE_ACCESS_KEY -e OBJECT_STORAGE_SECRET_KEY \
   -e OBJECT_STORAGE_ENDPOINT="http://$network-s3:9000" "$api" sh -ec '
