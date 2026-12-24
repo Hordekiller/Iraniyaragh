@@ -79082,6 +79082,26 @@
           "values"
         ]
       },
+      "WebStoryEditorialDto": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "rightsConfirmed": {
+            "type": "boolean"
+          },
+          "editorialConfirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "description",
+          "rightsConfirmed",
+          "editorialConfirmed"
+        ]
+      },
       "HighlightSlideDto": {
         "type": "object",
         "properties": {
@@ -79154,6 +79174,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 40
+          },
+          "webStory": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WebStoryEditorialDto"
+              }
+            ]
           },
           "slides": {
             "minItems": 1,

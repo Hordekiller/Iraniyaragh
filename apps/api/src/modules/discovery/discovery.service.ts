@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { widestRenditionProjection } from '../media/media-url';
+import { HomepageHighlightsService } from '../catalog/homepage-highlights.service';
 import { HELP_TOPIC_SLUGS } from './help-topic-slugs';
 import { publicBrandWhere, publicCatalogCategorySql, publicCatalogProductSql, publicProductWhere } from '../catalog/public-catalog-policy';
 import { DISCOVERY_KINDS, escapeXml, IMAGE_NAMESPACE, isCanonicalSlug, isDiscoveryKind, parsePublicWebOrigin, SITEMAP_NAMESPACE, XML_HEADER, type DiscoveryKind } from './discovery.policy';
@@ -44,9 +45,11 @@ export class DiscoveryService {
   readonly origin: string | undefined;
   private readonly mediaOrigin: string;
   readonly production: boolean;
+  private readonly webStoriesEnabled: boolean;
 
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(ConfigService) config: ConfigService) {
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(ConfigService) config: ConfigService, @Inject(HomepageHighlightsService) private readonly highlights?: HomepageHighlightsService) {
     this.production = config.get<string>('NODE_ENV') === 'production';
+    this.webStoriesEnabled = config.get<boolean>('WEB_STORIES_ENABLED')===true;
     this.mediaOrigin = config.get<string>('PUBLIC_MEDIA_ORIGIN') ?? 'http://localhost:9000/products';
     this.origin = parsePublicWebOrigin(config.get('PUBLIC_WEB_ORIGIN'), config.get<string>('NODE_ENV') ?? 'development');
   }
@@ -93,6 +96,11 @@ export class DiscoveryService {
       return this.singleflight(filename, async () => {
         const paths = ['/', '/shop', '/catalog', '/categories', '/custom-doors', '/help', '/about', '/contact', ...HELP_TOPIC_SLUGS.map(slug => `/help/${slug}`)];
         if (await this.prisma.blogPost.count({ where: liveBlog(new Date()), take: 1 })) paths.push('/blog');
+        if(this.production&&this.webStoriesEnabled){
+          if(!this.highlights)throw new ServiceUnavailableException('Web Story projection unavailable.');
+          const feed=await this.highlights.readPublic();
+          paths.push(...feed.highlights.filter(g=>g.webStory).map(g=>'/stories/'+encodeURIComponent(g.id)));
+        }
         return this.urlset(paths.map(path => ({ path })));
       });
     }

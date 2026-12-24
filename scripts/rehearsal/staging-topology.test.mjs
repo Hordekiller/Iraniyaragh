@@ -66,6 +66,7 @@ describe('isolated staging topology candidate',()=>{
     c=>c.services.api.networks.default={ipv4_address:'192.0.2.10'},
     c=>c.services.api.environment.SHIPPING_V2_DYNAMIC_ENABLED='true',
     c=>c.services.api.environment.HIGHLIGHT_VIDEO_ENABLED='true',
+    c=>c.services.api.environment.WEB_STORIES_ENABLED='true',
     c=>c.services['media-worker'].environment.HIGHLIGHT_VIDEO_ENABLED='true',
     c=>c.networks.other={internal:true},
     c=>c.services.api.network_mode='host',
