@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync,readFileSync,rmSync,statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertIsolatedTopology, isolatedOverlay, canonicalHost, serviceNames, disabledFlags,localTag,canonicalSchemaDump,schemaMismatchSummary,catalogMismatchSummary } from './staging-topology.mjs';
+import { assertIsolatedTopology, isolatedOverlay, canonicalHost, serviceNames, disabledFlags,localTag,canonicalSchemaDump,schemaMismatchSummary,catalogMismatchSummary,assertProvenSchemaPairs,provenSchemaWitnessSql } from './staging-topology.mjs';
 const project='iyr0123456789abcdef',sha='a'.repeat(40),root='/tmp/fixture';
 const inputs={project,sha,root};
 function fixture() {
@@ -110,7 +110,9 @@ describe('schema-only exact comparison',()=>{
     assert.doesNotMatch(JSON.stringify(report),/private_value/);
     assert.deepEqual(schemaMismatchSummary(source,source),{identical:true});
     const runner=readFileSync(fileURLToPath(new URL('./run-isolated-staging.sh',import.meta.url)),'utf8');
-    assert.match(runner,/if ! cmp "\$root\/\$db\.schema\.canonical" "\$root\/\$restore\.schema\.canonical"; then[\s\S]*?fail 'restored exact schema parity not established'/u);
+    assert.match(runner,/if ! cmp "\$root\/\$db\.schema\.canonical" "\$root\/\$restore\.schema\.canonical"; then[\s\S]*?fail 'unproven PG18 schema or catalog drift'/u);
+    assert.match(runner,/cmp .*schema\.canonical.*schema\.canonical.*fail 'independently reparsed schema mismatch'/u);
+    assert.match(runner,/cmp .*constraints\.jsonl.*constraints\.jsonl.*fail 'independently reparsed catalog mismatch'/u);
   });
   it('identifies only the exact CreditSaleReturn array-cast diagnostic without relaxing parity',()=>{
     const before = `    CONSTRAINT "CreditSaleReturn_bounds" CHECK ((((kind)::text = ANY ((ARRAY['CANCEL'::character varying, 'RETURN'::character varying])::text[])) AND (amount >= 0)))`;
@@ -169,4 +171,35 @@ describe('schema-only exact comparison',()=>{
     for(const text of [ddl,schema('ABC123').replace('\\unrestrict ABC123','\\unrestrict WRONG'),
       schema('ABC123')+'\\restrict ABC123\n',schema('bad key')]) assert.throws(()=>canonicalSchemaDump(text),/ISOLATION_REFUSED/);
   });
+});
+
+describe('closed-list PG18 semantic restore evidence',()=>{
+ const m=JSON.parse(readFileSync(new URL('./pg18-proven-schema-pairs.json',import.meta.url),'utf8'));
+ const fixtures=()=>({
+   schema:{identical:false,source:{lineCount:m.schemaLineCount},restored:{lineCount:m.schemaLineCount},differences:{
+      truncated:false,positionalDifferenceCount:m.schemaPairs.length,samples:m.schemaPairs.map(p=>({
+        line:p.line,sourceObject:{name:p.table},restoredObject:{name:p.table},leftHash:p.sourceSha256,rightHash:p.restoredSha256}))}},
+   catalog:{sourceCount:m.catalogCount,restoredCount:m.catalogCount,different:m.catalogPairs.length,truncated:false,
+     mismatchLedgerSha256:m.catalogLedgerSha256,samples:m.catalogPairs.map(p=>({...p}))}
+ });
+ it('accepts only the independently reproduced complete pair set',()=>{
+   const {schema,catalog}=fixtures(); assert.equal(assertProvenSchemaPairs(schema,catalog),true);
+ });
+ it('rejects additional, missing or changed schema differences and reordered evidence',()=>{
+   for(const mutate of [s=>s.differences.positionalDifferenceCount++,s=>s.differences.samples.pop(),
+       s=>s.differences.samples[3].leftHash='0'.repeat(64),s=>s.differences.samples.reverse(),
+       s=>s.restored.lineCount++,s=>s.differences.samples[0].restoredObject.name='Unrelated']) {
+     const {schema,catalog}=fixtures();mutate(schema);assert.throws(()=>assertProvenSchemaPairs(schema,catalog));
+   }
+ });
+ it('rejects additional, missing or changed catalog evidence',()=>{
+   for(const mutate of [c=>c.sourceCount++,c=>c.different++,c=>c.samples.pop(),c=>c.samples[0].restoredSha256='0'.repeat(64),
+       c=>c.mismatchLedgerSha256='0'.repeat(64),c=>c.truncated=true]){
+     const {schema,catalog}=fixtures();mutate(catalog);assert.throws(()=>assertProvenSchemaPairs(schema,catalog));
+   }
+ });
+ it('retains all 19 exact array witnesses, PostgreSQL 18 version gate and 27-case NULL-aware boolean witness',()=>{
+   const q=provenSchemaWitnessSql(); assert.equal((q.match(/array_send\(/g)||[]).length,38);
+   assert.match(q,/BETWEEN 180000 AND 189999/);assert.match(q,/count\(\*\)=27/);assert.match(q,/IS NOT DISTINCT FROM/);
+ });
 });

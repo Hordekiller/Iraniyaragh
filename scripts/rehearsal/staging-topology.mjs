@@ -241,10 +241,52 @@ export function catalogMismatchSummary(source,restored){
     truncated:different>samples.length,mismatchLedgerSha256:ledger.digest('hex'),samples};
 }
 
+// This narrowly scoped exception is only for the isolated synthetic restore.
+// Every recorded raw and catalog difference must match an independently
+// reproduced PG18.7 pair; a clean schema-only SQL reparse and live SQL
+// witnesses must also pass in run-isolated-staging.sh.
+const proven = JSON.parse(readFileSync(new URL('./pg18-proven-schema-pairs.json', import.meta.url),'utf8'));
+export function assertProvenSchemaPairs(schema, catalog) {
+  const d = schema.differences;
+  if (!d || schema.identical || schema.source.lineCount!==proven.schemaLineCount ||
+      schema.restored.lineCount!==proven.schemaLineCount ||
+      d.truncated || d.positionalDifferenceCount!==proven.schemaPairs.length ||
+      d.samples.length!==proven.schemaPairs.length) fail('unexpected raw schema difference count');
+  for (let i=0;i<proven.schemaPairs.length;i++) {
+    const actual=d.samples[i], expected=proven.schemaPairs[i];
+    if (actual.line!==expected.line || actual.sourceObject?.name!==expected.table ||
+        actual.restoredObject?.name!==expected.table ||
+        actual.leftHash!==expected.sourceSha256 || actual.rightHash!==expected.restoredSha256) fail('unproven schema line pair');
+  }
+  if (catalog.sourceCount!==proven.catalogCount || catalog.restoredCount!==proven.catalogCount ||
+      catalog.different!==proven.catalogPairs.length || catalog.truncated ||
+      catalog.samples.length!==proven.catalogPairs.length ||
+      catalog.mismatchLedgerSha256!==proven.catalogLedgerSha256) fail('unexpected catalog difference count or ledger');
+  for (let i=0;i<proven.catalogPairs.length;i++) {
+    const actual=catalog.samples[i], expected=proven.catalogPairs[i];
+    if (actual.keySha256!==expected.keySha256 || actual.sourceSha256!==expected.sourceSha256 ||
+        actual.restoredSha256!==expected.restoredSha256) fail('unproven catalog row pair');
+  }
+  return true;
+}
+export function provenSchemaWitnessSql() {
+  const checks=proven.arrayConstants.map(items=>{
+    const elements=items.split(', ');
+    if (!elements.length || !elements.every(x=>/^'[A-Za-z0-9_:/.-]+'::character varying$/u.test(x))) fail('invalid witness literal');
+    const left='(ARRAY['+items+'])::text[]';
+    const right='ARRAY['+elements.map(x=>'('+x+')::text').join(', ')+']';
+    return "(pg_typeof("+left+")='text[]'::regtype AND pg_typeof("+right+")='text[]'::regtype AND array_send("+left+")=array_send("+right+"))";
+  });
+  return "BEGIN READ ONLY;\nSET LOCAL search_path=pg_catalog;\nSELECT current_setting('server_version_num')::int BETWEEN 180000 AND 189999 AND "+checks.join(' AND ')+
+    " AND (SELECT count(*)=27 AND bool_and(((a AND b) AND c) IS NOT DISTINCT FROM (a AND b AND c)) FROM (VALUES (true),(false),(null::boolean)) x(a) CROSS JOIN (VALUES (true),(false),(null::boolean)) y(b) CROSS JOIN (VALUES (true),(false),(null::boolean)) z(c));\nCOMMIT;\n";
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [, , mode, project, sha, root, input] = process.argv;
   if (mode === 'flags') process.stdout.write(disabledFlags.map(flag => flag+'=false').join('\n')+'\n');
   else if (mode === 'overlay') process.stdout.write(isolatedOverlay(project));
+  else if (mode === 'prove-schema-pairs') { assertProvenSchemaPairs(JSON.parse(readFileSync(project,'utf8')),JSON.parse(readFileSync(sha,'utf8'))); process.stdout.write('PROVEN_PAIRS_MATCH\n'); }
+  else if (mode === 'prove-schema-witness') process.stdout.write(provenSchemaWitnessSql());
   else if (mode === 'catalog-mismatch') process.stdout.write(JSON.stringify(catalogMismatchSummary(readFileSync(project,'utf8'),readFileSync(sha,'utf8')))+'\n');
   else if (mode === 'schema-mismatch') process.stdout.write(JSON.stringify(schemaMismatchSummary(readFileSync(project,'utf8'),readFileSync(sha,'utf8')))+'\n');
   else if (mode === 'canonical-schema') process.stdout.write(canonicalSchemaDump(readFileSync(project,'utf8')));
