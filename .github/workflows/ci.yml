@@ -214,15 +214,15 @@ jobs:
               pnpm --filter @iranyaragh/api exec prisma migrate deploy
           done
           DATABASE_URL='postgresql://app_test:app_test@127.0.0.1:5432/shipping_tariff_concurrency_test?schema=public' SHIPPING_TARIFF_COMMITTED_TEST=1 \
-            pnpm --filter @iranyaragh/api exec vitest run --config vitest.tariff-concurrency.config.ts
+            pnpm --filter @iranyaragh/api exec vitest run --config vitest.tariff-concurrency.config.ts --coverage --coverage.reporter=lcov --coverage.reportsDirectory=coverage/rehearsal/tariff-concurrency --coverage.include='src/**'
           DATABASE_URL='postgresql://app_test:app_test@127.0.0.1:5432/shipping_document_review_concurrency_test?schema=public' SHIPPING_DOCUMENT_REVIEW_COMMITTED_TEST=1 \
-            pnpm --filter @iranyaragh/api exec vitest run --config vitest.shipping-document-review-concurrency.config.ts
+            pnpm --filter @iranyaragh/api exec vitest run --config vitest.shipping-document-review-concurrency.config.ts --coverage --coverage.reporter=lcov --coverage.reportsDirectory=coverage/rehearsal/document-review --coverage.include='src/**'
           DATABASE_URL='postgresql://app_test:app_test@127.0.0.1:5432/shipping_financial_local_test?schema=public' SHIPPING_FINANCIAL_OBSERVATION_COMMITTED_TEST=1 \
-            pnpm --filter @iranyaragh/api exec vitest run --config vitest.shipping-financial-observation-committed.config.ts
+            pnpm --filter @iranyaragh/api exec vitest run --config vitest.shipping-financial-observation-committed.config.ts --coverage --coverage.reporter=lcov --coverage.reportsDirectory=coverage/rehearsal/financial-observation --coverage.include='src/**'
           DATABASE_URL='postgresql://app_test:app_test@127.0.0.1:5432/shipping_dynamic_candidate_test?schema=public' SHIPPING_DYNAMIC_COMMITTED_TEST=1 \
-            pnpm --filter @iranyaragh/api exec vitest run --config vitest.shipping-dynamic-candidate.config.ts
+            pnpm --filter @iranyaragh/api exec vitest run --config vitest.shipping-dynamic-candidate.config.ts --coverage --coverage.reporter=lcov --coverage.reportsDirectory=coverage/rehearsal/dynamic-candidate --coverage.include='src/**'
           DATABASE_URL='postgresql://app_test:app_test@127.0.0.1:5432/shipping_tariff_review_test?schema=public' SHIPPING_TARIFF_REVIEW_COMMITTED_TEST=1 \
-            pnpm --filter @iranyaragh/api exec vitest run --config vitest.shipping-tariff-review-committed.config.ts
+            pnpm --filter @iranyaragh/api exec vitest run --config vitest.shipping-tariff-review-committed.config.ts --coverage --coverage.reporter=lcov --coverage.reportsDirectory=coverage/rehearsal/tariff-review --coverage.include='src/**'
       - name: Run exact test-only checkout consumption on PostgreSQL container loopback
         # The trusted rehearsal seam checks the actual server address, not only its URL.
         # Join the disposable PostgreSQL service namespace rather than allowing a remote DB IP.
@@ -245,7 +245,24 @@ jobs:
             -e DATABASE_URL='postgresql://app_test:app_test@127.0.0.1:5432/shipping_dynamic_consumption_test?schema=public' \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/apps/api" \
             "$test_image" \
-            node node_modules/vitest/vitest.mjs run --config vitest.shipping-dynamic-consumption.config.ts
+            node node_modules/vitest/vitest.mjs run --config vitest.shipping-dynamic-consumption.config.ts --coverage --coverage.reporter=lcov --coverage.reportsDirectory=coverage/rehearsal/dynamic-consumption --coverage.include='src/**'
+
+      - name: Verify committed-probe coverage evidence exists
+        run: |
+          set -euo pipefail
+          for probe in tariff-concurrency document-review financial-observation dynamic-candidate tariff-review dynamic-consumption; do
+            report="apps/api/coverage/rehearsal/$probe/lcov.info"
+            test -s "$report"
+            grep -q '^SF:src/' "$report"
+            grep -q '^DA:[1-9][0-9]*,[1-9][0-9]*' "$report"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: shipping-rehearsal-coverage
+          path: apps/api/coverage/rehearsal/*/lcov.info
+          if-no-files-found: error
+          retention-days: 2
+          overwrite: true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -644,6 +661,10 @@ jobs:
         with:
           name: integration-coverage
           path: apps/api/coverage/integration
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: shipping-rehearsal-coverage
+          path: apps/api/coverage/rehearsal
       - name: Enforce coverage of changed lines per file
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

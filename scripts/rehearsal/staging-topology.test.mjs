@@ -112,6 +112,19 @@ describe('schema-only exact comparison',()=>{
     const runner=readFileSync(fileURLToPath(new URL('./run-isolated-staging.sh',import.meta.url)),'utf8');
     assert.match(runner,/if ! cmp "\$root\/\$db\.schema\.canonical" "\$root\/\$restore\.schema\.canonical"; then[\s\S]*?fail 'restored exact schema parity not established'/u);
   });
+  it('identifies only the exact CreditSaleReturn array-cast diagnostic without relaxing parity',()=>{
+    const before = `    CONSTRAINT "CreditSaleReturn_bounds" CHECK ((((kind)::text = ANY ((ARRAY['CANCEL'::character varying, 'RETURN'::character varying])::text[])) AND (amount >= 0)))`;
+    const after = `    CONSTRAINT "CreditSaleReturn_bounds" CHECK ((((kind)::text = ANY (ARRAY[('CANCEL'::character varying)::text, ('RETURN'::character varying)::text])) AND (amount >= 0)))`;
+    const report = schemaMismatchSummary(before,after);
+    assert.equal(report.creditSaleReturnCastOnly,true);
+    assert.equal(report.identical,false);
+    assert.doesNotMatch(JSON.stringify(report),/character varying|CANCEL|amount/);
+    for(const bad of [after.replace('amount >= 0','amount > 0'),after.replace('CreditSaleReturn_bounds','other')]) {
+      assert.equal(schemaMismatchSummary(before,bad).creditSaleReturnCastOnly,false);
+    }
+    assert.equal(schemaMismatchSummary(before.replace('CreditSaleReturn_bounds','other'),after.replace('CreditSaleReturn_bounds','other')).creditSaleReturnCastOnly,false);
+    assert.notEqual(canonicalSchemaDump(schema('ABC123',before+'\n')),canonicalSchemaDump(schema('XYZ987',after+'\n')));
+  });
   it('rejects unsupported, mismatched and repeated markers',()=>{
     for(const text of [ddl,schema('ABC123').replace('\\unrestrict ABC123','\\unrestrict WRONG'),
       schema('ABC123')+'\\restrict ABC123\n',schema('bad key')]) assert.throws(()=>canonicalSchemaDump(text),/ISOLATION_REFUSED/);

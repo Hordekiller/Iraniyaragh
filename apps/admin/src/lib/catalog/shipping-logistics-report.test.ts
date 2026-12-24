@@ -140,3 +140,16 @@ describe('offline SKU logistics preparation only', () => {
     expect(() => prepareSkuLogisticsOffline(report, () => ({ ...session(), sessionId: 'changed' }), [valid])).toThrow('STALE_SESSION');
   });
 });
+
+it('passes every supported filter and rejects malformed filters before any requests',async()=>{
+ const reader=readerFor([product([unverified()])]);
+ const requested={...query(),search:'hinge',brandId:'brand-1',categoryId:'category-1',status:'PUBLISHED' as const,sortBy:'name' as const,sortDir:'asc' as const};
+ await readSkuLogisticsReportPage(reader,session,requested);
+ expect(reader.listProducts).toHaveBeenCalledWith(requested,undefined);
+ reader.listProducts.mockClear();
+ const invalid:unknown[]=[{page:0},{page:10001},{logisticsCompleteness:'unknown'},{search:7},{search:'x'.repeat(201)},{brandId:'../bad'},{categoryId:'bad/route'},{status:'unknown'},{sortBy:'price'},{sortDir:'sideways'}];
+ for(const fields of invalid){
+   await expect(readSkuLogisticsReportPage(reader,session,{...query(),...(fields as object)} as Parameters<typeof readSkuLogisticsReportPage>[2])).rejects.toMatchObject({code:'INVALID_QUERY'});
+ }
+ expect(reader.listProducts).not.toHaveBeenCalled();
+});

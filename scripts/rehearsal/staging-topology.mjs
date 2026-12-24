@@ -149,7 +149,17 @@ export function schemaMismatchSummary(source, restored) {
     return {lineCount:lines.length,statement,object};
   };
   const hash = value => createHash('sha256').update(value).digest('hex');
-  return {identical:false,firstDifferentLine:i+1,source:{sha256:hash(source),...describe(a)},restored:{sha256:hash(restored),...describe(b)}};
+  // PostgreSQL can deparse varchar IN as a cast of an array, then after
+  // recreating the constraint as casts of its individual elements. Recognize
+  // only the exact known synthetic CreditSaleReturn CHECK line and only when
+  // every remaining character is equal. This is evidence, not normalization.
+  const from = "((ARRAY['CANCEL'::character varying, 'RETURN'::character varying])::text[])";
+  const to = "(ARRAY[('CANCEL'::character varying)::text, ('RETURN'::character varying)::text])";
+  const left = a[i], right = b[i];
+  const creditSaleReturnCastOnly = typeof left === 'string' && typeof right === 'string' &&
+    /^\s*CONSTRAINT "CreditSaleReturn_bounds" CHECK\s/u.test(left) && left.includes(from) &&
+    left.indexOf(from) === left.lastIndexOf(from) && left.replace(from, to) === right;
+  return {identical:false,firstDifferentLine:i+1,creditSaleReturnCastOnly,source:{sha256:hash(source),...describe(a)},restored:{sha256:hash(restored),...describe(b)}};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
