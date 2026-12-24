@@ -31,6 +31,8 @@ describe('standalone Web Story document',()=>{
   it('refuses malformed, unsafe or ineligible projections',()=>{
     const mutations:Array<(g:HighlightPublicGroup)=>void>=[
       g=>{g.id='../private'},g=>{g.title=''},g=>{delete g.webStory},g=>{g.webStory!.description=''},
+      g=>{g.title='invalid'+String.fromCharCode(0)},g=>{g.webStory!.description='invalid'+String.fromCharCode(31)},
+      g=>{g.webStory!.pages[1]!.caption='invalid'+String.fromCharCode(127)},
       g=>{g.webStory!.pages=[]},g=>{g.webStory!.pages[0]={...g.webStory!.pages[0]!,kind:'VIDEO',posterUrl:photo}},
       g=>{g.webStory!.pages[0]!.href='/products/other'},g=>{g.webStory!.poster.width=500},
       g=>{g.webStory!.poster.url='https://other.example/media/products/x.jpg'},g=>{g.webStory!.poster.url=photo+'?token=private'},
