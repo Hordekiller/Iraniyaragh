@@ -41,7 +41,7 @@ export class ProductMediaCleanupService {
     const archivedMedia = await this.prisma.productMedia.findMany({
       where: {
         state: 'ARCHIVED', archivedAt: { lte: archivedBefore }, renditions: { some: {} },
-        blogPostCovers: { none: {} }, blogBodyReferences: { none: {} },
+        blogPostCovers: { none: {} }, blogBodyReferences: { none: {} }, highlightReferences: { none: {} },
       },
       orderBy: { archivedAt: 'asc' },
       take: BATCH_SIZE,
@@ -54,6 +54,7 @@ export class ProductMediaCleanupService {
       archived += removed.count;
     }
     await this.archiveOrphans('STOREFRONT', now);
+    await this.archiveOrphans('HIGHLIGHT', now);
     // Article writes and archives are Serializable, including the orphan path.
     // Concurrent attachment and archival conflict on the media row and reference predicate.
     await withSerializableRetry({
@@ -64,16 +65,16 @@ export class ProductMediaCleanupService {
     return { expired: expired.count, sources, archived };
   }
 
-  private async archiveOrphans(scope: 'STOREFRONT' | 'BLOG', now: Date): Promise<void> {
+  private async archiveOrphans(scope: 'STOREFRONT' | 'BLOG' | 'HIGHLIGHT', now: Date): Promise<void> {
     await this.prisma.$transaction(async tx => {
-      if (scope === 'STOREFRONT') await lockMediaReferences(tx);
+      if (scope !== 'BLOG') await lockMediaReferences(tx);
       const orphans = await tx.productMedia.findMany({
         where: {
           assetScope: scope,
-          state: { in: scope === 'BLOG' ? ['READY', 'FAILED'] : ['READY'] },
+          state: { in: scope === 'STOREFRONT' ? ['READY'] : ['READY', 'FAILED'] },
           createdAt: { lt: new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000) },
           categoryImages: { none: {} }, brandImages: { none: {} }, shopReferences: { none: {} },
-          blogPostCovers: { none: {} }, blogBodyReferences: { none: {} }, doorModels: { none: {} },
+          blogPostCovers: { none: {} }, blogBodyReferences: { none: {} }, highlightReferences: { none: {} }, doorModels: { none: {} },
           seoPageImages: { none: {} },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],

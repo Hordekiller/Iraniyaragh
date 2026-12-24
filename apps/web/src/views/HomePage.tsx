@@ -4,6 +4,7 @@ import type { BlogPublicSummary } from '@iranyaragh/contracts'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CategoryGrid } from '../components/catalog/CategoryGrid'
+import { HomeHighlights, type HomeHighlight } from '../components/content/HomeHighlights'
 import { HomeBanners } from '../components/content/HomeBanners'
 import { HeroSlider } from '../components/content/HeroSlider'
 import { NewsletterStatus } from '../components/content/NewsletterStatus'
@@ -35,7 +36,15 @@ export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatal
   const [loading, setLoading] = useState(!initialCatalog)
   const [attempt, setAttempt] = useState(0)
   const [banners, setBanners] = useState<HomepageBannerPublic[] | null>(api.getHomepageBanners ? null : [])
+  const [highlights, setHighlights] = useState<HomeHighlight[]>([])
   const [heroSlides, setHeroSlides] = useState<HomepageBannerPublic[] | null>(null)
+
+  useEffect(() => {
+    if (!api.getHomepageHighlights) return
+    let cancelled = false
+    void api.getHomepageHighlights().then(items => { if (!cancelled) setHighlights(items) }, () => { if (!cancelled) setHighlights([]) })
+    return () => { cancelled = true }
+  }, [api])
 
   useEffect(() => {
     if (!api.getHomepageHero) return
@@ -138,6 +147,8 @@ export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatal
       <section className="max-w-[1280px] mx-auto px-4 lg:px-6 pt-4 lg:pt-6">
         <HeroSlider banners={heroSlides ?? undefined} />
       </section>
+
+      <HomeHighlights highlights={highlights} />
 
       {error && (
         <div className="max-w-[1280px] mx-auto px-4 lg:px-6 mt-8" role="alert">

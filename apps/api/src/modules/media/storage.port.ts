@@ -33,7 +33,7 @@ export function mediaRenditionObjectKey(input: {
   mediaId: string;
   mediaVersion: number;
   purpose: string;
-  format: 'jpeg' | 'webp';
+  format: 'jpeg' | 'webp' | 'mp4';
 }): string {
   if ((input.productId !== null && !OPAQUE_ID.test(input.productId)) || !OPAQUE_ID.test(input.mediaId) || input.mediaVersion < 1) {
     throw new Error('Invalid rendition object key input.');

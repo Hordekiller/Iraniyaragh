@@ -61,6 +61,21 @@ describe('HomePage', () => {
     expect(within(grid).queryByText('اسلاید مستقل')).toBeNull()
   })
 
+  it('renders live highlight circles only and leaves video unloaded until selection', async () => {
+    const getHomepageHighlights=vi.fn(async()=>[{id:'g',title:'آموزش نصب',coverUrl:'/media/cover.webp',slides:[{id:'s',kind:'VIDEO' as const,url:'/media/clip.mp4',posterUrl:'/media/poster.jpg',alt:'آموزش'}]}])
+    const {container}=renderHome(catalogApi({getHomepageHighlights}))
+    const section=await screen.findByRole('region',{name:'استوری و هایلایت'})
+    expect(within(section).getByRole('button',{name:'آموزش نصب'})).toBeInTheDocument()
+    expect(container.querySelector('video[src="/media/clip.mp4"]')).toBeNull()
+    expect(getHomepageHighlights).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole('region',{name:'دسته‌بندی کالاها'})).toBeInTheDocument()
+  })
+  it('hides highlights when their API is unavailable without disrupting shopping',async()=>{
+    renderHome(catalogApi({getHomepageHighlights:vi.fn(async()=>{throw new Error('unavailable')})}))
+    expect(await screen.findByRole('link',{name:'یراق کابینت'})).toBeInTheDocument()
+    expect(screen.queryByRole('region',{name:'استوری و هایلایت'})).not.toBeInTheDocument()
+  })
+
   it('renders only products and categories received from the catalog API', async () => {
     const listProducts = vi.fn(async () => ({ items: [PRODUCT], meta: { page: 1, perPage: 8, total: 1, pages: 1 } }))
     renderHome(catalogApi({ listProducts }))

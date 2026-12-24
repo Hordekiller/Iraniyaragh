@@ -4,6 +4,7 @@ import type {
   CategorySummary,
   HomepageCollectionsConfig,
   HomepageBannerPublic,
+  HighlightPublicGroup,
   PublicProductMedia,
   VariantAttributeValue,
 } from '@iranyaragh/contracts'
@@ -120,6 +121,7 @@ export interface CatalogApi {
   getHomepageBanners?(): Promise<HomepageBannerPublic[]>
   /** The separate hero slider at the top of the home page. */
   getHomepageHero?(): Promise<HomepageBannerPublic[]>
+  getHomepageHighlights?(): Promise<HighlightPublicGroup[]>
   listProducts(query?: CatalogQuery): Promise<CatalogListResult>
   getProductBySlug(slug: string): Promise<CatalogProduct>
 }
