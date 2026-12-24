@@ -39,6 +39,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
+      - name: Validate generated photo and silent-video Web Stories with official AMP runtime
+        env:
+          AMP_VALIDATOR_SHA256: 610bb5523cc54148155719cf068c4ed23dec875f8fec40fcd2af4e7bf3ae3cf9
+        run: |
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://cdn.ampproject.org/v0/validator_wasm.js -o "$RUNNER_TEMP/validator_wasm.js"
+          node --experimental-strip-types scripts/amp/validate-web-stories.mjs "$RUNNER_TEMP/validator_wasm.js"
       - name: Unit-test the SEO checker
         run: node --test .github/scripts/seo-page-check.test.mjs .github/scripts/discovery-audit.test.mjs
 
