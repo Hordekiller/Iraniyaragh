@@ -359,6 +359,8 @@ jobs:
       # Test-only staff identity for the real password + TOTP sign-in. The
       # product has no development access code; only the identity is provisioned.
       AUTH_TOTP_ENCRYPTION_KEY: E9eAkpLQ0cbdhzFKs1usfTNiIWoPK-G-p6aApAoOblE
+      # Isolated browser database and object store only; production default remains false.
+      HIGHLIGHT_VIDEO_ENABLED: "true"
       E2E_STAFF_EMAIL: e2e-admin-${{ matrix.shard }}@iranyaragh.test
       E2E_PREBUILT: "1"
       E2E_STAFF_PASSWORD: e2e-staff-password-for-ci-only
@@ -448,6 +450,13 @@ jobs:
           api=$(pnpm --filter @iranyaragh/api exec playwright --version)
           e2e=$(pnpm --filter @iranyaragh/e2e exec playwright --version)
           if [[ "$api" != "$e2e" ]]; then pnpm --filter @iranyaragh/api exec playwright install chromium; fi
+      - name: Verify video tooling for real media acceptance
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version && ffprobe -version && ffmpeg -hide_banner -encoders 2>/dev/null | grep libx264
       - name: Start MinIO and provision the media bucket
         run: |
           mkdir -p "$RUNNER_TEMP/minio-data"
