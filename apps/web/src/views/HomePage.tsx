@@ -1,10 +1,10 @@
 'use client'
 
 import type { BlogPublicSummary } from '@iranyaragh/contracts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CategoryGrid } from '../components/catalog/CategoryGrid'
-import { HomeHighlights, type HomeHighlight } from '../components/content/HomeHighlights'
+import { HomeHighlightsFeed } from '../components/content/HomeHighlights'
 import { HomeBanners } from '../components/content/HomeBanners'
 import { HeroSlider } from '../components/content/HeroSlider'
 import { NewsletterStatus } from '../components/content/NewsletterStatus'
@@ -26,7 +26,7 @@ export type HomeCatalog = {
 const fixtureCatalogEnabled = process.env.NEXT_PUBLIC_FIXTURE_CATALOG === 'true'
 const HOME_PRODUCT_LIMIT = 8
 
-export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatalog?: HomeCatalog; latestArticles?: BlogPublicSummary[] } = {}) {
+export function HomePage({ initialCatalog, latestArticles = [], highlightsSlot }: { initialCatalog?: HomeCatalog; latestArticles?: BlogPublicSummary[]; highlightsSlot?: ReactNode } = {}) {
   const api = useCatalogApi()
   const navigate = useNavigate()
   const location = useLocation()
@@ -36,33 +36,8 @@ export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatal
   const [loading, setLoading] = useState(!initialCatalog)
   const [attempt, setAttempt] = useState(0)
   const [banners, setBanners] = useState<HomepageBannerPublic[] | null>(api.getHomepageBanners ? null : [])
-  const [highlights, setHighlights] = useState<HomeHighlight[]>([])
   const [heroSlides, setHeroSlides] = useState<HomepageBannerPublic[] | null>(null)
 
-  useEffect(() => {
-    if (!api.getHomepageHighlights) return
-    let controller: AbortController | undefined
-    let lastRequest = -Infinity
-    const refresh = () => {
-      // One decorative request on mount and at most one per 30 seconds on return.
-      if (document.hidden || Date.now() - lastRequest < 30_000) return
-      lastRequest = Date.now()
-      controller?.abort()
-      const current = new AbortController()
-      controller = current
-      void api.getHomepageHighlights!(current.signal).then(items => {
-        if (!current.signal.aborted) setHighlights(Array.isArray(items) ? items : [])
-      }, () => { if (!current.signal.aborted) setHighlights([]) })
-    }
-    refresh()
-    window.addEventListener('focus', refresh)
-    document.addEventListener('visibilitychange', refresh)
-    return () => {
-      controller?.abort()
-      window.removeEventListener('focus', refresh)
-      document.removeEventListener('visibilitychange', refresh)
-    }
-  }, [api])
 
   useEffect(() => {
     if (!api.getHomepageHero) return
@@ -166,7 +141,7 @@ export function HomePage({ initialCatalog, latestArticles = [] }: { initialCatal
         <HeroSlider banners={heroSlides ?? undefined} />
       </section>
 
-      <HomeHighlights highlights={highlights} />
+      {highlightsSlot ?? <HomeHighlightsFeed />}
 
       {error && (
         <div className="max-w-[1280px] mx-auto px-4 lg:px-6 mt-8" role="alert">

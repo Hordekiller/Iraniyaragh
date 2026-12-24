@@ -19,7 +19,13 @@ test('story strip opens photo and video, preserves navigation and restores focus
       {id:'video',kind:'VIDEO',url:clip,posterUrl:poster,alt:'ویدیوی آزمایشی'},
     ],
   }]}}}));
+  await page.clock.install();
   await page.goto(realWebUrl);
+  await expect.poll(async () => {
+    await page.clock.fastForward(31_000);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    return page.getByRole('button',{name:'آموزش نمونه'}).isVisible();
+  }, {timeout:10000}).toBe(true);
   const strip = page.getByRole('region',{name:'استوری و هایلایت'});
   const opener = strip.getByRole('button',{name:'آموزش نمونه'});
   await expect(opener).toBeVisible();

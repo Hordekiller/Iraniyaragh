@@ -34,6 +34,8 @@ describe('catalog-backed product markup', () => {
       const query = Object.fromEntries(new URL(child!.url).searchParams)
       expect(validVariantQuery(product.variants, query)).toBe(true)
       expect(requestedCatalogVariant(product.variants, query.variant)?.sku).toBe(child!.sku)
+      expect(child!.offers).not.toHaveProperty('shippingDetails')
+      expect(child!.offers).not.toHaveProperty('hasMerchantReturnPolicy')
     }
     expect(group?.hasVariant[0]?.offers.availability).toBe('https://schema.org/OutOfStock')
   })
