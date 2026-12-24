@@ -1,16 +1,13 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import { Router, createPath, type Navigator, Routes, Route } from 'react-router-dom'
+import { Router, createPath, type Navigator } from 'react-router-dom'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ToastProvider } from '../feedback/Toast'
 import { AuthProvider } from '../../state/AuthProvider'
 import { CatalogProvider } from '../../state/CatalogProvider'
 import { CartProvider } from '../../state/CartProvider'
 import { AppLayout } from '../layout/AppLayout'
-import { ProductPage } from '../../views/ProductPage'
-import type { PublicReviewList } from '@iranyaragh/contracts'
-import type { CatalogProduct } from '../../services/catalog/types'
 import { NavigationScrollReset } from './NavigationScrollReset'
 import { ShopTelemetry } from '../shop/ShopTelemetry'
 import { WishlistSync } from '../shop/WishlistSync'
@@ -39,8 +36,4 @@ export function Storefront({ children, hasBlog = false }: { children: ReactNode;
       <WishlistSync /><ShopTelemetry /><BlogNavProvider hasBlog={hasBlog}><AppLayout serverMetadata>{children}</AppLayout></BlogNavProvider>
     </CartProvider></CatalogProvider></AuthProvider></ToastProvider>
   </Router>
-}
-
-export function ProductIsland({ product, reviews = null }: { product: CatalogProduct; reviews?: PublicReviewList | null }) {
-  return <Routes><Route path="/products/:slug" element={<ProductPage initialProduct={product} initialReviews={reviews} serverStructuredData />} /></Routes>
 }

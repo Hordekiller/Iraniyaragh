@@ -15,9 +15,15 @@ describe('HeroSlider', () => {
     const slider = screen.getByRole('region', { name: 'پیشنهادهای فروشگاه' })
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(container.querySelector('img')).toHaveAttribute('src', '/images/cabinet-hinge-hero.webp')
+    expect(container.querySelector('img')).toHaveAttribute('fetchpriority', 'high')
+    expect(container.querySelector('img')?.className).not.toContain('hero-fade')
     fireEvent.keyDown(slider, { key: 'ArrowRight' })
     expect(screen.getByRole('link', { name: 'جستجوی دستگیره' })).toHaveAttribute('href', '/search?q=%D8%AF%D8%B3%D8%AA%DA%AF%DB%8C%D8%B1%D9%87')
     expect(screen.getByRole('button', { name: 'نمایش اسلاید 3' })).toHaveAttribute('aria-current', 'true')
+    expect(container.querySelector('img')?.className).toContain('hero-fade')
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    expect(container.querySelector('img')).toHaveAttribute('src', '/images/cabinet-hinge-hero.webp')
+    expect(container.querySelector('img')?.className).toContain('hero-fade')
   })
 
   it('rotates automatically, stops, and resumes from Play even while hovered and focused', () => {

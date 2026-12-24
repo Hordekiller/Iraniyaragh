@@ -1,4 +1,4 @@
-import { ProductIsland } from '../../../components/next/Storefront'
+import { ProductIsland } from '../../../components/next/ProductIsland'
 import { ProductGrid } from '../../../components/product/ProductGrid'
 import { ProductBuyingGuide } from '../../../components/product/ProductBuyingGuide'
 import { productForRoute, eligibility, complementaryProducts } from '../../../server/catalog'

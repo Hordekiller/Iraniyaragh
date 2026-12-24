@@ -33,7 +33,15 @@ const root = path.resolve(__dirname, "..");
     .resize({ width: 1086 })
     .png({ compressionLevel: 9 })
     .toBuffer();
-  const manifest = { revision: "operator-2026-11-04", sources: {}, files: {} };
+  // Storefront-only responsive derivatives retain the approved logotype and alpha.
+  // Keep legacy/admin/print/mobile assets byte-identical.
+  const storefrontOutputs = {};
+  for (const size of [192, 288, 432, 576, 864])
+    storefrontOutputs[`wordmark-ui-${size}.webp`] = await sharp(word)
+      .resize({ width: size })
+      .webp({ nearLossless: true, quality: 60, effort: 6 })
+      .toBuffer();
+  const manifest = { revision: "operator-2026-11-04", sources: {}, files: {}, storefrontFiles: {} };
   for (const [name, p] of Object.entries({ mark, wordmark: word, favicon: path.join(root, "assets/brand/source/favicon.ico") }))
     manifest.sources[name] = crypto
       .createHash("sha256")
@@ -48,10 +56,19 @@ const root = path.resolve(__dirname, "..");
       height: m.height,
     };
   }
+  for (const [name, bytes] of Object.entries(storefrontOutputs)) {
+    const m = await sharp(bytes).metadata();
+    manifest.storefrontFiles[name] = {
+      sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
+      bytes: bytes.length,
+      width: m.width,
+      height: m.height,
+    };
+  }
   for (const app of ["admin", "web"]) {
     const dir = path.join(root, `apps/${app}/public/brand`);
     await fs.mkdir(dir, { recursive: true });
-    for (const [name, bytes] of Object.entries(outputs)) {
+    for (const [name, bytes] of Object.entries(app === "web" ? { ...outputs, ...storefrontOutputs } : outputs)) {
       const target = path.join(dir, name);
       if (process.argv.includes("--check")) {
         if (!bytes.equals(await fs.readFile(target)))
@@ -71,11 +88,12 @@ const root = path.resolve(__dirname, "..");
   } else await fs.writeFile(manifestPath, manifestText);
   console.log(
     JSON.stringify({
-      generatedBytes: Object.values(outputs).reduce(
+      generatedBytes: Object.values({ ...outputs, ...storefrontOutputs }).reduce(
         (sum, b) => sum + b.length,
         0,
       ),
       files: manifest.files,
+      storefrontFiles: manifest.storefrontFiles,
     }),
   );
 })().catch(() => {
