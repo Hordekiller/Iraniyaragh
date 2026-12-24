@@ -110,4 +110,6 @@ sed -i.bak -E "s/^IMAGE_TAG=.*/IMAGE_TAG=${TARGET}/" "${ENV_FILE}" && rm -f "${E
 echo "Rolled back to ${TARGET} (schema unchanged)."
 echo "If the failed deploy migrated the schema, this is not enough -- restore the"
 echo "pre-migrate backup so the code and schema match again:"
-echo "  ./restore-postgres.sh ${BACKUP_DIR:-${INFRA_DIR}/backups}/<dump> --confirm"
+echo "  ./restore-postgres.sh ${BACKUP_DIR:-${INFRA_DIR}/backups}/<dump> --verify-only ${TARGET}"
+echo "  ./restore-postgres.sh ${BACKUP_DIR:-${INFRA_DIR}/backups}/<dump> --confirm ${TARGET} --replace-clean-database"
+echo "See RUNBOOK.md for the separate schema recovery and controlled writer restart."

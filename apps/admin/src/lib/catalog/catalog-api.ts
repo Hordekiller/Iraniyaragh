@@ -14,8 +14,8 @@ import type {
   ProductComplementsAdminResponse,
   ProductComplementsUpdate,
   ProductDetailResponse,
-  ProductListQuery,
-  ProductListResponse,
+  AdminProductListQuery,
+  AdminProductListResponse,
   ProductStatusAction,
   ProductStatusResponse,
   ProductDescriptionUpdateRequest,
@@ -51,7 +51,7 @@ import { randomUuid } from '@/lib/crypto/random-uuid';
 
 export const CATALOG_IMPORT_REQUEST_VERSION = '1';
 
-function toQuery(query: ProductListQuery): string {
+function toQuery(query: AdminProductListQuery): string {
   const params = new URLSearchParams();
   if (query.page) params.set('page', String(query.page));
   if (query.perPage) params.set('perPage', String(query.perPage));
@@ -61,6 +61,7 @@ function toQuery(query: ProductListQuery): string {
   if (query.categoryId) params.set('categoryId', query.categoryId);
   if (query.sortBy) params.set('sortBy', query.sortBy);
   if (query.sortDir) params.set('sortDir', query.sortDir);
+  if (query.logisticsCompleteness) params.set('logisticsCompleteness', query.logisticsCompleteness);
   const qs = params.toString();
   return qs ? `?${qs}` : '';
 }
@@ -73,8 +74,8 @@ export function createIdempotencyKey(prefix: string): string {
   return `${prefix}-${randomUuid()}`;
 }
 
-export async function listProducts(query: ProductListQuery, signal?: AbortSignal): Promise<ProductListResponse['data']> {
-  const response = await apiFetch<ProductListResponse['data']>(
+export async function listProducts(query: AdminProductListQuery, signal?: AbortSignal): Promise<AdminProductListResponse['data']> {
+  const response = await apiFetch<AdminProductListResponse['data']>(
     `/catalog/admin/products${toQuery(query)}`,
     { token: authToken(), signal },
   );
