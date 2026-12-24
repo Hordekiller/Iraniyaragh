@@ -43,13 +43,30 @@ export async function flushRevocation(): Promise<boolean> {
   try { return await (navigator.locks ? navigator.locks.request('iy-ga4-consent-v2', revoke) : revoke()) } catch { return false }
 }
 
-export async function grantFunnelFromClick(apply: () => void): Promise<boolean> {
+// Read only the current same-origin consent capability; no identifiers are returned.
+export async function funnelConsentActive(): Promise<boolean | null> {
+  try {
+    const response = await fetch(consentRoute + 'status', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    })
+    if (response.status !== 200) return null
+    const body = await response.json()
+    return typeof body?.active === 'boolean' ? body.active : null
+  } catch { return null }
+}
+
+export async function grantFunnelFromClick(apply: () => void, renew = false): Promise<boolean> {
   // A browser without an inter-tab lock cannot safely rotate the consent cookie.
   if (!navigator.locks) return false
   try {
     return await navigator.locks.request('iy-ga4-consent-v2', async () => {
       const before = localStorage.getItem(CONSENT_KEY)
-      if (hasPendingRevocation() || (before !== 'pending' && before !== null && before !== 'accepted' && before !== 'accepted-funnel-v1')) return false
+      if (hasPendingRevocation()) return false
+      if (renew) {
+        if (before !== funnelPolicy || await funnelConsentActive() !== false ||
+            hasPendingRevocation() || localStorage.getItem(CONSENT_KEY) !== before) return false
+      } else if (before !== 'pending' && before !== null && before !== 'accepted' && before !== 'accepted-funnel-v1') return false
       if (!await consentRequest('grant') || hasPendingRevocation() || localStorage.getItem(CONSENT_KEY) !== before) return false
       apply()
       return true
