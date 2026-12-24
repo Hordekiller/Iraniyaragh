@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AnalyticsTracker } from './AnalyticsTracker'
 import { ANALYTICS_MEASUREMENT_ID, CONSENT_EVENT, CONSENT_KEY, externalAnalyticsReferrer } from './analytics-policy'
@@ -155,5 +155,90 @@ it('asks for expanded consent without silently widening a public-only choice', a
     expect(window.localStorage.getItem(CONSENT_KEY)).toBe('rejected')
   } finally {
     delete document.body.dataset.analyticsFunnel
+  }
+})
+
+
+it('offers renewal only after the server reports an expired or missing capability and grants only on click', async () => {
+  window.localStorage.setItem(CONSENT_KEY, 'accepted-funnel-v2')
+  document.body.dataset.analyticsFunnel = 'enabled'
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(async (path) => {
+    if (String(path).endsWith('/status')) return { status: 200, json: async () => ({ active: false }) } as Response
+    return { status: 204 } as Response
+  })
+  vi.stubGlobal('fetch', fetcher)
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: (_name: string, fn: () => Promise<unknown>) => fn() } })
+  try {
+    render(<AnalyticsTracker funnel />)
+    expect(await screen.findByText(/مجوز موقت سنجش خرید منقضی/)).toBeInTheDocument()
+    expect(fetcher.mock.calls.every(([path]) => String(path).endsWith('/status'))).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'می‌پذیرم' }))
+    await waitFor(() => expect(fetcher.mock.calls.filter(([path]) => String(path).endsWith('/grant'))).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByText(/مجوز موقت سنجش خرید منقضی/)).not.toBeInTheDocument())
+  } finally {
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(navigator, 'locks')
+    delete document.body.dataset.analyticsFunnel
+  }
+})
+
+
+it('does not re-enable analytics collection on a private checkout when renewal is explicit', async () => {
+  route.pathname = '/checkout'
+  window.localStorage.setItem(CONSENT_KEY, 'accepted-funnel-v2')
+  document.body.dataset.analyticsFunnel = 'enabled'
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(async path => String(path).endsWith('/status')
+    ? {status: 200, json: async () => ({active: false})} as Response
+    : {status: 204} as Response)
+  vi.stubGlobal('fetch', fetcher)
+  Object.defineProperty(navigator, 'locks', {configurable: true, value: {request: (_name: string, fn: () => Promise<unknown>) => fn()}})
+  window.gtag = vi.fn()
+  try {
+    render(<AnalyticsTracker funnel />)
+    expect(await screen.findByText(/مجوز موقت سنجش خرید منقضی/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', {name: 'می‌پذیرم'}))
+    await waitFor(() => expect(fetcher.mock.calls.filter(([path]) => String(path).endsWith('/grant'))).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByText(/مجوز موقت سنجش خرید منقضی/)).not.toBeInTheDocument())
+    expect(window.gtag).not.toHaveBeenCalledWith('consent', 'update', expect.objectContaining({analytics_storage: 'granted'}))
+    expect(window.gtag).not.toHaveBeenCalledWith('event', 'page_view', expect.anything())
+  } finally {
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(navigator, 'locks')
+    delete document.body.dataset.analyticsFunnel
+  }
+})
+
+
+it('never re-enables analytics after a public renewal navigates to private checkout before grant response', async () => {
+  route.pathname = '/products/hinge'
+  window.history.replaceState({}, '', '/products/hinge')
+  localStorage.setItem(CONSENT_KEY, 'accepted-funnel-v2')
+  document.body.dataset.analyticsFunnel = 'enabled'
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(async path => String(path).endsWith('/status')
+    ? {status: 200, json: async () => ({active: false})} as Response : pending)
+  vi.stubGlobal('fetch', fetcher)
+  Object.defineProperty(navigator, 'locks', {configurable: true, value: {request: (_name: string, fn: () => Promise<unknown>) => fn()}})
+  const tag = vi.fn()
+  window.gtag = tag
+  try {
+    const {rerender} = render(<AnalyticsTracker funnel />)
+    fireEvent.click(await screen.findByRole('button', {name:'می‌پذیرم'}))
+    await waitFor(() => expect(fetcher.mock.calls.some(([p]) => String(p).endsWith('/grant'))).toBe(true))
+    route.pathname = '/checkout'
+    window.history.replaceState({}, '', '/checkout?private=secret')
+    tag.mockClear()
+    rerender(<AnalyticsTracker funnel />)
+    await waitFor(() => expect(tag).toHaveBeenCalledWith('consent','update',expect.objectContaining({analytics_storage:'denied'})))
+    tag.mockClear()
+    await act(async () => { finish({status:204} as Response); await pending })
+    expect(tag).not.toHaveBeenCalledWith('consent','update',expect.objectContaining({analytics_storage:'granted'}))
+    expect(tag).not.toHaveBeenCalledWith('event','page_view',expect.anything())
+  } finally {
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(navigator,'locks')
+    delete document.body.dataset.analyticsFunnel
+    window.history.replaceState({}, '', '/')
   }
 })

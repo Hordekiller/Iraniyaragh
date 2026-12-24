@@ -80,7 +80,7 @@ const orderService = {
   imports: [ApiFoundationModule],
   controllers: [OrderReadController],
   providers: [
-    { provide: OrderFunnelService, useValue: { record: vi.fn(), grant: vi.fn(), revoke: vi.fn() } },
+    { provide: OrderFunnelService, useValue: { record: vi.fn(), grant: vi.fn(), revoke: vi.fn(), consentActive: vi.fn(async () => false) } },
     { provide: RateLimitService, useValue: { enforce: vi.fn() } },
     { provide: OrderReadService, useValue: orderService },
     { provide: AuthPrincipalService, useValue: principalService },
@@ -190,13 +190,34 @@ describe('OrderReadController HTTP authorization', () => {
       expect((await post()).status).toBe(401);
       expect((await post('staff')).status).toBe(403);
       expect((await post('customer')).status).toBe(404);
-      for (const action of ['grant', 'revoke']) {
+      for (const action of ['grant', 'revoke', 'status']) {
         expect((await fetch(baseUrl + '/api/v1/orders/analytics/consent/' + action, { method: 'POST' })).status).toBe(404);
       }
       const mock = app.get(OrderFunnelService);
       expect(mock.record).not.toHaveBeenCalled();
       expect(mock.grant).not.toHaveBeenCalled();
       expect(mock.revoke).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('exposes only same-origin read-only capability status under the enabled policy', async () => {
+    vi.stubEnv('GA4_FUNNEL_ENABLED', 'true');
+    vi.stubEnv('GA4_FUNNEL_PRIVACY_APPROVED', 'true');
+    vi.stubEnv('GA4_FUNNEL_ORIGIN', 'https://store.example');
+    vi.stubEnv('GA4_FUNNEL_MEASUREMENT_ID', 'G-TEST123456');
+    vi.stubEnv('GA4_FUNNEL_API_SECRET', 'fake-test-credential-only');
+    try {
+      const url = baseUrl + '/api/v1/orders/analytics/consent/status';
+      expect((await fetch(url, { method: 'POST', headers: { Origin: 'https://evil.example' } })).status).toBe(403);
+      const response = await fetch(url, { method: 'POST', headers: { Origin: 'https://store.example' } });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(await response.json()).toEqual({ active: false });
+      expect(app.get(OrderFunnelService).consentActive).toHaveBeenCalledWith(undefined);
+      expect(app.get(OrderFunnelService).grant).not.toHaveBeenCalled();
+      expect(app.get(RateLimitService).enforce).toHaveBeenCalledWith(expect.objectContaining({ dimension: 'ga4-consent-status:ip', context: 'ip' }));
     } finally {
       vi.unstubAllEnvs();
     }
