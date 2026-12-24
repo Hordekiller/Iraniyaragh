@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HomepageBannerPublic } from '@iranyaragh/contracts'
 import { HeroSlider } from './HeroSlider'
+import { SITE_TAGLINE } from '../../lib/site-config'
 
 function renderSlider(banners?: HomepageBannerPublic[]) { return render(<MemoryRouter><HeroSlider banners={banners} /></MemoryRouter>) }
 
@@ -44,6 +45,17 @@ describe('HeroSlider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'توقف پخش خودکار' }))
     act(() => vi.advanceTimersByTime(10000))
     expect(screen.getByRole('heading', { name: 'دستگیره‌های کابینت' })).toBeInTheDocument()
+  })
+
+  it('renders an explicit empty admin configuration without fetching fallback media or rotating', () => {
+    vi.useFakeTimers()
+    const { container } = renderSlider([])
+    expect(screen.getByRole('heading', { name: SITE_TAGLINE })).toBeVisible()
+    expect(container.querySelector('img')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'اسلاید بعدی' })).not.toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(10000))
+    expect(screen.getByRole('heading', { name: SITE_TAGLINE })).toBeVisible()
+    expect(container.querySelector('img')).toBeNull()
   })
 
   it('renders admin-edited text, image and destination', () => {
