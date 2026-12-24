@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Queue, Worker } from 'bullmq';
 import { AppModule } from './app.module';
 import type { EnvironmentVariables } from './config/environment';
+import { HighlightVideoProcessor } from './modules/media/highlight-video-processor.service';
 import { ProductMediaImageProcessor } from './modules/media/image-processor.service';
 import { ProductMediaCleanupService } from './modules/media/media-cleanup.service';
 import { GuestCartService } from './modules/orders/guest-cart.service';
@@ -22,6 +23,7 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: false });
   const config = app.get(ConfigService<EnvironmentVariables, true>);
   const processor = app.get(ProductMediaImageProcessor);
+  const highlightVideo = app.get(HighlightVideoProcessor);
   const cleanup = app.get(ProductMediaCleanupService);
   const guestCarts = app.get(GuestCartService);
   const campaigns = app.get(InboxCampaignsService);
@@ -39,9 +41,10 @@ async function bootstrap(): Promise<void> {
   });
   const worker = new Worker<{ mediaId: string }>(
     'product-media-processing',
-    async job => processor.process(job.data.mediaId, {
-      finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
-    }),
+    async job => {
+      const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+      if (!await highlightVideo.process(job.data.mediaId, finalAttempt)) await processor.process(job.data.mediaId,{finalAttempt});
+    },
     {
       connection,
       prefix: 'iranyaragh',

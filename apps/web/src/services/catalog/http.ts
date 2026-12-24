@@ -8,6 +8,7 @@ import type {
   ProductListResponse,
   HomepageCollectionsResponse,
   HomepageBannersPublicResponse,
+  HomepageHighlightsPublicResponse,
   PublicProductMediaImage,
   ReviewSummariesResponse,
 } from '@iranyaragh/contracts'
@@ -79,6 +80,13 @@ export class CatalogHttpClient implements CatalogApi {
   async getHomepageHero() {
     const response = await this.request<HomepageBannersPublicResponse>('/api/v1/catalog/homepage-hero')
     return response.data.banners
+  }
+
+  async getHomepageHighlights(signal?: AbortSignal) {
+    const { data } = await this.request<HomepageHighlightsPublicResponse>('/api/v1/catalog/homepage-highlights', signal)
+    // Decorative data must never break browsing when the upstream contract is malformed.
+    if (!Array.isArray(data?.highlights)) return []
+    return data.highlights
   }
 
   async popularSearches(signal: AbortSignal) {

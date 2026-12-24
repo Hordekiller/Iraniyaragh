@@ -1,0 +1,88 @@
+name: Isolated Highlights staging
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/isolated-highlights-staging.yml'
+      - 'scripts/rehearsal/highlights/**'
+      - 'apps/api/prisma/**'
+permissions:
+  contents: read
+jobs:
+  upgrade-and-recover:
+    if: github.event.pull_request.head.ref == 'release/highlights-only' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://app_test:app_test@127.0.0.1:5432/highlights_upgrade_test?schema=public
+      BASE_DB: postgresql://app_test:app_test@127.0.0.1:5432/highlights_upgrade_test
+      RESTORED_DB: postgresql://app_test:app_test@127.0.0.1:5432/highlights_restored_test
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PG_IMAGE: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+        env:
+          POSTGRES_DB: highlights_upgrade_test
+          POSTGRES_USER: app_test
+          POSTGRES_PASSWORD: app_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app_test -d highlights_upgrade_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 137282690b734dabd90e3ad06f6288592adf4100
+          path: .highlights-rehearsal-base
+          persist-credentials: false
+      - name: Upgrade isolated PostgreSQL 18 and restore to a fresh disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=$(mktemp -d "$RUNNER_TEMP/highlights-rehearsal.XXXXXX")
+          trap 'rm -rf "$evidence"' EXIT
+          pg() { docker run --rm -i --network host -v "$PWD:$PWD:ro" -w "$PWD" "$PG_IMAGE" "$@"; }
+          query() { pg psql "$1" -X -v ON_ERROR_STOP=1 -At -c "$2"; }
+          sql() { pg psql "$1" -X -v ON_ERROR_STOP=1 -At -f "$2"; }
+          ledger() { query "$1" "SELECT migration_name || ':' || checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name"; }
+          test "$PR_BASE_SHA" = 137282690b734dabd90e3ad06f6288592adf4100
+          test "$(git -C .highlights-rehearsal-base rev-parse HEAD)" = 137282690b734dabd90e3ad06f6288592adf4100
+          test "$(query "$BASE_DB" 'SHOW server_version_num')" -ge 180000
+          test "$(query "$BASE_DB" 'SHOW server_version_num')" -lt 190000
+          # Prisma 6 config fixes migration paths independently of --schema.
+          # Resolve the baseline's unmodified config against the candidate's pinned CLI installation.
+          ln -s "$PWD/apps/api/node_modules" .highlights-rehearsal-base/apps/api/node_modules
+          pnpm --filter @iranyaragh/api exec prisma migrate deploy --config "$PWD/.highlights-rehearsal-base/apps/api/prisma.config.mjs"
+          ledger "$BASE_DB" > "$evidence/base.ledger"
+          test "$(wc -l < "$evidence/base.ledger")" -eq 119
+          sql "$BASE_DB" scripts/rehearsal/highlights/base-fixture.sql
+          sql "$BASE_DB" scripts/rehearsal/highlights/legacy-digest.sql > "$evidence/base.rows"
+          pnpm --filter @iranyaragh/api exec prisma migrate deploy
+          pnpm --filter @iranyaragh/api exec prisma migrate status
+          ledger "$BASE_DB" > "$evidence/candidate.ledger"
+          node scripts/rehearsal/highlights/verify-migrations.mjs .highlights-rehearsal-base/apps/api/prisma/migrations apps/api/prisma/migrations "$evidence/base.ledger" "$evidence/candidate.ledger"
+          sql "$BASE_DB" scripts/rehearsal/highlights/legacy-digest.sql > "$evidence/upgraded.rows"
+          cmp "$evidence/base.rows" "$evidence/upgraded.rows"
+          sql "$BASE_DB" scripts/rehearsal/highlights/published-fixture.sql
+          sql "$BASE_DB" scripts/rehearsal/highlights/verify-restored.sql > "$evidence/stories.rows"
+          pg pg_dump "$BASE_DB" -Fc --no-owner --no-acl > "$evidence/database.dump"
+          sha256sum "$evidence/database.dump" > "$evidence/database.sha256"
+          sha256sum -c "$evidence/database.sha256"
+          query "$BASE_DB" 'CREATE DATABASE highlights_restored_test TEMPLATE template0'
+          pg pg_restore --dbname "$RESTORED_DB" --exit-on-error --single-transaction --no-owner --no-acl < "$evidence/database.dump"
+          ledger "$RESTORED_DB" > "$evidence/restored.ledger"
+          cmp "$evidence/candidate.ledger" "$evidence/restored.ledger"
+          sql "$RESTORED_DB" scripts/rehearsal/highlights/legacy-digest.sql > "$evidence/restored.legacy.rows"
+          cmp "$evidence/base.rows" "$evidence/restored.legacy.rows"
+          sql "$RESTORED_DB" scripts/rehearsal/highlights/verify-restored.sql > "$evidence/restored.stories.rows"
+          cmp "$evidence/stories.rows" "$evidence/restored.stories.rows"
+          echo 'Isolated upgrade and fresh-database recovery: exact ledger, legacy rows, story configuration, references, rendition metadata and rejection checks verified.'
+          echo 'This proves synthetic database recovery only; production object/media restore and operational rollback remain separate gates.'

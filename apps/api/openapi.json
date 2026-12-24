@@ -9217,6 +9217,75 @@
         ]
       }
     },
+    "/catalog/homepage-highlights": {
+      "get": {
+        "operationId": "HomepageHighlightsController_publicConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "HomepageHighlights"
+        ]
+      }
+    },
+    "/catalog/homepage-highlights/admin": {
+      "get": {
+        "operationId": "HomepageHighlightsController_adminConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "HomepageHighlights"
+        ]
+      },
+      "put": {
+        "operationId": "HomepageHighlightsController_update",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HighlightsUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "HomepageHighlights"
+        ]
+      }
+    },
     "/catalog/homepage-hero": {
       "get": {
         "operationId": "HomepageHeroController_publicConfig",
@@ -10156,6 +10225,139 @@
         },
         "tags": [
           "StorefrontAssets"
+        ]
+      }
+    },
+    "/catalog/admin/highlight-videos": {
+      "get": {
+        "operationId": "HighlightVideoController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "HighlightVideo"
+        ]
+      }
+    },
+    "/catalog/admin/highlight-videos/uploads": {
+      "post": {
+        "operationId": "HighlightVideoController_upload",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HighlightVideoUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "HighlightVideo"
+        ]
+      }
+    },
+    "/catalog/admin/highlight-videos/{id}/confirm": {
+      "post": {
+        "operationId": "HighlightVideoController_confirm",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductMediaConfirmDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "HighlightVideo"
+        ]
+      }
+    },
+    "/catalog/admin/highlight-videos/{id}/archive": {
+      "post": {
+        "operationId": "HighlightVideoController_archive",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductMediaArchiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "HighlightVideo"
         ]
       }
     },
@@ -72164,6 +72366,117 @@
           "values"
         ]
       },
+      "HighlightSlideDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "mediaId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "IMAGE",
+              "VIDEO"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "caption": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          },
+          "href": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          },
+          "ctaLabel": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "id",
+          "mediaId",
+          "kind",
+          "alt"
+        ]
+      },
+      "HighlightGroupDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "coverMediaId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "publishAt": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "unpublishAt": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "slides": {
+            "minItems": 1,
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HighlightSlideDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "coverMediaId",
+          "enabled",
+          "slides"
+        ]
+      },
+      "HighlightsUpdateDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "groups": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HighlightGroupDto"
+            }
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "groups"
+        ]
+      },
       "BlogMediaUploadDto": {
         "type": "object",
         "properties": {
@@ -72356,6 +72669,36 @@
         "required": [
           "expectedProductVersion",
           "expectedVersion"
+        ]
+      },
+      "HighlightVideoUploadDto": {
+        "type": "object",
+        "properties": {
+          "originalFilename": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "declaredMime": {
+            "type": "string",
+            "enum": [
+              "video/mp4"
+            ]
+          },
+          "bytes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 20971520
+          },
+          "altText": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "originalFilename",
+          "declaredMime",
+          "bytes",
+          "altText"
         ]
       },
       "DoorHingeHoleDto": {

@@ -285,7 +285,7 @@ export class MediaService {
     };
   }
 
-  async confirmUpload(actorId: string, idempotencyKey: string, productId: string | null, mediaId: string, input: ProductMediaConfirmDto, independent?: { scope: 'STOREFRONT' | 'BLOG'; ownerId?: string }): Promise<ProductMediaConfirmResponse> {
+  async confirmUpload(actorId: string, idempotencyKey: string, productId: string | null, mediaId: string, input: ProductMediaConfirmDto, independent?: { scope: 'STOREFRONT' | 'BLOG' | 'HIGHLIGHT'; ownerId?: string }): Promise<ProductMediaConfirmResponse> {
     const ownership = {
       id: mediaId, productId,
       ...(independent ? { assetScope: independent.scope, ...(independent.ownerId ? { createdById: independent.ownerId } : {}) } : {}),
