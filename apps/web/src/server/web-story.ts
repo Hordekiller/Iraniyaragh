@@ -3,7 +3,7 @@ import type { HighlightPublicGroup, WebStoryMedia, WebStoryPage } from '@iranyar
 const ID=/^[A-Za-z0-9_-]{1,64}$/u
 const CTA=/^\/(?:products|categories|blog)\/[a-zA-Z0-9_-]{1,180}$/u
 const escape=(value:string)=>value.replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
-const text=(value:unknown,max:number):value is string=>typeof value==='string'&&value.trim().length>0&&value.length<=max&&!/[\u0000-\u001f\u007f]/u.test(value)
+const text=(value:unknown,max:number):value is string=>typeof value==='string'&&value.trim().length>0&&value.length<=max&&Array.from(value).every(character=>{const code=character.charCodeAt(0);return code>=32&&code!==127})
 export const validStoryId=(value:string)=>ID.test(value)
 
 function mediaUrl(value:string,origin:string) {
