@@ -38,8 +38,35 @@ export type InboxCampaignView = {
   cancelledAt: string | null;
   completedAt: string | null;
   delivered: number;
+  channel?: 'IN_APP' | 'SMS';
+  segment?: 'ALL' | 'WITH_PREVIOUS_PAID_ORDER' | 'WITHOUT_PREVIOUS_PAID_ORDER';
+  maxRecipients?: number | null;
+  budgetIrr?: number | null;
+  submitted?: number;
+  failed?: number;
+  unknown?: number;
+  suppressed?: number;
 };
 
-export type InboxCampaignInput = Pick<InboxCampaignView, 'title' | 'body' | 'startsAt' | 'endsAt'>;
+export type InboxCampaignInput = Pick<InboxCampaignView, 'title' | 'body' | 'startsAt' | 'endsAt' | 'channel' | 'segment' | 'maxRecipients' | 'budgetIrr'>;
 
 export type InboxCampaignConsent = { enabled: boolean };
+
+export type NewsletterChannel = 'SMS' | 'EMAIL';
+export type NewsletterStatus = {
+  consentVersion: string;
+  channels: { sms: boolean; email: boolean };
+};
+export type NewsletterPreference = { available: boolean; verified: boolean; enabled: boolean; generation: number };
+export type NewsletterPreferences = {
+  consentVersion: string;
+  channels: { sms: NewsletterPreference; email: NewsletterPreference };
+};
+export type NewsletterConsentInput = { channel: NewsletterChannel; enabled: boolean; consentVersion: string; expectedGeneration?: number };
+export type NewsletterAdminStatus = {
+  consentVersion: string;
+  channels: {
+    sms: { available: boolean; subscribed: number; maxRecipients: number | null; maxCostPerSendIrr: number | null; dailyMaxSends: number | null; minIntervalHours: number | null };
+    email: { available: boolean; subscribed: number };
+  };
+};
