@@ -187,6 +187,7 @@ async function bootstrap(): Promise<void> {
   runInvoices();
 
   let smsPass: Promise<void> | null = null;
+  let smsReportPass: Promise<void> | null = null;
   const runSms = () => {
     if (smsPass) return;
     smsPass = customerSms.dispatchBatch()
@@ -194,6 +195,10 @@ async function bootstrap(): Promise<void> {
         if (result.claimed > 0) {
           process.stdout.write(`Customer SMS claimed=${result.claimed} accepted=${result.accepted} pending=${result.pending} failed=${result.failed}\n`);
         }
+        if (!smsReportPass) smsReportPass = customerSms.reconcileDeliveryBatch()
+          .then(reports => { if (reports.checked) process.stdout.write(`Customer SMS receipts checked=${reports.checked} reported=${reports.reported}\n`); })
+          .catch(() => { process.stderr.write('Customer SMS receipt check failed.\n'); })
+          .finally(() => { smsReportPass = null; });
       })
       .catch(() => { process.stderr.write('Customer SMS delivery pass failed; inspect effect evidence.\n'); })
       .finally(() => { smsPass = null; });
@@ -222,6 +227,7 @@ async function bootstrap(): Promise<void> {
     await orderExpiry.close();
     await outboxPass;
     await smsPass;
+    await smsReportPass;
     await outboxWorker.close();
     await worker.close();
     await maintenanceWorker.close();

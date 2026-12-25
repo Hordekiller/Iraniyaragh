@@ -4,9 +4,16 @@ import type {
   SmsRejectionReason,
   SmsSendRequest,
   SmsSendResult,
+  SmsDeliveryReport,
+  SmsDeliveryState,
 } from "./sms-provider";
 
 const SMS_IR_VERIFY_URL = "https://api.sms.ir/v1/send/verify";
+const SMS_IR_REPORT_URL = "https://api.sms.ir/v1/send/";
+const REPORT_STATES: Readonly<Record<number, SmsDeliveryState>> = {
+  1: "handset_delivered", 2: "handset_not_delivered", 3: "telecom_processing",
+  4: "telecom_not_reached", 5: "carrier_received", 6: "delivery_error", 7: "blacklisted",
+};
 const CANONICAL_IRANIAN_MOBILE = /^\+989\d{9}$/u;
 const PARAMETER_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/u;
 const MAX_PARAMETER_COUNT = 20;
@@ -203,6 +210,46 @@ export class SmsIrProvider implements SmsProvider {
         "down",
         controller.signal.aborted ? "timeout" : "provider_error",
       );
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async getDeliveryReport(providerMessageId: string): Promise<SmsDeliveryReport> {
+    // The official endpoint accepts a numeric message ID, not a mobile or URL.
+    if (!/^[1-9]\d{0,18}$/u.test(providerMessageId)) return { status: "unknown" };
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
+    try {
+      const response = await this.fetcher(SMS_IR_REPORT_URL + providerMessageId, {
+        method: "GET", redirect: "error", signal: controller.signal,
+        headers: { accept: "application/json", "x-api-key": this.config.apiKey },
+      });
+      if (response.status === 429) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "rate_limited" };
+      }
+      if (response.status === 401 || response.status === 403 || response.status >= 500 || response.status === 408) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "unavailable" };
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "unknown" };
+      }
+      const envelope = await readBoundedEnvelope(response);
+      if (envelope?.status === 20) return { status: "rate_limited" };
+      if (envelope?.status !== 1 || parseAcceptedMessageId(envelope.data) !== providerMessageId ||
+          !envelope.data || typeof envelope.data !== "object" || Array.isArray(envelope.data)) return { status: "unknown" };
+      const data = envelope.data as { deliveryState?: unknown; sendDateTime?: unknown };
+      if (typeof data.deliveryState !== "number" || !Number.isInteger(data.deliveryState) ||
+          !REPORT_STATES[data.deliveryState] || typeof data.sendDateTime !== "number" ||
+          !Number.isSafeInteger(data.sendDateTime) || data.sendDateTime <= 0) return { status: "unknown" };
+      // Deliberately project only the documented state and UNIX send seconds.
+      // Vendor response may contain mobile and messageText; never expose either.
+      return { status: "reported", state: REPORT_STATES[data.deliveryState]!, sendDateTime: data.sendDateTime };
+    } catch {
+      return { status: "unavailable" };
     } finally {
       clearTimeout(timeout);
     }

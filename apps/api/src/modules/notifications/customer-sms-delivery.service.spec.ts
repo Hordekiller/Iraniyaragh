@@ -321,3 +321,33 @@ describe('Additional optional order status SMS', () => {
     expect(provider.requests).toHaveLength(0);
   });
 });
+
+
+describe('New receipt enrollment is restricted to accepted sends after activation', () => {
+  it.each([{ status: 'accepted', providerMessageId: '42' } as const, { status: 'unknown_result' } as const])('enrolls only provider accepted evidence ($status)', async result => {
+    const { prisma, config, provider, effect } = setup(result);
+    const getDeliveryReport = vi.fn();
+    config.get.mockImplementation(key => ({
+      SMS_IR_ORDER_PAID_TEMPLATE_ID: 123, SMS_IR_DELIVERY_REPORT_ENABLED: true,
+      SMS_IR_DELIVERY_REPORT_FROM: '2020-01-01T00:00:00.000Z',
+    } as Record<string, number | boolean | string>)[key]);
+    const worker = new CustomerSmsDeliveryService(prisma as unknown as PrismaService,
+      { send: provider.send.bind(provider), getDeliveryReport }, config as unknown as ConfigService);
+    await worker.dispatchBatch();
+    expect(getDeliveryReport).not.toHaveBeenCalled();
+    if (result.status === 'accepted') expect(effect).toMatchObject({ smsDeliveryState: 'accepted', smsDeliveryNextCheckAt: expect.any(Date) });
+    else expect(effect).not.toHaveProperty('smsDeliveryState');
+  });
+
+  it('does not enroll when cutoff is future or absent', async () => {
+    const { prisma, effect, provider, config } = setup();
+    config.get.mockImplementation(key => ({
+      SMS_IR_ORDER_PAID_TEMPLATE_ID: 123, SMS_IR_DELIVERY_REPORT_ENABLED: true,
+      SMS_IR_DELIVERY_REPORT_FROM: '2099-01-01T00:00:00.000Z',
+    } as Record<string, number | boolean | string>)[key]);
+    const worker = new CustomerSmsDeliveryService(prisma as unknown as PrismaService,
+      { send: provider.send.bind(provider), getDeliveryReport: vi.fn() }, config as unknown as ConfigService);
+    await worker.dispatchBatch();
+    expect(effect).not.toHaveProperty('smsDeliveryState');
+  });
+});
