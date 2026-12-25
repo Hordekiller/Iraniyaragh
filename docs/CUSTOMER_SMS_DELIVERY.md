@@ -106,7 +106,9 @@ The original accepted send evidence is immutable.
 
 Commission using the private `SMS_IR_DELIVERY_REPORT_ENABLED` and fresh UTC
 `SMS_IR_DELIVERY_REPORT_FROM` after controlled provider acceptance. Newly
-accepted sends after this cutoff are enrolled; old rows are not backfilled.
+accepted sends whose original dispatch attempt started at or after this cutoff
+are enrolled; old rows are not backfilled. A send accepted after the cutoff but
+started earlier is not enrolled.
 Rotate to a different account only with a fresh cutoff. Disable the flag to
 stop reads. The existing worker reuses its pass (no new container/cron).
 A persisted global lease permits at most five candidate reads/minute across
@@ -114,7 +116,8 @@ replicas, first due two minutes after acceptance, thereafter exponential delay
 and eight attempts maximum. Throttle/unavailable pauses the shared lease 15
 minutes. Atomic read claims prevent duplicate simultaneous lookup for the same
 row. A report cannot cause another send or modify payment/order/shipment state.
-The protected admin diagnostics return only a seven-day aggregate of monitored
+The protected admin diagnostics return only a seven-day aggregate (further bounded
+by the current commissioning cutoff, excluding retired prior cohorts) of monitored
 provider-accepted SMS, carrier, handset, pending, failure and unknown; accepted
 is the total cohort and is not handset success.
 

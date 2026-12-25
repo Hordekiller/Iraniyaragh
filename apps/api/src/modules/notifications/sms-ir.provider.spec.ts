@@ -441,6 +441,10 @@ describe("SMS.ir read-only delivery reports", () => {
       .getDeliveryReport(id)).toEqual({ status: "unknown" });
     expect(fetcher).not.toHaveBeenCalled();
   });
+  it.each([10,11,12,13,14])("fails closed and backs off provider auth/account body status %s", async status => {
+    expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
+      response(200, { status })).getDeliveryReport("42")).toEqual({ status: "unavailable" });
+  });
   it("handles rate-limit/outage and HTTP failure without inventing delivery", async () => {
     for (const [status, expected] of [[429, "rate_limited"], [503, "unavailable"], [404, "unknown"]] as const)
       expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>

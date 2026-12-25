@@ -72,10 +72,11 @@ export class CustomerSmsDeliveryService {
       if (optionalStatus && (!statusTemplates.has(effect.kind) ||
           await this.currentOptionalTemplate(effect.kind) !== statusTemplates.get(effect.kind))) continue;
       const attemptCount = effect.attemptCount + 1;
+      const attemptAt = new Date();
       const claim = await this.prisma.outboxEffect.updateMany({
         where: { id: effect.id, status: OutboxEffectStatus.PENDING, attemptCount: effect.attemptCount },
         data: {
-          status: OutboxEffectStatus.FAILED, attemptCount, lastAttemptAt: new Date(),
+          status: OutboxEffectStatus.FAILED, attemptCount, lastAttemptAt: attemptAt,
           lastResultCode: 'CLAIMED_UNCERTAIN',
         },
       });
@@ -88,7 +89,7 @@ export class CustomerSmsDeliveryService {
         select: { number: true, status: true, fulfillment: { select: { id: true, status: true } }, customer: { select: { mobile: true } } },
       });
       if (!order || !validTemplateId(templateId) || order.number.length > 25) {
-        await this.record(effect.id, attemptCount, { status: 'rejected', reason: 'invalid_request' });
+        await this.record(effect.id, attemptCount, attemptAt, { status: 'rejected', reason: 'invalid_request' });
         failed++;
         continue;
       }
@@ -150,7 +151,7 @@ export class CustomerSmsDeliveryService {
         // The provider may have accepted the request before throwing.
         result = { status: 'unknown_result' };
       }
-      await this.record(effect.id, attemptCount, result);
+      await this.record(effect.id, attemptCount, attemptAt, result);
       if (result.status === 'accepted') accepted++;
       else if (result.status === 'rate_limited' && attemptCount < MAX_ATTEMPTS) pending++;
       else failed++;
@@ -304,14 +305,14 @@ export class CustomerSmsDeliveryService {
     return { checked, reported };
   }
 
-  private async record(id: string, attemptCount: number, result: SmsSendResult): Promise<void> {
+  private async record(id: string, attemptCount: number, attemptAt: Date, result: SmsSendResult): Promise<void> {
     // A network failure or upstream 5xx can be post-acceptance; only an explicit
     // rate-limit response is safe to retry automatically.
     const retryable = result.status === 'rate_limited';
     const retry = retryable && attemptCount < MAX_ATTEMPTS;
     const delay = Math.min(15 * 60_000, 1_000 * 2 ** (attemptCount - 1));
     const reportCutoff = result.status === 'accepted' ? this.deliveryCutoff() : NaN;
-    const monitor = Number.isFinite(reportCutoff) && reportCutoff <= Date.now();
+    const monitor = Number.isFinite(reportCutoff) && reportCutoff <= attemptAt.getTime();
     await this.prisma.outboxEffect.updateMany({
       where: { id, status: OutboxEffectStatus.FAILED, attemptCount },
       data: {

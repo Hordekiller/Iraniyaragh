@@ -239,6 +239,8 @@ export class SmsIrProvider implements SmsProvider {
       }
       const envelope = await readBoundedEnvelope(response);
       if (envelope?.status === 20) return { status: "rate_limited" };
+      if (typeof envelope?.status === "number" && Number.isInteger(envelope.status) && envelope.status >= 10 && envelope.status <= 14)
+        return { status: "unavailable" };
       if (envelope?.status !== 1 || parseAcceptedMessageId(envelope.data) !== providerMessageId ||
           !envelope.data || typeof envelope.data !== "object" || Array.isArray(envelope.data)) return { status: "unknown" };
       const data = envelope.data as { deliveryState?: unknown; sendDateTime?: unknown };

@@ -122,10 +122,27 @@ describe('Receipt poll resilience and summary', () => {
           { smsDeliveryState: 'blacklisted', _count: { _all: 3 } },
           { smsDeliveryState: 'unknown', _count: { _all: 4 } },
         ]) } };
-    const service = new SmsOperatorTestService(prisma as unknown as PrismaService, new ConfigService(), { send: vi.fn() });
+    const service = new SmsOperatorTestService(prisma as unknown as PrismaService, new ConfigService({ SMS_IR_DELIVERY_REPORT_FROM: new Date(Date.now() - 60_000).toISOString() }), { send: vi.fn() });
     expect(await service.deliverySummary()).toEqual({ windowHours: 168, accepted: 13, handsetDelivered: 2,
       carrierAccepted: 1, pending: 3, failed: 3, unknown: 4 });
+    expect(prisma.outboxEffect.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ lastAttemptAt: { gte: expect.any(Date) } }) }));
     expect(await service.lastAcceptedAt()).toBe(customerTime.toISOString());
     expect(prisma.outboxEffect.findFirst).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { lastAttemptAt: 'desc' }, select: { lastAttemptAt: true } }));
   });
+  it('scopes aggregate to the effective cutoff or rolling week, never including retired older pending rows', async () => {
+    const groupBy = vi.fn().mockResolvedValue([]);
+    const prisma = { outboxEffect: { groupBy } };
+    const cutoff = new Date(Date.now() - 60_000);
+    const config = new ConfigService({ SMS_IR_DELIVERY_REPORT_FROM: cutoff.toISOString() });
+    const service = new SmsOperatorTestService(prisma as unknown as PrismaService, config, { send: vi.fn() });
+    expect((await service.deliverySummary()).accepted).toBe(0);
+    expect(groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ lastAttemptAt: { gte: cutoff } }) }));
+    config.set('SMS_IR_DELIVERY_REPORT_FROM', new Date(Date.now() + 60_000).toISOString());
+    expect((await service.deliverySummary()).accepted).toBe(0);
+    expect(groupBy).toHaveBeenCalledOnce();
+    config.set('SMS_IR_DELIVERY_REPORT_FROM', undefined);
+    expect((await service.deliverySummary()).accepted).toBe(0);
+    expect(groupBy).toHaveBeenCalledOnce();
+  });
+
 });

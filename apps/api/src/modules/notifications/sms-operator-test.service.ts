@@ -68,14 +68,21 @@ export class SmsOperatorTestService {
 
   async deliverySummary(): Promise<SmsDeliveryReports> {
     const windowHours = 168;
+    const now = Date.now();
+    const rawCutoff = this.config.get<string>("SMS_IR_DELIVERY_REPORT_FROM");
+    const cutoff = typeof rawCutoff === "string" ? Date.parse(rawCutoff) : NaN;
+    const result: SmsDeliveryReports = { windowHours, accepted: 0, handsetDelivered: 0,
+      carrierAccepted: 0, pending: 0, failed: 0, unknown: 0 };
+    // The current commissioning cutoff bounds both reconciliation and this
+    // cohort. Prior account/configuration receipts remain stored but cannot be
+    // shown as permanently pending if their follow-up has been retired.
+    if (!Number.isFinite(cutoff) || cutoff > now) return result;
     const groups = await this.prisma.outboxEffect.groupBy({
       by: ["smsDeliveryState"],
       where: { smsDeliveryState: { not: null }, status: "COMPLETED",
-        lastResultCode: "accepted", lastAttemptAt: { gte: new Date(Date.now() - windowHours * 60 * 60_000) } },
+        lastResultCode: "accepted", lastAttemptAt: { gte: new Date(Math.max(cutoff, now - windowHours * 60 * 60_000)) } },
       _count: { _all: true },
     });
-    const result: SmsDeliveryReports = { windowHours, accepted: 0, handsetDelivered: 0,
-      carrierAccepted: 0, pending: 0, failed: 0, unknown: 0 };
     for (const row of groups) {
       const count = row._count._all;
       result.accepted += count;
