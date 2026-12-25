@@ -239,6 +239,8 @@ enum StocktakeScopeType {
 model User {
   supportConversation SupportConversation?
   campaignConsent InboxCampaignConsent?
+  newsletterConsents NewsletterConsent[]
+  newsletterDeliveries NewsletterDelivery[]
   commerceAlertPreference CommerceAlertPreference?
   commerceWatches CommerceWatch[]
   wishlist WishlistItem[]
@@ -3422,13 +3424,88 @@ model SearchDailyMetric {
   @@id([day, query])
 }
 
+enum NewsletterChannel {
+  SMS
+  EMAIL
+}
+
+/// Explicit opt-in, scoped to the account's verified identity at enrolment.
+/// AuditLog retains each transition; a null optedInAt is a durable withdrawal.
+model NewsletterConsent {
+  userId String
+  channel NewsletterChannel
+  optedInAt DateTime?
+  verifiedAt DateTime?
+  consentVersion String @db.VarChar(40)
+  version Int @default(1)
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, channel])
+  @@index([channel, consentVersion, optedInAt, userId])
+}
+
 model InboxCampaignConsent {
   userId     String @id
   optedInAt  DateTime?
   user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+enum NewsletterDeliveryStatus {
+  PENDING
+  DISPATCHING
+  SUBMITTED
+  FAILED
+  UNKNOWN
+  SUPPRESSED
+}
+
+/// Durable, channel-specific outbound delivery evidence. No recipient address is duplicated.
+model NewsletterDelivery {
+  id String @id @default(cuid())
+  userId String
+  sourceKey String @db.VarChar(160)
+  campaignId String?
+  channel NewsletterChannel
+  status NewsletterDeliveryStatus @default(PENDING)
+  consentGeneration Int
+  content String @db.VarChar(200)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  claimedAt DateTime?
+  completedAt DateTime?
+  estimatedMaxCostIrr Int?
+  providerMessageId String? @db.VarChar(32)
+  providerPackId String? @db.VarChar(36)
+  resultReason String? @db.VarChar(40)
+  unsubscribeTokenHash String? @unique @db.Char(64)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaign InboxCampaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, channel, sourceKey])
+  @@index([status, expiresAt, createdAt])
+  @@index([channel, claimedAt, userId])
+  @@index([campaignId, status])
+}
+
+enum InboxCampaignChannel {
+  IN_APP
+  SMS
+}
+
+enum InboxCampaignSegment {
+  ALL
+  WITH_PREVIOUS_PAID_ORDER
+  WITHOUT_PREVIOUS_PAID_ORDER
+}
+
 model InboxCampaign {
+  channel InboxCampaignChannel @default(IN_APP)
+  segment InboxCampaignSegment @default(ALL)
+  maxRecipients Int?
+  budgetIrr Int?
+  deliveries NewsletterDelivery[]
+  audienceCompletedAt DateTime?
   id              String @id @default(cuid())
   title           String @db.VarChar(160)
   body            String @db.VarChar(400)

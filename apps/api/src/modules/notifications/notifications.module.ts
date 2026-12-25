@@ -1,3 +1,6 @@
+import { NewsletterDeliveryService } from './newsletter-delivery.service';
+import { NewsletterController } from './newsletter.controller';
+import { NewsletterService } from './newsletter.service';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
 import { InboxCampaignAdminController, InboxCampaignConsentController } from './inbox-campaigns.controller';
 import { InboxCampaignsService } from './inbox-campaigns.service';
@@ -20,8 +23,10 @@ import { InAppNotificationsService } from './in-app-notifications.service';
 
 @Module({
   imports: [AuditModule, ConfigModule, SmsTransportModule, DatabaseModule],
-  controllers: [InboxCampaignAdminController, InboxCampaignConsentController, CommerceAlertsController, NotificationsAdminController, CustomerNotificationsController, StaffNotificationsController],
+  controllers: [NewsletterController, InboxCampaignAdminController, InboxCampaignConsentController, CommerceAlertsController, NotificationsAdminController, CustomerNotificationsController, StaffNotificationsController],
   providers: [
+    NewsletterService,
+    NewsletterDeliveryService,
     InboxCampaignsService,
     CatalogIdempotencyService,
     CommerceAlertsService,
