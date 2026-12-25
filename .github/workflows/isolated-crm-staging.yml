@@ -103,7 +103,11 @@ jobs:
           cmp "$evidence/base.rows" "$evidence/restored.rows"
           sql "$RESTORED_DB" scripts/rehearsal/crm/verify-upgrade.sql
           schema "$RESTORED_DB" > "$evidence/restored.schema"
-          cmp "$evidence/upgraded.schema" "$evidence/restored.schema"
+          # Fail closed; retain the exact differences for synthetic staging data only.
+          if ! cmp "$evidence/upgraded.schema" "$evidence/restored.schema"; then
+            diff -u "$evidence/upgraded.schema" "$evidence/restored.schema" || true
+            exit 1
+          fi
           sql "$RESTORED_DB" scripts/rehearsal/crm/cleanup-fixture.sql
           echo 'Verified exact legacy ledger, rows, no backfill or implicit marketing consent, and candidate schema after restoration.'
       - name: Exercise notifications integration against restored PostgreSQL
