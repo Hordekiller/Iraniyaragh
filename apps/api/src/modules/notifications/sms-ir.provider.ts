@@ -65,6 +65,12 @@ function parseAcceptedMessageId(data: unknown): string | null {
   return null;
 }
 
+function hasMessageEvidence(data: unknown): boolean {
+  return typeof data === "object" && data !== null && "messageId" in data &&
+    (data as { messageId?: unknown }).messageId !== null &&
+    (data as { messageId?: unknown }).messageId !== undefined;
+}
+
 async function readBoundedEnvelope(
   response: Response,
 ): Promise<SmsIrEnvelope | null> {
@@ -246,14 +252,19 @@ export class SmsIrProvider implements SmsProvider {
         }),
         signal: controller.signal,
       });
-      if (response.status === 429 || response.status >= 500) {
+      if (response.status === 408 || response.status >= 500) {
         await response.body?.cancel().catch(() => undefined);
-        // A gateway failure can follow an accepted dispatch.
-        return {
-          status: response.status === 429 ? "rate_limited" : "unknown_result",
-        };
+        // A timeout or gateway failure can follow an accepted dispatch.
+        return { status: "unknown_result" };
       }
+      // Vendor JSON can be mislabeled text/plain. Read bounded bodies before
+      // classifying throttles; malformed or contradictory evidence is unsafe.
       const envelope = await readBoundedEnvelope(response);
+      if (response.status === 429) {
+        return envelope?.status === 20 && !hasMessageEvidence(envelope.data)
+          ? { status: "rate_limited" }
+          : { status: "unknown_result" };
+      }
       if (envelope === null) {
         if (response.status === 401 || response.status === 403)
           return { status: "rejected", reason: "authentication" };
@@ -267,10 +278,10 @@ export class SmsIrProvider implements SmsProvider {
           ? { status: "accepted", providerMessageId }
           : { status: "unknown_result" };
       }
-      if (envelope.status === 1) return { status: "unknown_result" };
+      if (envelope.status === 1 || hasMessageEvidence(envelope.data)) return { status: "unknown_result" };
       if (envelope.status === 0) return { status: "unknown_result" };
       if (envelope.status === 20) return { status: "rate_limited" };
-      if (typeof envelope.status === "number") {
+      if (typeof envelope.status === "number" && Number.isInteger(envelope.status)) {
         const reason = rejectionReason(envelope.status);
         return reason === "unknown"
           ? { status: "unknown_result" }

@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { OutboxEffectKind, OutboxEffectStatus } from '@prisma/client';
 import type { EnvironmentVariables } from '../../config/environment';
 import { PrismaService } from '../../database/prisma.service';
-import { SMS_PROVIDER, SMS_TEMPLATE_RESOLVER, type SmsProvider, type SmsSendResult, type SmsTemplateResolver } from './sms-provider';
+import { SMS_PROVIDER, SMS_TEMPLATE_RESOLVER, type SmsProvider, type SmsSendResult, type SmsTemplateResolver, type SmsPurpose } from './sms-provider';
 
 const KINDS = [
   OutboxEffectKind.CUSTOMER_DOOR_QUOTE_APPROVED,
@@ -12,6 +12,9 @@ const KINDS = [
   OutboxEffectKind.CUSTOMER_SHIPMENT_DELIVERED,
 ] as const;
 const MAX_ATTEMPTS = 8;
+function validTemplateId(value: number | undefined): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 9_999_999_999;
+}
 
 @Injectable()
 export class CustomerSmsDeliveryService {
@@ -30,7 +33,7 @@ export class CustomerSmsDeliveryService {
       where: { kind: { in: [...KINDS] }, status: OutboxEffectStatus.PENDING, nextAttemptAt: { lte: now } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 25,
-      select: { id: true, kind: true, subjectId: true, attemptCount: true },
+      select: { id: true, eventId: true, kind: true, subjectId: true, attemptCount: true },
     });
     let claimed = 0;
     let accepted = 0;
@@ -47,21 +50,47 @@ export class CustomerSmsDeliveryService {
       });
       if (claim.count !== 1) continue;
       claimed++;
-      const templateId = await this.templateId(effect.kind);
+      let templateId = await this.templateId(effect.kind);
+      let purpose: SmsPurpose = this.purpose(effect.kind);
       const order = await this.prisma.order.findUnique({
         where: { id: effect.subjectId },
         select: { number: true, customer: { select: { mobile: true } } },
       });
-      if (!order || !templateId || order.number.length > 25) {
+      if (!order || !validTemplateId(templateId) || order.number.length > 25) {
         await this.record(effect.id, attemptCount, { status: 'rejected', reason: 'invalid_request' });
         failed++;
         continue;
       }
+      const parameters: Record<string, string> = { Order: order.number };
+      const trackingFrom = effect.kind === OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED &&
+          this.config.get('SMS_IR_SHIPMENT_TRACKING_ENABLED', { infer: true }) === true
+        ? this.config.get('SMS_IR_SHIPMENT_TRACKING_FROM', { infer: true }) : undefined;
+      const trackingCutoff = typeof trackingFrom === 'string' ? Date.parse(trackingFrom) : NaN;
+      if (Number.isFinite(trackingCutoff) && trackingCutoff <= now.getTime()) {
+        const trackingTemplate = this.templates
+          ? await this.templates.resolve('shipment_tracking')
+          : this.config.get('SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID', { infer: true });
+        if (validTemplateId(trackingTemplate) && trackingTemplate !== templateId) {
+          const tracking = await this.shipmentTrackingCode(effect.eventId, effect.subjectId, trackingCutoff);
+          if (tracking !== null) {
+            templateId = trackingTemplate;
+            purpose = 'shipment_tracking';
+            parameters.Tracking = tracking;
+          }
+        }
+      }
+      // Capture template selection without customer data before transport. A
+      // crash here leaves the original durable uncertain claim; never replay it.
+      const evidence = await this.prisma.outboxEffect.updateMany({
+        where: { id: effect.id, status: OutboxEffectStatus.FAILED, attemptCount },
+        data: { smsTemplateId: BigInt(templateId), smsTemplatePurpose: purpose },
+      });
+      if (evidence.count !== 1) { failed++; continue; }
       let result: SmsSendResult;
       try {
         result = await this.provider.send({
-          purpose: this.purpose(effect.kind), destination: order.customer.mobile,
-          templateId, parameters: { Order: order.number }, correlationId: effect.id,
+          purpose, destination: order.customer.mobile,
+          templateId, parameters, correlationId: effect.id,
         });
       } catch {
         // The provider may have accepted the request before throwing.
@@ -73,6 +102,25 @@ export class CustomerSmsDeliveryService {
       else failed++;
     }
     return { claimed, accepted, pending, failed };
+  }
+
+  /** Only include the immutable shipment associated with this exact dispatch
+   * event. Never send another order's code or truncate a carrier identifier. */
+  private async shipmentTrackingCode(eventId: string, orderId: string, trackingCutoff: number): Promise<string | null> {
+    const event = await this.prisma.outboxEvent.findUnique({
+      where: { id: eventId },
+      select: { topic: true, aggregateType: true, aggregateId: true, payload: true, createdAt: true },
+    });
+    if (!event || event.topic !== 'SHIPMENT_DISPATCHED' || event.aggregateType !== 'order' ||
+        event.aggregateId !== orderId || event.createdAt.getTime() < trackingCutoff || !event.payload || typeof event.payload !== 'object' ||
+        Array.isArray(event.payload) || typeof event.payload.shipmentId !== 'string') return null;
+    const shipment = await this.prisma.shipment.findUnique({
+      where: { id: event.payload.shipmentId, orderId },
+      select: { trackingCode: true },
+    });
+    const trackingCode = shipment?.trackingCode;
+    return typeof trackingCode === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{3,24}$/u.test(trackingCode)
+      ? trackingCode : null;
   }
 
   private async templateId(kind: OutboxEffectKind): Promise<number | undefined> {

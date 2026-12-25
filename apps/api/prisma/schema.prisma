@@ -1840,6 +1840,8 @@ model OutboxEffect {
   nextAttemptAt     DateTime           @default(now())
   lastResultCode    String?            @db.VarChar(64)
   providerMessageId String?            @db.VarChar(128)
+  smsTemplateId     BigInt?
+  smsTemplatePurpose String?           @db.VarChar(32)
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   event             OutboxEvent        @relation(fields: [eventId], references: [id], onDelete: Restrict)
@@ -2070,6 +2072,7 @@ model SmsTemplateSettings {
   orderPaidTemplateId          BigInt?
   shipmentDispatchedTemplateId BigInt?
   shipmentDeliveredTemplateId  BigInt?
+  shipmentTrackingTemplateId   BigInt?
   updatedAt                    DateTime @updatedAt
 }
 
