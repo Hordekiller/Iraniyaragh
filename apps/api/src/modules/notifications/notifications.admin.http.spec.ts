@@ -296,6 +296,7 @@ describe('NotificationsAdminController HTTP authorization', () => {
   });
   it.each([
     { otpTemplateId: 0 }, { otpTemplateId: true }, { otpTemplateId: [123] }, { expectedVersion: "1" }, { orderPaidTemplateId: 1.5 }, { shipmentDeliveredTemplateId: 10_000_000_000 },
+    { orderCancelledTemplateId: true }, { orderExpiredTemplateId: 0 }, { orderReadyTemplateId: 1.5 },
     { shipmentTrackingTemplateId: 0 }, { shipmentTrackingTemplateId: true }, { shipmentTrackingTemplateId: 1.5 },
     { otpTemplateId: undefined }, { apiKey: 'untrusted-value' }, { destination: '+989121234567' },
   ])('validates all template fields and rejects secret/destination injection', async change => {

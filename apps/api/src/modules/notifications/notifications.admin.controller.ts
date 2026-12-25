@@ -185,7 +185,7 @@ export class NotificationsAdminController {
   @Get('templates')
   @RequireAuthentication('STAFF_MFA')
   @RequirePermission('settings.manage')
-  @ApiOperation({ summary: 'Read non-secret template IDs, including optional tracking; configured does not mean provider approved.' })
+  @ApiOperation({ summary: 'Read non-secret template IDs, including optional tracking and order status templates; configured does not mean provider approved.' })
   @ApiResponse({ status: 200, schema: smsTemplateResponseSchema })
   @ApiResponse({ status: 401, schema: smsFailure.unauthorized })
   @ApiResponse({ status: 403, schema: smsFailure.forbidden })

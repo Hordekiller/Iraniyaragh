@@ -25,13 +25,18 @@ const REQUIRED_FIELDS = [
   "shipmentDispatchedTemplateId",
   "shipmentDeliveredTemplateId",
 ] as const;
-const FIELDS = [...REQUIRED_FIELDS, "shipmentTrackingTemplateId"] as const;
+const STATUS_FIELDS = ["orderCancelledTemplateId", "orderExpiredTemplateId", "orderReadyTemplateId"] as const;
+const OPTIONAL_FIELDS = ["shipmentTrackingTemplateId", ...STATUS_FIELDS] as const;
+const FIELDS = [...REQUIRED_FIELDS, ...OPTIONAL_FIELDS] as const;
 const ENVIRONMENT_FIELDS = [
   "SMS_IR_OTP_TEMPLATE_ID",
   "SMS_IR_ORDER_PAID_TEMPLATE_ID",
   "SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID",
   "SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID",
   "SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID",
+  "SMS_IR_ORDER_CANCELLED_TEMPLATE_ID",
+  "SMS_IR_ORDER_EXPIRED_TEMPLATE_ID",
+  "SMS_IR_ORDER_READY_TEMPLATE_ID",
 ] as const;
 const PURPOSE_FIELD: Record<Exclude<SmsPurpose, "door_quote_approved">, (typeof FIELDS)[number]> = {
   customer_login: "otpTemplateId",
@@ -39,6 +44,9 @@ const PURPOSE_FIELD: Record<Exclude<SmsPurpose, "door_quote_approved">, (typeof 
   shipment_dispatched: "shipmentDispatchedTemplateId",
   shipment_delivered: "shipmentDeliveredTemplateId",
   shipment_tracking: "shipmentTrackingTemplateId",
+  order_cancelled: "orderCancelledTemplateId",
+  order_expired: "orderExpiredTemplateId",
+  order_ready: "orderReadyTemplateId",
 };
 
 function hasDistinctTemplates(settings: SmsTemplateFields): boolean {
@@ -65,7 +73,7 @@ export class SmsTemplateSettingsService
       throw new Error(
         "Active SMS delivery requires all four configured templates in Admin or the private environment.",
       );
-    if (!hasDistinctTemplates({ ...settings, shipmentTrackingTemplateId: null }))
+    if (!hasDistinctTemplates({ ...settings, ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [field, null])) }))
       throw new Error("SMS purposes require distinct approved templates.");
   }
 
@@ -111,7 +119,7 @@ export class SmsTemplateSettingsService
         row.shipmentDeliveredTemplateId === null
           ? null
           : Number(row.shipmentDeliveredTemplateId),
-      shipmentTrackingTemplateId: row.shipmentTrackingTemplateId === null ? null : Number(row.shipmentTrackingTemplateId),
+      ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [field, row[field] === null ? null : Number(row[field])])),
       version: row.version,
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -125,9 +133,20 @@ export class SmsTemplateSettingsService
     const settings = await this.read();
     // An optional misconfigured tracking slot must not prevent established OTP or
     // transactional functionality from starting. Never use a duplicate binding.
-    if (purpose === "shipment_tracking" && !hasDistinctTemplates(settings))
+    if (OPTIONAL_FIELDS.some(field => field === PURPOSE_FIELD[purpose]) && !hasDistinctTemplates(settings))
       return undefined;
     return settings[PURPOSE_FIELD[purpose]] ?? undefined;
+  }
+
+  async resolveOptionalStatuses(): Promise<Partial<Record<SmsPurpose, number>>> {
+    const settings = await this.read();
+    if (!hasDistinctTemplates(settings)) return {};
+    const result: Partial<Record<SmsPurpose, number>> = {};
+    for (const purpose of ["order_cancelled", "order_expired", "order_ready"] as const) {
+      const id = settings[PURPOSE_FIELD[purpose]];
+      if (id != null) result[purpose] = id;
+    }
+    return result;
   }
 
   async update(
@@ -144,6 +163,9 @@ export class SmsTemplateSettingsService
           input.expectedVersion,
           ...REQUIRED_FIELDS.map((field) => input[field]),
           ...(input.shipmentTrackingTemplateId === undefined ? [] : [input.shipmentTrackingTemplateId]),
+          ...(STATUS_FIELDS.some(field => input[field] !== undefined)
+            ? [["order-status-v1", ...STATUS_FIELDS.filter(field => input[field] !== undefined).map(field => [field, input[field]])]]
+            : []),
         ]),
       )
       .digest("hex");
@@ -160,7 +182,7 @@ export class SmsTemplateSettingsService
             message:
               "Idempotency key was reused with different template settings.",
           });
-        return { shipmentTrackingTemplateId: null, ...(previous.responseJson as unknown as SmsTemplateSettings) };
+        return { ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [field, null])), ...(previous.responseJson as unknown as SmsTemplateSettings) };
       }
       if (
         this.activeRealProvider() &&
@@ -172,11 +194,11 @@ export class SmsTemplateSettingsService
             "Disable SMS through deployment configuration before clearing an active template.",
         });
       const row = await tx.smsTemplateSettings.findUnique({ where: { id: SETTINGS_ID } });
-      const trackingId = input.shipmentTrackingTemplateId !== undefined
-        ? input.shipmentTrackingTemplateId
-        : row ? (row.shipmentTrackingTemplateId === null ? null : Number(row.shipmentTrackingTemplateId))
-          : this.environmentDefaults().shipmentTrackingTemplateId ?? null;
-      const effective = { ...input, shipmentTrackingTemplateId: trackingId };
+      const defaults = this.environmentDefaults();
+      const effective = { ...input, ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [
+        field, input[field] !== undefined ? input[field] :
+          row ? (row[field] === null ? null : Number(row[field])) : defaults[field] ?? null,
+      ])) };
       if (!hasDistinctTemplates(effective))
         throw new BadRequestException({
           code: "VALIDATION_ERROR",
@@ -202,7 +224,7 @@ export class SmsTemplateSettingsService
           input.shipmentDeliveredTemplateId === null
             ? null
             : BigInt(input.shipmentDeliveredTemplateId),
-        shipmentTrackingTemplateId: trackingId === null ? null : BigInt(trackingId),
+        ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [field, effective[field] == null ? null : BigInt(effective[field])])),
         version: input.expectedVersion + 1,
       };
       const saved = row
@@ -218,7 +240,7 @@ export class SmsTemplateSettingsService
         orderPaidTemplateId: input.orderPaidTemplateId,
         shipmentDispatchedTemplateId: input.shipmentDispatchedTemplateId,
         shipmentDeliveredTemplateId: input.shipmentDeliveredTemplateId,
-        shipmentTrackingTemplateId: trackingId,
+        ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [field, effective[field] ?? null])),
         version: saved.version,
         updatedAt: saved.updatedAt.toISOString(),
       };

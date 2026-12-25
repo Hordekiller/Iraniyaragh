@@ -40,6 +40,21 @@ export class SmsTemplateSettingsUpdateDto {
   @Min(1)
   @Max(9_999_999_999)
   shipmentTrackingTemplateId?: number | null;
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(9_999_999_999)
+  orderCancelledTemplateId?: number | null;
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(9_999_999_999)
+  orderExpiredTemplateId?: number | null;
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(9_999_999_999)
+  orderReadyTemplateId?: number | null;
 }
 
 const fields = {
@@ -68,14 +83,14 @@ const fields = {
     maximum: 9_999_999_999,
   },
 };
-const trackingField = { shipmentTrackingTemplateId: { type: "integer", nullable: true, minimum: 1, maximum: 9_999_999_999 } };
+const optionalFields = Object.fromEntries(["shipmentTrackingTemplateId", "orderCancelledTemplateId", "orderExpiredTemplateId", "orderReadyTemplateId"].map(field => [field, { type: "integer", nullable: true, minimum: 1, maximum: 9_999_999_999 }]));
 export const smsTemplateUpdateSchema = {
   type: "object",
   additionalProperties: false,
   required: ["expectedVersion", "idempotencyKey", ...Object.keys(fields)],
   properties: {
     ...fields,
-    ...trackingField,
+    ...optionalFields,
     expectedVersion: { type: "integer", minimum: 0, maximum: 2_147_483_646 },
     idempotencyKey: {
       type: "string",
@@ -95,10 +110,10 @@ export const smsTemplateResponseSchema = {
       properties: {
         templates: {
           type: "object",
-          required: ["version", "updatedAt", ...Object.keys(fields), "shipmentTrackingTemplateId"],
+          required: ["version", "updatedAt", ...Object.keys(fields), ...Object.keys(optionalFields)],
           properties: {
             ...fields,
-            ...trackingField,
+            ...optionalFields,
             version: { type: "integer", minimum: 0 },
             updatedAt: { type: "string", format: "date-time", nullable: true },
           },

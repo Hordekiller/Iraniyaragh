@@ -150,6 +150,21 @@ describe.sequential(
       await expect(store.onApplicationBootstrap()).resolves.toBeUndefined();
     });
 
+    it("persists optional lifecycle templates without changing old replay hashes or OTP settings", async () => {
+      const reader = settings({ SMS_PROVIDER_MODE: "smsir" });
+      const initial = input({ shipmentTrackingTemplateId: 205 });
+      const original = await reader.update(actorId, "first", initial);
+      await reader.update(actorId, "configure-status", input({ expectedVersion: 1,
+        orderCancelledTemplateId: 206, orderExpiredTemplateId: 207, orderReadyTemplateId: 208 }));
+      expect(await reader.read()).toMatchObject({ shipmentTrackingTemplateId: 205,
+        orderCancelledTemplateId: 206, orderExpiredTemplateId: 207, orderReadyTemplateId: 208 });
+      await expect(reader.resolve("order_ready")).resolves.toBe(208);
+      await expect(reader.update(actorId, "replay", initial)).resolves.toEqual(original);
+      await expect(reader.update(actorId, "duplicate", input({ expectedVersion: 2, orderReadyTemplateId: 207 }))).rejects.toMatchObject({ status: 400 });
+      await expect(prisma.smsTemplateSettings.update({ where: { id: "customer-sms" }, data: { orderReadyTemplateId: 205 } })).rejects.toThrow();
+      await expect(reader.onApplicationBootstrap()).resolves.toBeUndefined();
+    });
+
     it("deduplicates concurrent repeated submits and returns the original response after restart and later edits", async () => {
       const first = input();
       const responses = await Promise.all([

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { OutboxEffectKind, OutboxEffectStatus } from '@prisma/client';
 import type { EnvironmentVariables } from '../../config/environment';
 import { PrismaService } from '../../database/prisma.service';
+import { hasFulfillmentFinancialProof } from '../orders/fulfillment-financial-proof';
 import { SMS_PROVIDER, SMS_TEMPLATE_RESOLVER, type SmsProvider, type SmsSendResult, type SmsTemplateResolver, type SmsPurpose } from './sms-provider';
 
 const KINDS = [
@@ -10,6 +11,11 @@ const KINDS = [
   OutboxEffectKind.CUSTOMER_ORDER_PAID,
   OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED,
   OutboxEffectKind.CUSTOMER_SHIPMENT_DELIVERED,
+] as const;
+const OPTIONAL_STATUS_KINDS = [
+  OutboxEffectKind.CUSTOMER_ORDER_CANCELLED,
+  OutboxEffectKind.CUSTOMER_ORDER_EXPIRED,
+  OutboxEffectKind.CUSTOMER_ORDER_READY_TO_SHIP,
 ] as const;
 const MAX_ATTEMPTS = 8;
 function validTemplateId(value: number | undefined): value is number {
@@ -29,8 +35,25 @@ export class CustomerSmsDeliveryService {
    * ambiguous upstream response can never trigger an automatic duplicate SMS. */
   async dispatchBatch(): Promise<{ claimed: number; accepted: number; pending: number; failed: number }> {
     const now = new Date();
+    // Separate private gate from OTP/established transactional notices. No
+    // historical ORDER_CANCELLED/EXPIRED effect can be newly selected.
+    const statusFrom = this.config.get('SMS_IR_ORDER_STATUS_ENABLED', { infer: true }) === true
+      ? this.config.get('SMS_IR_ORDER_STATUS_FROM', { infer: true }) : undefined;
+    const statusCutoff = typeof statusFrom === 'string' ? Date.parse(statusFrom) : NaN;
+    const statusTemplates = new Map<OutboxEffectKind, number>();
+    if (Number.isFinite(statusCutoff) && statusCutoff <= now.getTime()) {
+      const snapshot = await this.templates?.resolveOptionalStatuses?.();
+      for (const kind of OPTIONAL_STATUS_KINDS) {
+        const id = snapshot ? snapshot[this.purpose(kind)] : await this.templateId(kind);
+        if (validTemplateId(id)) statusTemplates.set(kind, id);
+      }
+      // Compatibility resolver / direct config must also never share a template.
+      if (new Set(statusTemplates.values()).size !== statusTemplates.size) statusTemplates.clear();
+    }
     const candidates = await this.prisma.outboxEffect.findMany({
-      where: { kind: { in: [...KINDS] }, status: OutboxEffectStatus.PENDING, nextAttemptAt: { lte: now } },
+      where: { status: OutboxEffectStatus.PENDING, nextAttemptAt: { lte: now },
+        OR: [{ kind: { in: [...KINDS] } },
+          ...(statusTemplates.size ? [{ kind: { in: [...statusTemplates.keys()] }, event: { createdAt: { gte: new Date(statusCutoff) } } }] : [])] },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 25,
       select: { id: true, eventId: true, kind: true, subjectId: true, attemptCount: true },
@@ -40,6 +63,10 @@ export class CustomerSmsDeliveryService {
     let pending = 0;
     let failed = 0;
     for (const effect of candidates) {
+      const optionalStatus = OPTIONAL_STATUS_KINDS.some(kind => kind === effect.kind);
+      // A secondary guard prevents a missed configuration change / stale or
+      // malformed event from ever dispatching a new optional message.
+      if (optionalStatus && !statusTemplates.has(effect.kind)) continue;
       const attemptCount = effect.attemptCount + 1;
       const claim = await this.prisma.outboxEffect.updateMany({
         where: { id: effect.id, status: OutboxEffectStatus.PENDING, attemptCount: effect.attemptCount },
@@ -50,14 +77,24 @@ export class CustomerSmsDeliveryService {
       });
       if (claim.count !== 1) continue;
       claimed++;
-      let templateId = await this.templateId(effect.kind);
+      let templateId = optionalStatus ? statusTemplates.get(effect.kind) : await this.templateId(effect.kind);
       let purpose: SmsPurpose = this.purpose(effect.kind);
       const order = await this.prisma.order.findUnique({
         where: { id: effect.subjectId },
-        select: { number: true, customer: { select: { mobile: true } } },
+        select: { number: true, status: true, fulfillment: { select: { id: true, status: true } }, customer: { select: { mobile: true } } },
       });
       if (!order || !validTemplateId(templateId) || order.number.length > 25) {
         await this.record(effect.id, attemptCount, { status: 'rejected', reason: 'invalid_request' });
+        failed++;
+        continue;
+      }
+      if (optionalStatus && !await this.currentStatusEvidence(effect.eventId, effect.subjectId, effect.kind, statusCutoff, order)) {
+        // Stale status events are deliberately suppressed, never replayed or
+        // counted as provider accepted. Preserve established outbox semantics.
+        await this.prisma.outboxEffect.updateMany({
+          where: { id: effect.id, status: OutboxEffectStatus.FAILED, attemptCount },
+          data: { lastResultCode: 'suppressed_stale_or_invalid_status' },
+        });
         failed++;
         continue;
       }
@@ -123,15 +160,45 @@ export class CustomerSmsDeliveryService {
       ? trackingCode : null;
   }
 
+  private async currentStatusEvidence(eventId: string, orderId: string, kind: OutboxEffectKind, cutoff: number,
+    order: { status: string; fulfillment: { id: string; status: string } | null }): Promise<boolean> {
+    const event = await this.prisma.outboxEvent.findUnique({
+      where: { id: eventId },
+      select: { topic: true, aggregateType: true, aggregateId: true, payload: true, createdAt: true },
+    });
+    const expected = kind === OutboxEffectKind.CUSTOMER_ORDER_CANCELLED ? 'ORDER_CANCELLED'
+      : kind === OutboxEffectKind.CUSTOMER_ORDER_EXPIRED ? 'ORDER_EXPIRED' : 'ORDER_READY_TO_SHIP';
+    if (!event || event.topic !== expected || event.aggregateType !== 'order' || event.aggregateId !== orderId ||
+        !Number.isFinite(cutoff) || event.createdAt.getTime() < cutoff) return false;
+    if (kind !== OutboxEffectKind.CUSTOMER_ORDER_READY_TO_SHIP) return order.status === 'CANCELLED';
+    // Only currently-ready orders; already dispatched/delivered/returned or
+    // cancelled records must never receive a newly queued ready notification.
+    if (!((order.status === 'PAID' || order.status === 'CREDIT_APPROVED') &&
+      order.fulfillment?.status === 'READY_TO_SHIP' &&
+      !!event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload) &&
+      event.payload.fulfillmentId === order.fulfillment.id)) return false;
+    const settled = order.status === 'PAID' ? await this.prisma.payment.findMany({
+      where: { orderId, status: { in: ['PAID', 'PARTIALLY_REFUNDED'] } },
+      select: { id: true }, take: 1,
+    }) : [];
+    return hasFulfillmentFinancialProof(this.prisma, orderId, order.status, settled);
+  }
+
   private async templateId(kind: OutboxEffectKind): Promise<number | undefined> {
     if (kind === OutboxEffectKind.CUSTOMER_DOOR_QUOTE_APPROVED) return this.templates?.resolve('door_quote_approved');
     if (this.templates) return this.templates.resolve(this.purpose(kind));
+    if (kind === OutboxEffectKind.CUSTOMER_ORDER_CANCELLED) return this.config.get('SMS_IR_ORDER_CANCELLED_TEMPLATE_ID', { infer: true });
+    if (kind === OutboxEffectKind.CUSTOMER_ORDER_EXPIRED) return this.config.get('SMS_IR_ORDER_EXPIRED_TEMPLATE_ID', { infer: true });
+    if (kind === OutboxEffectKind.CUSTOMER_ORDER_READY_TO_SHIP) return this.config.get('SMS_IR_ORDER_READY_TEMPLATE_ID', { infer: true });
     if (kind === OutboxEffectKind.CUSTOMER_ORDER_PAID) return this.config.get('SMS_IR_ORDER_PAID_TEMPLATE_ID', { infer: true });
     if (kind === OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED) return this.config.get('SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID', { infer: true });
     return this.config.get('SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID', { infer: true });
   }
 
-  private purpose(kind: OutboxEffectKind): 'door_quote_approved' | 'order_paid' | 'shipment_dispatched' | 'shipment_delivered' {
+  private purpose(kind: OutboxEffectKind): SmsPurpose {
+    if (kind === OutboxEffectKind.CUSTOMER_ORDER_CANCELLED) return 'order_cancelled';
+    if (kind === OutboxEffectKind.CUSTOMER_ORDER_EXPIRED) return 'order_expired';
+    if (kind === OutboxEffectKind.CUSTOMER_ORDER_READY_TO_SHIP) return 'order_ready';
     if (kind === OutboxEffectKind.CUSTOMER_DOOR_QUOTE_APPROVED) return 'door_quote_approved';
     if (kind === OutboxEffectKind.CUSTOMER_ORDER_PAID) return 'order_paid';
     if (kind === OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED) return 'shipment_dispatched';

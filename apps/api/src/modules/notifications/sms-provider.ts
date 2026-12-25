@@ -6,7 +6,10 @@ export type SmsPurpose =
   | "order_paid"
   | "shipment_dispatched"
   | "shipment_delivered"
-  | "shipment_tracking";
+  | "shipment_tracking"
+  | "order_cancelled"
+  | "order_expired"
+  | "order_ready";
 
 export const SMS_PROVIDER = Symbol("SMS_PROVIDER");
 export const CUSTOMER_OTP_SMS_CONFIG = Symbol("CUSTOMER_OTP_SMS_CONFIG");
@@ -66,4 +69,6 @@ export interface SmsProvider {
 export const SMS_TEMPLATE_RESOLVER = Symbol("SMS_TEMPLATE_RESOLVER");
 export interface SmsTemplateResolver {
   resolve(purpose: SmsPurpose): Promise<number | undefined>;
+  /** One immutable settings snapshot for related optional purposes. */
+  resolveOptionalStatuses?(): Promise<Partial<Record<SmsPurpose, number>>>;
 }
