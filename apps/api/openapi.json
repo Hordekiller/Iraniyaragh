@@ -63641,6 +63641,49 @@
                                 "not_configured"
                               ],
                               "description": "Last recorded sanitized error category, if any."
+                            },
+                            "deliveryReports": {
+                              "type": "object",
+                              "description": "Aggregate provider receipt outcomes for monitored accepted messages; no recipient data.",
+                              "required": [
+                                "windowHours",
+                                "accepted",
+                                "handsetDelivered",
+                                "carrierAccepted",
+                                "pending",
+                                "failed",
+                                "unknown"
+                              ],
+                              "properties": {
+                                "windowHours": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "accepted": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "handsetDelivered": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "carrierAccepted": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "pending": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "failed": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "unknown": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
                             }
                           }
                         }

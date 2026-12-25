@@ -86,3 +86,42 @@ have a separate durable pre-dispatch claim; they are not login challenges.
   are not selected. Optional template settings are checked again before each claim and immediately before recording the send evidence; a changed ID requeues only the known-unsent claim. A provider call already in flight cannot be withdrawn. Configure all desired IDs before enabling, and use a fresh
   cutoff on recommissioning rather than intentionally replaying a historical
   backlog. Unlike tracking, there is no old status SMS fallback.
+
+
+## Read-only SMS.ir delivery reports (default off)
+
+The official Message Report API uses `GET /v1/send/{messageId}`, authenticated
+with the existing server-side SMS.ir key. The adapter reads at most 32 KiB, uses
+the configured bounded request timeout, refuses redirects and arbitrary
+identifiers, matches the returned positive ID and checks documented UNIX send
+seconds against the original dispatch attempt (10-minute tolerance). The vendor
+response includes message text and mobile; neither is stored, logged or exposed.
+Only the mapped state and local check time are retained.
+
+Vendor state 1 proves handset receipt; 5 means carrier received, not handset
+receipt. State 3 is processing. States 2/4/6/7 are vendor-reported failure; null,
+unknown, stale, missing or malformed reports do not prove delivery. A missing
+report (including vendor status 111) never authorizes resending the original SMS.
+The original accepted send evidence is immutable.
+
+Commission using the private `SMS_IR_DELIVERY_REPORT_ENABLED` and fresh UTC
+`SMS_IR_DELIVERY_REPORT_FROM` after controlled provider acceptance. Newly
+accepted sends whose original dispatch attempt started at or after this cutoff
+are enrolled; old rows are not backfilled. A send accepted after the cutoff but
+started earlier is not enrolled.
+Rotate to a different account only with a fresh cutoff. Disable the flag to
+stop reads. The existing worker reuses its pass (no new container/cron).
+A persisted global lease permits at most five candidate reads/minute across
+replicas, first due two minutes after acceptance, thereafter exponential delay
+and eight attempts maximum. Throttle/unavailable pauses the shared lease 15
+minutes. Atomic read claims prevent duplicate simultaneous lookup for the same
+row. A report cannot cause another send or modify payment/order/shipment state.
+The protected admin diagnostics return only a seven-day aggregate (further bounded
+by the current commissioning cutoff, excluding retired prior cohorts) of monitored
+provider-accepted SMS, carrier, handset, pending, failure and unknown; accepted
+is the total cohort and is not handset success.
+
+Primary API references:
+- https://github.com/IPeCompany/SmsPanelV2.TypeScript/blob/c9ccdf1d63656e0615f8e278a2bec68d10ab0414/src/report/reportMessage.ts
+- https://github.com/IPeCompany/SmsPanelV2.DotNet/blob/70d49647809c1daf9afeed762646800589a9e760/IPE.SmsIrClient/Models/Results/MessageReportResult.cs
+- https://github.com/IPeCompany/SmsPanelV2.Laravel/blob/3d9054e54ac90b301e1e0c393e65461676365adb/resources/lang/fa.php

@@ -7,7 +7,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import type { SmsSendOutcome, SmsSendStatus } from "@iranyaragh/contracts";
+import type { SmsSendOutcome, SmsSendStatus, SmsDeliveryReports } from "@iranyaragh/contracts";
 import { advisoryLockIdKey } from "../../common/advisory-lock";
 import { PrismaService } from "../../database/prisma.service";
 import { RateLimitException } from "../auth/rate-limit.service";
@@ -54,16 +54,45 @@ export class SmsOperatorTestService {
             ],
           },
         },
-        orderBy: { updatedAt: "desc" },
-        select: { updatedAt: true },
+        orderBy: { lastAttemptAt: "desc" },
+        select: { lastAttemptAt: true },
       }),
     ]);
-    const times = [operator?.updatedAt, customer?.updatedAt].filter(
+    const times = [operator?.updatedAt, customer?.lastAttemptAt ?? undefined].filter(
       (value): value is Date => value !== undefined,
     );
     return times.length
       ? new Date(Math.max(...times.map((time) => time.getTime()))).toISOString()
       : null;
+  }
+
+  async deliverySummary(): Promise<SmsDeliveryReports> {
+    const windowHours = 168;
+    const now = Date.now();
+    const rawCutoff = this.config.get<string>("SMS_IR_DELIVERY_REPORT_FROM");
+    const cutoff = typeof rawCutoff === "string" ? Date.parse(rawCutoff) : NaN;
+    const result: SmsDeliveryReports = { windowHours, accepted: 0, handsetDelivered: 0,
+      carrierAccepted: 0, pending: 0, failed: 0, unknown: 0 };
+    // The current commissioning cutoff bounds both reconciliation and this
+    // cohort. Prior account/configuration receipts remain stored but cannot be
+    // shown as permanently pending if their follow-up has been retired.
+    if (!Number.isFinite(cutoff) || cutoff > now) return result;
+    const groups = await this.prisma.outboxEffect.groupBy({
+      by: ["smsDeliveryState"],
+      where: { smsDeliveryState: { not: null }, status: "COMPLETED",
+        lastResultCode: "accepted", lastAttemptAt: { gte: new Date(Math.max(cutoff, now - windowHours * 60 * 60_000)) } },
+      _count: { _all: true },
+    });
+    for (const row of groups) {
+      const count = row._count._all;
+      result.accepted += count;
+      if (row.smsDeliveryState === "handset_delivered") result.handsetDelivered += count;
+      else if (row.smsDeliveryState === "carrier_received") result.carrierAccepted += count;
+      else if (row.smsDeliveryState === "accepted" || row.smsDeliveryState === "telecom_processing") result.pending += count;
+      else if (["handset_not_delivered", "telecom_not_reached", "delivery_error", "blacklisted"].includes(row.smsDeliveryState ?? "")) result.failed += count;
+      else result.unknown += count;
+    }
+    return result;
   }
 
   async send(

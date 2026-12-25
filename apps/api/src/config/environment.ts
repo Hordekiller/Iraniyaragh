@@ -38,6 +38,8 @@ export type EnvironmentVariables = {
   SMS_IR_SHIPMENT_TRACKING_FROM?: string;
   SMS_IR_ORDER_STATUS_ENABLED?: boolean;
   SMS_IR_ORDER_STATUS_FROM?: string;
+  SMS_IR_DELIVERY_REPORT_ENABLED?: boolean;
+  SMS_IR_DELIVERY_REPORT_FROM?: string;
   SMS_IR_ORDER_CANCELLED_TEMPLATE_ID?: number;
   SMS_IR_ORDER_EXPIRED_TEMPLATE_ID?: number;
   SMS_IR_ORDER_READY_TEMPLATE_ID?: number;
@@ -423,6 +425,7 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
   };
   const trackingFromUtc = notificationCutoff('SMS_IR_SHIPMENT_TRACKING_FROM');
   const orderStatusFromUtc = notificationCutoff('SMS_IR_ORDER_STATUS_FROM');
+  const deliveryReportFromUtc = notificationCutoff('SMS_IR_DELIVERY_REPORT_FROM');
   const smsTimeoutMs =
     config.SMS_IR_TIMEOUT_MS === undefined || config.SMS_IR_TIMEOUT_MS === null || config.SMS_IR_TIMEOUT_MS === ''
       ? undefined
@@ -536,6 +539,8 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
     SMS_IR_SHIPMENT_TRACKING_ENABLED: parseBoolean(config.SMS_IR_SHIPMENT_TRACKING_ENABLED, 'SMS_IR_SHIPMENT_TRACKING_ENABLED', false),
     SMS_IR_SHIPMENT_TRACKING_FROM: trackingFromUtc,
     SMS_IR_ORDER_STATUS_FROM: orderStatusFromUtc,
+    SMS_IR_DELIVERY_REPORT_FROM: deliveryReportFromUtc,
+    SMS_IR_DELIVERY_REPORT_ENABLED: parseBoolean(config.SMS_IR_DELIVERY_REPORT_ENABLED, 'SMS_IR_DELIVERY_REPORT_ENABLED', false),
     SMS_IR_ORDER_STATUS_ENABLED: parseBoolean(config.SMS_IR_ORDER_STATUS_ENABLED, 'SMS_IR_ORDER_STATUS_ENABLED', false),
     SMS_IR_ORDER_CANCELLED_TEMPLATE_ID: notificationTemplate('SMS_IR_ORDER_CANCELLED_TEMPLATE_ID'),
     SMS_IR_ORDER_EXPIRED_TEMPLATE_ID: notificationTemplate('SMS_IR_ORDER_EXPIRED_TEMPLATE_ID'),

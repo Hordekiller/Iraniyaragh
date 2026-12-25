@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { OutboxEffectKind } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { assertIsolatedTestDatabase } from '../../test/database-url.guard';
@@ -181,6 +181,35 @@ describe.sequential('OutboxConsumerService database integration', () => {
     await new CustomerSmsDeliveryService(prisma, provider, config).dispatchBatch();
     expect(provider.requests).toHaveLength(1);
     expect(await prisma.outboxEffect.count({ where: { eventId: id } })).toBe(1);
+  });
+
+  it('claims one provider receipt read across replicas and keeps paid/dispatch acceptance evidence immutable', async () => {
+    const id = `outbox-receipt-${randomUUID()}`;
+    additionalEvents.push(id);
+    const dispatchAt = new Date(Date.now() - 180_000);
+    await prisma.outboxEvent.create({ data: { id, topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order',
+      aggregateId: orderId, payload: {}, deduplicationKey: id } });
+    const row = await prisma.outboxEffect.create({ data: { eventId: id,
+      kind: 'CUSTOMER_SHIPMENT_DISPATCHED', subjectId: orderId, status: 'COMPLETED', attemptCount: 1,
+      lastAttemptAt: dispatchAt, lastResultCode: 'accepted', providerMessageId: '42',
+      smsDeliveryState: 'accepted', smsDeliveryNextCheckAt: new Date(0) } });
+    await expect(prisma.outboxEffect.update({ where: { id: row.id }, data: { smsDeliveryCheckCount: 9 } })).rejects.toThrow();
+    await prisma.smsDeliveryPollLease.update({ where: { id: 'transactional-dlr' }, data: { nextPollAt: new Date(0) } });
+    try {
+      const provider = { send: vi.fn(), getDeliveryReport: vi.fn(async () => ({ status: 'reported' as const,
+        state: 'handset_delivered' as const, sendDateTime: Math.floor(dispatchAt.getTime() / 1000) })) };
+      const config = new ConfigService({ SMS_IR_DELIVERY_REPORT_ENABLED: true, SMS_IR_DELIVERY_REPORT_FROM: '2020-01-01T00:00:00.000Z' }) as ConfigService<EnvironmentVariables, true>;
+      const workers = [new CustomerSmsDeliveryService(prisma, provider, config), new CustomerSmsDeliveryService(prisma, provider, config)];
+      await Promise.all(workers.map(worker => worker.reconcileDeliveryBatch()));
+      expect(provider.getDeliveryReport).toHaveBeenCalledExactlyOnceWith('42');
+      expect(provider.send).not.toHaveBeenCalled();
+      await expect(prisma.outboxEffect.findUniqueOrThrow({ where: { id: row.id } })).resolves.toMatchObject({
+        providerMessageId: '42', attemptCount: 1, status: 'COMPLETED', lastResultCode: 'accepted',
+        smsDeliveryState: 'handset_delivered', smsDeliveryCheckCount: 1, smsDeliveryNextCheckAt: null,
+      });
+    } finally {
+      await prisma.smsDeliveryPollLease.update({ where: { id: 'transactional-dlr' }, data: { nextPollAt: new Date(0) } });
+    }
   });
 
 });
