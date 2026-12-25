@@ -1816,6 +1816,7 @@ enum OutboxEffectKind {
   CUSTOMER_ORDER_CREATED
   CUSTOMER_ORDER_CANCELLED
   CUSTOMER_ORDER_EXPIRED
+  CUSTOMER_ORDER_READY_TO_SHIP
   CUSTOMER_ORDER_PAID
   CUSTOMER_SHIPMENT_DISPATCHED
   CUSTOMER_SHIPMENT_DELIVERED
@@ -2073,6 +2074,9 @@ model SmsTemplateSettings {
   shipmentDispatchedTemplateId BigInt?
   shipmentDeliveredTemplateId  BigInt?
   shipmentTrackingTemplateId   BigInt?
+  orderCancelledTemplateId    BigInt?
+  orderExpiredTemplateId      BigInt?
+  orderReadyTemplateId        BigInt?
   updatedAt                    DateTime @updatedAt
 }
 

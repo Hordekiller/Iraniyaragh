@@ -28,9 +28,10 @@ function setup(
         return { count: 1 };
       }),
     },
-    outboxEvent: { findUnique: vi.fn(async () => ({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-1', payload: { shipmentId: 'shipment-1' }, createdAt: new Date('2020-01-02T00:00:00.000Z') })) },
+    outboxEvent: { findUnique: vi.fn(async () => ({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-1', payload: { shipmentId: 'shipment-1' } as { shipmentId?: string; fulfillmentId?: string }, createdAt: new Date('2020-01-02T00:00:00.000Z') })) },
     shipment: { findUnique: vi.fn(async () => ({ trackingCode: '0012345678901234567890123' })) },
-    order: { findUnique: vi.fn(async () => ({ number: 'IRY-123456789-ABCDEF', customer: { mobile: '+989121234567' } })) },
+    payment: { findMany: vi.fn(async () => [{ id: 'payment-1' }]) },
+    order: { findUnique: vi.fn(async () => ({ number: 'IRY-123456789-ABCDEF', status: 'PAID', fulfillment: { id: 'fulfillment-1', status: 'READY_TO_SHIP' }, customer: { mobile: '+989121234567' } })) },
   };
   const provider = new FakeSmsProvider(result);
   const config = { get: vi.fn((key: string) => ({ SMS_IR_ORDER_PAID_TEMPLATE_ID: 123, SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID: 124, SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID: 125 } as Record<string, number | boolean>)[key]) };
@@ -150,8 +151,9 @@ describe('Customer SMS dynamic template configuration', () => {
     expect(resolve).toHaveBeenCalledWith(purpose);
     expect(provider.requests[0]?.templateId).toBe(901);
     if (kind === OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED) {
-      expect(config.get).toHaveBeenCalledExactlyOnceWith('SMS_IR_SHIPMENT_TRACKING_ENABLED', { infer: true });
-    } else expect(config.get).not.toHaveBeenCalled();
+      expect(config.get).toHaveBeenCalledWith('SMS_IR_SHIPMENT_TRACKING_ENABLED', { infer: true });
+    }
+    expect(config.get).toHaveBeenCalledWith('SMS_IR_ORDER_STATUS_ENABLED', { infer: true });
   });
 });
 
@@ -225,6 +227,96 @@ describe('Optional dispatch tracking template', () => {
   it('never calls the provider if it cannot record the template evidence', async () => {
     const { service, provider, prisma } = tracking();
     prisma.outboxEffect.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    await service.dispatchBatch();
+    expect(provider.requests).toHaveLength(0);
+  });
+});
+
+
+describe('Additional optional order status SMS', () => {
+  const statusKinds = [
+    [OutboxEffectKind.CUSTOMER_ORDER_CANCELLED, 'ORDER_CANCELLED', 'order_cancelled', 201],
+    [OutboxEffectKind.CUSTOMER_ORDER_EXPIRED, 'ORDER_EXPIRED', 'order_expired', 202],
+    [OutboxEffectKind.CUSTOMER_ORDER_READY_TO_SHIP, 'ORDER_READY_TO_SHIP', 'order_ready', 203],
+  ] as const;
+  function statusFixture(kind: typeof statusKinds[number][0], topic: string) {
+    const fixture = setup(undefined, kind);
+    fixture.config.get.mockImplementation((key) => ({
+      SMS_IR_ORDER_STATUS_ENABLED: true,
+      SMS_IR_ORDER_STATUS_FROM: '2020-01-01T00:00:00.000Z',
+      SMS_IR_ORDER_CANCELLED_TEMPLATE_ID: 201,
+      SMS_IR_ORDER_EXPIRED_TEMPLATE_ID: 202,
+      SMS_IR_ORDER_READY_TEMPLATE_ID: 203,
+    } as Record<string, number | boolean | string>)[key]);
+    const ready = kind === OutboxEffectKind.CUSTOMER_ORDER_READY_TO_SHIP;
+    fixture.prisma.order.findUnique.mockResolvedValue({ number: 'IRY-123456789-ABCDEF',
+      status: ready ? 'PAID' : 'CANCELLED', fulfillment: { id: 'fulfillment-1', status: ready ? 'READY_TO_SHIP' : 'CANCELLED' }, customer: { mobile: '+989121234567' } });
+    fixture.prisma.outboxEvent.findUnique.mockResolvedValue({ topic, aggregateType: 'order', aggregateId: 'order-1',
+      payload: { fulfillmentId: 'fulfillment-1' }, createdAt: new Date('2020-01-02T00:00:00.000Z') });
+    return fixture;
+  }
+
+  it.each(statusKinds)('dispatches only the approved template for %s', async (kind, topic, purpose, templateId) => {
+    const { service, provider, effect } = statusFixture(kind, topic);
+    expect(await service.dispatchBatch()).toMatchObject({ accepted: 1 });
+    expect(provider.requests).toEqual([{ purpose, templateId, parameters: { Order: 'IRY-123456789-ABCDEF' },
+      destination: '+989121234567', correlationId: 'effect-1' }]);
+    expect(effect.status).toBe(OutboxEffectStatus.COMPLETED);
+    await service.dispatchBatch();
+    expect(provider.requests).toHaveLength(1);
+  });
+
+  it('never sends an ID cleared after selection or after claiming, and safely requeues known-unsent claims', async () => {
+    const { prisma, provider, config, effect } = statusFixture(statusKinds[0][0], statusKinds[0][1]);
+    const resolveOptionalStatuses = vi.fn()
+      .mockResolvedValueOnce({ order_cancelled: 201 })
+      .mockResolvedValueOnce({ order_cancelled: 201 })
+      .mockResolvedValueOnce({});
+    const service = new CustomerSmsDeliveryService(prisma as unknown as PrismaService, provider,
+      config as unknown as ConfigService, { resolve: vi.fn(), resolveOptionalStatuses });
+    expect(await service.dispatchBatch()).toMatchObject({ pending: 1, accepted: 0 });
+    expect(provider.requests).toHaveLength(0);
+    expect(effect).toMatchObject({ attemptCount: 0, status: OutboxEffectStatus.PENDING, lastResultCode: 'template_changed_before_send' });
+  });
+
+  it('keeps additional statuses disabled without actual activation cutoff', async () => {
+    const { service, provider, effect, config } = statusFixture(statusKinds[0][0], statusKinds[0][1]);
+    config.get.mockImplementation(key => ({ SMS_IR_ORDER_STATUS_ENABLED: true } as Record<string, boolean>)[key]);
+    await service.dispatchBatch();
+    expect(provider.requests).toHaveLength(0);
+    expect(effect.attemptCount).toBe(0);
+  });
+
+  it('suppresses historical event even if a stale candidate were returned', async () => {
+    const { service, provider, prisma } = statusFixture(statusKinds[1][0], statusKinds[1][1]);
+    prisma.outboxEvent.findUnique.mockResolvedValue({ topic: 'ORDER_EXPIRED', aggregateType: 'order', aggregateId: 'order-1',
+      payload: {}, createdAt: new Date(0) });
+    await service.dispatchBatch();
+    expect(provider.requests).toHaveLength(0);
+    expect(prisma.outboxEffect.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ OR: expect.arrayContaining([expect.objectContaining({
+        event: { createdAt: { gte: new Date('2020-01-01T00:00:00.000Z') } },
+      })]) }),
+    }));
+  });
+
+  it.each(['SHIPPED', 'DELIVERED', 'CANCELLED', 'RETURNED'])('suppresses a stale ready message after %s', async status => {
+    const { service, provider, prisma } = statusFixture(statusKinds[2][0], statusKinds[2][1]);
+    prisma.order.findUnique.mockResolvedValue({ number: 'IRY-123456789-ABCDEF',
+      status: 'PAID', fulfillment: { id: 'fulfillment-1', status }, customer: { mobile: '+989121234567' } });
+    await service.dispatchBatch();
+    expect(provider.requests).toHaveLength(0);
+  });
+  it('suppresses ready after loss of payment settlement proof', async () => {
+    const { service, provider, prisma } = statusFixture(statusKinds[2][0], statusKinds[2][1]);
+    prisma.payment.findMany.mockResolvedValue([]);
+    await service.dispatchBatch();
+    expect(provider.requests).toHaveLength(0);
+  });
+  it('does not send when the event is for a different fulfillment', async () => {
+    const { service, provider, prisma } = statusFixture(statusKinds[2][0], statusKinds[2][1]);
+    prisma.outboxEvent.findUnique.mockResolvedValue({ topic: 'ORDER_READY_TO_SHIP', aggregateType: 'order', aggregateId: 'order-1',
+      payload: { fulfillmentId: 'other' }, createdAt: new Date('2020-01-02T00:00:00.000Z') });
     await service.dispatchBatch();
     expect(provider.requests).toHaveLength(0);
   });

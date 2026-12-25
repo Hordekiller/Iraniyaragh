@@ -11,6 +11,7 @@ export const NOTIFICATION_DRAFTS: Readonly<Record<string, readonly Draft[]>> = {
   ORDER_CREATED: [customer('ORDER_CREATED', 'سفارش ثبت شد', 'سفارش شما ثبت شد و منتظر پرداخت است'), staff('ORDER_CREATED', 'سفارش جدید', 'یک سفارش جدید ثبت شد')],
   ORDER_CANCELLED: [customer('ORDER_CANCELLED', 'سفارش لغو شد', 'سفارش شما لغو شد'), staff('ORDER_CANCELLED', 'سفارش لغو شد', 'یک سفارش لغو شد')],
   ORDER_EXPIRED: [customer('ORDER_EXPIRED', 'مهلت پرداخت تمام شد', 'مهلت پرداخت سفارش به پایان رسید')],
+  ORDER_READY_TO_SHIP: [customer('ORDER_READY_TO_SHIP', 'آماده‌سازی سفارش', 'آماده‌سازی سفارش شما تکمیل شد؛ وضعیت دریافت را در حساب کاربری ببینید')],
   PAYMENT_VERIFIED: [customer('PAYMENT_VERIFIED', 'پرداخت تأیید شد', 'پرداخت شما با موفقیت تأیید شد'), staff('PAYMENT_VERIFIED', 'پرداخت تأیید شد', 'پرداخت یک سفارش تأیید شد')],
   PAYMENT_VERIFICATION_FAILED: [customer('PAYMENT_FAILED', 'پرداخت ناموفق بود', 'پرداخت شما تأیید نشد'), staff('PAYMENT_FAILED', 'پرداخت ناموفق', 'پرداخت یک سفارش تأیید نشد')],
   PAYMENT_VERIFICATION_UNCONFIRMED: [staff('PAYMENT_UNCONFIRMED', 'نیاز به بررسی پرداخت', 'نتیجهٔ پرداخت مشخص نیست و نیاز به بررسی دارد')],

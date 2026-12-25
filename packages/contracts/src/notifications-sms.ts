@@ -104,6 +104,9 @@ export type SmsTemplateFields = {
   shipmentDeliveredTemplateId: number | null;
   /** Optional for older clients. Omission preserves settings; explicit null clears. */
   shipmentTrackingTemplateId?: number | null;
+  orderCancelledTemplateId?: number | null;
+  orderExpiredTemplateId?: number | null;
+  orderReadyTemplateId?: number | null;
 };
 export type SmsTemplateSettings = SmsTemplateFields & { version: number; updatedAt: string | null };
 export type SmsTemplateSettingsResponse = ApiSuccess<{ templates: SmsTemplateSettings }>;

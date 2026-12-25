@@ -73,6 +73,22 @@ const validDisabledStagingEnvironment = {
   SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID: undefined,
 };
 
+describe('optional transactional SMS activation', () => {
+  it('leaves the existing production SMS configuration alone and both additional groups off by default', () => {
+    const result = validateEnvironment(validProductionEnvironment);
+    expect(result).toMatchObject({ SMS_IR_OTP_TEMPLATE_ID: 123456,
+      SMS_IR_SHIPMENT_TRACKING_ENABLED: false, SMS_IR_ORDER_STATUS_ENABLED: false });
+    expect(result.SMS_IR_SHIPMENT_TRACKING_FROM).toBeUndefined();
+    expect(result.SMS_IR_ORDER_STATUS_FROM).toBeUndefined();
+  });
+  it.each(['SMS_IR_SHIPMENT_TRACKING_FROM', 'SMS_IR_ORDER_STATUS_FROM'])('requires explicit canonical UTC for %s', key => {
+    const valid = '2026-12-25T00:00:00.000Z';
+    expect(validateEnvironment({ ...validProductionEnvironment, [key]: valid })[key]).toBe(valid);
+    for (const value of ['2026-12-25', '2026-12-25T00:00:00+03:30', '2026-02-30T12:00:00.000Z', 'today'])
+      expect(() => validateEnvironment({ ...validProductionEnvironment, [key]: value })).toThrow(key);
+  });
+});
+
 describe('order expiry activation', () => {
   it('defaults off and requires an explicit boolean', () => {
     expect(validateEnvironment(validDevelopmentEnvironment).ORDER_EXPIRY_ENABLED).toBe(false);

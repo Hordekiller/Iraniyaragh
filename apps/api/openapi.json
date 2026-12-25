@@ -63003,7 +63003,10 @@
                             "orderPaidTemplateId",
                             "shipmentDispatchedTemplateId",
                             "shipmentDeliveredTemplateId",
-                            "shipmentTrackingTemplateId"
+                            "shipmentTrackingTemplateId",
+                            "orderCancelledTemplateId",
+                            "orderExpiredTemplateId",
+                            "orderReadyTemplateId"
                           ],
                           "properties": {
                             "otpTemplateId": {
@@ -63031,6 +63034,24 @@
                               "maximum": 9999999999
                             },
                             "shipmentTrackingTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderCancelledTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderExpiredTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderReadyTemplateId": {
                               "type": "integer",
                               "nullable": true,
                               "minimum": 1,
@@ -63143,7 +63164,7 @@
             "access-token": []
           }
         ],
-        "summary": "Read non-secret template IDs, including optional tracking; configured does not mean provider approved.",
+        "summary": "Read non-secret template IDs, including optional tracking and order status templates; configured does not mean provider approved.",
         "tags": [
           "notifications"
         ]
@@ -63197,6 +63218,24 @@
                     "minimum": 1,
                     "maximum": 9999999999
                   },
+                  "orderCancelledTemplateId": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 1,
+                    "maximum": 9999999999
+                  },
+                  "orderExpiredTemplateId": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 1,
+                    "maximum": 9999999999
+                  },
+                  "orderReadyTemplateId": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 1,
+                    "maximum": 9999999999
+                  },
                   "expectedVersion": {
                     "type": "integer",
                     "minimum": 0,
@@ -63239,7 +63278,10 @@
                             "orderPaidTemplateId",
                             "shipmentDispatchedTemplateId",
                             "shipmentDeliveredTemplateId",
-                            "shipmentTrackingTemplateId"
+                            "shipmentTrackingTemplateId",
+                            "orderCancelledTemplateId",
+                            "orderExpiredTemplateId",
+                            "orderReadyTemplateId"
                           ],
                           "properties": {
                             "otpTemplateId": {
@@ -63267,6 +63309,24 @@
                               "maximum": 9999999999
                             },
                             "shipmentTrackingTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderCancelledTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderExpiredTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderReadyTemplateId": {
                               "type": "integer",
                               "nullable": true,
                               "minimum": 1,

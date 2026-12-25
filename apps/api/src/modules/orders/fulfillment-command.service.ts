@@ -177,6 +177,15 @@ export class FulfillmentCommandService {
               },
               tx,
             );
+            // Transactional event: only after validated financial/pick proof
+            // and the successful READY_TO_SHIP transition. Replays return above.
+            if (command === "ready") await tx.outboxEvent.create({
+              data: {
+                topic: "ORDER_READY_TO_SHIP", aggregateType: "order", aggregateId: orderId,
+                payload: { fulfillmentId: updated.id },
+                deduplicationKey: `fulfillment:${updated.id}:ready-to-ship`,
+              },
+            });
             await tx.orderCommandIdempotencyRecord.create({
               data: {
                 orderId,

@@ -60,3 +60,29 @@ throttle invalidates the undelivered challenge and returns 429 with Retry-After.
 Admin account validation uses the non-sending credit endpoint and never projects
 credit, secrets, raw responses or full destinations. Controlled operator tests
 have a separate durable pre-dispatch claim; they are not login challenges.
+
+
+## Additional order lifecycle notices (default off)
+
+- Confirmed payment remains the existing paid SMS. ORDER_CREATED is already in
+  the customer inbox and represents an unpaid order; do not send a second SMS
+  immediately before a likely payment. Payment failures stay visible in checkout
+  and the inbox; ambiguous attempts are not advertised as failures.
+- ORDER_CANCELLED and ORDER_EXPIRED each use their existing committed outbox
+  event and its original unique effect. The optional template communicates only
+  cancellation/expiry; it does not claim any money was returned.
+- ORDER_READY_TO_SHIP is produced in the same serializable transaction after
+  financial authorization, exact item-pick proof and a successful ready
+  transition. The worker rechecks the associated fulfillment, current ready
+  status and financial proof. Dispatched, delivered, cancelled and returned
+  orders suppress stale ready SMS. The copy confirms preparation, not a promise
+  about delivery/pickup timing.
+- PAYMENT_REFUNDED is a staff-recorded refund with a reference, not a gateway
+  verified bank settlement. Its existing inbox wording is "refund recorded";
+  do not add an SMS claiming funds have arrived or use marketing templates.
+- New optional status slots use only `Order`; no second send per effect. Enable
+  `SMS_IR_ORDER_STATUS_ENABLED` only after owner-controlled acceptance and set a
+  fresh canonical UTC `SMS_IR_ORDER_STATUS_FROM` cutoff. Templates not configured
+  are not selected. Optional template settings are checked again before each claim and immediately before recording the send evidence; a changed ID requeues only the known-unsent claim. A provider call already in flight cannot be withdrawn. Configure all desired IDs before enabling, and use a fresh
+  cutoff on recommissioning rather than intentionally replaying a historical
+  backlog. Unlike tracking, there is no old status SMS fallback.
