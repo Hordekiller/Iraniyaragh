@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import { analyticsMeasurementId, CONSENT_EVENT, CONSENT_KEY, externalAnalyticsReferrer, publicAnalyticsPath } from './analytics-policy'
 
-import { clearPendingFunnel, capturePublicFunnelSession, flushRevocation, funnelChoice, funnelEnabled, grantFunnelFromClick, hasPendingRevocation, queueRevocation } from './ecommerce'
+import { clearPendingFunnel, capturePublicFunnelSession, flushRevocation, funnelConsentActive, funnelChoice, funnelEnabled, grantFunnelFromClick, hasPendingRevocation, queueRevocation } from './ecommerce'
 
 type Choice = 'accepted' | 'rejected' | 'pending' | 'loading'
 
@@ -114,6 +114,31 @@ export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
 
   const [consentNotice, setConsentNotice] = useState('')
   const [working, setWorking] = useState(false)
+  const [renewalRequired, setRenewalRequired] = useState(false)
+  const consentGeneration = useRef(0)
+  useEffect(() => {
+    if (!funnel || choice !== 'accepted') return
+    let alive = true
+    let inFlight = false
+    async function check() {
+      if (inFlight || document.hidden) return
+      inFlight = true
+      const generation = consentGeneration.current
+      const active = await funnelConsentActive()
+      inFlight = false
+      if (alive && generation === consentGeneration.current && active !== null && getChoice() === 'accepted') setRenewalRequired(!active)
+    }
+    void check()
+    window.addEventListener('focus', check)
+    window.addEventListener('online', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      alive = false
+      window.removeEventListener('focus', check)
+      window.removeEventListener('online', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [funnel, choice, pathname])
   const waiting = 'رد آمار روی این مرورگر فعال است؛ ثبت آن روی سرور هنوز در انتظار اتصال است.'
   useEffect(() => {
     if (!funnel) return
@@ -130,7 +155,7 @@ export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
   function applyChoice(next: 'accepted' | 'rejected') {
     window.localStorage.setItem(CONSENT_KEY, next === 'accepted' ? funnelChoice(funnel) : next)
     if (next !== 'accepted') clearPendingFunnel()
-    disableCollection(next !== 'accepted')
+    disableCollection(next !== 'accepted' || !publicAnalyticsPath(pathname) || !publicAnalyticsPath(window.location.pathname))
     if (next === 'accepted') {
       lastTrackedPath.current = null
       if (!configured && configureTag(document.getElementById('iraniyaragh-ga4'))) setConfigured(true)
@@ -141,6 +166,8 @@ export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
   async function saveChoice(next: 'accepted' | 'rejected') {
     if (!funnel) { applyChoice(next); return }
     if (next === 'rejected') {
+      consentGeneration.current++
+      setRenewalRequired(false)
       queueRevocation()
       applyChoice('rejected')
       setConsentNotice(waiting)
@@ -149,17 +176,18 @@ export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
     }
     if (working) return
     setWorking(true)
-    const ok = await grantFunnelFromClick(() => applyChoice('accepted'))
+    const ok = await grantFunnelFromClick(() => { consentGeneration.current++; applyChoice('accepted'); setRenewalRequired(false); capturePublicFunnelSession() }, choice === 'accepted' && renewalRequired)
     setWorking(false)
     setConsentNotice(ok ? '' : 'رضایت آماری فعال نشد. اتصال را بررسی کنید یا گزینه رد را انتخاب کنید.')
   }
 
   return <>
     {consentNotice && <p role="status" dir="rtl" className="fixed inset-x-3 bottom-20 z-[101] mx-auto max-w-2xl rounded-xl bg-white p-3 text-sm shadow">{consentNotice}</p>}
-    {(choice === 'loading' || choice === 'pending') && <aside
+    {(choice === 'loading' || choice === 'pending' || (choice === 'accepted' && renewalRequired)) && <aside
       data-consent-preview={choice === 'loading' ? '' : undefined}
       inert={choice === 'loading'} role="dialog" aria-label="انتخاب آمار بازدید" className="fixed inset-x-3 bottom-3 z-[100] mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-4 text-right text-sm leading-7 text-slate-800 shadow-xl" dir="rtl">
       <p>برای سنجش بازدیدهای عمومی سایت از Google Analytics استفاده می‌کنیم. فقط با رضایت شما فعال می‌شود؛ مسیرهای حساب، سبد خرید و تسویه‌حساب ثبت نمی‌شوند. {funnel && 'با پذیرش، بازدید کالا، شروع خرید و خرید تأییدشده نیز بدون مبلغ، نشانی، اطلاعات تماس یا شناسهٔ حساب اندازه‌گیری می‌شوند.'}</p>
+      {choice === 'accepted' && renewalRequired && <p>مجوز موقت سنجش خرید منقضی شده یا در دسترس نیست؛ برای فعال‌کردن دوباره به انتخاب صریح شما نیاز است.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={() => saveChoice('accepted')} className="rounded-lg bg-slate-900 px-4 py-2 font-bold text-white focus-visible:outline-2 focus-visible:outline-brand-600">می‌پذیرم</button>
         <button type="button" onClick={() => saveChoice('rejected')} className="rounded-lg border border-slate-300 px-4 py-2 font-bold focus-visible:outline-2 focus-visible:outline-brand-600">رد می‌کنم</button>

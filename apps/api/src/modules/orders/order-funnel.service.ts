@@ -48,6 +48,10 @@ export class OrderFunnelService {
     if (digest) await this.prisma.$executeRaw`DELETE FROM "Ga4FunnelConsent" WHERE "digest" = ${digest}`;
   }
 
+  async consentActive(digest?: string): Promise<boolean> {
+    return digest ? this.grantActive(digest) : false;
+  }
+
   private async grantActive(digest: string) {
     const result = await this.prisma.$queryRaw<{ valid: boolean }[]>`
       SELECT EXISTS (SELECT 1 FROM "Ga4FunnelConsent"
