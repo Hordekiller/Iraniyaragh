@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NewsletterMembership } from './NewsletterMembership'
+import { AuthApiError } from '../../lib/auth/errors'
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -14,8 +15,8 @@ vi.mock('../../state/auth-context', () => ({
   }),
 }))
 
-function snapshot(enabled = false, available = true) {
-  return { data: { consentVersion: 'v1', channels: { sms: { available, verified: true, enabled }, email: { available: false, verified: false, enabled: false } } } }
+function snapshot(enabled = false, available = true, generation = 1) {
+  return { data: { consentVersion: 'v1', channels: { sms: { available, verified: true, enabled, generation }, email: { available: false, verified: false, enabled: false, generation: 0 } } } }
 }
 
 async function optIn() {
@@ -39,7 +40,7 @@ describe('newsletter membership', () => {
     expect(screen.queryByText('عضویت شما در خبرنامه ثبت شد.')).not.toBeInTheDocument()
     expect(mocks.request.mock.calls[1]).toEqual([
       '/api/v1/notifications/newsletter/me',
-      expect.objectContaining({ method: 'PUT', json: { channel: 'SMS', enabled: true, consentVersion: 'v1' }, headers: { 'Idempotency-Key': expect.any(String) } }),
+      expect.objectContaining({ method: 'PUT', json: { channel: 'SMS', enabled: true, consentVersion: 'v1', expectedGeneration: 1 }, headers: { 'Idempotency-Key': expect.any(String) } }),
     ])
     await act(async () => finish(snapshot(true)))
     expect(await screen.findByText('عضویت شما در خبرنامه ثبت شد.')).toBeVisible()
@@ -72,6 +73,39 @@ describe('newsletter membership', () => {
   })
   it('fails closed on malformed responses without exposing an opt-in control', async () => {
     mocks.request.mockResolvedValueOnce({ data: {} })
+    render(<NewsletterMembership />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/دریافت وضعیت عضویت امکان‌پذیر نشد/)
+    expect(screen.queryByRole('button', { name: 'ثبت عضویت پیامک' })).not.toBeInTheDocument()
+  })
+})
+
+describe('newsletter generation conflicts', () => {
+  beforeEach(() => {
+    mocks.request.mockReset()
+    mocks.identityVersion = 1
+  })
+  it('requires a fresh read and a new explicit consent after a stale generation conflict', async () => {
+    mocks.request.mockResolvedValueOnce(snapshot(false, true, 2))
+      .mockRejectedValueOnce(new AuthApiError({ code: 'CONFLICT', message: 'generation conflict', statusCode: 409 }))
+      .mockResolvedValueOnce(snapshot(false, true, 3))
+      .mockResolvedValueOnce(snapshot(true, true, 4))
+    render(<NewsletterMembership />)
+    await optIn()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/وضعیت عضویت تغییر کرده است/)
+    expect(screen.queryByRole('button', { name: 'ارسال دوبارهٔ همان درخواست' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'دریافت دوبارهٔ وضعیت' }))
+    const next = await screen.findByRole('button', { name: 'ثبت عضویت پیامک' })
+    expect(next).toBeDisabled()
+    expect(mocks.request).toHaveBeenCalledTimes(3)
+    await optIn()
+    await screen.findByText('عضویت شما در خبرنامه ثبت شد.')
+    expect(mocks.request.mock.calls[1]?.[1]?.json.expectedGeneration).toBe(2)
+    expect(mocks.request.mock.calls[3]?.[1]?.json.expectedGeneration).toBe(3)
+    expect(mocks.request.mock.calls[3]?.[1]?.headers).not.toEqual(mocks.request.mock.calls[1]?.[1]?.headers)
+  })
+  it('does not enable newsletter on a legacy response without generation', async () => {
+    const legacy = { data: { consentVersion: 'v1', channels: { sms: { available: true, verified: true, enabled: false }, email: { available: false, verified: false, enabled: false } } } }
+    mocks.request.mockResolvedValueOnce(legacy)
     render(<NewsletterMembership />)
     expect(await screen.findByRole('alert')).toHaveTextContent(/دریافت وضعیت عضویت امکان‌پذیر نشد/)
     expect(screen.queryByRole('button', { name: 'ثبت عضویت پیامک' })).not.toBeInTheDocument()

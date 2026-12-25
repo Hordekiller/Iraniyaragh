@@ -9,7 +9,7 @@ describe('NewsletterStatus', () => {
     render(<NewsletterStatus />)
 
     expect(screen.getByRole('region', { name: 'خبرنامه هنوز فعال نیست' })).toBeInTheDocument()
-    expect(screen.getByText(/ثبت‌نام و ارسال کد تخفیف در حال حاضر انجام نمی‌شود/)).toBeInTheDocument()
+    expect(screen.getByText(/در حال حاضر عضویت جدید در خبرنامه در دسترس نیست/)).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /دریافت کد|عضویت/ })).not.toBeInTheDocument()
     expect(screen.queryByText(/برای شما ارسال شد/)).not.toBeInTheDocument()
@@ -45,7 +45,13 @@ describe('live newsletter readiness', () => {
   it('directs authenticated customers to their real preferences', async () => {
     vi.mocked(jsonRequest).mockResolvedValueOnce({ data: { channels: { sms: true, email: false }, consentVersion: 'v1' } })
     publicNewsletter('authenticated')
-    expect(await screen.findByRole('link', { name: 'مدیریت عضویت خبرنامه' })).toHaveAttribute('href', '/account/notifications')
+    expect(await screen.findByRole('link', { name: 'مدیریت یا لغو عضویت خبرنامه' })).toHaveAttribute('href', '/account/notifications')
+  })
+  it('keeps the member preference link accessible when every provider is disabled', async () => {
+    vi.mocked(jsonRequest).mockResolvedValueOnce({ data: { channels: { sms: false, email: false }, consentVersion: 'v1' } })
+    publicNewsletter('authenticated')
+    await screen.findByText('خبرنامه هنوز فعال نیست')
+    expect(screen.getByRole('link', { name: 'مدیریت یا لغو عضویت خبرنامه' })).toHaveAttribute('href', '/account/notifications')
   })
   it('does not display an enrollment action when the service is unavailable or unconfirmed', async () => {
     vi.mocked(jsonRequest).mockRejectedValueOnce(new Error('offline'))

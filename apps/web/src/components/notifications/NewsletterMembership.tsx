@@ -6,13 +6,13 @@ import { AuthApiError } from '../../lib/auth/errors'
 
 const PATH = '/api/v1/notifications/newsletter/me'
 type Channel = 'SMS' | 'EMAIL'
-type ChannelState = { available: boolean; verified: boolean; enabled: boolean }
+type ChannelState = { available: boolean; verified: boolean; enabled: boolean; generation: number }
 type Membership = { consentVersion: string; channels: { sms: ChannelState; email: ChannelState } }
-type Command = { key: string; channel: Channel; enabled: boolean; consentVersion: string }
+type Command = { key: string; channel: Channel; enabled: boolean; consentVersion: string; expectedGeneration?: number }
 function validateMembership(value: Membership): Membership {
   if (!value || typeof value.consentVersion !== 'string' || !value.consentVersion ||
     ![value.channels?.sms, value.channels?.email].every(channel => channel &&
-      typeof channel.available === 'boolean' && typeof channel.verified === 'boolean' && typeof channel.enabled === 'boolean')) {
+      typeof channel.available === 'boolean' && typeof channel.verified === 'boolean' && typeof channel.enabled === 'boolean' && Number.isSafeInteger(channel.generation) && channel.generation >= 0)) {
     throw new Error('Invalid membership response')
   }
   return value
@@ -66,7 +66,7 @@ function MembershipEditor() {
     try {
       const { data } = await request.forCurrentPrincipal()<Membership>(PATH, {
         baseUrl, credentials: 'include', method: 'PUT',
-        json: { channel: command.channel, enabled: command.enabled, consentVersion: command.consentVersion },
+        json: { channel: command.channel, enabled: command.enabled, consentVersion: command.consentVersion, ...(command.enabled ? { expectedGeneration: command.expectedGeneration } : {}) },
         headers: { 'Idempotency-Key': command.key },
       })
       if (!generation.alive) return
@@ -83,7 +83,12 @@ function MembershipEditor() {
       if (!generation.alive) return
       // A definitive client rejection requires fresh server consent/version.
       // Ambiguous outcomes keep the exact command; never report optimistic success.
-      if (cause instanceof AuthApiError && cause.statusCode && cause.statusCode < 500 && cause.statusCode !== 429 && cause.statusCode !== 409) {
+      if (command.enabled && cause instanceof AuthApiError && cause.statusCode === 409) {
+        setPending(null)
+        setMembership(undefined)
+        setReviewed({})
+        setError('وضعیت عضویت تغییر کرده است. اطلاعات تازه را دریافت کنید و برای عضویت، رضایت خود را دوباره اعلام کنید.')
+      } else if (cause instanceof AuthApiError && cause.statusCode && cause.statusCode < 500 && cause.statusCode !== 429 && cause.statusCode !== 409) {
         setPending(null)
         setMembership(undefined)
         setReviewed({})
@@ -127,7 +132,7 @@ function MembershipEditor() {
             با دریافت خبرهای محصولات، پیشنهادها و کمپین‌های فروشگاه به‌وسیلهٔ {label} موافقم. یادآوری سبد و اعلان قیمت یا موجودی فقط با انتخاب جداگانهٔ من برای هر مورد ارسال می‌شوند. هر زمان می‌توانم عضویت را لغو کنم.
           </label>
           <button type="button" className={BUTTON + ' mt-2'} disabled={locked || !reviewed[channel]}
-            onClick={() => void submit({ key: `newsletter-${crypto.randomUUID()}`, channel, enabled: true, consentVersion: membership.consentVersion })}>
+            onClick={() => void submit({ key: `newsletter-${crypto.randomUUID()}`, channel, enabled: true, consentVersion: membership.consentVersion, expectedGeneration: current.generation })}>
             ثبت عضویت {label}
           </button>
         </> : null}

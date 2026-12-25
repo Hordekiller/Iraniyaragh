@@ -54,18 +54,19 @@ export function NewsletterStatus() {
       <div className="rounded-[24px] lg:rounded-[28px] bg-slate-950 p-5 lg:p-7 text-white">
         <h2 id="newsletter-status-title" className="font-black text-[18px] lg:text-[20px]">{title}</h2>
         {inactive ? <p className="text-white/85 text-[13px] mt-1.5 leading-6">
-          ثبت‌نام و ارسال کد تخفیف در حال حاضر انجام نمی‌شود. پس از راه‌اندازی سرویس واقعی، امکان عضویت در همین صفحه اعلام خواهد شد.
+          در حال حاضر عضویت جدید در خبرنامه در دسترس نیست. وضعیت سرویس پس از راه‌اندازی معتبر از همین بخش نمایش داده می‌شود.
         </p> : failed ? <p className="text-white/85 text-[13px] mt-1.5 leading-6">وضعیت سرویس خبرنامه تأیید نشد؛ لطفاً بعداً دوباره بررسی کنید.</p>
           : ready ? <>
             <p className="text-white/85 text-sm mt-2 leading-6">برای دریافت اختیاری خبرهای محصولات و پیشنهادهای فروشگاه، از طریق حساب کاربری مقصد تأییدشده و کانال دلخواه را انتخاب کنید. می‌توانید هر زمان عضویت را لغو کنید.</p>
-            {auth?.restored && auth.state.phase === 'authenticated' ? <Link to={ROUTES.notifications}
-              className="inline-flex mt-4 min-h-11 items-center rounded-xl bg-white px-4 text-sm font-bold text-slate-950 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950">
-              مدیریت عضویت خبرنامه
-            </Link> : auth?.restored ? <button type="button" onClick={auth.open}
+            {auth?.restored && auth.state.phase !== 'authenticated' ? <button type="button" onClick={auth.open}
               className="mt-4 min-h-11 rounded-xl bg-white px-4 text-sm font-bold text-slate-950 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950">
               ورود برای عضویت
             </button> : null}
           </> : <p className="text-white/85 text-[13px] mt-1.5 leading-6" role="status">در حال بررسی وضعیت خبرنامه…</p>}
+        {auth?.restored && auth.state.phase === 'authenticated' && realSessionAvailable && <Link to={ROUTES.notifications}
+          className="inline-flex mt-4 min-h-11 items-center rounded-xl bg-white px-4 text-sm font-bold text-slate-950 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950">
+          مدیریت یا لغو عضویت خبرنامه
+        </Link>}
       </div>
     </section>
   )

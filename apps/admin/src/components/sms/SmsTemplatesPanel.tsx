@@ -73,7 +73,7 @@ const EXTRA_FIELDS = [[
   "orderReadyTemplateId",
   "قالب آماده‌شدن سفارش",
   "Order",
-  "ایرانی یراق — آماده‌سازی سفارش [Order] برای ارسال انجام شد. وضعیت را در حساب کاربری ببینید.",
+  "ایرانی یراق — آماده‌سازی سفارش [Order] تکمیل شد. روش دریافت و وضعیت را در حساب کاربری ببینید.",
 ]] as const;
 type ExtraField = typeof EXTRA_FIELDS[number][0];
 type ExtraTemplates = Partial<Record<ExtraField, number | null>>;

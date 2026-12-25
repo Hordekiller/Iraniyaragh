@@ -141,10 +141,10 @@ function CampaignEditor() {
   const budgetIrr = positiveInteger(budget, 1_000_000_000);
   const ready = Boolean(draft.title.trim() && draft.body.trim() && Number.isFinite(start) && end > start &&
     (segment === 'ALL' || !!newsletter) &&
-    (channel === 'IN_APP' || (smsReady && recipients !== null && budgetIrr !== null && draft.body.trim().length <= 130)));
+    (channel === 'IN_APP' || (smsReady && recipients !== null && budgetIrr !== null && draft.body.trim().length <= 90)));
   const locked = busy || Boolean(pending) || !rows;
   const now = Date.now();
-  const fields = [['title', 'عنوان', 160], ['body', 'متن اعلان', channel === 'SMS' ? 130 : 400], ['startsAt', 'شروع به وقت دستگاه', undefined], ['endsAt', 'پایان به وقت دستگاه', undefined]] as const;
+  const fields = [['title', channel === 'SMS' ? 'عنوان داخلی کمپین' : 'عنوان', 160], ['body', 'متن اعلان', channel === 'SMS' ? 90 : 400], ['startsAt', 'شروع به وقت دستگاه', undefined], ['endsAt', 'پایان به وقت دستگاه', undefined]] as const;
 
   return <Stack spacing={2}>
     <PageHeader title="خبرنامه و کمپین‌ها" description="ارسال زمان‌بندی‌شده به مشتریان دارای رضایت ثبت‌شده؛ کانال صندوق اعلان یا پیامک، پس از آماده بودن سرویس." />
@@ -181,12 +181,12 @@ function CampaignEditor() {
             error={recipientLimit !== '' && recipients === null} onChange={event => setRecipientLimit(event.target.value)} slotProps={{ htmlInput: { inputMode: 'numeric', dir: 'ltr' } }} />
           <TextField label="سقف بودجهٔ کمپین (ریال)" value={budget} disabled={locked || !!preview}
             error={budget !== '' && budgetIrr === null} onChange={event => setBudget(event.target.value)} slotProps={{ htmlInput: { inputMode: 'numeric', dir: 'ltr' } }} />
-          <Typography variant="caption">متن پیام حداکثر ۱۳۰ نویسه است؛ نشانی لغو عضویت به‌صورت خودکار از سرور اضافه می‌شود. این سقف بودجه است، نه هزینهٔ قطعی. محدودیت تعداد، بودجه، رضایت و دفعات ارسال سمت سرور کنترل می‌شوند.</Typography>
+          <Typography variant="caption">متن پیام حداکثر ۹۰ نویسه است؛ نشانی لغو عضویت به‌صورت خودکار از سرور اضافه می‌شود. این سقف بودجه است، نه هزینهٔ قطعی. محدودیت تعداد، بودجه، رضایت و دفعات ارسال سمت سرور کنترل می‌شوند.</Typography>
         </>}
         {fields.map(([field, label, maxLength]) => <TextField key={field} label={label} required disabled={locked || !!preview}
           multiline={field === 'body'} minRows={field === 'body' ? 3 : undefined}
           type={maxLength === undefined ? 'datetime-local' : 'text'} value={draft[field]}
-          error={field === 'body' && channel === 'SMS' && draft.body.trim().length > 130}
+          error={field === 'body' && channel === 'SMS' && draft.body.trim().length > 90}
           slotProps={{ inputLabel: maxLength === undefined ? { shrink: true } : {}, htmlInput: { maxLength } }}
           onChange={event => setDraft({ ...draft, [field]: event.target.value })} />)}
         <Button variant="contained" type="submit" disabled={!ready || locked || !!preview}>{channel === 'SMS' ? 'مرور و تأیید زمان‌بندی پیامک' : 'زمان‌بندی کمپین'}</Button>
