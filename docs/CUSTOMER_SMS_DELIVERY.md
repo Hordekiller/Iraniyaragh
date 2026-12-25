@@ -83,6 +83,6 @@ have a separate durable pre-dispatch claim; they are not login challenges.
 - New optional status slots use only `Order`; no second send per effect. Enable
   `SMS_IR_ORDER_STATUS_ENABLED` only after owner-controlled acceptance and set a
   fresh canonical UTC `SMS_IR_ORDER_STATUS_FROM` cutoff. Templates not configured
-  are not selected. Configure all desired IDs before enabling, and use a fresh
+  are not selected. Optional template settings are checked again before each claim and immediately before recording the send evidence; a changed ID requeues only the known-unsent claim. A provider call already in flight cannot be withdrawn. Configure all desired IDs before enabling, and use a fresh
   cutoff on recommissioning rather than intentionally replaying a historical
   backlog. Unlike tracking, there is no old status SMS fallback.

@@ -266,6 +266,19 @@ describe('Additional optional order status SMS', () => {
     expect(provider.requests).toHaveLength(1);
   });
 
+  it('never sends an ID cleared after selection or after claiming, and safely requeues known-unsent claims', async () => {
+    const { prisma, provider, config, effect } = statusFixture(statusKinds[0][0], statusKinds[0][1]);
+    const resolveOptionalStatuses = vi.fn()
+      .mockResolvedValueOnce({ order_cancelled: 201 })
+      .mockResolvedValueOnce({ order_cancelled: 201 })
+      .mockResolvedValueOnce({});
+    const service = new CustomerSmsDeliveryService(prisma as unknown as PrismaService, provider,
+      config as unknown as ConfigService, { resolve: vi.fn(), resolveOptionalStatuses });
+    expect(await service.dispatchBatch()).toMatchObject({ pending: 1, accepted: 0 });
+    expect(provider.requests).toHaveLength(0);
+    expect(effect).toMatchObject({ attemptCount: 0, status: OutboxEffectStatus.PENDING, lastResultCode: 'template_changed_before_send' });
+  });
+
   it('keeps additional statuses disabled without actual activation cutoff', async () => {
     const { service, provider, effect, config } = statusFixture(statusKinds[0][0], statusKinds[0][1]);
     config.get.mockImplementation(key => ({ SMS_IR_ORDER_STATUS_ENABLED: true } as Record<string, boolean>)[key]);

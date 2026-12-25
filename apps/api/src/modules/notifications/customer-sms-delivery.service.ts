@@ -66,7 +66,8 @@ export class CustomerSmsDeliveryService {
       const optionalStatus = OPTIONAL_STATUS_KINDS.some(kind => kind === effect.kind);
       // A secondary guard prevents a missed configuration change / stale or
       // malformed event from ever dispatching a new optional message.
-      if (optionalStatus && !statusTemplates.has(effect.kind)) continue;
+      if (optionalStatus && (!statusTemplates.has(effect.kind) ||
+          await this.currentOptionalTemplate(effect.kind) !== statusTemplates.get(effect.kind))) continue;
       const attemptCount = effect.attemptCount + 1;
       const claim = await this.prisma.outboxEffect.updateMany({
         where: { id: effect.id, status: OutboxEffectStatus.PENDING, attemptCount: effect.attemptCount },
@@ -116,6 +117,19 @@ export class CustomerSmsDeliveryService {
           }
         }
       }
+      if (optionalStatus && await this.currentOptionalTemplate(effect.kind) !== templateId) {
+        // No provider call has occurred. Do not send with a template that was
+        // changed/cleared during this claim. Requeue the known-unsent effect
+        // without consuming an SMS attempt; a cleared slot will not be selected.
+        const released = await this.prisma.outboxEffect.updateMany({
+          where: { id: effect.id, status: OutboxEffectStatus.FAILED, attemptCount },
+          data: { status: OutboxEffectStatus.PENDING, attemptCount: effect.attemptCount,
+            nextAttemptAt: new Date(Date.now() + 60_000), lastResultCode: 'template_changed_before_send' },
+        });
+        if (released.count === 1) pending++;
+        else failed++;
+        continue;
+      }
       // Capture template selection without customer data before transport. A
       // crash here leaves the original durable uncertain claim; never replay it.
       const evidence = await this.prisma.outboxEffect.updateMany({
@@ -158,6 +172,11 @@ export class CustomerSmsDeliveryService {
     const trackingCode = shipment?.trackingCode;
     return typeof trackingCode === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{3,24}$/u.test(trackingCode)
       ? trackingCode : null;
+  }
+
+  private async currentOptionalTemplate(kind: OutboxEffectKind): Promise<number | undefined> {
+    const snapshot = await this.templates?.resolveOptionalStatuses?.();
+    return snapshot ? snapshot[this.purpose(kind)] : this.templateId(kind);
   }
 
   private async currentStatusEvidence(eventId: string, orderId: string, kind: OutboxEffectKind, cutoff: number,
