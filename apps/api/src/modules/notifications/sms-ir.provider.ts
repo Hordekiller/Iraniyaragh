@@ -246,14 +246,23 @@ export class SmsIrProvider implements SmsProvider {
         }),
         signal: controller.signal,
       });
-      if (response.status === 429 || response.status >= 500) {
+      if (response.status === 408 || response.status >= 500) {
         await response.body?.cancel().catch(() => undefined);
-        // A gateway failure can follow an accepted dispatch.
-        return {
-          status: response.status === 429 ? "rate_limited" : "unknown_result",
-        };
+        // A timeout or gateway failure can follow an accepted dispatch.
+        return { status: "unknown_result" };
+      }
+      if (response.status === 429 && !response.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "rate_limited" };
       }
       const envelope = await readBoundedEnvelope(response);
+      if (response.status === 429) {
+        // Do not retry contradictory evidence; even a success-shaped status
+        // without a usable ID might mean the message was already accepted.
+        if (envelope === null || envelope.status === 1 || parseAcceptedMessageId(envelope.data))
+          return { status: "unknown_result" };
+        return { status: "rate_limited" };
+      }
       if (envelope === null) {
         if (response.status === 401 || response.status === 403)
           return { status: "rejected", reason: "authentication" };

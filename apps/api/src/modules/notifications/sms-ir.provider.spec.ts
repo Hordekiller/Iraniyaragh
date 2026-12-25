@@ -267,7 +267,17 @@ describe("SmsIrProvider", () => {
     expect(body.locked).toBe(false);
   });
 
-  it.each([429, 500, 503])(
+  it.each([
+    [429, { status: 1, data: { messageId: 42 } }],
+    [429, { status: 20, data: { messageId: "42" } }],
+    [429, { status: 1, data: {} }],
+    [408, { status: 20 }],
+  ])("does not retry contradictory or ambiguous provider evidence (HTTP %s)", async (status, body) => {
+    expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
+      response(status as number, body)).send(request)).toEqual({ status: "unknown_result" });
+  });
+
+  it.each([408, 429, 500, 503])(
     "cancels HTTP %s response bodies",
     async (status) => {
       const cancel = vi.fn();

@@ -11,7 +11,7 @@ function setup(
   kind: OutboxEffectKind = OutboxEffectKind.CUSTOMER_ORDER_PAID,
 ) {
   const effect = {
-    id: 'effect-1', kind,
+    id: 'effect-1', eventId: 'event-1', kind,
     subjectId: 'order-1', status: OutboxEffectStatus.PENDING,
     attemptCount: 0, nextAttemptAt: new Date(0), lastResultCode: null as string | null,
     providerMessageId: null as string | null,
@@ -19,7 +19,7 @@ function setup(
   const prisma = {
     outboxEffect: {
       findMany: vi.fn(async () => effect.status === OutboxEffectStatus.PENDING && effect.nextAttemptAt <= new Date()
-        ? [{ id: effect.id, kind: effect.kind, subjectId: effect.subjectId, attemptCount: effect.attemptCount }]
+        ? [{ id: effect.id, eventId: effect.eventId, kind: effect.kind, subjectId: effect.subjectId, attemptCount: effect.attemptCount }]
         : []),
       updateMany: vi.fn(async ({ where, data }: { where: { id: string; status: OutboxEffectStatus; attemptCount: number }; data: Record<string, unknown> }) => {
         if (where.id !== effect.id || where.status !== effect.status || where.attemptCount !== effect.attemptCount) return { count: 0 };
@@ -28,10 +28,12 @@ function setup(
         return { count: 1 };
       }),
     },
+    outboxEvent: { findUnique: vi.fn(async () => ({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-1', payload: { shipmentId: 'shipment-1' } })) },
+    shipment: { findUnique: vi.fn(async () => ({ trackingCode: '0012345678901234567890123' })) },
     order: { findUnique: vi.fn(async () => ({ number: 'IRY-123456789-ABCDEF', customer: { mobile: '+989121234567' } })) },
   };
   const provider = new FakeSmsProvider(result);
-  const config = { get: vi.fn((key: string) => ({ SMS_IR_ORDER_PAID_TEMPLATE_ID: 123, SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID: 124, SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID: 125 } as Record<string, number>)[key]) };
+  const config = { get: vi.fn((key: string) => ({ SMS_IR_ORDER_PAID_TEMPLATE_ID: 123, SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID: 124, SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID: 125 } as Record<string, number | boolean>)[key]) };
   const service = new CustomerSmsDeliveryService(
     prisma as unknown as PrismaService, provider, config as unknown as ConfigService,
   );
@@ -147,6 +149,74 @@ describe('Customer SMS dynamic template configuration', () => {
     await service.dispatchBatch();
     expect(resolve).toHaveBeenCalledWith(purpose);
     expect(provider.requests[0]?.templateId).toBe(901);
-    expect(config.get).not.toHaveBeenCalled();
+    if (kind === OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED) {
+      expect(config.get).toHaveBeenCalledExactlyOnceWith('SMS_IR_SHIPMENT_TRACKING_ENABLED', { infer: true });
+    } else expect(config.get).not.toHaveBeenCalled();
+  });
+});
+
+describe('Optional dispatch tracking template', () => {
+  function tracking(result: SmsSendResult = { status: 'accepted', providerMessageId: '42' }) {
+    const fixture = setup(result, OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED);
+    fixture.config.get.mockImplementation((key) => ({
+      SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID: 124,
+      SMS_IR_SHIPMENT_TRACKING_ENABLED: true,
+      SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID: 126,
+    } as Record<string, boolean | number>)[key]);
+    return fixture;
+  }
+  it('uses one approved tracking template with the complete carrier identifier and durable selection', async () => {
+    const { service, effect, prisma, provider } = tracking();
+    await service.dispatchBatch();
+    expect(prisma.shipment.findUnique).toHaveBeenCalledWith({ where: { id: 'shipment-1', orderId: 'order-1' }, select: { trackingCode: true } });
+    expect(provider.requests).toEqual([{ purpose: 'shipment_tracking', templateId: 126,
+      destination: '+989121234567', parameters: { Order: 'IRY-123456789-ABCDEF', Tracking: '0012345678901234567890123' },
+      correlationId: 'effect-1' }]);
+    expect(effect).toMatchObject({ status: OutboxEffectStatus.COMPLETED, providerMessageId: '42',
+      smsTemplateId: 126n, smsTemplatePurpose: 'shipment_tracking' });
+    await service.dispatchBatch();
+    expect(provider.requests).toHaveLength(1);
+  });
+
+  it.each(['x'.repeat(26), 'tracking code', 'https://example.invalid', 'X-'])('falls back to the original approved dispatch before calling provider for unsupported code %s', async trackingCode => {
+    const { service, prisma, provider } = tracking();
+    prisma.shipment.findUnique.mockResolvedValue({ trackingCode });
+    await service.dispatchBatch();
+    expect(provider.requests).toHaveLength(1);
+    expect(provider.requests[0]).toMatchObject({ purpose: 'shipment_dispatched', templateId: 124,
+      parameters: { Order: 'IRY-123456789-ABCDEF' } });
+    expect(provider.requests[0]?.parameters).not.toHaveProperty('Tracking');
+  });
+
+  it('cannot include an unrelated shipment or missing owner evidence', async () => {
+    const { service, prisma, provider } = tracking();
+    prisma.outboxEvent.findUnique.mockResolvedValue({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-other', payload: { shipmentId: 'shipment-1' } });
+    await service.dispatchBatch();
+    expect(prisma.shipment.findUnique).not.toHaveBeenCalled();
+    expect(provider.requests[0]?.purpose).toBe('shipment_dispatched');
+  });
+
+  it('does not consult the tracking shipment when there is no optional configured template', async () => {
+    const { service, prisma, provider, config } = tracking();
+    config.get.mockImplementation((key) => ({ SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID: 124, SMS_IR_SHIPMENT_TRACKING_ENABLED: true } as Record<string, boolean | number>)[key]);
+    await service.dispatchBatch();
+    expect(prisma.shipment.findUnique).not.toHaveBeenCalled();
+    expect(provider.requests[0]?.purpose).toBe('shipment_dispatched');
+  });
+
+  it.each([{ status: 'unknown_result' } as const, { status: 'rejected', reason: 'template' } as const])('never follows an attempted tracking send with a legacy SMS (%j)', async result => {
+    const { service, provider, effect } = tracking(result);
+    await service.dispatchBatch();
+    expect(effect.status).toBe(OutboxEffectStatus.FAILED);
+    expect(effect).toMatchObject({ smsTemplateId: 126n, smsTemplatePurpose: 'shipment_tracking' });
+    await service.dispatchBatch();
+    expect(provider.requests).toHaveLength(1);
+  });
+
+  it('never calls the provider if it cannot record the template evidence', async () => {
+    const { service, provider, prisma } = tracking();
+    prisma.outboxEffect.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    await service.dispatchBatch();
+    expect(provider.requests).toHaveLength(0);
   });
 });

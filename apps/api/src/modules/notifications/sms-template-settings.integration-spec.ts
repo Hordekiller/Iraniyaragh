@@ -131,6 +131,25 @@ describe.sequential(
       ).toEqual([201, 202, 203, 204]);
     });
 
+    it("stores a distinct optional tracking template, preserves it for old clients and supports explicit clearing", async () => {
+      const store = settings({ SMS_PROVIDER_MODE: "smsir" });
+      const first = await store.update(actorId, "request-tracking", input({ shipmentTrackingTemplateId: 205 }));
+      expect(first.shipmentTrackingTemplateId).toBe(205);
+      expect(await store.resolve("shipment_tracking")).toBe(205);
+      await expect(store.onApplicationBootstrap()).resolves.toBeUndefined();
+      const omitted = input({ expectedVersion: 1 });
+      const preserved = await store.update(actorId, "request-old-client", omitted);
+      expect(preserved.shipmentTrackingTemplateId).toBe(205);
+      await expect(store.update(actorId, "request-replay", omitted)).resolves.toEqual(preserved);
+      await expect(store.update(actorId, "request-duplicate-tracking", input({ expectedVersion: 2, shipmentTrackingTemplateId: 201 })))
+        .rejects.toMatchObject({ status: 400 });
+      await expect(prisma.smsTemplateSettings.update({ where: { id: "customer-sms" }, data: { shipmentTrackingTemplateId: 204 } })).rejects.toThrow();
+      const cleared = await store.update(actorId, "request-clear", input({ expectedVersion: 2, shipmentTrackingTemplateId: null }));
+      expect(cleared.shipmentTrackingTemplateId).toBeNull();
+      expect(await store.resolve("shipment_tracking")).toBeUndefined();
+      await expect(store.onApplicationBootstrap()).resolves.toBeUndefined();
+    });
+
     it("deduplicates concurrent repeated submits and returns the original response after restart and later edits", async () => {
       const first = input();
       const responses = await Promise.all([

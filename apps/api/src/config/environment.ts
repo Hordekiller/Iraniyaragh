@@ -33,6 +33,8 @@ export type EnvironmentVariables = {
   SMS_IR_ORDER_PAID_TEMPLATE_ID?: number;
   SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID?: number;
   SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID?: number;
+  SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID?: number;
+  SMS_IR_SHIPMENT_TRACKING_ENABLED?: boolean;
   SMS_IR_TIMEOUT_MS?: number;
   PAYMENT_PROVIDER_MODE?: string;
   ZARINPAL_MERCHANT_ID?: string;
@@ -404,6 +406,7 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
   const paidTemplateId = notificationTemplate('SMS_IR_ORDER_PAID_TEMPLATE_ID');
   const dispatchedTemplateId = notificationTemplate('SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID');
   const deliveredTemplateId = notificationTemplate('SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID');
+  const trackingTemplateId = notificationTemplate('SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID');
   const smsTimeoutMs =
     config.SMS_IR_TIMEOUT_MS === undefined || config.SMS_IR_TIMEOUT_MS === null || config.SMS_IR_TIMEOUT_MS === ''
       ? undefined
@@ -513,6 +516,8 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
     SMS_IR_ORDER_PAID_TEMPLATE_ID: paidTemplateId,
     SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID: dispatchedTemplateId,
     SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID: deliveredTemplateId,
+    SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID: trackingTemplateId,
+    SMS_IR_SHIPMENT_TRACKING_ENABLED: parseBoolean(config.SMS_IR_SHIPMENT_TRACKING_ENABLED, 'SMS_IR_SHIPMENT_TRACKING_ENABLED', false),
     SMS_IR_TIMEOUT_MS: smsTimeoutMs,
     PAYMENT_PROVIDER_MODE: paymentMode,
     ZARINPAL_MERCHANT_ID:

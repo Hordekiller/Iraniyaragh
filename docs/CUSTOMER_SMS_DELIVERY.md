@@ -2,10 +2,17 @@
 
 Scope: the worker sends an SMS.ir verification-template message for three durable
 outbox effects: verified payment, staff dispatch and staff-attested delivery.
-Each template receives one `Order` variable (the order number, at most 25
-characters). Tracking is viewed through the authenticated customer order page;
-the message does not include a long tracking code, phone number or address in
-the outbox payload. This is provider *acceptance*, not handset delivery proof.
+Existing templates receive one `Order` variable (the order number, at most 25
+characters). An optional separately approved `Order` + `Tracking` template can
+replace the dispatch SMS; it is disabled by default and must be commissioned
+after owner-controlled handset acceptance. The worker checks the exact committed
+shipment ID from the dispatch event, binds it to its order and uses only an
+unmodified 4–25-character identifier. Otherwise it sends the original dispatch
+message (the customer can see the full code in the authenticated order page).
+There is still one SMS effect per dispatch event, and no new historical backfill.
+Template ID and purpose are recorded before dispatch; no tracking code, phone
+number or address is added to outbox delivery evidence. No fallback follows an
+attempted provider send, even on rejection or uncertainty. This is provider *acceptance*, not handset delivery proof.
 
 The shipping events are written in the same serializable transaction as the
 shipment/fulfillment command. The existing outbox relay projects them into one
@@ -25,7 +32,11 @@ Staging/production configuration requires distinct approved verification
 template IDs: `SMS_IR_ORDER_PAID_TEMPLATE_ID`,
 `SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID`, and
 `SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID`, in addition to the OTP template/key.
-Each template must define the `Order` parameter and customer-safe Persian copy.
+Each existing template must define the `Order` parameter and customer-safe Persian copy.
+The optional tracking ID is distinct and never a required startup setting. Legacy
+admin updates that omit the optional field preserve it; explicit null clears it.
+An ID alone does not enable tracking. Enable the private feature flag only after
+the real template is approved and a controlled handset receives the exact code.
 In development/test the fake provider can be used. Real account, sender,
 template, timeout and handset acceptance remain under #114. Keep keys and
 personal data out of issues, logs, and test artifacts.

@@ -63002,7 +63002,8 @@
                             "otpTemplateId",
                             "orderPaidTemplateId",
                             "shipmentDispatchedTemplateId",
-                            "shipmentDeliveredTemplateId"
+                            "shipmentDeliveredTemplateId",
+                            "shipmentTrackingTemplateId"
                           ],
                           "properties": {
                             "otpTemplateId": {
@@ -63024,6 +63025,12 @@
                               "maximum": 9999999999
                             },
                             "shipmentDeliveredTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "shipmentTrackingTemplateId": {
                               "type": "integer",
                               "nullable": true,
                               "minimum": 1,
@@ -63136,7 +63143,7 @@
             "access-token": []
           }
         ],
-        "summary": "Read the four non-secret template IDs; configured does not mean provider approved.",
+        "summary": "Read non-secret template IDs, including optional tracking; configured does not mean provider approved.",
         "tags": [
           "notifications"
         ]
@@ -63184,6 +63191,12 @@
                     "minimum": 1,
                     "maximum": 9999999999
                   },
+                  "shipmentTrackingTemplateId": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 1,
+                    "maximum": 9999999999
+                  },
                   "expectedVersion": {
                     "type": "integer",
                     "minimum": 0,
@@ -63225,7 +63238,8 @@
                             "otpTemplateId",
                             "orderPaidTemplateId",
                             "shipmentDispatchedTemplateId",
-                            "shipmentDeliveredTemplateId"
+                            "shipmentDeliveredTemplateId",
+                            "shipmentTrackingTemplateId"
                           ],
                           "properties": {
                             "otpTemplateId": {
@@ -63247,6 +63261,12 @@
                               "maximum": 9999999999
                             },
                             "shipmentDeliveredTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "shipmentTrackingTemplateId": {
                               "type": "integer",
                               "nullable": true,
                               "minimum": 1,
