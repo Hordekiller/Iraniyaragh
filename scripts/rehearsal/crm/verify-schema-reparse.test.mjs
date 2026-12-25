@@ -32,6 +32,6 @@ test('catalog identity, exact definitions, validation state and count are checke
 
 test('witness SQL contains NULL, membership, nonmembership, ALL and three-valued AND',()=>{
   const w=witnessSql();
-  assert.equal((w.match(/FROM unnest/g)??[]).length,19);
-  for(const term of ['NULL::text','__not_a_member__','<> ALL','IS NOT DISTINCT FROM','NULL::boolean','CROSS JOIN']) assert(w.includes(term));
+  assert.equal((w.match(/FROM unnest/g)??[]).length,20);
+  for(const term of ['image/jpeg','image/png','image/webp','application/pdf','NULL::text','__not_a_member__','<> ALL','IS NOT DISTINCT FROM','NULL::boolean','CROSS JOIN']) assert(w.includes(term));
 });

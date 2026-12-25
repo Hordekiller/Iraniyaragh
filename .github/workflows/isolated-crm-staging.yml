@@ -130,7 +130,7 @@ jobs:
             cmp "$evidence/proof.schema" "$evidence/restored.schema"
             cmp "$evidence/proof.catalog" "$evidence/restored.catalog"
             test "$(pg psql "$proof_db" -qAtX -v ON_ERROR_STOP=1 < "$evidence/witness.sql")" = t
-            echo 'PG18.6 exact 31 reparse pairs, unchanged catalog metadata, 19 typed array and 27 three-valued AND cases, independent plain DDL schema and catalog passed.'
+            echo 'PG18.6 exact 31 reparse pairs, unchanged catalog metadata, 20 typed array and 27 three-valued AND cases, independent plain DDL schema and catalog passed.'
           fi
           sql "$RESTORED_DB" scripts/rehearsal/crm/cleanup-fixture.sql
           echo 'Verified exact legacy ledger, rows, no backfill or implicit marketing consent, and candidate schema after restoration.'

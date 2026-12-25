@@ -71,14 +71,14 @@ export function compareCatalog(source, restored) {
 export function witnessSql() {
   const arrays=new Map();
   for (const p of pairs) {
-    for (const m of p.source.matchAll(/\(\(ARRAY\[((?:'[A-Za-z0-9_.-]+'::character varying)(?:, '[A-Za-z0-9_.-]+'::character varying)*)\]\)::text\[\]\)/g)) {
-      const values=[...m[1].matchAll(/'([A-Za-z0-9_.-]+)'/g)].map(x=>x[0]);
+    for (const m of p.source.matchAll(/\(\(ARRAY\[((?:'[A-Za-z0-9_.\/-]+'::character varying)(?:, '[A-Za-z0-9_.\/-]+'::character varying)*)\]\)::text\[\]\)/g)) {
+      const values=[...m[1].matchAll(/'([A-Za-z0-9_.\/-]+)'/g)].map(x=>x[0]);
       const right='ARRAY['+values.map(v=>'('+v+'::character varying)::text').join(', ')+']';
       assert(p.restored.includes(right),'array conversion differs from witnessed literal');
       arrays.set(m[0],{values,right});
     }
   }
-  assert(arrays.size>=19,'expected literal array witnesses missing');
+  assert.equal(arrays.size,20,'expected exact literal array witness count');
   const cases=[...arrays].map(([left,{values,right}]) =>
     '(SELECT bool_and(('+left+' IS NOT DISTINCT FROM '+right+') AND ((v = ANY ('+left+')) IS NOT DISTINCT FROM (v = ANY ('+right+'))) AND ((v <> ALL ('+left+')) IS NOT DISTINCT FROM (v <> ALL ('+right+')))) FROM unnest(ARRAY['+values.map(v=>v+'::text').join(',')+", '__not_a_member__'::text, NULL::text]) AS t(v))");
   cases.push("(SELECT bool_and(((a AND b) AND c) IS NOT DISTINCT FROM (a AND b AND c) AND (a AND (b AND c)) IS NOT DISTINCT FROM (a AND b AND c)) FROM (VALUES (true),(false),(NULL::boolean)) AS x(a) CROSS JOIN (VALUES (true),(false),(NULL::boolean)) AS y(b) CROSS JOIN (VALUES (true),(false),(NULL::boolean)) AS z(c))");
