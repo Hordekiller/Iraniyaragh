@@ -54,20 +54,53 @@ const FIELDS = [
     "ایرانی یراق — تحویل مرسولهٔ سفارش [Order] ثبت شد. از خرید شما سپاسگزاریم.",
   ],
 ] as const;
-type Values = Record<keyof SmsTemplateFields, string>;
+const EXTRA_FIELDS = [[
+  "shipmentTrackingTemplateId",
+  "قالب اعلام کد رهگیری مرسوله",
+  "Order و Tracking",
+  "ایرانی یراق — کد رهگیری سفارش [Order]: [Tracking]. جزئیات ارسال را در حساب کاربری ببینید.",
+], [
+  "orderCancelledTemplateId",
+  "قالب لغو سفارش",
+  "Order",
+  "ایرانی یراق — سفارش [Order] لغو شد. جزئیات را در حساب کاربری ببینید.",
+], [
+  "orderExpiredTemplateId",
+  "قالب پایان مهلت پرداخت سفارش",
+  "Order",
+  "ایرانی یراق — مهلت پرداخت سفارش [Order] پایان یافت. جزئیات را در حساب کاربری ببینید.",
+], [
+  "orderReadyTemplateId",
+  "قالب آماده‌شدن سفارش",
+  "Order",
+  "ایرانی یراق — آماده‌سازی سفارش [Order] برای ارسال انجام شد. وضعیت را در حساب کاربری ببینید.",
+]] as const;
+type ExtraField = typeof EXTRA_FIELDS[number][0];
+type ExtraTemplates = Partial<Record<ExtraField, number | null>>;
+type TemplateSnapshot = SmsTemplateSettings & ExtraTemplates;
+type TemplateUpdate = SmsTemplateSettingsUpdate & ExtraTemplates;
+type Values = Record<keyof SmsTemplateFields | ExtraField, string>;
+
+function fieldsFor(snapshot: TemplateSnapshot) {
+  // Only send optional fields supported by this server. Omission preserves values.
+  return [...FIELDS, ...EXTRA_FIELDS.filter(([field]) => snapshot[field] !== undefined)];
+}
 const EMPTY: Values = {
   otpTemplateId: "",
   orderPaidTemplateId: "",
   shipmentDispatchedTemplateId: "",
   shipmentDeliveredTemplateId: "",
+  shipmentTrackingTemplateId: "",
+  orderCancelledTemplateId: "",
+  orderExpiredTemplateId: "",
+  orderReadyTemplateId: "",
 };
-const fromSettings = (snapshot: SmsTemplateSettings): Values =>
-  Object.fromEntries(
-    FIELDS.map(([field]) => [
-      field,
-      snapshot[field] === null ? "" : String(snapshot[field]),
-    ]),
-  ) as Values;
+const fromSettings = (snapshot: TemplateSnapshot): Values => ({
+  ...EMPTY,
+  ...Object.fromEntries(fieldsFor(snapshot).map(([field]) => [
+    field, snapshot[field] == null ? "" : String(snapshot[field]),
+  ])),
+});
 function parseId(value: string): number | null {
   const normalized = value
     .trim()
@@ -86,7 +119,7 @@ export function SmsTemplatesPanel({
   service: SmsTemplatesPort;
   onSaved?: () => void;
 }) {
-  const [snapshot, setSnapshot] = useState<SmsTemplateSettings | null>(null);
+  const [snapshot, setSnapshot] = useState<TemplateSnapshot | null>(null);
   const [values, setValues] = useState<Values>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -96,7 +129,7 @@ export function SmsTemplatesPanel({
   const [expired, setExpired] = useState(false);
   const alive = useRef(true);
   const inFlight = useRef(false);
-  const pending = useRef<SmsTemplateSettingsUpdate | null>(null);
+  const pending = useRef<TemplateUpdate | null>(null);
   useEffect(() => onFreshAuthentication(() => {
     setReauth(false);
     setExpired(false);
@@ -162,21 +195,21 @@ export function SmsTemplatesPanel({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!snapshot || inFlight.current || reauth) return;
-    let payload: SmsTemplateSettingsUpdate;
+    let payload: TemplateUpdate;
     try {
       payload = pending.current ?? {
         expectedVersion: snapshot.version,
         idempotencyKey: randomUuid(),
         ...(Object.fromEntries(
-          FIELDS.map(([field]) => [field, parseId(values[field])]),
+          fieldsFor(snapshot).map(([field]) => [field, parseId(values[field])]),
         ) as SmsTemplateFields),
       };
     } catch (cause) {
       showError(cause);
       return;
     }
-    const configured = FIELDS.map(([field]) => payload[field]).filter(
-      (value) => value !== null,
+    const configured = fieldsFor(snapshot).map(([field]) => payload[field]).filter(
+      (value) => value != null,
     );
     if (new Set(configured).size !== configured.length) {
       setError("برای هر نوع پیام، شناسهٔ قالب جداگانه وارد کنید.");
@@ -206,7 +239,7 @@ export function SmsTemplatesPanel({
   }
   const unchanged =
     snapshot &&
-    FIELDS.every(([field]) => values[field] === fromSettings(snapshot)[field]);
+    fieldsFor(snapshot).every(([field]) => values[field] === fromSettings(snapshot)[field]);
 
   return (
     <Card>
@@ -215,7 +248,7 @@ export function SmsTemplatesPanel({
           قالب‌های SMS.ir
         </Typography>
         <Alert severity="info" sx={{ my: 2 }}>
-          شناسهٔ چهار قالب تأییدشده را اینجا وارد کنید. ذخیرهٔ شناسه‌ها پیامکی
+          شناسهٔ قالب‌های تأییدشده را اینجا وارد کنید. ذخیرهٔ شناسه‌ها پیامکی
           ارسال نمی‌کند و سرویس پیامک را فعال نمی‌کند؛ کلید API در تنظیمات خصوصی
           سرور می‌ماند.
         </Alert>
@@ -238,7 +271,7 @@ export function SmsTemplatesPanel({
             {snapshot ? (
               <Box component="form" onSubmit={save}>
                 <Stack spacing={3}>
-                  {FIELDS.map(([field, label, parameter, copy]) => (
+                  {fieldsFor(snapshot).map(([field, label, parameter, copy]) => (
                     <Box key={field}>
                       <TextField
                         fullWidth
@@ -252,7 +285,11 @@ export function SmsTemplatesPanel({
                             dir: "ltr",
                           },
                         }}
-                        helperText={`متغیر الزامی: ${parameter}؛ خالی یعنی هنوز تنظیم نشده است.`}
+                        helperText={field === "shipmentTrackingTemplateId"
+                          ? "اختیاری؛ دو متغیر دقیق Order و Tracking، هرکدام حداکثر ۲۵ نویسه. خالی یا قابلیت غیرفعال: استفاده از قالب عادی ارسال مرسوله. ذخیرهٔ شناسه به‌تنهایی قابلیت رهگیری پیامکی را فعال نمی‌کند."
+                          : EXTRA_FIELDS.some(([extra]) => extra === field)
+                            ? "اختیاری؛ متغیر دقیق Order حداکثر ۲۵ نویسه. خالی یعنی پیامک این وضعیت ارسال نمی‌شود. ذخیرهٔ شناسه به‌تنهایی قابلیت را فعال نمی‌کند."
+                            : `متغیر الزامی: ${parameter}؛ خالی یعنی هنوز تنظیم نشده است.`}
                         onChange={(event) => {
                           pending.current = null;
                           setSuccess(false);
@@ -273,7 +310,7 @@ export function SmsTemplatesPanel({
                   ))}
                   <Typography variant="caption">
                     متن‌ها پیشنهادی‌اند. متغیرها را در پنل SMS.ir اضافه و تعریف
-                    تأییدشده را با نام‌های Code و Order تطبیق دهید.
+                    تأییدشده را از نظر نام و بزرگی و کوچکی حروف متغیرها تطبیق دهید.
                   </Typography>
                   <Stack direction="row" spacing={1}>
                     <Button
