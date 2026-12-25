@@ -474,6 +474,7 @@ export const openApiSmsSchemas = {
               circuitState: { type: 'string', enum: ['closed', 'open', 'half_open', 'unknown'], description: 'Circuit breaker state.', example: 'closed' },
               lastSuccessfulSendAt: { type: 'string', format: 'date-time', nullable: true, description: 'ISO-8601 instant of the last successful send, if any.', example: '2026-09-08T09:00:00.000Z' },
               lastErrorClass: { type: 'string', nullable: true, enum: ['auth', 'rate_limit', 'invalid_request', 'provider_error', 'timeout', 'not_configured'], description: 'Last recorded sanitized error category, if any.' },
+              deliveryReports: { type: 'object', description: 'Aggregate provider receipt outcomes for monitored accepted messages; no recipient data.', required: ['windowHours','accepted','handsetDelivered','carrierAccepted','pending','failed','unknown'], properties: Object.fromEntries(['windowHours','accepted','handsetDelivered','carrierAccepted','pending','failed','unknown'].map(field => [field, { type: 'integer', minimum: 0 }])) },
             },
           },
         },

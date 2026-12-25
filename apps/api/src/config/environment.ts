@@ -33,6 +33,16 @@ export type EnvironmentVariables = {
   SMS_IR_ORDER_PAID_TEMPLATE_ID?: number;
   SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID?: number;
   SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID?: number;
+  SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID?: number;
+  SMS_IR_SHIPMENT_TRACKING_ENABLED?: boolean;
+  SMS_IR_SHIPMENT_TRACKING_FROM?: string;
+  SMS_IR_ORDER_STATUS_ENABLED?: boolean;
+  SMS_IR_ORDER_STATUS_FROM?: string;
+  SMS_IR_DELIVERY_REPORT_ENABLED?: boolean;
+  SMS_IR_DELIVERY_REPORT_FROM?: string;
+  SMS_IR_ORDER_CANCELLED_TEMPLATE_ID?: number;
+  SMS_IR_ORDER_EXPIRED_TEMPLATE_ID?: number;
+  SMS_IR_ORDER_READY_TEMPLATE_ID?: number;
   SMS_IR_TIMEOUT_MS?: number;
   PAYMENT_PROVIDER_MODE?: string;
   ZARINPAL_MERCHANT_ID?: string;
@@ -404,6 +414,18 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
   const paidTemplateId = notificationTemplate('SMS_IR_ORDER_PAID_TEMPLATE_ID');
   const dispatchedTemplateId = notificationTemplate('SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID');
   const deliveredTemplateId = notificationTemplate('SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID');
+  const trackingTemplateId = notificationTemplate('SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID');
+  const notificationCutoff = (key: string): string | undefined => {
+    const value = config[key];
+    if (value === undefined || value === null || value === '') return undefined;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) ||
+      !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value)
+      throw new Error(`${key} must be a canonical UTC timestamp.`);
+    return value;
+  };
+  const trackingFromUtc = notificationCutoff('SMS_IR_SHIPMENT_TRACKING_FROM');
+  const orderStatusFromUtc = notificationCutoff('SMS_IR_ORDER_STATUS_FROM');
+  const deliveryReportFromUtc = notificationCutoff('SMS_IR_DELIVERY_REPORT_FROM');
   const smsTimeoutMs =
     config.SMS_IR_TIMEOUT_MS === undefined || config.SMS_IR_TIMEOUT_MS === null || config.SMS_IR_TIMEOUT_MS === ''
       ? undefined
@@ -513,6 +535,16 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
     SMS_IR_ORDER_PAID_TEMPLATE_ID: paidTemplateId,
     SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID: dispatchedTemplateId,
     SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID: deliveredTemplateId,
+    SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID: trackingTemplateId,
+    SMS_IR_SHIPMENT_TRACKING_ENABLED: parseBoolean(config.SMS_IR_SHIPMENT_TRACKING_ENABLED, 'SMS_IR_SHIPMENT_TRACKING_ENABLED', false),
+    SMS_IR_SHIPMENT_TRACKING_FROM: trackingFromUtc,
+    SMS_IR_ORDER_STATUS_FROM: orderStatusFromUtc,
+    SMS_IR_DELIVERY_REPORT_FROM: deliveryReportFromUtc,
+    SMS_IR_DELIVERY_REPORT_ENABLED: parseBoolean(config.SMS_IR_DELIVERY_REPORT_ENABLED, 'SMS_IR_DELIVERY_REPORT_ENABLED', false),
+    SMS_IR_ORDER_STATUS_ENABLED: parseBoolean(config.SMS_IR_ORDER_STATUS_ENABLED, 'SMS_IR_ORDER_STATUS_ENABLED', false),
+    SMS_IR_ORDER_CANCELLED_TEMPLATE_ID: notificationTemplate('SMS_IR_ORDER_CANCELLED_TEMPLATE_ID'),
+    SMS_IR_ORDER_EXPIRED_TEMPLATE_ID: notificationTemplate('SMS_IR_ORDER_EXPIRED_TEMPLATE_ID'),
+    SMS_IR_ORDER_READY_TEMPLATE_ID: notificationTemplate('SMS_IR_ORDER_READY_TEMPLATE_ID'),
     SMS_IR_TIMEOUT_MS: smsTimeoutMs,
     PAYMENT_PROVIDER_MODE: paymentMode,
     ZARINPAL_MERCHANT_ID:
