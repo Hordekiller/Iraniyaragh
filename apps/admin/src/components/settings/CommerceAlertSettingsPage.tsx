@@ -72,7 +72,7 @@ export function CommerceAlertSettingsPage() {
   const locked = saving || Boolean(pending) || stale;
 
   return <Stack spacing={2}>
-    <PageHeader title="اعلان‌های فروشگاه" description="یادآوری‌ها در صندوق اعلان داخل حساب مشتری نمایش داده می‌شوند و به انتخاب خود مشتری نیاز دارند." />
+    <PageHeader title="اعلان‌های فروشگاه" description="یادآوری‌ها در صندوق اعلان حساب مشتری نمایش داده می‌شوند. پیامک تنها در صورت آمادگی سرویس و رضایت جداگانهٔ خبرنامه و انتخاب خود مشتری برای همان اعلان ارسال می‌شود." />
     {error && <Alert severity="error">{error}</Alert>}
     {saved && <Alert severity="success">تنظیمات اعلان ذخیره شد.</Alert>}
     {error && (!settings || stale) && <Button onClick={() => {

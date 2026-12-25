@@ -110,7 +110,7 @@ function SmsSettingsContent() {
               onValidate={model.validateNow}
               onTestSend={model.testSend}
             />
-            <SmsDiagnosticsPanel diagnostics={model.diagnostics} />
+            <SmsDiagnosticsPanel diagnostics={model.diagnostics} deliveryStatusEnabled={model.snapshot.settings.deliveryStatusEnabled} />
           </Box>
         </Box>
       ) : null}

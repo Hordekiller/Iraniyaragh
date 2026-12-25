@@ -158,7 +158,7 @@ export const navigation: NavigationGroup[] = [
       { label: 'کانال‌های فروش', href: '/settings/sales-channels', icon: ReceiptText, permission: 'settings.manage' },
       { label: 'مدیریت فروشگاه', href: '/settings/shop', icon: ShoppingBag, permission: 'settings.manage' },
       { label: 'اعلان‌های فروشگاه', href: '/settings/commerce-alerts', icon: ShoppingBag, permission: 'settings.manage' },
-      { label: 'کمپین‌های صندوق اعلان', href: '/settings/inbox-campaigns', icon: ReceiptText, permission: 'settings.manage' },
+      { label: 'خبرنامه و کمپین‌ها', href: '/settings/inbox-campaigns', icon: ReceiptText, permission: 'settings.manage' },
       { label: 'چیدمان صفحهٔ اصلی', href: '/settings/homepage', icon: Settings2, permission: 'settings.manage' },
       { label: 'بنرهای تبلیغاتی', href: '/settings/banners', icon: Settings2, permission: 'settings.manage' },
       { label: 'استوری و هایلایت', href: '/settings/highlights', icon: Settings2, permission: 'settings.manage' },
