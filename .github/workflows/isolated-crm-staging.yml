@@ -103,10 +103,34 @@ jobs:
           cmp "$evidence/base.rows" "$evidence/restored.rows"
           sql "$RESTORED_DB" scripts/rehearsal/crm/verify-upgrade.sql
           schema "$RESTORED_DB" > "$evidence/restored.schema"
-          # Fail closed; retain the exact differences for synthetic staging data only.
-          if ! cmp "$evidence/upgraded.schema" "$evidence/restored.schema"; then
+          node --test scripts/rehearsal/crm/verify-schema-reparse.test.mjs
+          catalog() { pg psql "$1" -qAtX -v ON_ERROR_STOP=1 -f scripts/rehearsal/crm/schema-catalog.sql; }
+          catalog "$BASE_DB" > "$evidence/upgraded.catalog"
+          catalog "$RESTORED_DB" > "$evidence/restored.catalog"
+          # Raw equality stays the preferred gate. The sole alternate path
+          # requires the exact observed PG18.6 pairs, unchanged catalog metadata,
+          # typed NULL-aware witnesses and an independently parsed empty database.
+          if cmp "$evidence/upgraded.schema" "$evidence/restored.schema"; then
+            cmp "$evidence/upgraded.catalog" "$evidence/restored.catalog"
+          else
             diff -u "$evidence/upgraded.schema" "$evidence/restored.schema" || true
-            exit 1
+            guard=scripts/rehearsal/crm/verify-schema-reparse.mjs
+            node "$guard" schema "$evidence/upgraded.schema" "$evidence/restored.schema"
+            node "$guard" catalog "$evidence/upgraded.catalog" "$evidence/restored.catalog"
+            node "$guard" witness > "$evidence/witness.sql"
+            test "$(pg psql "$BASE_DB" -qAtX -v ON_ERROR_STOP=1 < "$evidence/witness.sql")" = t
+            test "$(pg psql "$RESTORED_DB" -qAtX -v ON_ERROR_STOP=1 < "$evidence/witness.sql")" = t
+            proof_db=postgresql://app_test:app_test@127.0.0.1:5432/crm_schema_proof_test
+            test "$(query "$BASE_DB" "SELECT count(*) FROM pg_database WHERE datname='crm_schema_proof_test'")" = 0
+            query "$BASE_DB" 'CREATE DATABASE crm_schema_proof_test TEMPLATE template0'
+            test "$(query "$proof_db" "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'")" = 0
+            pg psql "$proof_db" -qX --single-transaction --file=- -v ON_ERROR_STOP=1 < "$evidence/upgraded.schema" > "$evidence/schema-proof.log"
+            schema "$proof_db" > "$evidence/proof.schema"
+            catalog "$proof_db" > "$evidence/proof.catalog"
+            cmp "$evidence/proof.schema" "$evidence/restored.schema"
+            cmp "$evidence/proof.catalog" "$evidence/restored.catalog"
+            test "$(pg psql "$proof_db" -qAtX -v ON_ERROR_STOP=1 < "$evidence/witness.sql")" = t
+            echo 'PG18.6 exact 31 reparse pairs, unchanged catalog metadata, 19 typed array and 27 three-valued AND cases, independent plain DDL schema and catalog passed.'
           fi
           sql "$RESTORED_DB" scripts/rehearsal/crm/cleanup-fixture.sql
           echo 'Verified exact legacy ledger, rows, no backfill or implicit marketing consent, and candidate schema after restoration.'
