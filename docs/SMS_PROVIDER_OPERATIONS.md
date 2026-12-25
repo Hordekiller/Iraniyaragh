@@ -55,8 +55,8 @@ rate limits are security invariants and are never admin-editable.
 
 | Evidence                                      | Internal result                 | Automatic retry               |
 | --------------------------------------------- | ------------------------------- | ----------------------------- |
-| HTTP 2xx + status 1 + positive message ID     | `accepted`                      | no                            |
-| HTTP 429 or vendor status 20                  | `rate_limited`                  | no                            |
+| HTTP 2xx + status 1 + canonical positive Int64 message ID     | `accepted`                      | no                            |
+| Definite integer vendor status 20 without contradictory evidence                  | `rate_limited`                  | no                            |
 | Vendor 10–14                                  | rejected authentication/account | no                            |
 | Vendor 101/123                                | rejected sender                 | no                            |
 | Vendor 102                                    | rejected credit                 | no                            |
@@ -64,7 +64,7 @@ rate limits are security invariants and are never admin-editable.
 | Vendor 103/106/108/110/114/116–118            | rejected content                | no                            |
 | Vendor 113/119                                | rejected template               | no                            |
 | Vendor 109/111/112                            | rejected invalid request        | no                            |
-| Vendor 0 or known pre-acceptance HTTP 5xx     | `unavailable`                   | bounded by caller policy only |
+| Vendor 0, HTTP 408/5xx or ambiguous 429      | `unknown_result`                | never |
 | Timeout/reset/truncated or unprovable success | `unknown_result`                | never blindly                 |
 | Unknown vendor code                           | rejected/unknown, alert safely  | no                            |
 
@@ -80,7 +80,7 @@ is ID `123456` with `#CODE#`.
 Before production activation, an operator must privately record:
 
 1. Sandbox key created and injected through the non-production secret backend.
-2. A controlled POST Verify request accepted with a positive message ID.
+2. A controlled POST Verify request accepted with a canonical positive Int64 message ID.
 3. The exact mobile representation accepted by Sandbox.
 4. Invalid key, invalid template, invalid mobile and rate-limit behavior mapped to
    sanitized internal outcomes.

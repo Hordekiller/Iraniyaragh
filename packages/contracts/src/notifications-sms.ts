@@ -33,7 +33,15 @@ export type SmsSecretStatus = {
   lastRotatedAt: string | null;
 };
 
+export type SmsPurposeReadiness = {
+  ready: boolean; configured?: boolean; gateEnabled?: boolean; cutoffUtc?: string | null;
+  blockingReasons: Array<'PROVIDER_NOT_CONFIGURED' | 'BASE_TEMPLATES_NOT_READY' | 'TEMPLATE_MISSING' | 'TEMPLATE_INVALID' | 'TEMPLATE_DUPLICATE' | 'DISABLED' | 'INVALID_CUTOFF' | 'PROVIDER_CAPABILITY_MISSING' | 'TEST_DESTINATION_MISSING'>;
+  warnings: Array<'TEMPLATE_ID_INT32_COMPATIBILITY'>;
+};
+export type SmsPurposeReadinessKey = 'otp' | 'orderPaid' | 'shipmentDispatched' | 'shipmentDelivered' | 'shipmentTracking' | 'orderCancelled' | 'orderExpired' | 'orderReady' | 'deliveryReport' | 'testSend';
 export type SmsSettingsSnapshot = {
+  /** Safe configuration readiness only, not verified provider acceptance. */
+  purposeReadiness?: Record<SmsPurposeReadinessKey, SmsPurposeReadiness>;
   /** Configured only; provider approval and handset delivery require acceptance. */
   templates?: { otp: boolean; orderPaid: boolean; shipmentDispatched: boolean; shipmentDelivered: boolean };
   version: number;

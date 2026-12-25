@@ -40,7 +40,7 @@ export function SmsSettingsSummary({ snapshot, diagnostics }: SmsSettingsSummary
           }}
         >
           <SummaryItem term="کلید پیکربندی" value={yesNo(snapshot.secret.configured)} />
-          <SummaryItem term="اعتبار کلید" value={yesNo(snapshot.secret.validated)} />
+          <SummaryItem term="آخرین استعلام موفق حساب" value={yesNo(snapshot.secret.validated)} />
           <SummaryItem term="نمایش کلید" value={snapshot.secret.masked ?? '—'} />
           <SummaryItem term="آخرین چرخش" value={formatDateTime(snapshot.secret.lastRotatedAt)} />
           {snapshot.templates ? <>

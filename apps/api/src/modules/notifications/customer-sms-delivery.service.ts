@@ -27,6 +27,7 @@ function validTemplateId(value: number | undefined): value is number {
 @Injectable()
 export class CustomerSmsDeliveryService {
   private reportPollNotBefore = 0;
+  private sendNotBefore = 0;
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(SMS_PROVIDER) private readonly provider: SmsProvider,
@@ -38,6 +39,7 @@ export class CustomerSmsDeliveryService {
    * ambiguous upstream response can never trigger an automatic duplicate SMS. */
   async dispatchBatch(): Promise<{ claimed: number; accepted: number; pending: number; failed: number }> {
     const now = new Date();
+    if (now.getTime() < this.sendNotBefore) return { claimed: 0, accepted: 0, pending: 0, failed: 0 };
     // Separate private gate from OTP/established transactional notices. No
     // historical ORDER_CANCELLED/EXPIRED effect can be newly selected.
     const statusFrom = this.config.get('SMS_IR_ORDER_STATUS_ENABLED', { infer: true }) === true
@@ -155,6 +157,12 @@ export class CustomerSmsDeliveryService {
       if (result.status === 'accepted') accepted++;
       else if (result.status === 'rate_limited' && attemptCount < MAX_ATTEMPTS) pending++;
       else failed++;
+      // A proven throttle applies to the provider, not just this recipient.
+      // Leave unclaimed rows untouched and defer this worker for one minute.
+      if (result.status === 'rate_limited') {
+        this.sendNotBefore = Date.now() + 60_000;
+        break;
+      }
     }
     return { claimed, accepted, pending, failed };
   }

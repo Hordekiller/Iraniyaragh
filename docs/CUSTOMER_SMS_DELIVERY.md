@@ -21,7 +21,7 @@ atomically changes `PENDING` to `FAILED` before calling the provider. This is
 intentional: after a crash, timeout, thrown error or ambiguous upstream result,
 an automatic resend could duplicate an SMS. An accepted result is `COMPLETED`
 with the provider message ID. Only a definite SMS.ir status 20 without contradictory acceptance evidence is retried with
-bounded backoff (at most eight attempts). Rejection, unavailable, ambiguous
+bounded backoff (at most eight attempts). A proven throttle also ends that worker pass and defers its next pass for at least 60 seconds; other unclaimed effects retain their original state. This is a per-worker protective limit, not a distributed provider quota. Rejection, unavailable, ambiguous
 result or a missing template stays `FAILED` for human investigation. Never
 blindly reset `FAILED` to `PENDING`; first check the provider dashboard for
 the effect's `providerMessageId`/time and the customer's delivery evidence.

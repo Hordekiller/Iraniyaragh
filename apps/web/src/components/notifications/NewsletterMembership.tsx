@@ -112,7 +112,7 @@ function MembershipEditor() {
     {loading && <p role="status" className="mt-3 text-sm text-slate-600">در حال دریافت وضعیت عضویت…</p>}
     {saved && <p role="status" className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{saved}</p>}
     {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">{error}</p>}
-    {membership && CHANNELS.map(([channel, key, label]) => {
+    {membership && CHANNELS.filter(([channel, key]) => channel === 'SMS' || membership.channels[key].enabled).map(([channel, key, label]) => {
       const current = membership.channels[key]
       const enabled = current.enabled
       return <div key={channel} className="mt-4 border-t border-slate-200 pt-4">
@@ -125,7 +125,7 @@ function MembershipEditor() {
         {enabled ? <button type="button" className={BUTTON + ' mt-3'} disabled={locked}
           onClick={() => void submit({ key: `newsletter-${crypto.randomUUID()}`, channel, enabled: false, consentVersion: membership.consentVersion })}>
           لغو عضویت {label}
-        </button> : current.available && current.verified ? <>
+        </button> : channel === 'SMS' && current.available && current.verified ? <>
           <label className="mt-3 flex min-h-11 items-start gap-2 text-sm leading-6 text-slate-700">
             <input type="checkbox" className="mt-1.5 size-4 accent-brand-800" checked={!!reviewed[channel]} disabled={locked}
               onChange={event => setReviewed(previous => ({ ...previous, [channel]: event.target.checked }))} />

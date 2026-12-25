@@ -1,3 +1,4 @@
+import { smsPurposeReadiness } from './sms-purpose-readiness';
 import { ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { SmsDiagnostics, SmsSendOutcome, SmsSettingsSnapshot, SmsValidation } from '@iranyaragh/contracts';
@@ -75,7 +76,7 @@ export class EnvironmentSmsSettingsStore implements SmsSettingsStore {
     const reportCutoff = typeof reportFrom === 'string' ? Date.parse(reportFrom) : NaN;
     const deliveryStatusEnabled = enabled && !!this.provider?.getDeliveryReport &&
       this.config.get<boolean>('SMS_IR_DELIVERY_REPORT_ENABLED') === true && Number.isFinite(reportCutoff) && reportCutoff <= Date.now();
-    return { ...this.snapshot, templates,
+    return { ...this.snapshot, templates, purposeReadiness: smsPurposeReadiness(this.config, stored, this.snapshot.settings.enabled, !!this.provider?.getDeliveryReport, !!this.operatorTest),
       settings: { ...this.snapshot.settings, enabled, outageMode: !enabled, deliveryStatusEnabled,
         templateId: stored ? stored.otpTemplateId : this.snapshot.settings.templateId },
       secret: { ...this.snapshot.secret, validated: this.lastValidation?.providerHealth === 'ok' } };

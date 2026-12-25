@@ -5,7 +5,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { getRequestId } from '../../common/request-context';
 import { AuditLogService } from '../audit/audit-log.service';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
-import { NEWSLETTER_CONSENT_VERSION, newsletterSmsPolicy } from './newsletter-policy';
+import { NEWSLETTER_CONSENT_VERSION, newsletterSmsPolicy, newsletterSmsReadiness } from './newsletter-policy';
 
 const canonicalMobile = /^\+989\d{9}$/u;
 const canonicalEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
@@ -123,9 +123,7 @@ export class NewsletterService {
     const count = (channel: NewsletterChannel) => Number(counts.find(row => row.channel === channel)?.count ?? 0n);
     const policy = newsletterSmsPolicy();
     return { consentVersion: NEWSLETTER_CONSENT_VERSION, channels: {
-      sms: { available: policy !== null, subscribed: count('SMS'), maxRecipients: policy?.maxRecipients ?? null,
-        maxCostPerSendIrr: policy?.maxCostPerSendIrr ?? null, dailyMaxSends: policy?.dailyMaxSends ?? null,
-        minIntervalHours: policy?.minIntervalHours ?? null },
+      sms: { available: policy !== null, subscribed: count('SMS'), ...newsletterSmsReadiness() },
       email: { available: false, subscribed: count('EMAIL') },
     } };
   }

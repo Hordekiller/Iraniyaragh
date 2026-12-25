@@ -111,3 +111,24 @@ describe('newsletter generation conflicts', () => {
     expect(screen.queryByRole('button', { name: 'ثبت عضویت پیامک' })).not.toBeInTheDocument()
   })
 })
+
+describe('SMS-only membership presentation', () => {
+  it('never offers email enrollment even if a legacy server reports email available', async () => {
+    mocks.request.mockReset().mockResolvedValueOnce({ data: { ...snapshot().data,
+      channels: { ...snapshot().data.channels, email: { available: true, verified: true, enabled: false, generation: 0 } } } })
+    render(<NewsletterMembership />)
+    await screen.findByRole('button', { name: 'ثبت عضویت پیامک' })
+    expect(screen.queryByRole('heading', { name: 'ایمیل' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'ثبت عضویت ایمیل' })).not.toBeInTheDocument()
+  })
+  it('preserves withdrawal of an existing legacy consent without offering new email enrollment', async () => {
+    const legacy = snapshot().data
+    legacy.channels.email = { available: false, verified: true, enabled: true, generation: 2 }
+    mocks.request.mockReset().mockResolvedValueOnce({ data: legacy }).mockResolvedValueOnce(snapshot())
+    render(<NewsletterMembership />)
+    fireEvent.click(await screen.findByRole('button', { name: 'لغو عضویت ایمیل' }))
+    await screen.findByText('لغو عضویت شما ثبت شد.')
+    expect(mocks.request).toHaveBeenLastCalledWith('/api/v1/notifications/newsletter/me',
+      expect.objectContaining({json: {channel: 'EMAIL', enabled: false, consentVersion: 'v1'}}))
+  })
+})

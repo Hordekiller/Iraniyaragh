@@ -36,7 +36,7 @@ export function NewsletterStatus() {
         credentials: 'omit',
         timeoutMs: 5000,
       }).then(({data}) => {
-        if (!cancelled) setReady(data.channels.sms === true || data.channels.email === true)
+        if (!cancelled) setReady(data.channels.sms === true)
       }).catch(() => { if (!cancelled) setFailed(true) })
     }
     // Below-the-fold metadata is loaded once per mount, not on focus or by polling.

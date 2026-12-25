@@ -1,3 +1,4 @@
+import { canonicalSmsIrMessageId } from './sms-ir-message-id';
 import { NEWSLETTER_SMS_MAX_LENGTH, type NewsletterSmsPolicy } from './newsletter-policy';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
@@ -48,10 +49,7 @@ export class NewsletterSmsProvider {
         const ids = result.data?.messageIds;
         const pack = result.data?.packId;
         if (!Array.isArray(ids) || ids.length !== 1) return unknown;
-        if (ids[0] === null || ids[0] === 0) return unknown;
-        const message = ids[0];
-        const id = typeof message === 'number' && Number.isSafeInteger(message) && message > 0 ? String(message)
-          : typeof message === 'string' && /^[1-9]\d{0,31}$/u.test(message) ? message : null;
+        const id = canonicalSmsIrMessageId(ids[0]);
         if (id && typeof pack === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(pack))
           return { status: 'SUBMITTED', providerMessageId: id, providerPackId: pack };
         return unknown;
