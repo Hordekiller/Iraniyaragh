@@ -47,8 +47,10 @@ describe('newsletter direct withdrawal', () => {
     const controller = new NewsletterUnsubscribeController(service as never, limits as never);
     expect(await controller.revoke({ token }, { ip: '192.0.2.1' } as never)).toEqual({ data: { processed: true } });
     expect(limits.enforce).toHaveBeenCalledWith({ dimension: 'newsletter-unsubscribe:ip', value: '192.0.2.1', context: 'ip' });
+    expect(await controller.revoke({ token }, { ip: '   ' } as never)).toEqual({ data: { processed: true } });
+    expect(limits.enforce).toHaveBeenLastCalledWith({ dimension: 'newsletter-unsubscribe:ip', value: '0.0.0.0', context: 'ip' });
     limits.enforce.mockRejectedValueOnce(new RateLimitException(30));
     await expect(controller.revoke({ token }, { ip: '192.0.2.1' } as never)).rejects.toMatchObject({ status: 429 });
-    expect(service.revoke).toHaveBeenCalledTimes(1);
+    expect(service.revoke).toHaveBeenCalledTimes(2);
   });
 });

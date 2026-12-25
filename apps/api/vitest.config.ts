@@ -32,7 +32,6 @@ export default defineConfig({
         '**/*.integration-spec.ts',
         'src/config/env.validation.ts',
         'src/main.ts',
-        'src/app.module.ts',
         'src/database/**',
       ],
       thresholds: {
