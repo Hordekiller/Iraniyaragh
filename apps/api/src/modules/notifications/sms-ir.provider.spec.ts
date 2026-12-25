@@ -78,7 +78,7 @@ describe("SmsIrProvider", () => {
   });
 
   it.each([
-    [429, 0],
+    [429, 20],
     [200, 20],
   ])(
     "maps rate limiting from HTTP/vendor status",
@@ -272,12 +272,28 @@ describe("SmsIrProvider", () => {
     [429, { status: 20, data: { messageId: "42" } }],
     [429, { status: 1, data: {} }],
     [408, { status: 20 }],
+    [429, { status: 0 }],
+    [429, { status: 999 }],
+    [429, { status: "20" }],
+    [429, { status: 20.1 }],
+    [200, { status: 20, data: { messageId: 42 } }],
+    [200, { status: 10.5 }],
   ])("does not retry contradictory or ambiguous provider evidence (HTTP %s)", async (status, body) => {
     expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
       response(status as number, body)).send(request)).toEqual({ status: "unknown_result" });
   });
 
-  it.each([408, 429, 500, 503])(
+  it("does not retry an incorrectly labelled JSON acceptance on HTTP 429", async () => {
+    const body = JSON.stringify({ status: 1, data: { messageId: 42 } });
+    expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
+      new Response(body, { status: 429, headers: { "content-type": "text/plain" } })).send(request))
+      .toEqual({ status: "unknown_result" });
+  });
+  it.each(["not json", "", "x".repeat(33 * 1024)])("fails closed on unreadable/oversized HTTP 429", async body => {
+    expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
+      new Response(body, { status: 429 })).send(request)).toEqual({ status: "unknown_result" });
+  });
+  it.each([408, 500, 503])(
     "cancels HTTP %s response bodies",
     async (status) => {
       const cancel = vi.fn();

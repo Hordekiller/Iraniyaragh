@@ -10,7 +10,7 @@ shipment ID from the dispatch event, binds it to its order and uses only an
 unmodified 4–25-character identifier. Otherwise it sends the original dispatch
 message (the customer can see the full code in the authenticated order page).
 There is still one SMS effect per dispatch event, and no new historical backfill.
-Template ID and purpose are recorded before dispatch; no tracking code, phone
+Latest-attempt template ID and purpose (not a complete attempt history) are recorded before dispatch; no tracking code, phone
 number or address is added to outbox delivery evidence. No fallback follows an
 attempted provider send, even on rejection or uncertainty. This is provider *acceptance*, not handset delivery proof.
 
@@ -20,7 +20,7 @@ effect each. The worker polls pending customer effects in bounded batches and
 atomically changes `PENDING` to `FAILED` before calling the provider. This is
 intentional: after a crash, timeout, thrown error or ambiguous upstream result,
 an automatic resend could duplicate an SMS. An accepted result is `COMPLETED`
-with the provider message ID. A definite rate-limit response is retried with
+with the provider message ID. Only a definite SMS.ir status 20 without contradictory acceptance evidence is retried with
 bounded backoff (at most eight attempts). Rejection, unavailable, ambiguous
 result or a missing template stays `FAILED` for human investigation. Never
 blindly reset `FAILED` to `PENDING`; first check the provider dashboard for
@@ -35,7 +35,7 @@ template IDs: `SMS_IR_ORDER_PAID_TEMPLATE_ID`,
 Each existing template must define the `Order` parameter and customer-safe Persian copy.
 The optional tracking ID is distinct and never a required startup setting. Legacy
 admin updates that omit the optional field preserve it; explicit null clears it.
-An ID alone does not enable tracking. Enable the private feature flag only after
+An ID alone does not enable tracking. Set the canonical UTC activation cutoff `SMS_IR_SHIPMENT_TRACKING_FROM` at commissioning; dispatch events older than that retain the original template, including pending retries. Missing/future cutoff leaves legacy behavior. Enable the private feature flag only after
 the real template is approved and a controlled handset receives the exact code.
 In development/test the fake provider can be used. Real account, sender,
 template, timeout and handset acceptance remain under #114. Keep keys and

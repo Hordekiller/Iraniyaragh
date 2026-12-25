@@ -62,13 +62,16 @@ export class CustomerSmsDeliveryService {
         continue;
       }
       const parameters: Record<string, string> = { Order: order.number };
-      if (effect.kind === OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED &&
-          this.config.get('SMS_IR_SHIPMENT_TRACKING_ENABLED', { infer: true }) === true) {
+      const trackingFrom = effect.kind === OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED &&
+          this.config.get('SMS_IR_SHIPMENT_TRACKING_ENABLED', { infer: true }) === true
+        ? this.config.get('SMS_IR_SHIPMENT_TRACKING_FROM', { infer: true }) : undefined;
+      const trackingCutoff = typeof trackingFrom === 'string' ? Date.parse(trackingFrom) : NaN;
+      if (Number.isFinite(trackingCutoff) && trackingCutoff <= now.getTime()) {
         const trackingTemplate = this.templates
           ? await this.templates.resolve('shipment_tracking')
           : this.config.get('SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID', { infer: true });
         if (validTemplateId(trackingTemplate) && trackingTemplate !== templateId) {
-          const tracking = await this.shipmentTrackingCode(effect.eventId, effect.subjectId);
+          const tracking = await this.shipmentTrackingCode(effect.eventId, effect.subjectId, trackingCutoff);
           if (tracking !== null) {
             templateId = trackingTemplate;
             purpose = 'shipment_tracking';
@@ -103,13 +106,13 @@ export class CustomerSmsDeliveryService {
 
   /** Only include the immutable shipment associated with this exact dispatch
    * event. Never send another order's code or truncate a carrier identifier. */
-  private async shipmentTrackingCode(eventId: string, orderId: string): Promise<string | null> {
+  private async shipmentTrackingCode(eventId: string, orderId: string, trackingCutoff: number): Promise<string | null> {
     const event = await this.prisma.outboxEvent.findUnique({
       where: { id: eventId },
-      select: { topic: true, aggregateType: true, aggregateId: true, payload: true },
+      select: { topic: true, aggregateType: true, aggregateId: true, payload: true, createdAt: true },
     });
     if (!event || event.topic !== 'SHIPMENT_DISPATCHED' || event.aggregateType !== 'order' ||
-        event.aggregateId !== orderId || !event.payload || typeof event.payload !== 'object' ||
+        event.aggregateId !== orderId || event.createdAt.getTime() < trackingCutoff || !event.payload || typeof event.payload !== 'object' ||
         Array.isArray(event.payload) || typeof event.payload.shipmentId !== 'string') return null;
     const shipment = await this.prisma.shipment.findUnique({
       where: { id: event.payload.shipmentId, orderId },

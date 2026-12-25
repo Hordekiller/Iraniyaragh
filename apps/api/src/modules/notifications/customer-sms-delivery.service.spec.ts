@@ -28,7 +28,7 @@ function setup(
         return { count: 1 };
       }),
     },
-    outboxEvent: { findUnique: vi.fn(async () => ({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-1', payload: { shipmentId: 'shipment-1' } })) },
+    outboxEvent: { findUnique: vi.fn(async () => ({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-1', payload: { shipmentId: 'shipment-1' }, createdAt: new Date('2020-01-02T00:00:00.000Z') })) },
     shipment: { findUnique: vi.fn(async () => ({ trackingCode: '0012345678901234567890123' })) },
     order: { findUnique: vi.fn(async () => ({ number: 'IRY-123456789-ABCDEF', customer: { mobile: '+989121234567' } })) },
   };
@@ -161,8 +161,9 @@ describe('Optional dispatch tracking template', () => {
     fixture.config.get.mockImplementation((key) => ({
       SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID: 124,
       SMS_IR_SHIPMENT_TRACKING_ENABLED: true,
+      SMS_IR_SHIPMENT_TRACKING_FROM: "2020-01-01T00:00:00.000Z",
       SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID: 126,
-    } as Record<string, boolean | number>)[key]);
+    } as Record<string, boolean | number | string>)[key]);
     return fixture;
   }
   it('uses one approved tracking template with the complete carrier identifier and durable selection', async () => {
@@ -188,9 +189,17 @@ describe('Optional dispatch tracking template', () => {
     expect(provider.requests[0]?.parameters).not.toHaveProperty('Tracking');
   });
 
+  it('keeps historical pending dispatch events on the original template', async () => {
+    const { service, prisma, provider } = tracking();
+    prisma.outboxEvent.findUnique.mockResolvedValue({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-1', payload: { shipmentId: 'shipment-1' }, createdAt: new Date(0) });
+    await service.dispatchBatch();
+    expect(prisma.shipment.findUnique).not.toHaveBeenCalled();
+    expect(provider.requests[0]?.purpose).toBe('shipment_dispatched');
+  });
+
   it('cannot include an unrelated shipment or missing owner evidence', async () => {
     const { service, prisma, provider } = tracking();
-    prisma.outboxEvent.findUnique.mockResolvedValue({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-other', payload: { shipmentId: 'shipment-1' } });
+    prisma.outboxEvent.findUnique.mockResolvedValue({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-other', payload: { shipmentId: 'shipment-1' }, createdAt: new Date('2020-01-02T00:00:00.000Z') });
     await service.dispatchBatch();
     expect(prisma.shipment.findUnique).not.toHaveBeenCalled();
     expect(provider.requests[0]?.purpose).toBe('shipment_dispatched');
@@ -198,7 +207,7 @@ describe('Optional dispatch tracking template', () => {
 
   it('does not consult the tracking shipment when there is no optional configured template', async () => {
     const { service, prisma, provider, config } = tracking();
-    config.get.mockImplementation((key) => ({ SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID: 124, SMS_IR_SHIPMENT_TRACKING_ENABLED: true } as Record<string, boolean | number>)[key]);
+    config.get.mockImplementation((key) => ({ SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID: 124, SMS_IR_SHIPMENT_TRACKING_ENABLED: true, SMS_IR_SHIPMENT_TRACKING_FROM: "2020-01-01T00:00:00.000Z" } as Record<string, boolean | number | string>)[key]);
     await service.dispatchBatch();
     expect(prisma.shipment.findUnique).not.toHaveBeenCalled();
     expect(provider.requests[0]?.purpose).toBe('shipment_dispatched');
