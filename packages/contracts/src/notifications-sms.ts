@@ -88,11 +88,23 @@ export type SmsCircuitState = 'closed' | 'open' | 'half_open' | 'unknown';
 
 export type SmsErrorClass = 'auth' | 'rate_limit' | 'invalid_request' | 'provider_error' | 'timeout' | 'not_configured';
 
+/** Seven-day aggregate over newly monitored, provider-accepted transactional messages. */
+export type SmsDeliveryReports = {
+  windowHours: number;
+  accepted: number;
+  handsetDelivered: number;
+  carrierAccepted: number;
+  pending: number;
+  failed: number;
+  unknown: number;
+};
+
 export type SmsDiagnostics = {
   providerHealth: SmsProviderHealth;
   circuitState: SmsCircuitState;
   lastSuccessfulSendAt: string | null;
   lastErrorClass: SmsErrorClass | null;
+  deliveryReports?: SmsDeliveryReports;
 };
 
 export type SmsDiagnosticsResponse = ApiSuccess<{ diagnostics: SmsDiagnostics }>;
@@ -102,6 +114,11 @@ export type SmsTemplateFields = {
   orderPaidTemplateId: number | null;
   shipmentDispatchedTemplateId: number | null;
   shipmentDeliveredTemplateId: number | null;
+  /** Optional for older clients. Omission preserves settings; explicit null clears. */
+  shipmentTrackingTemplateId?: number | null;
+  orderCancelledTemplateId?: number | null;
+  orderExpiredTemplateId?: number | null;
+  orderReadyTemplateId?: number | null;
 };
 export type SmsTemplateSettings = SmsTemplateFields & { version: number; updatedAt: string | null };
 export type SmsTemplateSettingsResponse = ApiSuccess<{ templates: SmsTemplateSettings }>;

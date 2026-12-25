@@ -1,0 +1,67 @@
+import { Body, Controller, Get, Header, Headers, Put } from '@nestjs/common';
+import { ApiBearerAuth, ApiHeader, ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import type { NewsletterConsentInput } from '@iranyaragh/contracts';
+import { CurrentPrincipal, RequireAuthentication, RequireLiveSession, RequirePermission } from '../auth/auth.guard';
+import type { AuthPrincipalContext } from '../auth/auth-principal.service';
+import { NewsletterService } from './newsletter.service';
+
+class NewsletterConsentDto implements NewsletterConsentInput {
+  @ApiProperty({ enum: ['SMS', 'EMAIL'] }) @IsIn(['SMS', 'EMAIL']) channel!: 'SMS' | 'EMAIL';
+  @ApiProperty() @IsBoolean() enabled!: boolean;
+  @ApiProperty({ maxLength: 40 }) @IsString() @Length(1, 40) consentVersion!: string;
+  @ApiProperty({ required: false, minimum: 0, maximum: 2147483647, description: 'Required for a fresh opt-in; optional on withdrawal.' })
+  @IsOptional() @IsInt() @Min(0) @Max(2147483647) expectedGeneration?: number;
+}
+const bool = { type: 'boolean' };
+const version = { type: 'string' };
+const caps = { type: 'integer', nullable: true };
+const pref = { type: 'object', required: ['available', 'verified', 'enabled', 'generation'], properties: { available: bool, verified: bool, enabled: bool, generation: { type: 'integer', minimum: 0 } } };
+const admin = { type: 'object', required: ['available', 'subscribed'], properties: { available: bool, subscribed: { type: 'integer' } } };
+const smsAdmin = { ...admin, required: [...admin.required, 'maxRecipients', 'maxCostPerSendIrr', 'dailyMaxSends', 'minIntervalHours'],
+  properties: { ...admin.properties, maxRecipients: caps, maxCostPerSendIrr: caps, dailyMaxSends: caps, minIntervalHours: caps } };
+const response = (sms: typeof bool | typeof pref | typeof smsAdmin, email: typeof bool | typeof pref | typeof admin) => ({
+  type: 'object', required: ['data'], properties: { data: {
+    type: 'object', required: ['consentVersion', 'channels'], properties: { consentVersion: version, channels: {
+      type: 'object', required: ['sms', 'email'], properties: { sms, email },
+    } },
+  } },
+});
+
+@ApiTags('newsletter')
+@Controller({ path: 'notifications/newsletter', version: '1' })
+export class NewsletterController {
+  constructor(private readonly newsletter: NewsletterService) {}
+
+  @Get('status')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ schema: response(bool, bool) })
+  readiness() { return { data: this.newsletter.status() }; }
+
+  @Get('me')
+  @Header('Cache-Control', 'private, no-store')
+  @RequireAuthentication('CUSTOMER_OTP')
+  @RequireLiveSession()
+  @ApiBearerAuth('access-token')
+  @ApiOkResponse({ schema: response(pref, pref) })
+  async me(@CurrentPrincipal() principal: AuthPrincipalContext) { return { data: await this.newsletter.me(principal.userId) }; }
+
+  @Put('me')
+  @Header('Cache-Control', 'private, no-store')
+  @RequireAuthentication('CUSTOMER_OTP')
+  @RequireLiveSession()
+  @ApiBearerAuth('access-token')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiOkResponse({ schema: response(pref, pref) })
+  async update(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') key: string, @Body() input: NewsletterConsentDto) {
+    return { data: await this.newsletter.update(principal.userId, input, key) };
+  }
+
+  @Get('admin')
+  @Header('Cache-Control', 'private, no-store')
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('settings.manage')
+  @ApiBearerAuth('access-token')
+  @ApiOkResponse({ schema: response(smsAdmin, admin) })
+  async admin() { return { data: await this.newsletter.admin() }; }
+}

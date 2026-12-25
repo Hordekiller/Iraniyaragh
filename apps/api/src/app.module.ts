@@ -1,3 +1,4 @@
+import { NewsletterUnsubscribeModule } from './modules/notifications/newsletter-unsubscribe.module';
 import { CustomDoorOrdersModule } from './modules/custom-door-orders/custom-door-orders.module';
 import { BlogModule } from './modules/blog/blog.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
@@ -63,6 +64,7 @@ import { LoyaltyModule } from './modules/loyalty/loyalty.module';
     CreditModule,
     InvoicesModule,
     NotificationsModule,
+    NewsletterUnsubscribeModule,
     SuppliersModule,
     PurchasingModule,
     StocktakeModule,

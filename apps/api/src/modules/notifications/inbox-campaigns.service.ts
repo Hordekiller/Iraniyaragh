@@ -1,4 +1,6 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { NewsletterDeliveryService, newsletterSmsText } from './newsletter-delivery.service';
+import { newsletterSmsPolicy } from './newsletter-policy';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type { InboxCampaign } from '@prisma/client';
 import type { InboxCampaignInput, InboxCampaignView } from '@iranyaragh/contracts';
 import { getRequestId } from '../../common/request-context';
@@ -17,17 +19,18 @@ function iso(value: string) {
   return date;
 }
 
-function view(row: InboxCampaign): InboxCampaignView {
+function view(row: InboxCampaign, counts: { submitted: number; failed: number; unknown: number; suppressed: number } = { submitted: 0, failed: 0, unknown: 0, suppressed: 0 }): InboxCampaignView {
   return {
     id: row.id, title: row.title, body: row.body, version: row.version, delivered: row.delivered,
     startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString(),
     cancelledAt: row.cancelledAt?.toISOString() ?? null, completedAt: row.completedAt?.toISOString() ?? null,
+    channel: row.channel ?? 'IN_APP', segment: row.segment ?? 'ALL', maxRecipients: row.maxRecipients ?? null, budgetIrr: row.budgetIrr ?? null, ...counts,
   };
 }
 
 @Injectable()
 export class InboxCampaignsService {
-  constructor(private readonly prisma: PrismaService, private readonly records: CatalogIdempotencyService, private readonly audit: AuditLogService) {}
+  constructor(private readonly prisma: PrismaService, private readonly records: CatalogIdempotencyService, private readonly audit: AuditLogService, @Optional() private readonly newsletter?: NewsletterDeliveryService) {}
 
   async consent(userId: string) {
     const row = await this.prisma.inboxCampaignConsent.findUnique({ where: { userId }, select: { optedInAt: true } });
@@ -49,7 +52,16 @@ export class InboxCampaignsService {
   }
 
   async list() {
-    return (await this.prisma.inboxCampaign.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50 })).map(view);
+    const rows = await this.prisma.inboxCampaign.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50 });
+    const smsRows = rows.filter(row => row.channel === 'SMS');
+    const grouped = smsRows.length ? await this.prisma.newsletterDelivery.groupBy({
+      by: ['campaignId', 'status'], where: { campaignId: { in: smsRows.map(row => row.id) } }, _count: { _all: true },
+    }) : [];
+    return rows.map(row => {
+      const count = (status: 'SUBMITTED' | 'FAILED' | 'UNKNOWN' | 'SUPPRESSED') =>
+        grouped.find(entry => entry.campaignId === row.id && entry.status === status)?._count._all ?? 0;
+      return view(row, { submitted: count('SUBMITTED'), failed: count('FAILED'), unknown: count('UNKNOWN'), suppressed: count('SUPPRESSED') });
+    });
   }
 
   schedule(actorId: string, key: string, input: InboxCampaignInput) {
@@ -58,12 +70,29 @@ export class InboxCampaignsService {
     const startsAt = iso(input.startsAt);
     const endsAt = iso(input.endsAt);
     if (!title || !body || /\p{Cc}/u.test(title) || /[\p{Cc}]/u.test(body.replaceAll('\n', '')) || endsAt <= startsAt) throw invalid();
-    const payload = { title, body, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() };
+    const channel = input.channel ?? 'IN_APP';
+    const segment = input.segment ?? 'ALL';
+    if (!['IN_APP', 'SMS'].includes(channel) || !['ALL', 'WITH_PREVIOUS_PAID_ORDER', 'WITHOUT_PREVIOUS_PAID_ORDER'].includes(segment)) throw invalid();
+    let extra: Pick<InboxCampaignInput, 'channel' | 'segment' | 'maxRecipients' | 'budgetIrr'> = {};
+    if (channel === 'SMS') {
+      const policy = newsletterSmsPolicy();
+      if (!policy) throw new ConflictException({ code: 'CONFLICT', message: 'The newsletter SMS channel has not been commissioned.' });
+      const { maxRecipients, budgetIrr } = input;
+      if (!Number.isSafeInteger(maxRecipients) || !Number.isSafeInteger(budgetIrr) || !maxRecipients || !budgetIrr
+        || maxRecipients < 1 || maxRecipients > policy.maxRecipients || budgetIrr < maxRecipients * policy.maxCostPerSendIrr || budgetIrr > 1_000_000_000
+        || endsAt.getTime() - startsAt.getTime() > 7 * 86_400_000) throw invalid();
+      try { newsletterSmsText(body); } catch { throw invalid(); }
+      extra = { channel, segment, maxRecipients, budgetIrr };
+    } else {
+      if (input.maxRecipients != null || input.budgetIrr != null) throw invalid();
+      if (input.channel !== undefined || input.segment !== undefined) extra = { channel, segment };
+    }
+    const payload = { title, body, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), ...extra };
     return this.records.run({ actorId, scope: 'inboxCampaigns.schedule', payload, key, execute: async tx => {
       if (startsAt <= new Date()) throw invalid();
-      const row = await tx.inboxCampaign.create({ data: { title, body, startsAt, endsAt } });
+      const row = await tx.inboxCampaign.create({ data: { title, body, startsAt, endsAt, ...extra } });
       await this.audit.record({ actorId, requestId: getRequestId(), action: 'inbox_campaign.scheduled',
-        entityType: 'InboxCampaign', entityId: row.id, after: { startsAt: payload.startsAt, endsAt: payload.endsAt } }, tx);
+        entityType: 'InboxCampaign', entityId: row.id, after: { startsAt: payload.startsAt, endsAt: payload.endsAt, channel, segment, ...(extra.budgetIrr ? { budgetIrr: extra.budgetIrr, maxRecipients: extra.maxRecipients } : {}) } }, tx);
       return { response: view(row) };
     } });
   }
@@ -95,6 +124,7 @@ export class InboxCampaignsService {
       if (count === null) break;
       delivered += count;
     }
+    await this.newsletter?.dispatch(now);
     return delivered;
   }
 
@@ -104,7 +134,7 @@ export class InboxCampaignsService {
       conflictMessage: 'Campaign state changed during delivery.',
       operation: () => this.prisma.$transaction(async tx => {
         const [campaign] = await tx.$queryRaw<InboxCampaign[]>`
-          SELECT * FROM "InboxCampaign" WHERE "cancelledAt" IS NULL AND "completedAt" IS NULL
+          SELECT * FROM "InboxCampaign" WHERE channel::text = 'IN_APP' AND "cancelledAt" IS NULL AND "completedAt" IS NULL
             AND "startsAt" <= ${now} AND "endsAt" > GREATEST(${now}, clock_timestamp())
           ORDER BY "startsAt", id LIMIT 1 FOR UPDATE SKIP LOCKED`;
         if (!campaign) return null;
@@ -114,6 +144,10 @@ export class InboxCampaignsService {
           JOIN "User" u ON u.id = opt."userId" AND u.status::text = 'ACTIVE' AND u."deletedAt" IS NULL
           JOIN "Customer" a ON a."userId" = u.id AND a.status::text = 'ACTIVE'
           WHERE opt."userId" > ${campaign.lastUserId ?? ''} AND opt."optedInAt" < ${campaign.startsAt}
+            AND (${campaign.segment ?? 'ALL'} = 'ALL' OR
+              (${campaign.segment ?? 'ALL'} = 'WITH_PREVIOUS_PAID_ORDER') = EXISTS (
+                SELECT 1 FROM "Order" o WHERE o."customerId" = a.id AND o.status::text = 'PAID' AND o."createdAt" < ${campaign.startsAt}
+              ))
           ORDER BY opt."userId" LIMIT ${batchSize}`;
         const { count } = recipients.length ? await tx.inAppNotification.createMany({
           data: recipients.map(({ userId }) => ({ userId, audience: 'CUSTOMER', kind: 'COMMERCE_CAMPAIGN',

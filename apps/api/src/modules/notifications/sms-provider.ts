@@ -5,7 +5,11 @@ export type SmsPurpose =
   | "customer_login"
   | "order_paid"
   | "shipment_dispatched"
-  | "shipment_delivered";
+  | "shipment_delivered"
+  | "shipment_tracking"
+  | "order_cancelled"
+  | "order_expired"
+  | "order_ready";
 
 export const SMS_PROVIDER = Symbol("SMS_PROVIDER");
 export const CUSTOMER_OTP_SMS_CONFIG = Symbol("CUSTOMER_OTP_SMS_CONFIG");
@@ -50,6 +54,12 @@ export type SmsSendResult =
   | Readonly<{ status: "unknown_result" }>
   | Readonly<{ status: "disabled" }>;
 
+export type SmsDeliveryState = "telecom_processing" | "carrier_received" | "handset_delivered" |
+  "handset_not_delivered" | "telecom_not_reached" | "delivery_error" | "blacklisted";
+export type SmsDeliveryReport =
+  | Readonly<{ status: "reported"; state: SmsDeliveryState; sendDateTime: number }>
+  | Readonly<{ status: "unknown" | "unavailable" | "rate_limited" }>;
+
 export interface SmsProvider {
   /**
    * Providers dispatch at most once. Callers must never automatically retry an
@@ -59,10 +69,14 @@ export interface SmsProvider {
 
   /** A bounded, non-sending account check; not proof of template or handset delivery. */
   checkHealth?(): Promise<SmsValidation>;
+  /** Read-only provider receipt for a known accepted ID. Never initiates a send. */
+  getDeliveryReport?(providerMessageId: string): Promise<SmsDeliveryReport>;
 }
 
 
 export const SMS_TEMPLATE_RESOLVER = Symbol("SMS_TEMPLATE_RESOLVER");
 export interface SmsTemplateResolver {
   resolve(purpose: SmsPurpose): Promise<number | undefined>;
+  /** One immutable settings snapshot for related optional purposes. */
+  resolveOptionalStatuses?(): Promise<Partial<Record<SmsPurpose, number>>>;
 }

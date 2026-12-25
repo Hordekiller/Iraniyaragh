@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, Headers, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsInt, IsString, Length, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 import type { InboxCampaignInput } from '@iranyaragh/contracts';
 import { CurrentPrincipal, RequireAuthentication, RequireFreshAuthentication, RequireLiveSession, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
@@ -14,6 +14,11 @@ class ScheduleDto implements InboxCampaignInput {
   @ApiProperty() @IsString() @Length(1, 400) body!: string;
   @ApiProperty({ format: 'date-time' }) @IsString() @Length(24, 24) startsAt!: string;
   @ApiProperty({ format: 'date-time' }) @IsString() @Length(24, 24) endsAt!: string;
+  @ApiProperty({ enum: ['IN_APP', 'SMS'], required: false }) @IsOptional() @IsIn(['IN_APP', 'SMS']) channel?: 'IN_APP' | 'SMS';
+  @ApiProperty({ enum: ['ALL', 'WITH_PREVIOUS_PAID_ORDER', 'WITHOUT_PREVIOUS_PAID_ORDER'], required: false })
+  @IsOptional() @IsIn(['ALL', 'WITH_PREVIOUS_PAID_ORDER', 'WITHOUT_PREVIOUS_PAID_ORDER']) segment?: 'ALL' | 'WITH_PREVIOUS_PAID_ORDER' | 'WITHOUT_PREVIOUS_PAID_ORDER';
+  @ApiProperty({ required: false, minimum: 1, maximum: 1000 }) @IsOptional() @IsInt() @Min(1) @Max(1000) maxRecipients?: number;
+  @ApiProperty({ required: false, minimum: 1, maximum: 1000000000 }) @IsOptional() @IsInt() @Min(1) @Max(1000000000) budgetIrr?: number;
 }
 class CancelDto {
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) expectedVersion!: number;
@@ -29,6 +34,9 @@ const campaign = {
   properties: {
     id: { type: 'string' }, title: { type: 'string' }, body: { type: 'string' }, version: { type: 'integer' }, delivered: { type: 'integer' },
     startsAt: date, endsAt: date, cancelledAt: { ...date, nullable: true }, completedAt: { ...date, nullable: true },
+    channel: { type: 'string', enum: ['IN_APP', 'SMS'] }, segment: { type: 'string', enum: ['ALL', 'WITH_PREVIOUS_PAID_ORDER', 'WITHOUT_PREVIOUS_PAID_ORDER'] },
+    maxRecipients: { type: 'integer', nullable: true }, budgetIrr: { type: 'integer', nullable: true },
+    submitted: { type: 'integer' }, failed: { type: 'integer' }, unknown: { type: 'integer' }, suppressed: { type: 'integer' },
   },
 };
 const campaignResponse = { type: 'object', required: ['data'], properties: { data: campaign } };

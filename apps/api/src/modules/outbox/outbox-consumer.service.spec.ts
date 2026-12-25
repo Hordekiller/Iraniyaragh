@@ -42,6 +42,7 @@ describe('OutboxConsumerService', () => {
     ['ORDER_CREATED', 'order', OutboxEffectKind.CUSTOMER_ORDER_CREATED, 'aggregate-1'],
     ['ORDER_CANCELLED', 'order', OutboxEffectKind.CUSTOMER_ORDER_CANCELLED, 'aggregate-1'],
     ['ORDER_EXPIRED', 'order', OutboxEffectKind.CUSTOMER_ORDER_EXPIRED, 'aggregate-1'],
+    ['ORDER_READY_TO_SHIP', 'order', OutboxEffectKind.CUSTOMER_ORDER_READY_TO_SHIP, 'aggregate-1'],
     ['PAYMENT_VERIFIED', 'payment', OutboxEffectKind.CUSTOMER_ORDER_PAID, 'order-1'],
     ['PAYMENT_VERIFICATION_UNCONFIRMED', 'payment', OutboxEffectKind.PAYMENT_RECONCILIATION, 'aggregate-1'],
     ['PAYMENT_VERIFIED_AFTER_CANCELLED', 'payment', OutboxEffectKind.PAYMENT_REFUND_REVIEW, 'aggregate-1'],

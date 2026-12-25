@@ -179,3 +179,69 @@ describe("distinct SMS purpose templates", () => {
     expect(service.updateTemplates).not.toHaveBeenCalled();
   });
 });
+
+describe("Tracking code template", () => {
+  const trackingLabel = "قالب اعلام کد رهگیری مرسوله";
+  it("does not send an unsupported optional field to an older server", async () => {
+    const service = harness();
+    await edit();
+    expect(screen.queryByLabelText(trackingLabel)).not.toBeInTheDocument();
+    save();
+    await screen.findByRole("status");
+    expect(service.updateTemplates.mock.calls[0]![0]).not.toHaveProperty("shipmentTrackingTemplateId");
+  });
+  it("saves an approved tracking ID and retains the ordinary dispatch template", async () => {
+    const snapshot = { ...initial, shipmentDispatchedTemplateId: 42, shipmentTrackingTemplateId: null };
+    const service = harness(snapshot);
+    const input = await screen.findByLabelText(trackingLabel);
+    fireEvent.change(input, { target: { value: "۷۸۹" } });
+    save();
+    await screen.findByRole("status");
+    expect(service.updateTemplates.mock.calls[0]![0]).toMatchObject({
+      shipmentTrackingTemplateId: 789, shipmentDispatchedTemplateId: 42,
+    });
+  });
+  it("explicitly clears the tracking template without changing dispatch", async () => {
+    const snapshot = { ...initial, shipmentDispatchedTemplateId: 42, shipmentTrackingTemplateId: 789 };
+    const service = harness(snapshot);
+    fireEvent.change(await screen.findByLabelText(trackingLabel), { target: { value: "" } });
+    save();
+    await screen.findByRole("status");
+    expect(service.updateTemplates.mock.calls[0]![0]).toMatchObject({
+      shipmentTrackingTemplateId: null, shipmentDispatchedTemplateId: 42,
+    });
+  });
+  it("rejects reuse of another template ID", async () => {
+    const snapshot = { ...initial, otpTemplateId: 789, shipmentTrackingTemplateId: null };
+    const service = harness(snapshot);
+    fireEvent.change(await screen.findByLabelText(trackingLabel), { target: { value: "789" } });
+    save();
+    await screen.findByText(/برای هر نوع پیام، شناسهٔ قالب جداگانه وارد کنید/);
+    expect(service.updateTemplates).not.toHaveBeenCalled();
+  });
+});
+
+describe("Additional order state templates", () => {
+  it("handles optional state templates without adding unsupported fields", async () => {
+    const snapshot = { ...initial, orderCancelledTemplateId: 220, orderExpiredTemplateId: null, orderReadyTemplateId: null };
+    const service = harness(snapshot);
+    expect(await screen.findByLabelText('قالب لغو سفارش')).toHaveValue('220');
+    expect(screen.queryByLabelText('قالب اعلام کد رهگیری مرسوله')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('قالب پایان مهلت پرداخت سفارش'), { target: { value: '۲۲۱' } });
+    fireEvent.change(screen.getByLabelText('قالب آماده‌شدن سفارش'), { target: { value: '222' } });
+    save();
+    await screen.findByRole("status");
+    expect(service.updateTemplates.mock.calls[0]![0]).toMatchObject({
+      orderCancelledTemplateId: 220, orderExpiredTemplateId: 221, orderReadyTemplateId: 222,
+    });
+    expect(service.updateTemplates.mock.calls[0]![0]).not.toHaveProperty("shipmentTrackingTemplateId");
+  });
+  it("requires distinct approved IDs across the new states and existing templates", async () => {
+    const snapshot = { ...initial, otpTemplateId: 220, orderCancelledTemplateId: 221, orderReadyTemplateId: null };
+    const service = harness(snapshot);
+    fireEvent.change(await screen.findByLabelText('قالب آماده‌شدن سفارش'), { target: { value: '220' } });
+    save();
+    await screen.findByText(/برای هر نوع پیام، شناسهٔ قالب جداگانه وارد کنید/);
+    expect(service.updateTemplates).not.toHaveBeenCalled();
+  });
+});

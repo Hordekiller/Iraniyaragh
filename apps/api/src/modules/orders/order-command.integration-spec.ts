@@ -772,6 +772,7 @@ describe.sequential('OrderCommandService database integration', () => {
 
     const ready = await fulfillmentCommands.execute(order.id, 'ready', { actorId: staffUser, requestId: `${requestIdPrefix}-ready`, idempotencyKey: `ready-${runId}` });
     expect(ready.data.fulfillment.status).toBe('READY_TO_SHIP');
+    await expect(prisma.outboxEvent.count({ where: { topic: 'ORDER_READY_TO_SHIP', aggregateId: order.id } })).resolves.toBe(1);
     await expect(prisma.fulfillmentTransition.count({ where: { fulfillmentId: ready.data.fulfillment.id } })).resolves.toBe(2);
   });
 

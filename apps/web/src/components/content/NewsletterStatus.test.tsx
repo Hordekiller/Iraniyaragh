@@ -9,11 +9,54 @@ describe('NewsletterStatus', () => {
     render(<NewsletterStatus />)
 
     expect(screen.getByRole('region', { name: 'خبرنامه هنوز فعال نیست' })).toBeInTheDocument()
-    expect(screen.getByText(/ثبت‌نام و ارسال کد تخفیف در حال حاضر انجام نمی‌شود/)).toBeInTheDocument()
+    expect(screen.getByText(/در حال حاضر عضویت جدید در خبرنامه در دسترس نیست/)).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /دریافت کد|عضویت/ })).not.toBeInTheDocument()
     expect(screen.queryByText(/برای شما ارسال شد/)).not.toBeInTheDocument()
     expect(localStorage.getItem('iranyaragh.newsletter.subscriptions.v1')).toBeNull()
     expect(localStorage.length).toBe(0)
+  })
+})
+
+import { fireEvent } from '@testing-library/react'
+import { vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { AuthContext, type AuthContextValue } from '../../state/auth-context'
+import { jsonRequest } from '../../lib/auth/request'
+
+vi.mock('../../lib/auth/request', () => ({ jsonRequest: vi.fn() }))
+function publicNewsletter(phase: 'idle' | 'authenticated' = 'idle') {
+  const open = vi.fn()
+  const auth = { open, state: { phase }, restored: true } as unknown as AuthContextValue
+  render(<MemoryRouter><AuthContext.Provider value={auth}><NewsletterStatus /></AuthContext.Provider></MemoryRouter>)
+  return open
+}
+
+describe('live newsletter readiness', () => {
+  it('shows login only when a real channel is available and never collects anonymous contact data', async () => {
+    vi.mocked(jsonRequest).mockResolvedValueOnce({ data: { channels: { sms: true, email: false }, consentVersion: 'v1' } })
+    const open = publicNewsletter()
+    const button = await screen.findByRole('button', { name: 'ورود برای عضویت' })
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(vi.mocked(jsonRequest)).toHaveBeenCalledWith('/api/v1/notifications/newsletter/status', expect.objectContaining({ credentials: 'omit' }))
+    fireEvent.click(button)
+    expect(open).toHaveBeenCalledOnce()
+  })
+  it('directs authenticated customers to their real preferences', async () => {
+    vi.mocked(jsonRequest).mockResolvedValueOnce({ data: { channels: { sms: true, email: false }, consentVersion: 'v1' } })
+    publicNewsletter('authenticated')
+    expect(await screen.findByRole('link', { name: 'مدیریت یا لغو عضویت خبرنامه' })).toHaveAttribute('href', '/account/notifications')
+  })
+  it('keeps the member preference link accessible when every provider is disabled', async () => {
+    vi.mocked(jsonRequest).mockResolvedValueOnce({ data: { channels: { sms: false, email: false }, consentVersion: 'v1' } })
+    publicNewsletter('authenticated')
+    await screen.findByText('خبرنامه هنوز فعال نیست')
+    expect(screen.getByRole('link', { name: 'مدیریت یا لغو عضویت خبرنامه' })).toHaveAttribute('href', '/account/notifications')
+  })
+  it('does not display an enrollment action when the service is unavailable or unconfirmed', async () => {
+    vi.mocked(jsonRequest).mockRejectedValueOnce(new Error('offline'))
+    publicNewsletter()
+    expect(await screen.findByText(/وضعیت سرویس خبرنامه تأیید نشد/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: /عضویت/ })).not.toBeInTheDocument()
   })
 })
