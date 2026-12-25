@@ -1,3 +1,4 @@
+import { canonicalSmsIrMessageId } from "./sms-ir-message-id";
 import type { SmsValidation } from "@iranyaragh/contracts";
 import type {
   SmsProvider,
@@ -59,17 +60,7 @@ function rejectionReason(status: number): SmsRejectionReason {
 function parseAcceptedMessageId(data: unknown): string | null {
   if (typeof data !== "object" || data === null || !("messageId" in data))
     return null;
-  const messageId = (data as { messageId?: unknown }).messageId;
-  if (
-    (typeof messageId === "number" &&
-      Number.isSafeInteger(messageId) &&
-      messageId > 0) ||
-    (typeof messageId === "string" &&
-      messageId.length <= 128 &&
-      /^[1-9]\d*$/u.test(messageId))
-  )
-    return String(messageId);
-  return null;
+  return canonicalSmsIrMessageId((data as { messageId?: unknown }).messageId);
 }
 
 function hasMessageEvidence(data: unknown): boolean {
@@ -217,7 +208,7 @@ export class SmsIrProvider implements SmsProvider {
 
   async getDeliveryReport(providerMessageId: string): Promise<SmsDeliveryReport> {
     // The official endpoint accepts a numeric message ID, not a mobile or URL.
-    if (!/^[1-9]\d{0,18}$/u.test(providerMessageId)) return { status: "unknown" };
+    if (canonicalSmsIrMessageId(providerMessageId) !== providerMessageId) return { status: "unknown" };
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
     try {

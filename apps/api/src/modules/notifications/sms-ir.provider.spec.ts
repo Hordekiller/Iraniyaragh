@@ -214,6 +214,10 @@ describe("SmsIrProvider", () => {
     "-1",
     "x",
     "1".repeat(129),
+    "9223372036854775808",
+    "042",
+    "42\n",
+    " 42",
     null,
   ])("never accepts an invalid message id (%j)", async (messageId) => {
     expect(
@@ -224,14 +228,14 @@ describe("SmsIrProvider", () => {
     ).toEqual({ status: "unknown_result" });
   });
 
-  it("accepts a positive decimal-string id without converting its precision", async () => {
+  it.each(["9007199254740993", "9223372036854775807"])("accepts a positive decimal-string id without converting its precision: %s", async id => {
     expect(
       await new SmsIrProvider(
         { apiKey: "unit-test-key", timeoutMs: 100 },
         async () =>
-          response(200, { status: 1, data: { messageId: "9007199254740993" } }),
+          response(200, { status: 1, data: { messageId: id } }),
       ).send(request),
-    ).toEqual({ status: "accepted", providerMessageId: "9007199254740993" });
+    ).toEqual({ status: "accepted", providerMessageId: id });
   });
 
   it("cancels a declared oversized response before reading its stream", async () => {
@@ -435,11 +439,18 @@ describe("SMS.ir read-only delivery reports", () => {
         response(200, envelope)).getDeliveryReport("42")).toEqual({ status: "unknown" });
     }
   });
-  it.each(["", "0", "-42", "42/other", "1?x", "9".repeat(20)])("rejects unsafe identifier %s before network", async id => {
+  it.each(["", "0", "-42", "42/other", "1?x", "9".repeat(20), "9223372036854775808", "042", "42\n"])("rejects unsafe identifier %s before network", async id => {
     const fetcher = vi.fn();
     expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, fetcher)
       .getDeliveryReport(id)).toEqual({ status: "unknown" });
     expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("matches the exact signed Int64 ceiling without rounding", async () => {
+    const id = "9223372036854775807";
+    const provider = new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () => response(200, body(1, id)));
+    expect(await provider.getDeliveryReport(id)).toMatchObject({ status: "reported" });
+    const unsafe = new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () => response(200, body(1, Number(id))));
+    expect(await unsafe.getDeliveryReport(id)).toEqual({ status: "unknown" });
   });
   it.each([10,11,12,13,14])("fails closed and backs off provider auth/account body status %s", async status => {
     expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>

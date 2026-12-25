@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { NewsletterStatus } from './NewsletterStatus'
 
@@ -58,5 +58,25 @@ describe('live newsletter readiness', () => {
     publicNewsletter()
     expect(await screen.findByText(/وضعیت سرویس خبرنامه تأیید نشد/)).toBeVisible()
     expect(screen.queryByRole('button', { name: /عضویت/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('SMS-only public readiness', () => {
+  it('does not offer enrollment on an email-only legacy response', async () => {
+    vi.mocked(jsonRequest).mockResolvedValueOnce({ data: { channels: { sms: false, email: true }, consentVersion: 'v1' } })
+    publicNewsletter()
+    expect(await screen.findByText('خبرنامه هنوز فعال نیست')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /عضویت/ })).not.toBeInTheDocument()
+  })
+  it('ignores a response arriving after the readiness panel has unmounted', async () => {
+    let resolve: (response: unknown) => void = () => {}
+    vi.mocked(jsonRequest).mockReturnValueOnce(new Promise(done => { resolve = done }) as never)
+    const open = vi.fn()
+    const auth = { open, state: { phase: 'idle' }, restored: true } as unknown as AuthContextValue
+    const panel = render(<MemoryRouter><AuthContext.Provider value={auth}><NewsletterStatus /></AuthContext.Provider></MemoryRouter>)
+    panel.unmount()
+    await act(async () => resolve({ data: { channels: { sms: true, email: false }, consentVersion: 'v1' } }))
+    expect(screen.queryByRole('button', { name: /عضویت/ })).not.toBeInTheDocument()
+    expect(open).not.toHaveBeenCalled()
   })
 })

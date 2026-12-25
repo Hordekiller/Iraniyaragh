@@ -409,6 +409,16 @@ export const openApiSmsSchemas = {
                   otp: { type: 'boolean' }, orderPaid: { type: 'boolean' },
                   shipmentDispatched: { type: 'boolean' }, shipmentDelivered: { type: 'boolean' },
                 } },
+              purposeReadiness: { type: 'object', description: 'Configuration readiness only, not provider or handset evidence.', properties:
+                Object.fromEntries(['otp','orderPaid','shipmentDispatched','shipmentDelivered','shipmentTracking','orderCancelled','orderExpired','orderReady','deliveryReport','testSend'].map(p => [p, {
+                  type: 'object', required: ['ready','blockingReasons','warnings'], properties: {
+                    ready: { type: 'boolean' }, configured: { type: 'boolean' }, gateEnabled: { type: 'boolean' },
+                    cutoffUtc: { type: 'string', nullable: true, format: 'date-time' },
+                    blockingReasons: { type: 'array', items: { type: 'string', enum: ['PROVIDER_NOT_CONFIGURED','BASE_TEMPLATES_NOT_READY','TEMPLATE_MISSING','TEMPLATE_INVALID','TEMPLATE_DUPLICATE','DISABLED','INVALID_CUTOFF','PROVIDER_CAPABILITY_MISSING','TEST_DESTINATION_MISSING'] } },
+                    warnings: { type: 'array', items: { type: 'string', enum: ['TEMPLATE_ID_INT32_COMPATIBILITY'] } },
+                  },
+                }])),
+              },
               secretBackend: { type: 'string', enum: ['writable', 'read_only'], description: 'Secret backend capability.', example: 'writable' },
             },
           },

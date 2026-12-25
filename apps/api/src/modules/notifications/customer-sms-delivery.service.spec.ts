@@ -74,6 +74,19 @@ describe('CustomerSmsDeliveryService', () => {
     expect(provider.requests).toHaveLength(1);
   });
 
+  it('stops a throttled batch before claiming any more effects and defers the worker', async () => {
+    const { service, effect, provider, prisma } = setup({ status: 'rate_limited' });
+    prisma.outboxEffect.findMany.mockResolvedValueOnce([
+      { id: effect.id, eventId: effect.eventId, kind: effect.kind, subjectId: effect.subjectId, attemptCount: 0 },
+      { id: 'effect-2', eventId: 'event-2', kind: effect.kind, subjectId: 'order-2', attemptCount: 0 },
+    ]);
+    expect(await service.dispatchBatch()).toEqual({ claimed: 1, accepted: 0, pending: 1, failed: 0 });
+    expect(prisma.outboxEffect.updateMany.mock.calls.every(([arg]) => arg.where.id === effect.id)).toBe(true);
+    expect(await service.dispatchBatch()).toEqual({ claimed: 0, accepted: 0, pending: 0, failed: 0 });
+    expect(prisma.outboxEffect.findMany).toHaveBeenCalledTimes(1);
+    expect(provider.requests).toHaveLength(1);
+  });
+
   it.each([
     [OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED, 'shipment_dispatched'],
     [OutboxEffectKind.CUSTOMER_SHIPMENT_DELIVERED, 'shipment_delivered'],

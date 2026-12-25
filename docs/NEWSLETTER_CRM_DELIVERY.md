@@ -69,3 +69,16 @@ No new workers or containers are required. The existing commerce-maintenance
 campaign worker dispatches at most three marketing requests per pass. OTP and order
 SMS have independent existing delivery workers. Production enablement must follow
 normal CI, staging, release and owner acceptance checks; no real send in CI.
+
+## Read-only commissioning diagnostics
+Admin readiness reports only validated field presence, independent gates, UTC
+cutoffs, safe reason codes and validated numerical cost/recipient limits. It
+does not return the commercial secret, line number, test mobile or provider
+approval. Missing/invalid marketing values do not change the independent
+transactional OTP gate. Set actual values privately, never in a Git commit.
+A template ID above signed 32-bit range raises a compatibility warning without
+invalidating existing historical template IDs. SMS.ir SDKs have differing ID
+representations; verify accepted IDs through the approved provider panel.
+A future/invalid cutoff is not currently ready. Delivery reports and provider
+health remain explicitly distinct from actual handset acceptance. Marketing
+delivery reports and separate commercial test sends are not implemented here.
