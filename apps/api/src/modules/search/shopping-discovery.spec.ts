@@ -60,6 +60,8 @@ describe('internal shopping discovery boundary', () => {
       'example.invalid/private.jpg', 'data:image/png;base64,AAAA', 'file:/private.jpg',
       'user@example.invalid', 'لولا 09123456789', 'لولا ۰۹۱۲۳۴۵۶۷۸۹',
       '+98 (912) 345-6789', '\nلولا', 'لولا\r', ' '.repeat(151) + 'لولا',
+      '0912\u200c3456789', '۰۹۱۲\u200f۳۴۵۶۷۸۹', '۰۹۱۲−۳۴۵−۶۷۸۹',
+      'user＠example．invalid', 'h\u200cttps://example.invalid',
     ]) {
       expect(await port.discover({ kind: 'text', query })).toEqual({ kind: 'unavailable', reason: 'INVALID_INPUT' });
     }
@@ -69,7 +71,7 @@ describe('internal shopping discovery boundary', () => {
   it('keeps ordinary numeric product sizes and short SKU searches available', async () => {
     const { catalog, searchPublicProducts } = fixture();
     const port = createShoppingDiscovery(catalog, enabled);
-    for (const query of ['ریل ۵۰ سانت', 'لولا 165', 'ELKA-1016', 'مته 3.5']) {
+    for (const query of ['ریل ۵۰ سانت', 'لولا 165', 'ELKA-1016', 'مته 3.5', 'پایه\u200c کابینت']) {
       expect(await port.discover({ kind: 'text', query })).toMatchObject({ kind: 'catalog' });
       expect(searchPublicProducts).toHaveBeenLastCalledWith({ search: query, page: 1, perPage: 8, sortBy: 'relevance' });
     }
