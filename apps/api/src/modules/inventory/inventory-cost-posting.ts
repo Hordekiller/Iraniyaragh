@@ -20,8 +20,8 @@ const stale = () => new ConflictException({ code: 'STALE_VERSION', message: 'Rev
 export function postingScope(principal: AuthPrincipalContext, input: Input): Scope {
   if (!hasReceiptEvidencePermissions(principal) || !principal.permissions.has('settings.manage')) throw new ForbiddenException();
   if (!input || Object.keys(input).some(key => !['warehouseId','locationId','variantId','approval'].includes(key)) ||
-      [input.warehouseId,input.locationId,input.variantId].some(s => typeof s !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/u.test(s)) ||
-      (input.approval !== undefined && (typeof input.approval !== 'string' || !/^[a-f0-9]{64}$/u.test(input.approval)))) {
+      [input.warehouseId,input.locationId,input.variantId].some(s => typeof s !== 'string' || !/^[a-zA-Z0-9_-]{1,128}(?![\s\S])/u.test(s)) ||
+      (input.approval !== undefined && (typeof input.approval !== 'string' || !/^[a-f0-9]{64}(?![\s\S])/u.test(input.approval)))) {
     throw new BadRequestException('Invalid posting scope or approval.');
   }
   return { warehouseId: input.warehouseId, locationId: input.locationId, variantId: input.variantId };
@@ -60,7 +60,15 @@ export async function costPosting(tx: Prisma.TransactionClient, scope: Scope, ac
   }
   if (consumed.length !== evidence.size) return blocked('UNMATCHED_CONSUMPTION');
   const sources = rows.map(r => hash([r.id,r.type,r.createdAt,r.beforeOnHand,r.afterOnHand,r.quantity,r.referenceType,r.referenceId,
-    r.purchaseReceiptLine?.purchaseOrderItemId, r.purchaseReceiptLine?.purchaseOrderItem.unitCost.toString(),
+    // Mutable receivedQty/order status are validated by the calculator, not part of the posting fingerprint;
+    // a later valid partial receipt must not invalidate an earlier immutable acquisition.
+    r.purchaseReceiptLine && [r.purchaseReceiptLine.id, r.purchaseReceiptLine.receiptId,
+      r.purchaseReceiptLine.movementId, r.purchaseReceiptLine.locationId, r.purchaseReceiptLine.quantity,
+      r.purchaseReceiptLine.purchaseOrderItemId, r.purchaseReceiptLine.purchaseOrderItem.unitCost.toString(),
+      r.purchaseReceiptLine.purchaseOrderItem.variantId, r.purchaseReceiptLine.purchaseOrderItem.orderedQty,
+      r.purchaseReceiptLine.receipt.purchaseOrderId, r.purchaseReceiptLine.receipt.warehouseId,
+      r.purchaseReceiptLine.location.warehouseId, r.purchaseReceiptLine.purchaseOrderItem.purchaseOrderId,
+      r.purchaseReceiptLine.purchaseOrderItem.purchaseOrder.id, r.purchaseReceiptLine.purchaseOrderItem.purchaseOrder.warehouseId],
     consumed.find(c => evidence.get(c.id) === r.id)?.id]));
   if (prior && hash(sources.slice(0,prior.movementCount)) !== prior.sourceDigest) return blocked('SOURCE_CHANGED');
   const opening = !prior || (prior.movementCount === rows.length && prior.policyVersion !== policy.version);

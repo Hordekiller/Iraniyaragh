@@ -7,6 +7,7 @@ import { canManageSettings } from '@/lib/settings/settings-permissions';
 import { inventoryCostPolicy } from '@/lib/settings/inventory-cost-policy-api';
 import { ApiAbortError, ApiClientError } from '@/lib/api/client';
 import { randomUuid } from '@/lib/crypto/random-uuid';
+import { InventoryCostPostingPanel } from './InventoryCostPostingPanel';
 import { PageHeader } from '@/components/ui/PageHeader';
 
 function methodLabel(method: InventoryCostMethod | null) {
@@ -30,7 +31,7 @@ export function InventoryCostPolicyPage() {
   const { user, isRestoring } = useAuth();
   if (isRestoring) return <Typography role="status">در حال بررسی نشست…</Typography>;
   if (!canManageSettings(user)) return <Alert severity="error">مجوز مدیریت تنظیمات لازم است.</Alert>;
-  return <CostPolicyEditor key={user?.userId} />;
+  return <><CostPolicyEditor key={user?.userId} /><InventoryCostPostingPanel /></>;
 }
 function CostPolicyEditor() {
   const [state, setState] = useState<InventoryCostPolicyState | null>(null);
