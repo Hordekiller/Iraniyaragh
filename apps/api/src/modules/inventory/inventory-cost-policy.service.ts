@@ -28,7 +28,7 @@ export class InventoryCostPolicyService {
       conflictMessage: 'Inventory changed concurrently. Review the latest cutoff.',
       operation: () => this.database.$transaction(async tx => {
         if (input.approval) await tx.$executeRaw`SELECT pg_advisory_xact_lock(1768842863, 1668248436)`;
-        return costPosting(tx, scope, principal.userId, requestId, this.audit, input.approval);
+        return costPosting(tx, scope, principal.userId, requestId, this.audit, input.approval, input.openingStocktakeItemId);
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }),
     });
   }

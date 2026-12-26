@@ -17,6 +17,14 @@ describe('Inventory cost posting client validation',()=>{
     expect(await costPosting(scope,signal,ready.approval!)).toEqual(posted);
     expect(apiFetch).toHaveBeenLastCalledWith('/settings/admin/inventory-cost-policy/posting',{body:{...scope,approval:ready.approval},method:'POST',token:'fixture-token',signal});
   });
+  it('sends only an explicit opening stocktake attestation and demands opening evidence in response',async()=>{
+    const evidence={openingStocktakeItemId:'count-row',historyVerified:true as const};
+    vi.mocked(apiFetch).mockResolvedValueOnce({data:{...ready,evidencedOpening:true}});
+    expect(await costPosting(scope,signal,undefined,evidence)).toMatchObject({evidencedOpening:true});
+    expect(apiFetch).toHaveBeenLastCalledWith('/settings/admin/inventory-cost-policy/posting',{body:{...scope,...evidence},method:'POST',token:'fixture-token',signal});
+    vi.mocked(apiFetch).mockResolvedValueOnce({data:ready});
+    await expect(costPosting(scope,signal,undefined,evidence)).rejects.toThrow('Unverified');
+  });
   it.each([
     null,
     {...ready,state:'UNKNOWN'},

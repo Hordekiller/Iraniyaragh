@@ -1291,6 +1291,7 @@ model StocktakeItem {
   variant     ProductVariant     @relation(fields: [variantId], references: [id])
   location    WarehouseLocation  @relation(fields: [locationId], references: [id], onDelete: Restrict)
   movement    InventoryMovement? @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  costOpening InventoryCostPosting?
 
   @@unique([stocktakeId, locationId, variantId], map: "StocktakeItem_stocktake_location_variant_key")
   @@index([variantId])
@@ -4352,6 +4353,9 @@ model InventoryCostPosting {
   policyVersion Int
   method InventoryCostMethod
   opening Boolean
+  openingStocktakeItemId String? @unique
+  openingStocktakeItem StocktakeItem? @relation(fields: [openingStocktakeItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  openingEvidenceDigest String? @db.Char(64)
   movementCount Int
   sourceDigest String @db.Char(64)
   quantity Int

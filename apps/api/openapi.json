@@ -14456,6 +14456,16 @@
                   "approval": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "openingStocktakeItemId": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "historyVerified": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
                   }
                 }
               }
@@ -14516,6 +14526,12 @@
                             },
                             "postedAt": {
                               "type": "string"
+                            },
+                            "opening": {
+                              "type": "boolean"
+                            },
+                            "evidencedOpening": {
+                              "type": "boolean"
                             }
                           }
                         },
@@ -14526,6 +14542,9 @@
                           "type": "string"
                         },
                         "opening": {
+                          "type": "boolean"
+                        },
+                        "evidencedOpening": {
                           "type": "boolean"
                         },
                         "remainingIrr": {

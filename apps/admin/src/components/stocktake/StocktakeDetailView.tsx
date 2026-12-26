@@ -18,6 +18,8 @@ import { canApproveStocktakes, canCountStocktakes, canManageStocktakes, canReadS
 import { parseStocktakeQuantity, stocktakeError } from '@/lib/stocktake/stocktake-errors';
 import { useStocktakeCommand } from '@/lib/stocktake/useStocktakeCommand';
 import { StocktakeHistory } from './StocktakeHistory';
+import { canReadReceiptEvidence } from '@/lib/inventory/inventory-permissions';
+import { canManageSettings } from '@/lib/settings/settings-permissions';
 
 type Props = { stocktakeId: string };
 const number = new Intl.NumberFormat('fa-IR');
@@ -29,6 +31,7 @@ export function StocktakeDetailView({ stocktakeId }: Props) {
   const canCount = canCountStocktakes(user);
   const canApprove = canApproveStocktakes(user);
   const canManage = canManageStocktakes(user);
+  const canReviewCost = canApprove && canReadReceiptEvidence(user) && canManageSettings(user);
   const [stocktake, setStocktake] = useState<StocktakeDetail | null>(null);
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -137,6 +140,18 @@ export function StocktakeDetailView({ stocktakeId }: Props) {
         { id: 'counted', label: 'شمارش‌شده', render: (row) => row.line.countedQty === null ? '—' : number.format(row.line.countedQty) },
         { id: 'countedAt', label: 'زمان شمارش', render: (row) => row.line.countedAt ? dateTime.format(new Date(row.line.countedAt)) : '—' },
         { id: 'movement', label: 'سند انبار', render: (row) => row.line.movementId ?? '—' },
+        ...(canReviewCost && stocktake.status === 'COMPLETED' ? [{
+          id: 'cost-opening', label: 'مدارک افتتاحیه هزینه', render: (row: typeof visibleLines[number]) =>
+            row.line.difference === 0 && row.line.movementId === null && row.line.countedQty !== null && row.line.countedAt
+              ? <Stack spacing={0.5} sx={{ minWidth: 180 }}>
+                <Typography variant="caption">شناسه انبار: <Box component="span" dir="ltr" sx={{ userSelect:'all', overflowWrap:'anywhere' }}>{stocktake.warehouseId}</Box></Typography>
+                <Typography variant="caption">شناسه موقعیت: <Box component="span" dir="ltr" sx={{ userSelect:'all', overflowWrap:'anywhere' }}>{row.line.locationId}</Box></Typography>
+                <Typography variant="caption">شناسه تنوع: <Box component="span" dir="ltr" sx={{ userSelect:'all', overflowWrap:'anywhere' }}>{row.line.variantId}</Box></Typography>
+                <Typography variant="caption">شناسه ردیف شمارش: <Box component="span" dir="ltr" sx={{ userSelect:'all', overflowWrap:'anywhere' }}>{row.line.id}</Box></Typography>
+                <Button component={Link} href="/settings/inventory-cost" size="small">بررسی مدارک هزینه</Button>
+                <Typography variant="caption">این ردیف فقط برای بررسی تکمیل مدارک است؛ ثبت خودکار انجام نمی‌شود.</Typography>
+              </Stack> : 'نیازمند تطبیق',
+        }] : []),
         ...(countable && canCount ? [{
           id: 'input', label: 'مقدار شمارش', render: (row: typeof visibleLines[number]) => <TextField size="small" value={row.countedQty} disabled={locked}
             inputProps={{ inputMode: 'numeric', dir: 'ltr', 'aria-label': `مقدار شمارش ${row.line.sku}` }}

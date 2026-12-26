@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   warehouses: vi.fn(), locations: vi.fn(), variants: vi.fn(), push: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
-vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ user: { permissions: mocks.permissions } }) }));
+vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ user: { permissions: mocks.permissions, authenticationLevel:'STAFF_MFA' } }) }));
 vi.mock('@/lib/stocktake/stocktake-api', async importOriginal => ({
   ...await importOriginal<object>(), getStocktake: mocks.get, getStocktakeHistory: mocks.history, listStocktakes: mocks.list,
   createStocktake: mocks.create, startStocktake: mocks.start, recordStocktakeCounts: mocks.count, submitStocktake: mocks.submit,
@@ -110,6 +110,14 @@ describe('Stocktake count sheet operator states', () => {
     expect(screen.queryByRole('button', { name: 'لغو برگه' })).not.toBeInTheDocument();
   });
 
+  it('shows copyable verified count scope only for completed clean rows and financial staff', async () => {
+    mocks.permissions.push('settings.manage','reports.read','inventory.read','pricing.read');
+    const detail=sheet({status:'COMPLETED',approvedById:'staff-1',completedAt:'2026-10-11T13:00:00Z'});
+    mocks.get.mockResolvedValue({...detail,lines:[{...detail.lines[0],countedQty:10,difference:0,countedAt:'2026-10-11T12:30:00Z',countedById:'staff-1'}]});
+    render(<StocktakeDetailView stocktakeId="sheet-1" />);
+    expect(await screen.findByText('line-1')).toBeInTheDocument();
+    expect(screen.getByRole('link',{name:'بررسی مدارک هزینه'})).toHaveAttribute('href','/settings/inventory-cost');
+  });
   it('shows reserved/version conflicts without success or raw internal error details', async () => {
     mocks.get.mockResolvedValue(sheet({ status: 'REVIEW', summary: { totalLines: 1, countedLines: 1, pendingLines: 0 } }));
     mocks.approve.mockRejectedValue(failure('STOCKTAKE_RESERVED_EXCEEDS_COUNT'));

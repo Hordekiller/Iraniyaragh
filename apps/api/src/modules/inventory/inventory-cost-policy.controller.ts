@@ -25,13 +25,14 @@ export class InventoryCostPolicyController {
   @ApiBody({ schema: { type: 'object', required: ['warehouseId','locationId','variantId'], additionalProperties: false, properties: {
     warehouseId: { type: 'string' }, locationId: { type: 'string' }, variantId: { type: 'string' },
     approval: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+    openingStocktakeItemId: { type: 'string', maxLength: 128 }, historyVerified: { type: 'boolean', enum: [true] },
   } } })
   @ApiOkResponse({ schema: { type: 'object', properties: { data: { type: 'object', required: ['state','posted'], properties: {
     state: { type: 'string', enum: ['BLOCKED','DISABLED','READY','POSTED'] }, reason: { type: 'string' },
     posted: { type: 'object', nullable: true, properties: {
       sequence: { type: 'integer' }, version: { type: 'integer' }, method: { type: 'string' }, quantity: { type: 'integer' },
-      remainingIrr: { type: 'string' }, acquiredIrr: { type: 'string' }, cogsIrr: { type: 'string' }, postedAt: { type: 'string' },
-    } }, version: { type: 'integer' }, method: { type: 'string' }, opening: { type: 'boolean' },
+      remainingIrr: { type: 'string' }, acquiredIrr: { type: 'string' }, cogsIrr: { type: 'string' }, postedAt: { type: 'string' }, opening: { type: 'boolean' }, evidencedOpening: { type: 'boolean' },
+    } }, version: { type: 'integer' }, method: { type: 'string' }, opening: { type: 'boolean' }, evidencedOpening: { type: 'boolean' },
     remainingIrr: { type: 'string' }, acquiredIrr: { type: 'string' }, cogsIrr: { type: 'string' },
     approval: { type: 'string', nullable: true },
   } } } } })
