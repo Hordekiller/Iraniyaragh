@@ -135,7 +135,33 @@ endpoint, checkout or payment workers.
   coordinated before checkout can call this adapter. Do not interpret
   passing isolated concurrency tests as full checkout/payment acceptance.
 
-### Exact wiring against current source
+### Implemented settlement and readiness
+
+The cancellation command and expiry worker release an existing hold in the
+same transaction as the cancellation transition. A failed release prevents
+the cancellation from committing. Verification consumes an existing hold
+after the PAID transition and outbox insert. A conflicting proof produces
+a payment audit marker for review. Late payment on a cancelled order follows
+the existing reconciliation path. Staff refund recording adds a review
+marker to the original refund audit and never converts cash to points.
+No public checkout command creates a hold. The accounting and allocation
+work below remains required before checkout registration.
+
+The admin policy GET includes bounded blocker codes. A customer can see an
+informational level only under a separately approved display policy. Set
+`LOYALTY_DISPLAY_TIERS_ENABLED=true` only with explicit authorization.
+`LOYALTY_DISPLAY_TIERS_JSON` is the exact UTF-8 JSON array containing
+`display-only-current-available-points-v1`, a revision string, and a list
+of strictly increasing pairs of decimal point strings and unique labels.
+`LOYALTY_DISPLAY_TIERS_APPROVED_REVISION` must match the revision and
+`LOYALTY_DISPLAY_TIERS_APPROVED_SHA256` must match the exact UTF-8 bytes
+of the JSON. Reapprove changes using a new revision. The account computes
+the highest qualifying label at read time using posted points including
+referrals and reversals, minus consumed and held points. It may move down
+immediately. No label below the first threshold, no spending benefit and
+no stored tier history. Do not approve this version for another metric.
+
+### Checkout activation checklist
 
 1. `CheckoutService.createForUser` already claims an idempotency record,
    validates shippingQuoteId/cartId/cartVersion/address and recalculates
@@ -196,8 +222,7 @@ Persist metric evidence and versioned tier transitions only after choosing
 these terms. Expose expiry and tier state only when the real persistence
 and projection are verified, never a guessed badge or expiry date.
 
-Neither redemption, expiry nor tiers is registered as a live endpoint or
-active feature by this PR. The persistence adapter and migration have been
+Public redemption and point expiry remain unavailable. Benefit-bearing tiers are unsupported. The persistence adapter and migration have been
 rehearsed independently, but actual checkout wire-up, coordinated refund/award writers and approved commercial terms
 remain commissioning requirements.
 
