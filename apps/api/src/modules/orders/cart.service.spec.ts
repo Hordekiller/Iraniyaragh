@@ -14,7 +14,8 @@ const variant = {
   sku: 'DRILL-18V-01',
   title: 'دریل شارژی ۱۸ ولت',
   salePrice: 12_500_000n,
-  product: { name: 'دریل شارژی', status: 'ACTIVE' },
+  productId: 'product-drill', isActive: true, status: 'ACTIVE',
+  product: { name: 'دریل شارژی', status: 'ACTIVE', categoryId: null, brandId: null },
   inventory: [{ available: 4 }],
 };
 const persistedCart = {
@@ -36,6 +37,7 @@ const future = new Date('2099-01-01T00:00:00.000Z');
 function setup() {
   const tx = {
     customer: { findFirst: vi.fn().mockResolvedValue({ id: 'customer-1' }) },
+    $executeRaw: vi.fn(),
     order: { findFirst: vi.fn() },
     cartMutation: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -81,13 +83,16 @@ function fingerprint(scope: string, payload: Record<string, unknown>): string {
 }
 
 describe('CartService', () => {
-  it('rejects invalid bundle reference before touching persistence', async () => {
+  const bundlePreviewKey = 'a'.repeat(64);
+
+  it('rejects invalid bundle reference or missing preview before touching persistence', async () => {
     const { service, prisma } = setup();
-    await expect(service.addPublicBundleForUser('user-1', 'bundle', 0, 'attempt')).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.addPublicBundleForUser('user-1', 'bundle', 2_147_483_648, 'attempt')).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.addPublicBundleForUser('user-1', 'bundle\u0000', 1, 'attempt')).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.addPublicBundleForUser('user-1', 'bundle', 1, null as never)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.addPublicBundleForUser('user-1', 'bundle', 1, '')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 0, bundlePreviewKey, 'attempt')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 2_147_483_648, bundlePreviewKey, 'attempt')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle\u0000', 1, bundlePreviewKey, 'attempt')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 1, bundlePreviewKey, null as never)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 1, bundlePreviewKey, '')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 1, 'invalid-preview', 'attempt')).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.customer.findUnique).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
@@ -99,7 +104,6 @@ describe('CartService', () => {
   ])('rejects an unavailable existing cart line before writes', async unavailable => {
     const { service, tx } = setup();
     Object.assign(tx, {
-      customer: { findFirst: vi.fn().mockResolvedValue({ id: 'customer-1' }) },
       promotion: { findFirst: vi.fn().mockResolvedValue({
         bundleComponents: [{ variantId: variant.id, quantity: 1 }, { variantId: 'other', quantity: 1 }],
       }) },
@@ -110,7 +114,9 @@ describe('CartService', () => {
     });
     vi.stubEnv('PUBLIC_BUNDLE_PROMOTION_IDS', 'bundle');
     try {
-      await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, 'bundle-unavailable'))
+      await expect(service.previewPublicBundleForUser('user-1', 'bundle', 2))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, bundlePreviewKey, 'bundle-unavailable'))
         .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
       expect(tx.cart.upsert).not.toHaveBeenCalled();
       expect(tx.cartItem.upsert).not.toHaveBeenCalled();
@@ -121,11 +127,10 @@ describe('CartService', () => {
     }
   });
 
-  it('adds the whole approved bundle in the existing transaction and returns the server promotion price', async () => {
+  it('previews without writes, refuses stale prices, stock, cart version and discount, then commits the exact reviewed set', async () => {
     const { service, tx } = setup();
     const other = { ...variant, id: 'other', inventory: [{ available: 10 }] };
     Object.assign(tx, {
-      customer: { findFirst: vi.fn().mockResolvedValue({ id: 'customer-1' }) },
       promotion: { findFirst: vi.fn().mockResolvedValue({
         bundleComponents: [{ variantId: variant.id, quantity: 1 }, { variantId: other.id, quantity: 1 }],
       }) },
@@ -138,23 +143,46 @@ describe('CartService', () => {
       { cartId: persistedCart.id, variantId: other.id, quantity: 1, variant: other },
     ] });
     vi.stubEnv('PUBLIC_BUNDLE_PROMOTION_IDS', 'bundle');
-    const pricing = vi.spyOn(promotionsService, 'price').mockResolvedValue({
-      subtotal: variant.salePrice * 2n, couponCode: null, couponError: null,
-      result: { itemDiscount: 100n, totalDiscount: 100n, shippingDiscount: 0n, applied: [{
-        promotionId: 'bundle', name: 'Bundle', kind: 'FIXED_BUNDLE_PRICE',
-        itemDiscount: 100n, shippingDiscount: 0n, allocations: [],
-      }] },
-    } as never);
+    const pricing = vi.spyOn(promotionsService, 'price').mockImplementation(async (_db, input) => {
+      const subtotal = input.lines.reduce((sum, line) => sum + line.unitPrice * BigInt(line.quantity), 0n);
+      const applied = input.lines.length ? [{
+        promotionId: 'bundle', couponId: null, name: 'Bundle', kind: 'FIXED_BUNDLE_PRICE' as const,
+        itemDiscount: 100n, shippingDiscount: 0n, allocations: [{ variantId: variant.id, amount: 100n }],
+      }] : [];
+      const itemDiscount = applied.length ? 100n : 0n;
+      return { subtotal, couponCode: null, couponError: null,
+        result: { itemDiscount, totalDiscount: itemDiscount, shippingDiscount: 0n, applied } };
+    });
     try {
-      const result = await service.addPublicBundleForUser('user-1', 'bundle', 2, 'bundle-add');
+      const { data: review } = await service.previewPublicBundleForUser('user-1', 'bundle', 2);
+      expect(review.previewKey).toMatch(/^[a-f0-9]{64}$/u);
+      expect(review.promotion.itemDiscount.amount).toBe('100');
+      expect(await service.previewPublicBundleForUser('user-1', 'bundle', 2)).toEqual({ data: review });
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+      expect(tx.cart.upsert).not.toHaveBeenCalled();
+      expect(tx.cartItem.upsert).not.toHaveBeenCalled();
+
+      tx.productVariant.findMany.mockResolvedValueOnce([{ ...variant, salePrice: variant.salePrice + 1n }, other]);
+      await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, review.previewKey, 'bundle-price-stale'))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      tx.productVariant.findMany.mockResolvedValueOnce([variant, { ...other, inventory: [{ available: 9 }] }]);
+      await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, review.previewKey, 'bundle-stock-stale'))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      tx.cart.findUnique.mockResolvedValueOnce({ ...persistedCart, items: [] });
+      await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, review.previewKey, 'bundle-cart-stale'))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      pricing.mockResolvedValueOnce({ subtotal: variant.salePrice * 2n, couponCode: null, couponError: null,
+        result: { itemDiscount: 0n, shippingDiscount: 0n, totalDiscount: 0n, applied: [] } });
+      await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, review.previewKey, 'bundle-discount-stale'))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      expect(tx.cart.upsert).not.toHaveBeenCalled();
+      expect(tx.cartItem.upsert).not.toHaveBeenCalled();
+      expect(tx.cartMutation.create).not.toHaveBeenCalled();
+
+      const result = await service.addPublicBundleForUser('user-1', 'bundle', 2, review.previewKey, 'bundle-add');
       expect(result.data.cart.promotion?.itemDiscount.amount).toBe('100');
       expect(tx.cartItem.upsert).toHaveBeenCalledTimes(2);
       expect(tx.cart.update).toHaveBeenCalledTimes(1);
-      expect(tx.cartMutation.create).toHaveBeenCalledOnce();
-
-      pricing.mockResolvedValueOnce({ subtotal: 0n, couponCode: null, couponError: null,
-        result: { itemDiscount: 0n, shippingDiscount: 0n, totalDiscount: 0n, applied: [] } } as never);
-      await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, 'bundle-reprice')).rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
       expect(tx.cartMutation.create).toHaveBeenCalledOnce();
     } finally {
       pricing.mockRestore();
@@ -164,13 +192,16 @@ describe('CartService', () => {
 
   it('replays the exact bundle mutation response without repeating writes', async () => {
     const { service, tx } = setup();
-    const payload = { promotionId: 'bundle', expectedVersion: 2 };
+    const payload = { promotionId: 'bundle', expectedVersion: 2, previewKey: bundlePreviewKey };
     const response = { data: { cart: { id: persistedCart.id } } };
-    tx.cartMutation.findUnique.mockResolvedValueOnce({
+    const recorded = {
       fingerprint: fingerprint('cart.public-bundle:/api/v1/cart/public-bundle', payload),
       responseJson: response, expiresAt: future,
-    });
-    await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, 'bundle-replay')).resolves.toEqual(response);
+    };
+    tx.cartMutation.findUnique.mockResolvedValue(recorded);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, bundlePreviewKey, 'bundle-replay')).resolves.toEqual(response);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, 'b'.repeat(64), 'bundle-replay'))
+      .rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_CONFLICT' } });
     expect(tx.customer.findFirst).toHaveBeenCalledWith({
       where: { id: 'customer-1', userId: 'user-1', status: 'ACTIVE' }, select: { id: true },
     });
@@ -182,10 +213,10 @@ describe('CartService', () => {
     const { service, tx } = setup();
     tx.customer.findFirst.mockResolvedValueOnce(null);
     tx.cartMutation.findUnique.mockResolvedValueOnce({
-      fingerprint: fingerprint('cart.public-bundle:/api/v1/cart/public-bundle', { promotionId: 'bundle', expectedVersion: 2 }),
+      fingerprint: fingerprint('cart.public-bundle:/api/v1/cart/public-bundle', { promotionId: 'bundle', expectedVersion: 2, previewKey: bundlePreviewKey }),
       responseJson: { data: { cart: { id: persistedCart.id } } }, expiresAt: future,
     });
-    await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, 'bundle-replay'))
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, bundlePreviewKey, 'bundle-replay'))
       .rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
     expect(tx.customer.findFirst).toHaveBeenCalledWith({
       where: { id: 'customer-1', userId: 'user-1', status: 'ACTIVE' }, select: { id: true },
