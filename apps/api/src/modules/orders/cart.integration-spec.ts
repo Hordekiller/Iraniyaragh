@@ -3,7 +3,7 @@ import {
   ConflictException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../database/prisma.service';
 import { assertIsolatedTestDatabase } from '../../test/database-url.guard';
 import {
@@ -317,6 +317,69 @@ describe.sequential('CartService database integration', () => {
       await expect(cart.addTradeQuickOrder(userId, command, key)).rejects.toMatchObject({ response: { code: 'FORBIDDEN' } });
     } finally {
       await prisma.customerTradeAccount.delete({ where: { customerId } });
+    }
+  });
+
+  it('rolls back unpriced bundles and commits complete sets once under competing cart additions', async () => {
+    const bundleId = `cart_bundle_${runId}`;
+    const variantA = variantIds[0]!;
+    const variantB = variantIds[1]!;
+    await prisma.warehouse.upsert({ where: { id: warehouseId },
+      create: { id: warehouseId, code: warehouseId, name: 'Bundle test warehouse' }, update: {} });
+    await prisma.warehouseLocation.upsert({ where: { id: locationId },
+      create: { id: locationId, warehouseId, code: 'REORDER', name: 'Test location' }, update: {} });
+    for (const variantId of [variantA, variantB]) {
+      await prisma.inventoryBalance.upsert({ where: { warehouseId_locationId_variantId: { warehouseId, locationId, variantId } },
+        create: { warehouseId, locationId, variantId, onHand: 2, available: 2 }, update: { onHand: 2, available: 2 } });
+    }
+    await prisma.promotion.create({ data: {
+      id: bundleId, name: 'Isolated test bundle', kind: 'FIXED_BUNDLE_PRICE', mode: 'AUTOMATIC',
+      amount: 20_000_001n, bundleComponents: [{ variantId: variantA, quantity: 1 }, { variantId: variantB, quantity: 1 }],
+    } });
+    try {
+      vi.stubEnv('PUBLIC_BUNDLE_PROMOTION_IDS', '');
+      await expect(cart.addPublicBundleForUser(userId, bundleId, 1, `bundle-off-${runId}`))
+        .rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+      vi.stubEnv('PUBLIC_BUNDLE_PROMOTION_IDS', bundleId);
+      // Both lines are affordable and in stock, but this set has no discount.
+      // The service must undo even the newly created cart, not just its lines.
+      await expect(cart.addPublicBundleForUser(userId, bundleId, 1, `bundle-no-discount-${runId}`))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      await expect(prisma.cart.count({ where: { customerId } })).resolves.toBe(0);
+      await expect(prisma.cartMutation.count({ where: { customerId } })).resolves.toBe(0);
+
+      await prisma.promotion.update({ where: { id: bundleId }, data: { amount: 15_000_000n, version: { increment: 1 } } });
+      await expect(cart.addPublicBundleForUser(userId, bundleId, 1, `bundle-old-version-${runId}`))
+        .rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+      const key = `bundle-same-${runId}`;
+      const [first, duplicate] = await Promise.all([
+        cart.addPublicBundleForUser(userId, bundleId, 2, key),
+        cart.addPublicBundleForUser(userId, bundleId, 2, key),
+      ]);
+      expect(duplicate).toEqual(first);
+      expect(first.data.cart.promotion?.applied).toContainEqual(expect.objectContaining({
+        promotionId: bundleId, discount: { amount: '5000001', currency: 'IRR' },
+      }));
+      expect(first.data.cart.lines.map(line => line.quantity)).toEqual([1, 1]);
+      await expect(prisma.cartMutation.count({ where: { customerId } })).resolves.toBe(1);
+
+      const results = await Promise.allSettled([
+        cart.addPublicBundleForUser(userId, bundleId, 2, `bundle-stock-a-${runId}`),
+        cart.addPublicBundleForUser(userId, bundleId, 2, `bundle-stock-b-${runId}`),
+      ]);
+      expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+      expect(results.filter(result => result.status === 'rejected')).toMatchObject([
+        { reason: { response: { code: 'INSUFFICIENT_STOCK' } } },
+      ]);
+      const stored = await prisma.cart.findUniqueOrThrow({ where: { customerId }, include: { items: true, mutations: true } });
+      expect(stored.items.map(item => item.quantity)).toEqual([2, 2]);
+      expect(stored.version).toBe(first.data.cart.version + 1);
+      expect(stored.mutations).toHaveLength(2);
+      await expect(prisma.promotion.findUniqueOrThrow({ where: { id: bundleId }, select: { usedCount: true } }))
+        .resolves.toEqual({ usedCount: 0 });
+    } finally {
+      vi.unstubAllEnvs();
+      await prisma.promotion.delete({ where: { id: bundleId } });
     }
   });
 
