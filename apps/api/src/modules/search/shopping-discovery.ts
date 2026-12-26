@@ -45,10 +45,16 @@ export function createShoppingDiscovery(
       // URL/data references are not catalog terms; do not pass them to SQL.
       // This is only a conservative screen, not an anonymization guarantee.
       const rawQuery = request.query;
-      if (rawQuery.length > 150 || /\p{Cc}/u.test(rawQuery)
-        || rawQuery.includes('@') || /:\/\/|\b(?:https?|ftp|file|data|mailto):|\bwww\./iu.test(rawQuery)
-        || /\.\p{L}{2,}/u.test(rawQuery)
-        || /\p{Nd}{10,}/u.test(rawQuery.replace(/[\p{Zs}()+.-]/gu, ''))) {
+      if (rawQuery.length > 150 || /\p{Cc}/u.test(rawQuery)) {
+        return { kind: 'unavailable', reason: 'INVALID_INPUT' };
+      }
+      // Persian copy/paste may insert ZWNJ or direction marks in contact
+      // details. Normalize only the screen; retain legitimate search text
+      // (including Persian joiners) for the catalog's own normalization.
+      const screeningQuery = rawQuery.normalize('NFKC').replace(/\p{Cf}/gu, '');
+      if (screeningQuery.includes('@') || /:\/\/|\b(?:https?|ftp|file|data|mailto):|\bwww\./iu.test(screeningQuery)
+        || /\.\p{L}{2,}/u.test(screeningQuery)
+        || /\p{Nd}{10,}/u.test(screeningQuery.replace(/[\p{Zs}\p{Pd}()+.−]/gu, ''))) {
         return { kind: 'unavailable', reason: 'INVALID_INPUT' };
       }
       const query = rawQuery.trim();
