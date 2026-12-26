@@ -18,6 +18,19 @@ const movements: Record<InventoryMovementType, string> = {
   TRANSFER_IN: 'انتقال ورودی', TRANSFER_OUT: 'انتقال خروجی', ADJUSTMENT_IN: 'تعدیل افزایشی',
   ADJUSTMENT_OUT: 'تعدیل کاهشی', STOCKTAKE: 'انبارگردانی', RESERVATION: 'رزرو', RELEASE: 'آزادسازی',
 };
+const costReasons: Record<import('@iranyaragh/contracts').CostBlocker, string> = {
+  LOCATION_REQUIRED: 'برای بررسی زنجیره گردش، مکان را انتخاب کنید.',
+  METHOD_REQUIRED: 'روش بهای موجودی ثبت نشده است.',
+  BALANCE_REQUIRED: 'مانده ثبت‌شده برای این مکان موجود نیست.',
+  HISTORY_LIMIT: 'بیش از هزار گردش وجود دارد و بررسی کامل انجام نشد.',
+  OPENING_REQUIRED: 'سند مانده آغازین لازم است.',
+  ORDER_AMBIGUOUS: 'ترتیب گردش‌های هم‌زمان باید تأیید شود.',
+  QUANTITY_MISMATCH: 'تعداد گردش‌ها با مانده‌ها سازگار نیست.',
+  RECEIPT_REQUIRED: 'سند بهای یک یا چند رسید ناقص است.',
+  SALE_COST_REQUIRED: 'انتساب بهای خروج به فروش لازم است.',
+  ATTRIBUTION_REQUIRED: 'انتساب بهای انتقال، تعدیل یا بازگشت باید تعیین شود.',
+  POSTING_CONTROLS_REQUIRED: 'ثبت قطعی بها به تأیید سوابق و کنترل‌های حسابداری نیاز دارد.',
+};
 const pageSize = 50;
 const MAX_OFFSET = 50_000;
 type Scope = { warehouseId: string; variantId: string; locationId: string };
@@ -81,6 +94,10 @@ export function ReceiptEvidencePanel({ initialScope }: { initialScope: Scope }) 
     {error ? <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert> : null}
     {loading ? <Typography role="status" sx={{ mt: 2 }}>در حال خواندن شواهد…</Typography> : null}
     {query && page ? <>
+      {page.currentCostBlockers && <Alert severity="info" sx={{ mt: 2 }}>
+        موانع قیمت‌گذاری موجودی فعلی (مستقل از بازه گزارش)
+        <ul>{page.currentCostBlockers.map(code => <li key={code}>{costReasons[code]}</li>)}</ul>
+      </Alert>}
       <Typography sx={{ mt: 2 }}>سند ثبت‌شده در این صفحه: {num.format(page.recordedPageCount)} | نیازمند شواهد: {num.format(page.evidenceRequiredPageCount)}</Typography>
       {page.items.length === 0 ? <Alert severity="info" sx={{ mt: 2 }}>در این محدوده و صفحه گردشی یافت نشد؛ این نتیجه به معنای کامل بودن بهای موجودی نیست.</Alert> : <Box sx={{ overflowX: 'auto', mt: 2 }}>
         <Table size="small" aria-label="شواهد بهای خرید">

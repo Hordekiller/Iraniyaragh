@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import type { ReceiptEvidencePage } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
-import { hasReceiptEvidencePermissions, isValidReceiptEvidencePageQuery, readReceiptEvidencePage } from './receipt-cost-evidence-page';
+import { currentCostBlockers, hasReceiptEvidencePermissions, isValidReceiptEvidencePageQuery, readReceiptEvidencePage } from './receipt-cost-evidence-page';
 
 export type ReceiptEvidenceReportInput = { warehouseId: string; variantId: string; locationId?: string;
   from: string; toExclusive: string; limit?: string; offset?: string };
@@ -29,7 +29,9 @@ export class ReceiptCostEvidenceReportService {
       throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'A valid bounded receipt evidence scope is required.' });
     }
     try {
-      return await this.database.$transaction(tx => readReceiptEvidencePage(tx, principal, query),
+      return await this.database.$transaction(async tx => ({
+        ...await readReceiptEvidencePage(tx, principal, query), currentCostBlockers: await currentCostBlockers(tx, query),
+      }),
         { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 5000, maxWait: 2000 });
     } catch {
       throw new ServiceUnavailableException({ code: 'RECEIPT_EVIDENCE_UNAVAILABLE', message: 'Receipt evidence could not be read.' });

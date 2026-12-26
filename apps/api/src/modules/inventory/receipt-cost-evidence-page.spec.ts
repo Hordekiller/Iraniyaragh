@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Prisma } from '@prisma/client';
-import { readReceiptEvidencePage, type ReceiptEvidencePageQuery } from './receipt-cost-evidence-page';
+import { currentCostBlockers, readReceiptEvidencePage, type ReceiptEvidencePageQuery } from './receipt-cost-evidence-page';
 
 const principal = {
   authenticationLevel: 'STAFF_MFA' as const,
@@ -109,4 +109,25 @@ describe('read-only acquisition evidence page', () => {
     await expect(readReceiptEvidencePage(tx, principal, { ...query, ...patch })).rejects.toThrow('bounded');
     expect(findMany).not.toHaveBeenCalled();
   });
+});
+
+it('checks current quantity continuity beyond the page without inferring cost or disclosing amounts', async () => {
+  const { tx, findMany } = fixture([movement]);
+  Object.assign(tx, { inventoryBalance: { findUnique: async () => ({ onHand: 1 }) },
+    inventoryCostPolicyRevision: { findFirst: async () => ({ method: 'FIFO' }) } });
+  expect(await currentCostBlockers(tx, { ...query, locationId: undefined })).toContain('LOCATION_REQUIRED');
+  expect(findMany).not.toHaveBeenCalled();
+  expect(await currentCostBlockers(tx, query)).toEqual(['POSTING_CONTROLS_REQUIRED']);
+  expect(findMany.mock.calls[0][0].where).toEqual({ warehouseId: query.warehouseId, variantId: query.variantId, locationId: query.locationId });
+  findMany.mockResolvedValueOnce(Array(1001).fill(movement));
+  expect(await currentCostBlockers(tx, query)).toEqual(['POSTING_CONTROLS_REQUIRED', 'HISTORY_LIMIT']);
+  findMany.mockResolvedValueOnce([
+    { ...movement, beforeOnHand: 4, purchaseReceiptLine: null },
+    { ...movement, type: 'RESERVATION', beforeOnHand: 1 },
+    { ...movement, type: 'TRANSFER_IN', beforeOnHand: 1, afterOnHand: 2 },
+    { ...movement, type: 'SALE', beforeOnHand: 3, afterOnHand: 2, quantity: -1 },
+  ]);
+  expect(await currentCostBlockers(tx, query)).toEqual(expect.arrayContaining([
+    'OPENING_REQUIRED', 'QUANTITY_MISMATCH', 'RECEIPT_REQUIRED', 'ORDER_AMBIGUOUS', 'ATTRIBUTION_REQUIRED', 'SALE_COST_REQUIRED',
+  ]));
 });

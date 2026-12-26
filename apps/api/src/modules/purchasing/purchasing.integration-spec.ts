@@ -249,6 +249,8 @@ describe.sequential('PurchasingService database integration', () => {
     const report = new ReceiptCostEvidenceReportService(prisma);
     const page = await report.read(principal, { ...query, from: query.from.toISOString(), toExclusive: query.toExclusive.toISOString(),
       limit: String(query.limit), offset: String(query.offset) });
+    expect(page.currentCostBlockers).toContain("POSTING_CONTROLS_REQUIRED");
+    expect(page.currentCostBlockers).not.toContain("RECEIPT_REQUIRED");
     const secondLine = receipt.lines.find(line => line.locationId === secondLocationId)!;
     expect(page).toMatchObject({ valuationEnabled: false, recordedPageCount: 1, evidenceRequiredPageCount: 0,
       hasMore: false, items: [{ movementId: secondLine.movementId, movementType: 'RECEIPT',

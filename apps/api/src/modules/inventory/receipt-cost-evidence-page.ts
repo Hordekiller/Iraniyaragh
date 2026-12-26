@@ -56,23 +56,7 @@ export async function readReceiptEvidencePage(
       ...(query.locationId !== undefined ? { locationId: query.locationId } : {}),
       createdAt: { gte: query.from, lt: query.toExclusive },
     },
-    select: {
-      id: true, type: true, createdAt: true, warehouseId: true, locationId: true, variantId: true,
-      quantity: true, beforeOnHand: true, afterOnHand: true, referenceType: true, referenceId: true,
-      purchaseReceiptLine: {
-        select: {
-          id: true, receiptId: true, purchaseOrderItemId: true, locationId: true, quantity: true, movementId: true,
-          location: { select: { warehouseId: true } },
-          receipt: { select: { id: true, purchaseOrderId: true, warehouseId: true } },
-          purchaseOrderItem: {
-            select: {
-              id: true, purchaseOrderId: true, variantId: true, orderedQty: true, receivedQty: true, unitCost: true,
-              purchaseOrder: { select: { id: true, warehouseId: true, status: true } },
-            },
-          },
-        },
-      },
-    },
+    select: movementFields,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     skip: query.offset,
     take: query.limit + 1,
@@ -103,4 +87,58 @@ export async function readReceiptEvidencePage(
     evidenceRequiredPageCount: items.length - recordedPageCount,
     items,
   };
+}
+
+const movementFields = {
+      id: true, type: true, createdAt: true, warehouseId: true, locationId: true, variantId: true,
+      quantity: true, beforeOnHand: true, afterOnHand: true, referenceType: true, referenceId: true,
+      purchaseReceiptLine: {
+        select: {
+          id: true, receiptId: true, purchaseOrderItemId: true, locationId: true, quantity: true, movementId: true,
+          location: { select: { warehouseId: true } },
+          receipt: { select: { id: true, purchaseOrderId: true, warehouseId: true } },
+          purchaseOrderItem: {
+            select: {
+              id: true, purchaseOrderId: true, variantId: true, orderedQty: true, receivedQty: true, unitCost: true,
+              purchaseOrder: { select: { id: true, warehouseId: true, status: true } },
+            },
+          },
+        },
+      },
+    } as const;
+
+// Independent of the selected page and date range. Never infer a zero opening,
+// a sale's cost basis or proof of completeness from the earliest retained row.
+export async function currentCostBlockers(tx: Prisma.TransactionClient, query: ReceiptEvidencePageQuery) {
+  const blockers = new Set<import('@iranyaragh/contracts').CostBlocker>(['POSTING_CONTROLS_REQUIRED']);
+  const policy = await tx.inventoryCostPolicyRevision.findFirst({ orderBy: { version: 'desc' }, select: { method: true } });
+  if (!policy?.method) blockers.add('METHOD_REQUIRED');
+  const { warehouseId, variantId, locationId } = query;
+  if (!locationId) return [...blockers.add('LOCATION_REQUIRED')];
+  const scope = { warehouseId, variantId, locationId };
+  const balance = await tx.inventoryBalance.findUnique({
+    where: { warehouseId_locationId_variantId: scope }, select: { onHand: true },
+  });
+  if (!balance) blockers.add('BALANCE_REQUIRED');
+  const movements = await tx.inventoryMovement.findMany({
+    where: scope, select: movementFields, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 1001,
+  });
+  if (movements.length > 1000) return [...blockers.add('HISTORY_LIMIT')];
+  if (!movements.length || movements[0].beforeOnHand !== 0) blockers.add('OPENING_REQUIRED');
+  let previous: number | undefined;
+  let previousPhysicalTime: number | undefined;
+  for (const row of movements) {
+    const physical = row.type !== 'RESERVATION' && row.type !== 'RELEASE';
+    if ((previous !== undefined && row.beforeOnHand !== previous) ||
+        row.afterOnHand - row.beforeOnHand !== (physical ? row.quantity : 0)) blockers.add('QUANTITY_MISMATCH');
+    previous = row.afterOnHand;
+    if (!physical) continue;
+    if (previousPhysicalTime === row.createdAt.getTime()) blockers.add('ORDER_AMBIGUOUS');
+    previousPhysicalTime = row.createdAt.getTime();
+    if (row.type === 'SALE') blockers.add('SALE_COST_REQUIRED');
+    else if (row.type !== 'RECEIPT') blockers.add('ATTRIBUTION_REQUIRED');
+    else if (classifyReceiptCostEvidence(row).status === 'EVIDENCE_REQUIRED') blockers.add('RECEIPT_REQUIRED');
+  }
+  if (balance && previous !== undefined && previous !== balance.onHand) blockers.add('QUANTITY_MISMATCH');
+  return [...blockers];
 }

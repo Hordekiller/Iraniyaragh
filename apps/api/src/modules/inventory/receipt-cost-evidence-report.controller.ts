@@ -1,3 +1,4 @@
+import { COST_BLOCKERS } from '@iranyaragh/contracts';
 import { Controller, Get, Header, Inject, Query, ValidationPipe } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, Matches } from 'class-validator';
@@ -49,6 +50,7 @@ export class ReceiptCostEvidenceReportController {
   @ApiOkResponse({ schema: { type: 'object', required: ['data'], properties: { data: {
     type: 'object', required: ['valuationEnabled','source','scope','offset','limit','hasMore','recordedPageCount','evidenceRequiredPageCount','items'],
     properties: {
+      currentCostBlockers: { type: 'array', items: { type: 'string', enum: [...COST_BLOCKERS] } },
       valuationEnabled: { type: 'boolean', enum: [false] }, source: { type: 'string', enum: ['INVENTORY_MOVEMENT_RECEIPT_EVIDENCE'] },
       scope: { type: 'object', required: ['warehouseId','variantId','locationId','from','toExclusive'],
         properties: { warehouseId: idSchema, variantId: idSchema, locationId: { ...idSchema, nullable: true }, from: timestamp, toExclusive: timestamp } },

@@ -6,7 +6,7 @@ import { listReceiptEvidence } from '@/lib/inventory/receipt-evidence-api';
 
 vi.mock('@/lib/inventory/receipt-evidence-api', () => ({ listReceiptEvidence: vi.fn() }));
 const scope = { warehouseId: 'warehouse-1', variantId: 'variant-1', locationId: 'location-1' };
-const response: ReceiptEvidencePage = { valuationEnabled: false, source: 'INVENTORY_MOVEMENT_RECEIPT_EVIDENCE',
+const response: ReceiptEvidencePage = { currentCostBlockers: ['METHOD_REQUIRED'], valuationEnabled: false, source: 'INVENTORY_MOVEMENT_RECEIPT_EVIDENCE',
   scope: { ...scope, from: '2026-01-01T00:00:00.000Z', toExclusive: '2026-01-02T00:00:00.000Z' },
   offset: 0, limit: 50, hasMore: true, recordedPageCount: 0, evidenceRequiredPageCount: 1,
   items: [{ movementId: 'movement-a', movementType: 'RECEIPT', createdAt: '2026-01-01T00:00:00.000Z', status: 'EVIDENCE_REQUIRED', reason: 'MISSING_RECEIPT_LINE' }] };
@@ -22,6 +22,7 @@ describe('ReceiptEvidencePanel', () => {
     render(<ReceiptEvidencePanel initialScope={scope} />);
     expect(listReceiptEvidence).not.toHaveBeenCalled();
     dates('2026-01-02');
+    expect(await screen.findByText(/روش بهای موجودی ثبت نشده/)).toBeVisible();
     expect(await screen.findByText('سند متصل به رسید یافت نشد')).toBeVisible();
     expect(screen.getByText(/ارزش‌گذاری مالی غیرفعال است/)).toBeVisible();
     expect(listReceiptEvidence).toHaveBeenCalledWith({ ...scope, from: response.scope.from,

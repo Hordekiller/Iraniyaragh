@@ -14,6 +14,7 @@ export type ReceiptEvidencePageRequest = {
 };
 export type ReceiptEvidencePage = {
   valuationEnabled: false;
+  currentCostBlockers?: CostBlocker[];
   source: 'INVENTORY_MOVEMENT_RECEIPT_EVIDENCE';
   scope: { warehouseId: string; variantId: string; locationId: string | null; from: string; toExclusive: string };
   limit: number;
@@ -30,3 +31,8 @@ export type ReceiptEvidencePage = {
   }[];
 };
 export type ReceiptEvidencePageResponse = { data: ReceiptEvidencePage };
+
+export const COST_BLOCKERS = ['LOCATION_REQUIRED', 'METHOD_REQUIRED', 'BALANCE_REQUIRED', 'HISTORY_LIMIT',
+  'OPENING_REQUIRED', 'ORDER_AMBIGUOUS', 'QUANTITY_MISMATCH', 'RECEIPT_REQUIRED', 'SALE_COST_REQUIRED',
+  'ATTRIBUTION_REQUIRED', 'POSTING_CONTROLS_REQUIRED'] as const;
+export type CostBlocker = typeof COST_BLOCKERS[number];

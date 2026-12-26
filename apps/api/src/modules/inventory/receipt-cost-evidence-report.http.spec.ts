@@ -28,7 +28,7 @@ const resolver = { resolveBearerToken: vi.fn(async (authorization?: string) => {
   throw new AuthSessionException('AUTH_SESSION_INVALID');
 }) };
 const findMany = vi.fn(async () => []);
-const tx = { inventoryMovement: { findMany } };
+const tx = { inventoryMovement: { findMany }, inventoryBalance: { findUnique: async () => null }, inventoryCostPolicyRevision: { findFirst: async () => null } };
 const transaction = vi.fn(async (read: (client: typeof tx) => Promise<unknown>) => read(tx));
 @Module({ imports: [ApiFoundationModule], controllers: [ReceiptCostEvidenceReportController], providers: [
   ReceiptCostEvidenceReportService, { provide: PrismaService, useValue: { $transaction: transaction } },
@@ -58,7 +58,7 @@ describe('Receipt cost evidence HTTP boundary', () => {
   it('reads a bounded repeatable-read page, no-store, with valuation disabled', async () => {
     const response = await call('staff');
     expect(response.status).toBe(200); expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(await response.json()).toEqual({ data: { valuationEnabled: false, source: 'INVENTORY_MOVEMENT_RECEIPT_EVIDENCE',
+    expect(await response.json()).toEqual({ data: { valuationEnabled: false, currentCostBlockers: ['POSTING_CONTROLS_REQUIRED', 'METHOD_REQUIRED', 'BALANCE_REQUIRED', 'OPENING_REQUIRED'], source: 'INVENTORY_MOVEMENT_RECEIPT_EVIDENCE',
       scope: { warehouseId: query.warehouseId, variantId: query.variantId, locationId: query.locationId,
         from: query.from, toExclusive: query.toExclusive }, offset: 0, limit: 1, hasMore: false,
       recordedPageCount: 0, evidenceRequiredPageCount: 0, items: [] } });
