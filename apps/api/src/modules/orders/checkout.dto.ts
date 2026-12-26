@@ -41,6 +41,8 @@ export class CheckoutPreviewDto {
 }
 
 export class CheckoutCreateDto extends CheckoutPreviewDto {
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString() @Matches(/^[a-f0-9]{64}$/u) redemptionKey?: string;
   @IsOptional() @IsEnum(SalesSource) salesSource?: SalesSource;
   @IsString() @IsNotEmpty() @MaxLength(128) shippingQuoteId!: string;
 }

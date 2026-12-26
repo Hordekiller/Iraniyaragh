@@ -1,3 +1,4 @@
+import { customerOptions, tierSettings, digest, validateTerms } from './percent-redemption';
 import { balanceTier } from './loyalty-readiness';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
@@ -30,6 +31,29 @@ export class LoyaltyService {
 
   private latest(db: Prisma.TransactionClient) {
     return db.loyaltyPolicy.findFirst({ orderBy: { version: 'desc' } });
+  }
+
+  options(userId: string, quoteId?: string) {
+    return this.db.$transaction(tx => customerOptions(tx, userId, quoteId), { isolationLevel: 'RepeatableRead' });
+  }
+
+  redemptionSettings() { return tierSettings(this.db); }
+
+  approveTiers(actorId: string, key: string, input: { expectedVersion: number; terms: unknown }) {
+    if (!input || Object.keys(input).length !== 2 || !Number.isSafeInteger(input.expectedVersion)) throw invalid('Expected revision required.');
+    const terms = validateTerms(input.terms);
+    return this.records.run({ actorId, scope: 'loyalty.approveTiers', key, payload: { expectedVersion: input.expectedVersion, terms }, execute: async tx => {
+      const current = await tierSettings(tx);
+      const stale = () => new ConflictException({ code: 'STALE_VERSION', message: 'Reload redemption tiers.' });
+      if (current.version !== input.expectedVersion) throw stale();
+      const version = current.version + 1;
+      const hash = digest(terms);
+      const written = await tx.loyaltyTierRevision.createMany({ data: { version, terms, digest: hash, actorId }, skipDuplicates: true });
+      if (!written.count) throw stale();
+      await this.audit.record({ actorId, requestId: getRequestId(), action: 'loyalty.tiers.approved',
+        entityType: 'LoyaltyTierRevision', entityId: String(version), after: { version, enabled: terms.enabled, digest: hash } }, tx);
+      return { response: await tierSettings(tx) };
+    } });
   }
 
   async policy() { return view(await this.latest(this.db)); }

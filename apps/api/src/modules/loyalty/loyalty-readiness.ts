@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import type { LoyaltyBlocker } from '@iranyaragh/contracts';
-import { loyaltyRedemptionPolicy } from './loyalty-redemption-policy';
 
 type Tier = { threshold: bigint; label: string };
 type DisplayPolicy = { revision: string; tiers: Tier[] };
@@ -42,8 +41,9 @@ export function balanceTier(points: string, env = process.env) {
 }
 
 export function loyaltyBlockers(env = process.env): LoyaltyBlocker[] {
-  const blockers: LoyaltyBlocker[] = ['CHECKOUT_ALLOCATION_REQUIRED', 'REFUND_POLICY_REQUIRED', 'EXPIRY_LOTS_REQUIRED'];
-  if (!loyaltyRedemptionPolicy(env)) blockers.push(env.LOYALTY_REDEMPTION_ENABLED === 'true' ? 'REDEMPTION_TERMS_REQUIRED' : 'REDEMPTION_DISABLED');
+  const blockers: LoyaltyBlocker[] = ['REFUND_POLICY_REQUIRED', 'EXPIRY_LOTS_REQUIRED'];
+  if (env.LOYALTY_PERCENT_REDEMPTION_ENABLED !== 'true') blockers.push('REDEMPTION_DISABLED');
+  else if (env.PAYMENT_PROVIDER_MODE !== 'live') blockers.push('REDEMPTION_TERMS_REQUIRED');
   if (!displayPolicy(env)) blockers.push(env.LOYALTY_DISPLAY_TIERS_ENABLED === 'true' ? 'TIER_TERMS_REQUIRED' : 'TIERS_DISABLED');
   return blockers;
 }

@@ -36,7 +36,7 @@ async function lock(tx: Tx, ref: OrderRef) {
 
 async function stored(tx: Tx, orderId: string) {
   const [row] = await tx.$queryRaw<Stored[]>`
-    SELECT "orderId", "customerId", "checkoutFingerprint", "policyRevision", "termsDigest",
+    SELECT "orderId", "customerId", "checkoutFingerprint", COALESCE("policyRevision", 'percent-' || "tierVersion"::text) AS "policyRevision", "tierPercent", "termsDigest",
       "irrPerPoint", points, "eligibleGoodsIrr", "payableBeforeLoyaltyIrr", "discountIrr", "paymentIrr",
       state::text, "paymentId", "releaseReason"::text
     FROM "LoyaltyRedemptionReservation" WHERE "orderId" = ${orderId}`;
@@ -47,6 +47,7 @@ function snapshot(row: Stored): LoyaltyReservation {
     orderId: row.orderId, customerId: row.customerId, checkoutFingerprint: row.checkoutFingerprint,
     policyRevision: row.policyRevision, termsDigest: row.termsDigest, irrPerPoint: row.irrPerPoint,
     points: row.points, discountIrr: row.discountIrr, paymentIrr: row.paymentIrr,
+    ...(row.tierPercent && { tierPercent: row.tierPercent }),
   };
   if (row.state === 'RESERVED') return { ...terms, state: 'RESERVED' };
   if (row.state === 'CONSUMED' && row.paymentId) return { ...terms, state: 'CONSUMED', paymentId: row.paymentId };

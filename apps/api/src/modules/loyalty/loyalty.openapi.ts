@@ -17,7 +17,20 @@ const object = (properties: Record<string, SchemaObject>): SchemaObject => ({
 const success = (properties: Record<string, SchemaObject>): SchemaObject => object({ data: object(properties) });
 const code: SchemaObject = { type: 'string', pattern: '^[a-f0-9]{32}$' };
 
+const integerMoney = { type: 'string', pattern: '^(0|[1-9][0-9]{0,18})$' } as const;
+const percentage = { type: 'integer', minimum: 1, maximum: 10 } as const;
+const terms = object({
+  enabled: { type: 'boolean' }, minimumIrr: integerMoney, capIrr: { ...money, nullable: false },
+  excludedVariantIds: { type: 'array', maxItems: 100, items: { type: 'string' } },
+  tiers: { type: 'array', minItems: 1, maxItems: 10, items: object({ percent: percentage, points: { ...money, nullable: false } }) },
+  stacking: { type: 'string', enum: ['NONE', 'AFTER_PROMOTIONS'] }, refund: { type: 'string', enum: ['MANUAL_REVIEW'] },
+  earnedExpiry: { type: 'string', enum: ['NO_AUTOMATIC_EXPIRY'] },
+});
 export const loyaltyOpenApi = {
+  approve: object({ expectedVersion: { type: 'integer', minimum: 0 }, terms }),
+  settings: success({ version: { type: 'integer' }, operational: { type: 'boolean' }, terms: { ...terms, nullable: true } }),
+  options: success({ options: { type: 'array', items: object({ percent: percentage, points: integerMoney,
+    version: { type: 'integer' }, discountIrr: integerMoney, payableIrr: integerMoney, key: { type: 'string', pattern: '^[a-f0-9]{64}$' } }) } }),
   readiness: success({ policy: object({ version: { type: 'integer', minimum: 0 }, ...rules }), blockers: { type: 'array', items: { type: 'string', enum: [...LOYALTY_BLOCKERS] } } }),
   policy: success({ policy: object({ version: { type: 'integer', minimum: 0 }, ...rules }) }),
   update: object({ expectedVersion: { type: 'integer', minimum: 0 }, ...rules }),

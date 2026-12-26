@@ -163,6 +163,7 @@ export const openApiCheckout = {
     required: ["address", "shippingQuoteId"],
     properties: {
       address,
+      redemptionKey: { type: "string", pattern: "^[a-f0-9]{64}$" },
       shippingQuoteId: { type: "string", maxLength: 128 },
       salesSource: { type: "string", enum: ["TOROB", "EMALLS", "ANDROID_APP"] },
     },

@@ -12,9 +12,10 @@ it('shows only an approved display tier, recomputing at exact thresholds after d
   expect(balanceTier('9007199254740993', env)).toEqual({ revision: 'fixture', label: 'ب' });
   expect(balanceTier('9007199254740992', env)?.label).toBe('الف');
   expect(balanceTier('-1', env)).toBeNull();
-  expect(loyaltyBlockers(env)).toEqual(['CHECKOUT_ALLOCATION_REQUIRED','REFUND_POLICY_REQUIRED','EXPIRY_LOTS_REQUIRED','REDEMPTION_DISABLED']);
+  expect(loyaltyBlockers(env)).toEqual(['REFUND_POLICY_REQUIRED','EXPIRY_LOTS_REQUIRED','REDEMPTION_DISABLED']);
   expect(loyaltyBlockers({})).toContain('TIERS_DISABLED');
-  expect(loyaltyBlockers({ LOYALTY_REDEMPTION_ENABLED: 'true' })).toContain('REDEMPTION_TERMS_REQUIRED');
+  expect(loyaltyBlockers({ LOYALTY_PERCENT_REDEMPTION_ENABLED: 'true' })).toContain('REDEMPTION_TERMS_REQUIRED');
+  expect(loyaltyBlockers({ LOYALTY_PERCENT_REDEMPTION_ENABLED: 'true', PAYMENT_PROVIDER_MODE: 'live' })).not.toContain('REDEMPTION_DISABLED');
   expect(balanceTier('500', {})).toBeNull();
 });
 it('rejects missing approvals, untrusted labels, unsupported semantics and ambiguous thresholds', () => {
