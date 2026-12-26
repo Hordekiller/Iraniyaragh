@@ -86,6 +86,35 @@ describe('CartService', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { ...variant, isActive: false, status: 'ACTIVE' },
+    { ...variant, isActive: true, status: 'INACTIVE' },
+    { ...variant, isActive: true, status: 'ACTIVE', product: { ...variant.product, status: 'ARCHIVED' } },
+  ])('rejects an unavailable existing cart line before writes', async unavailable => {
+    const { service, tx } = setup();
+    Object.assign(tx, {
+      customer: { findFirst: vi.fn().mockResolvedValue({ id: 'customer-1' }) },
+      promotion: { findFirst: vi.fn().mockResolvedValue({
+        bundleComponents: [{ variantId: variant.id, quantity: 1 }, { variantId: 'other', quantity: 1 }],
+      }) },
+    });
+    tx.cart.findUnique.mockResolvedValue({
+      ...persistedCart,
+      items: [{ ...persistedCart.items[0], variant: unavailable }],
+    });
+    vi.stubEnv('PUBLIC_BUNDLE_PROMOTION_IDS', 'bundle');
+    try {
+      await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, 'bundle-unavailable'))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      expect(tx.cart.upsert).not.toHaveBeenCalled();
+      expect(tx.cartItem.upsert).not.toHaveBeenCalled();
+      expect(tx.cart.update).not.toHaveBeenCalled();
+      expect(tx.cartMutation.create).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('adds the whole approved bundle in the existing transaction and returns the server promotion price', async () => {
     const { service, tx } = setup();
     const other = { ...variant, id: 'other', inventory: [{ available: 10 }] };
