@@ -41,6 +41,14 @@ describe('SMS-only newsletter configuration status', () => {
     expect(screen.getByText(/10\.12345678/)).toBeVisible();
     expect(screen.getByText(/واحد و تسویه نهایی تأیید نشده/)).toBeVisible();
   });
+  it('shows active collection and missing provider cost as unknown', () => {
+    render(<NewsletterAdminPanel status={{...status,channels:{...status.channels,sms:{...status.channels.sms,
+      alertReport:{reportEnabled:true,submitted:0,dispatchUnknown:0,dispatchFailed:0,handsetDelivered:0,
+        handsetNotDelivered:0,carrierPending:0,reportUnknown:0,providerCostCount:0,providerCostTotal:null}
+    }}}} error={false} refresh={vi.fn()} />);
+    expect(screen.getByText(/گزارش تحویل: فعال/)).toBeVisible();
+    expect(screen.getByText(/هزینه گزارش‌شده: نامشخص/)).toBeVisible();
+  });
   it('labels older server readiness as unconfirmed and never shows email', () => {
     render(<NewsletterAdminPanel status={{ ...status, channels: { ...status.channels, sms: { ...status.channels.sms, readiness: undefined } } }} error={false} refresh={vi.fn()} />);
     expect(screen.getByText(/جزئیات آمادگی از این نسخهٔ سرور/)).toBeVisible();
