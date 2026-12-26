@@ -1,233 +1,233 @@
 {
-  "schemaLineCount": 16551,
-  "catalogCount": 2385,
+  "schemaLineCount": 16649,
+  "catalogCount": 2403,
   "schemaPairs": [
     {
-      "line": 4497,
+      "line": 4539,
       "table": "CreditSaleReturn",
       "constraint": "CreditSaleReturn_bounds",
       "sourceSha256": "212b06c0da7c24facddb39e4cb052dafd7451fc260e3d3057977260f9c4f3511",
       "restoredSha256": "dc69154571d124cbc0edc171e7add7ef761f3f7e0b24c36229f01f1e958abcd7"
     },
     {
-      "line": 4673,
+      "line": 4715,
       "table": "DoorAttachment",
       "constraint": "door_attachment_bounds",
       "sourceSha256": "9620dfe6de346449fd4068140053d3847e396b62d5fd9802c60d1d5f44d26c95",
       "restoredSha256": "9d765537718e08133c131dacbc75bfa659c11073f02f1d7881e1d56d3c928073"
     },
     {
-      "line": 4691,
+      "line": 4733,
       "table": "DoorCatalogRevision",
       "constraint": "door_revision_bounds",
       "sourceSha256": "7555d9824de49082c26d7187fbef45f57ca3052804f6de8c13f8bdd16d743f36",
       "restoredSha256": "a79367de7c8afbf7e30fe37e149b41ddc6aeffc58d886b5659a1780b18562c95"
     },
     {
-      "line": 4726,
+      "line": 4768,
       "table": "DoorMaterial",
       "constraint": "door_material_bounds",
       "sourceSha256": "cb8f6073e38f02fcff3ef20f31bea7872f536500a548d9b97e19f60cfd94feb7",
       "restoredSha256": "45001a42c49da8c3350a2e32038c254c21d4e0cebac4184633ad5f5d1f7411eb"
     },
     {
-      "line": 4768,
+      "line": 4810,
       "table": "DoorModel",
       "constraint": "door_model_bounds",
       "sourceSha256": "ba1b4d1bde38509af9c41914e67ae72aa6c558d2c655965c6ce05edf3592e355",
       "restoredSha256": "cddafa807cb918ca90b20938e4a5b6fa2fea0f9ac20b425234aa3c6ebf3d3282"
     },
     {
-      "line": 4824,
+      "line": 4866,
       "table": "DoorPaymentAllocation",
       "constraint": "door_allocation_purpose",
       "sourceSha256": "5814fec4ec412053397861b5e1ca1e14d0fe8959552ecdaee6612801aa9a2d30",
       "restoredSha256": "ce355c8d8c6e9d31ea77b5b5f1b69114abf2909a10832582bbac707e4c0ecc1b"
     },
     {
-      "line": 5330,
+      "line": 5399,
       "table": "InvoiceDocumentLine",
       "constraint": "invoice_document_line_bounds",
       "sourceSha256": "530040c7fb65c4e86568c06d5ec47c3246a55f34c90240534ad86f9074285904",
       "restoredSha256": "e0864f40e810954c3d8e93725ebad5035402b5ae581a016e7cce311cf718c52c"
     },
     {
-      "line": 5404,
+      "line": 5473,
       "table": "InvoiceDraftLine",
       "constraint": "invoice_draft_line_bounds",
       "sourceSha256": "93f8d5331b78e8648b9fee0b016256ed0d52de6d15e9d626b0ae9e30dbda1f83",
       "restoredSha256": "1d0294fac2b9877cddce2249b0d6966ade8ee6cd80121d7b3a7c78a4d2eb8b19"
     },
     {
-      "line": 5424,
+      "line": 5493,
       "table": "InvoiceDraftRevision",
       "constraint": "invoice_draft_revision_bounds",
       "sourceSha256": "50ccf556949101ba76dea500fb5e13bcdcc0a66c5e1db9eb0c199af85a7ddc17",
       "restoredSha256": "bd97fdc1e95b946831e9fcb2001f19aa9e64e5b072b00cfdd8140c71c27f8d7d"
     },
     {
-      "line": 5465,
+      "line": 5534,
       "table": "InvoicePdfArtifact",
       "constraint": "InvoicePdfArtifact_bytes",
       "sourceSha256": "4390a0ca9f634a6ee7fdc9a82860571f388d095dc180b21c84ab11232ff17bad",
       "restoredSha256": "f324b55f56e3ecf08fa059c4ecfe78940c375ad0e26eda39296fa555e3af5bb5"
     },
     {
-      "line": 5497,
+      "line": 5566,
       "table": "InvoicePdfRenderJob",
       "constraint": "InvoicePdfRenderJob_hashes",
       "sourceSha256": "763ba47516b296877be96b65b585637683e4ab0f46f0225d8f923d39e5eedc16",
       "restoredSha256": "82a00576c579a2532c2cae6d4fcc5a002296f24556fd496a23034605dcfb5a01"
     },
     {
-      "line": 5498,
+      "line": 5567,
       "table": "InvoicePdfRenderJob",
       "constraint": "InvoicePdfRenderJob_status",
       "sourceSha256": "178f0788b0ce3bcf5b4e7292aabd3a7207b4c6db722f8bc36e159dd1948ff9b7",
       "restoredSha256": "668fcf0784cbeef97109475ca20ad9a28f155b08870654a24ac70cc186c90a4d"
     },
     {
-      "line": 5518,
+      "line": 5587,
       "table": "InvoicePdfRenderJobCommand",
       "constraint": "InvoicePdfRenderJobCommand_hashes",
       "sourceSha256": "40c6e9f40be0ee23367ea8c78866836863addfdf8c29c412c74fdcbcb66f32af",
       "restoredSha256": "e0624861c098e1ffeb3f6c73b0e051cee23a3b103735b481d67a90c4e62b0130"
     },
     {
-      "line": 5539,
+      "line": 5608,
       "table": "InvoicePdfStorageCapacity",
       "constraint": "InvoicePdfStorageCapacity_pending",
       "sourceSha256": "03a561209539a3eb8b9db42f71d357c43a394f94ec29044b9c8ea64bfca05cb8",
       "restoredSha256": "c6282e5d243af8e59844c43b3a0b7551e84b7c220984a809c71c7e868d33e0c7"
     },
     {
-      "line": 5636,
+      "line": 5705,
       "table": "InvoicePublicationEvent",
       "constraint": "invoice_publication_event_bounds",
       "sourceSha256": "e314eae4b5b8c6f237059ca71a274b6ad707313bbc9555af6054183c66969a4b",
       "restoredSha256": "76e95e1aa4b57331e2b28c496163155b2f33de1387d37585e1291b7520893423"
     },
     {
-      "line": 6113,
+      "line": 6182,
       "table": "OutboxEffect",
       "constraint": "OutboxEffect_sms_delivery_evidence_check",
       "sourceSha256": "ed6e7906fbec578edf0db87a887f61f7d404248fdcfb8974180ff0efc55430ed",
       "restoredSha256": "91306fdf83c929f6a4af13a8ff3809dbbc4963bbaef0e4a993756fea9fa91e83"
     },
     {
-      "line": 6114,
+      "line": 6183,
       "table": "OutboxEffect",
       "constraint": "OutboxEffect_sms_template_evidence_check",
       "sourceSha256": "e4aaf18b441dcb5a7ddaf5784238abad63ea7f0bfe1aa21fa89f113755e40c82",
       "restoredSha256": "98c0c6ed0edde7cb694c66e8f59f4845a664605db8967a577099d9bb8c430a9d"
     },
     {
-      "line": 6166,
+      "line": 6235,
       "table": "Payment",
       "constraint": "Payment_gateway_environment_valid",
       "sourceSha256": "d8e603147e84af782b0adda3eab9ed1871e9832f15f2af723ba826f94a2237e9",
       "restoredSha256": "0e194ca2c1011d5cfc7e7e39452922610d25b7142d1c782bd0fe3e51b7502c3c"
     },
     {
-      "line": 6321,
+      "line": 6390,
       "table": "ProductMedia",
       "constraint": "ProductMedia_scope_check",
       "sourceSha256": "9964916b2198c9f131d5551e1785ea0f2fa9ea69bb03a3c4288a9e4c743154db",
       "restoredSha256": "a1c8ac876beeb0de92ef2d0b3d008d8d272a7d564813c0c25dc39799ae6b1302"
     },
     {
-      "line": 6471,
+      "line": 6540,
       "table": "ProductVariant",
       "constraint": "door_inventory_unit",
       "sourceSha256": "c133e952c0f4cbd8edac7483f3893b886b0dbafbfb466c03b4b9dcfe109a75b1",
       "restoredSha256": "475f6737bede3681cdfd7e7af579590fd057afc3880bc61895f3a05f88985ade"
     },
     {
-      "line": 6801,
+      "line": 6870,
       "table": "ReportExportArtifact",
       "constraint": "ReportExportArtifact_bounds",
       "sourceSha256": "f5be376f8b6859111dfc32bf88ba4f77f918b9fb6606d44113848fcfa644af56",
       "restoredSha256": "ff6098f6e4c952856ace660e25f9267fdbbc29c391ad20a22929f2543adb416d"
     },
     {
-      "line": 6823,
+      "line": 6892,
       "table": "ReportExportCommand",
       "constraint": "ReportExportCommand_bounds",
       "sourceSha256": "88874a329e9527083f9b1ace1d1e47c1967fddd5dce21b594ce4c4b44f06c63e",
       "restoredSha256": "2a22943f2c6731f0be0af359750e34564d4797ff6fd5ef9e2ea0e2ea57f675db"
     },
     {
-      "line": 6853,
+      "line": 6922,
       "table": "ReportExportJob",
       "constraint": "ReportExportJob_bounds",
       "sourceSha256": "c44849deabf1317fcfd9d56b4d2c9c6c72e6f54db07c087520f55767a7d5395f",
       "restoredSha256": "a36860beb67837992324c9d44dbffcee667f4b8910307064e76a33f02b105be7"
     },
     {
-      "line": 6854,
+      "line": 6923,
       "table": "ReportExportJob",
       "constraint": "ReportExportJob_status",
       "sourceSha256": "19561a217c6cf0b21bbe40eca20aaaa19c0fef48ce8971cb59cf24c7d0571540",
       "restoredSha256": "d71b24eae7856b91d2bee339dd159edfb77e2d28c90d35c5fb54dd3589f0e941"
     },
     {
-      "line": 6873,
+      "line": 6942,
       "table": "ReportExportSnapshot",
       "constraint": "ReportExportSnapshot_bounds",
       "sourceSha256": "ae7218902cb5c5f7056b9aeaff8a6a730ed1acbf94ce2b1101337a98f13dfef7",
       "restoredSha256": "67733361996ed6065c2a6f0c02876271c9df33406a6130d43f51c01d4ac17646"
     },
     {
-      "line": 7402,
+      "line": 7471,
       "table": "ShippingReconciliationRevision",
       "constraint": "ShippingReconciliationRevision_source",
       "sourceSha256": "409a430367aea9ec17c11e28b62010945da3f8e7c6402f7f44eed5929ffd2cfd",
       "restoredSha256": "e5337c9bdaea05dffb7ad1d80883e2368f8a727f3ce6ca43dbd0c8c2d7e0c14d"
     },
     {
-      "line": 7420,
+      "line": 7489,
       "table": "ShippingTariffCharge",
       "constraint": "ShippingTariffCharge_key",
       "sourceSha256": "5ee1476b6aa5b520b8707dcf4c5ce67ff5eb08119294c589381e407366b0b7c7",
       "restoredSha256": "629e0e14901b767230dcc4fc7bf60f6748fc52ecffb42d54c9b706ce3369871f"
     },
     {
-      "line": 7600,
+      "line": 7669,
       "table": "SmsOperatorTestSend",
       "constraint": "SmsOperatorTestSend_status_check",
       "sourceSha256": "d60e6a454a36f5045c1ab3cb9a5c2d28be1357facef988bd3be1dffa18f83d77",
       "restoredSha256": "8147e2bd1572def721199af6373360b24b8c49b789fcd85246e372ef50df21ce"
     },
     {
-      "line": 7640,
+      "line": 7709,
       "table": "SmsTemplateSettings",
       "constraint": "SmsTemplateSettings_order_cancelled_id_check",
       "sourceSha256": "591d2ae6370aab35dbe1bda967904a332d3c8dab405414ba2e70cedf03024bb8",
       "restoredSha256": "0d2dbb909c800c73c7e4a30c03d225f94eb9d74daab23439c68178b705807a9d"
     },
     {
-      "line": 7641,
+      "line": 7710,
       "table": "SmsTemplateSettings",
       "constraint": "SmsTemplateSettings_order_expired_id_check",
       "sourceSha256": "abf9936d4de4a570d995eff8a1a897dad9e74529bde5d1f5137e0ac42867c68a",
       "restoredSha256": "becff74b5e301d2c018ec8ccb3608e26e03168d22cef432be10033370474fa0d"
     },
     {
-      "line": 7642,
+      "line": 7711,
       "table": "SmsTemplateSettings",
       "constraint": "SmsTemplateSettings_order_ready_id_check",
       "sourceSha256": "b9a1325e3c9921f7bf36f1dfcb047932b4fa06e3e77f48ebd686a973d918d533",
       "restoredSha256": "ecb55ad853d574f5d49c91399df743a840770152f275a4cd0ec3aef5fd5e497f"
     },
     {
-      "line": 7643,
+      "line": 7712,
       "table": "SmsTemplateSettings",
       "constraint": "SmsTemplateSettings_tracking_id_check",
       "sourceSha256": "abf4b98effe0da0d0d9c05a665d41f718cca366f8ba1061b8aafea0e31959e06",
       "restoredSha256": "cc9fa2d74352185e46af7bcd751af4ff8f7f983c1fb99dc5e626ed7692497974"
     },
     {
-      "line": 10961,
+      "line": 11052,
       "table": "InvoicePdfRenderJob_active_input_key",
       "constraint": null,
       "sourceSha256": "587309bf7978698d292ab864dab1f9e5d048642dd9800c878ab955cffaf6b485",

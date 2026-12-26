@@ -4344,3 +4344,24 @@ model ShippingQuoteEvidence {
   quote                  ShippingQuote?          @relation(fields: [quoteId], references: [id], onDelete: SetNull)
   order                  Order?                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
 }
+
+model InventoryCostPosting {
+  id String @id @default(cuid())
+  balanceId String
+  sequence Int
+  policyVersion Int
+  method InventoryCostMethod
+  opening Boolean
+  movementCount Int
+  sourceDigest String @db.Char(64)
+  quantity Int
+  remainingIrr BigInt
+  acquiredIrr BigInt
+  consumedIrr BigInt
+  entries Json
+  actorId String
+  commandKey String @unique @db.Char(64)
+  fingerprint String @db.Char(64)
+  createdAt DateTime @default(now())
+  @@unique([balanceId, sequence])
+}

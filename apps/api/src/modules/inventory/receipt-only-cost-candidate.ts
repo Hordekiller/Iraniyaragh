@@ -22,6 +22,7 @@ type CandidateInput = {
   selectedMethod: InventoryCostMethod | null;
   policyRevision: number | null;
   movements: readonly Event[];
+  onMovement?: (id: string, acquired: bigint, consumed: bigint, remaining: bigint) => void;
 };
 
 export type ReceiptOnlyCostCandidate =
@@ -133,6 +134,7 @@ export function calculateReceiptOnlyCostCandidate(input: CandidateInput): Receip
       remaining -= issueCost;
     }
     onHand = movement.afterOnHand;
+    input.onMovement?.(movement.id, acquired, consumed, remaining);
     if (remaining < 0n || (!onHand && remaining !== 0n) || acquired !== consumed + remaining) {
       return blocked('UNRECONCILED_COST', movement.id);
     }

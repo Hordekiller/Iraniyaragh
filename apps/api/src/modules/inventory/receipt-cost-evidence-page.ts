@@ -89,7 +89,7 @@ export async function readReceiptEvidencePage(
   };
 }
 
-const movementFields = {
+export const movementFields = {
       id: true, type: true, createdAt: true, warehouseId: true, locationId: true, variantId: true,
       quantity: true, beforeOnHand: true, afterOnHand: true, referenceType: true, referenceId: true,
       purchaseReceiptLine: {
