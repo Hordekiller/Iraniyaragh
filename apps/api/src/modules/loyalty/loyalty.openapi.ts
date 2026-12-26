@@ -1,5 +1,8 @@
-import { LOYALTY_BLOCKERS } from '@iranyaragh/contracts';
+import type { LoyaltyBlocker } from '@iranyaragh/contracts';
 import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
+
+const LOYALTY_BLOCKERS = ['CHECKOUT_ALLOCATION_REQUIRED', 'REFUND_POLICY_REQUIRED', 'EXPIRY_LOTS_REQUIRED',
+  'REDEMPTION_TERMS_REQUIRED', 'REDEMPTION_DISABLED', 'TIER_TERMS_REQUIRED', 'TIERS_DISABLED'] as const satisfies readonly LoyaltyBlocker[];
 
 const money = { type: 'string', pattern: '^[1-9][0-9]{0,18}$', nullable: true } as const;
 const rules = {

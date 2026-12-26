@@ -1,4 +1,4 @@
-import { COST_BLOCKERS } from '@iranyaragh/contracts';
+import type { CostBlocker } from '@iranyaragh/contracts';
 import { Controller, Get, Header, Inject, Query, ValidationPipe } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, Matches } from 'class-validator';
@@ -7,6 +7,10 @@ import type { ReceiptEvidencePageResponse } from '@iranyaragh/contracts';
 import { CurrentPrincipal, RequireAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { ReceiptCostEvidenceReportService, type ReceiptEvidenceReportInput } from './receipt-cost-evidence-report.service';
+
+const COST_BLOCKERS = ['LOCATION_REQUIRED', 'METHOD_REQUIRED', 'BALANCE_REQUIRED', 'HISTORY_LIMIT',
+  'OPENING_REQUIRED', 'ORDER_AMBIGUOUS', 'QUANTITY_MISMATCH', 'RECEIPT_REQUIRED', 'SALE_COST_REQUIRED',
+  'ATTRIBUTION_REQUIRED', 'POSTING_CONTROLS_REQUIRED'] as const satisfies readonly CostBlocker[];
 
 const ID = /^[A-Za-z0-9_-]{1,128}(?![\s\S])/u;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z(?![\s\S])/u;
