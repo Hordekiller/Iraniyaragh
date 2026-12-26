@@ -50,3 +50,25 @@ export type TradeQuickOrderPreview = {
   cartPayable: Money | null;
 };
 export type TradeQuickOrderPreviewResponse = ApiSuccess<TradeQuickOrderPreview>;
+
+/** An approved offer is only a candidate; authenticate and review current cart pricing before adding it. */
+export type PublicBundleReference = { promotionId: string; expectedVersion: number };
+export type PublicBundleCommit = PublicBundleReference & { previewKey: string };
+export type PublicBundleOffer = {
+  promotionId: string;
+  promotionVersion: number;
+  name: string;
+  components: { variantId: string; sku: string; title: string; quantity: number }[];
+};
+export type PublicBundleOffersResponse = ApiSuccess<{ items: PublicBundleOffer[] }>;
+export type PublicBundlePreview = {
+  promotionId: string; promotionVersion: number; cartVersion: number;
+  lines: { variantId: string; sku: string; title: string; quantity: number; addQuantity: number;
+    available: number; unitPrice: Money; lineTotal: Money }[];
+  itemSubtotal: Money;
+  promotion: CartPromotionView;
+  previousPayable: Money;
+  addedBundleDiscount: Money;
+  previewKey: string;
+};
+export type PublicBundlePreviewResponse = ApiSuccess<PublicBundlePreview>;
