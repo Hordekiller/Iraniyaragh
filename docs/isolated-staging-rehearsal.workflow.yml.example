@@ -1,0 +1,39 @@
+# REVIEW ONLY. Not under .github/workflows; cannot trigger until explicitly reviewed.
+name: Isolated candidate staging rehearsal
+on:
+  pull_request:
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'infrastructure/**'
+      - 'scripts/rehearsal/**'
+      - 'pnpm-lock.yaml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: isolated-staging-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rehearsal:
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.ref == 'integration/shipping-logistics-v2-rehearsal' &&
+       github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/integration/shipping-logistics-v2-rehearsal')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Static isolation policy tests
+        run: node --test scripts/rehearsal/staging-topology.test.mjs
+      - name: Rehearse exact local images, TLS, migrations, auth and DB restore
+        env:
+          REHEARSAL_PR_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REHEARSAL_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/rehearsal/run-isolated-staging.sh --execute-isolated "$GITHUB_SHA"

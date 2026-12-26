@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../state/AuthProvider'
 import { CartProvider } from '../state/CartProvider'
+import { useCart } from '../state/cart-context'
 import { MemorySessionStore } from '../lib/auth/session-store'
 import {
+  CART,
   ORDER,
   commerceStub,
   signedInStore,
@@ -13,12 +15,20 @@ import {
 import { CheckoutPage } from './CheckoutPage'
 import { getCustomerAccount } from '../services/customer-account'
 import { AuthApiError } from '../lib/auth/errors'
+import type { DeliveryGeography } from '@iranyaragh/contracts'
+import { readDeliveryDestination, rememberDeliveryDestination } from '../lib/delivery-destination'
+import type { CheckoutPreview } from '../services/commerce/types'
 
 vi.mock('../services/customer-account', () => ({
   getCustomerAccount: vi.fn().mockRejectedValue(new Error('unavailable')),
 }))
 
-function renderPage(api = commerceStub(), store = signedInStore()) {
+function CartMutationButton() {
+  const { setQuantity } = useCart()
+  return <button type="button" onClick={() => void setQuantity('variant-1', 3)}>change cart</button>
+}
+
+function renderPage(api = commerceStub(), store = signedInStore(), allowCartMutation = false) {
   return render(
     <MemoryRouter initialEntries={['/checkout']}>
       <Routes>
@@ -28,6 +38,7 @@ function renderPage(api = commerceStub(), store = signedInStore()) {
             <AuthProvider {...testAuthProps(store)}>
               <CartProvider api={api}>
                 <CheckoutPage />
+                {allowCartMutation && <CartMutationButton />}
               </CartProvider>
             </AuthProvider>
           }
@@ -82,6 +93,35 @@ describe('CheckoutPage', () => {
     fireEvent.change(screen.getByLabelText('شهر'), { target: { value: 'کرج' } })
     expect(screen.queryByText('ارسال رایگان')).not.toBeInTheDocument()
     expect(screen.queryByText('تخفیف ارسال')).not.toBeInTheDocument()
+  })
+
+  it('discards a delayed preview when the delivery reference changes before it resolves', async () => {
+    const remembered = { version: 1, provinceId: 'old-province', cityId: 'old-city' }
+    rememberDeliveryDestination(remembered)
+    let resolveGeography!: (value: DeliveryGeography) => void
+    const getDeliveryGeography = vi.fn(() => new Promise<DeliveryGeography>(resolve => { resolveGeography = resolve }))
+    const api = commerceStub({ getDeliveryGeography })
+    const base = api.previewCheckout
+    let resolvePreview!: (value: CheckoutPreview) => void
+    const previewCheckout = vi.fn(base).mockImplementationOnce(() => new Promise<CheckoutPreview>(resolve => { resolvePreview = resolve }))
+    renderPage({ ...api, previewCheckout })
+    await screen.findByText('دریل رونیکس ۲۲۱۰')
+    fillValidAddress()
+    fireEvent.click(screen.getByRole('button', { name: 'محاسبه هزینه ارسال' }))
+    expect(previewCheckout).toHaveBeenCalledWith(expect.not.objectContaining({ destination: expect.anything() }))
+    const firstPreview = await base(previewCheckout.mock.calls[0][0])
+    await act(async () => { resolveGeography({ version: 2, provinces: [{ id: 'province-teh', code: 'TEH', name: 'تهران', cities: [{ id: 'city-teh', name: 'تهران' }] }] }) })
+    await act(async () => { resolvePreview(firstPreview) })
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'ثبت سفارش' })).toBeDisabled()
+    expect(api.createCheckout).not.toHaveBeenCalled()
+    expect(readDeliveryDestination()).toEqual(remembered)
+    fireEvent.change(screen.getByLabelText('شهر'), { target: { value: 'city-teh' } })
+    fireEvent.click(screen.getByRole('button', { name: 'محاسبه هزینه ارسال' }))
+    expect(await screen.findByRole('radio')).toBeChecked()
+    expect(previewCheckout).toHaveBeenLastCalledWith(expect.objectContaining({ destination: { version: 2, provinceId: 'province-teh', cityId: 'city-teh' } }))
+    expect(readDeliveryDestination()).toEqual({ version: 2, provinceId: 'province-teh', cityId: 'city-teh' })
+    rememberDeliveryDestination(undefined)
   })
 
   it('lets a signed-in customer use a saved address without changing its order snapshot', async () => {
@@ -183,6 +223,8 @@ describe('CheckoutPage', () => {
     expect(screen.getByRole('button', { name: 'محاسبه دوباره' })).toBeDisabled()
     expect(screen.getByRole('radio')).toBeDisabled()
     expect(screen.getByRole('link', { name: 'مشاهده سفارش‌ها' })).toHaveAttribute('href', '/orders')
+    // An ambiguous prior submission can legitimately outlive its quote.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-09-19T10:15:00.000Z'))
     fireEvent.click(screen.getByRole('button', { name: 'بررسی دوباره ثبت سفارش' }))
     expect(await screen.findByTestId('payment-route')).toBeInTheDocument()
     expect(createCheckout).toHaveBeenCalledTimes(2)
@@ -190,7 +232,53 @@ describe('CheckoutPage', () => {
     const second = createCheckout.mock.calls[1][2]
     expect(first).toMatch(/^checkout-/)
     expect(second).toBe(first)
+    expect(createCheckout.mock.calls[1]).toEqual(createCheckout.mock.calls[0])
     expect(createCheckout.mock.calls[0][1]).toBe('quote-1')
+  })
+
+  it('invalidates an expired quote before creating a new checkout and permits re-quote', async () => {
+    const api = commerceStub()
+    const base = api.previewCheckout
+    const previewCheckout = async (address: Parameters<typeof base>[0]) => {
+      const preview = await base(address)
+      return { ...preview, shipping: preview.shipping.map(quote => ({ ...quote, expiresAt: new Date(Date.now() + 1_000).toISOString() })) }
+    }
+    renderPage({ ...api, previewCheckout })
+    await screen.findByText('دریل رونیکس ۲۲۱۰')
+    fillValidAddress()
+    vi.useFakeTimers()
+    try {
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'محاسبه هزینه ارسال' })) })
+      expect(screen.getByRole('button', { name: 'ثبت سفارش' })).toBeEnabled()
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+      expect(screen.getByRole('button', { name: 'ثبت سفارش' })).toBeDisabled()
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('هزینه ارسال را دوباره محاسبه کنید')
+      fireEvent.click(screen.getByRole('button', { name: 'ثبت سفارش' }))
+      expect(api.createCheckout).not.toHaveBeenCalled()
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'محاسبه دوباره' })) })
+      expect(screen.getByRole('button', { name: 'ثبت سفارش' })).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('invalidates the selected quote if the current cart changes', async () => {
+    let currentCart = CART
+    const api = commerceStub({
+      setLine: vi.fn(async () => { currentCart = { ...CART, version: CART.version + 1 }; return currentCart }),
+      getCart: vi.fn(async () => currentCart),
+    })
+    renderPage(api, signedInStore(), true)
+    await screen.findByText('دریل رونیکس ۲۲۱۰')
+    fillValidAddress()
+    fireEvent.click(screen.getByRole('button', { name: 'محاسبه هزینه ارسال' }))
+    expect(await screen.findByRole('radio')).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'change cart' }))
+    await waitFor(() => expect(screen.queryByRole('radio')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'ثبت سفارش' })).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('هزینه ارسال را دوباره محاسبه کنید')
+    expect(api.createCheckout).not.toHaveBeenCalled()
   })
 
   it('blocks duplicate submits while checkout is in flight', async () => {
