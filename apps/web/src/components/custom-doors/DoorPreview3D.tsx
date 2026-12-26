@@ -47,11 +47,11 @@ const swing: Record<Side, { origin: string; axis: "X" | "Y"; degrees: number }> 
 
 // Illustrative swatches for the existing nominal manufacturing color codes.
 // They are not verified physical samples or finish specifications.
-const profiles: Record<Exclude<ManufacturingEntry["profileColor"], "">, { fill: string; edge: string }> = {
-  BLACK: { fill: "linear-gradient(90deg,#171717,#404040 50%,#171717)", edge: "#262626" },
-  WHITE: { fill: "linear-gradient(90deg,#e5e5e5,#ffffff 50%,#d4d4d4)", edge: "#e5e5e5" },
-  GOLD: { fill: "linear-gradient(90deg,#a67c28,#e5c66a 50%,#a67c28)", edge: "#b69037" },
-  BRONZE: { fill: "linear-gradient(90deg,#79533d,#ad8060 50%,#79533d)", edge: "#8d624a" },
+const profiles: Record<Exclude<ManufacturingEntry["profileColor"], "">, string> = {
+  BLACK: "#262626",
+  WHITE: "#e5e5e5",
+  GOLD: "#b69037",
+  BRONZE: "#8d624a",
 };
 function faceSide(side: Side, back: boolean): Side {
   if (!back) return side;
@@ -85,7 +85,7 @@ export function DoorPreview3D({
   const H = Math.max(1, h * scale);
   const framed = type === "DECOFIX";
   const T = framed ? 10 : 5; // exaggerated depth so the slab reads as 3D
-  const profile = framed ? Math.max(4, 35 * scale) : 0;
+  const profile = framed ? Math.min(Math.max(4, 35 * scale), Math.min(W, H) / 5) : 0;
   const finish = doorFinish(material);
   const color = manufacturing?.profileColor;
   const selectedProfile = color && Object.prototype.hasOwnProperty.call(profiles, color) ? profiles[color] : undefined;
@@ -93,7 +93,7 @@ export function DoorPreview3D({
   const handleSide = manufacturing?.handleSide && Object.prototype.hasOwnProperty.call(swing, manufacturing.handleSide) ? manufacturing.handleSide : undefined;
   const hingeSide = manufacturing?.hingeSide && Object.prototype.hasOwnProperty.call(swing, manufacturing.hingeSide) ? manufacturing.hingeSide : undefined;
   const opening = hingeSide && swing[hingeSide];
-  const canOpen = Boolean(opening && handleSide !== hingeSide);
+  const canOpen = Boolean(opening && handleSide && handleSide !== hingeSide);
 
   const [angle, setAngle] = useState(-28);
   const [open, setOpen] = useState(false);
@@ -105,9 +105,10 @@ export function DoorPreview3D({
     backfaceVisibility: "hidden",
     ...extra,
   });
-  const edge = framed ? (selectedProfile?.edge ?? "#9aa0a7") : "rgba(170,205,200,0.9)";
+  const edge = framed ? (selectedProfile ?? "#9aa0a7") : "rgba(170,205,200,0.9)";
   const glass = (
     <div
+      data-preview-glass
       style={{
         position: "absolute",
         inset: profile,
@@ -138,12 +139,17 @@ export function DoorPreview3D({
         width: W,
         height: H,
         transform: `${back ? "rotateY(180deg) " : ""}translateZ(${T / 2}px)`,
-        background: framed
-          ? (selectedProfile?.fill ?? "linear-gradient(90deg,#c3c8ce,#e6e9ec 50%,#b5bbc2)")
-          : "transparent",
+        background: "transparent",
         borderRadius: framed ? 2 : 3,
       })}
     >
+      {/* Color only the perimeter; opaque frame color must not tint the transparent pane. */}
+      {framed && (
+        <div
+          data-preview-frame
+          style={{ position: "absolute", inset: 0, boxSizing: "border-box", border: `${profile}px solid ${edge}`, borderRadius: 2 }}
+        />
+      )}
       {glass}
       {/* Side positions are expressed in front-view coordinates, mirrored on the back. */}
       {handleSide && (
@@ -185,8 +191,8 @@ export function DoorPreview3D({
     <div className="rounded-2xl bg-gradient-to-b from-slate-100 to-slate-50 p-4">
       <div
         role="img"
-        aria-label={`پیش‌نمایش سه‌بعدی درب ${framed ? "دکوفیکس" : "فریم‌لس"} با ${finish.label}، ${sample ? "ابعاد نمونه، " : ""}عرض ${w / 10} و ارتفاع ${h / 10} سانتی‌متر${hingeSide ? `، گازور ${DOOR_SIDES[hingeSide]}` : ""}${handleSide ? ` و دستگیره ${DOOR_SIDES[handleSide]}` : ""}${framed ? `، رنگ پروفیل ${profileLabel}` : ""}`}
-        className="relative mx-auto flex h-[300px] cursor-grab touch-none select-none items-end justify-center active:cursor-grabbing"
+        aria-label={`پیش‌نمایش سه‌بعدی درب ${framed ? "دکوفیکس" : "فریم‌لس"} با ${finish.label}، ${sample ? "ابعاد نمونه، " : ""}عرض ${w / 10} و ارتفاع ${h / 10} سانتی‌متر${hingeSide ? `، گازور ${DOOR_SIDES[hingeSide]}` : ""}${handleSide ? ` و دستگیره ${DOOR_SIDES[handleSide]}` : ""}${framed ? `، رنگ پروفیل ${profileLabel}` : ""}، قد انسان نمونه 170 سانتی‌متر`}
+        className="relative mx-auto flex h-[300px] cursor-grab touch-pan-y select-none items-end justify-center active:cursor-grabbing"
         style={{ perspective: 900 }}
         onPointerDown={(e) => {
           drag.current = { x: e.clientX, a: angle };
@@ -317,6 +323,7 @@ export function DoorPreview3D({
             maximumFractionDigits: 2,
           })}{" "}
           متر مربع (مساحت هندسی، نه مبنای قیمت) · {finish.label}
+          {framed && ` · رنگ پروفیل: ${profileLabel}`}
         </span>
         <span className="flex gap-2">
           <button
