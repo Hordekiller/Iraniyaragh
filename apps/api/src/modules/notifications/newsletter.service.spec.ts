@@ -18,7 +18,16 @@ function harness() {
   let consent: { userId: string; channel: 'SMS'; optedInAt: Date | null; verifiedAt: Date | null; consentVersion: string; version: number } | null = null;
   const db = {
     user: { findFirst: vi.fn().mockResolvedValue(target) },
-    customer: { findFirst: vi.fn().mockResolvedValue({ mobile: target.mobile }) },
+    customer: { findFirst: vi.fn().mockResolvedValue({ mobile: target.mobile, id: 'customer-fixture' }) },
+    promotion: { findUnique: vi.fn().mockResolvedValue({
+      id: 'test-promotion', mode: 'COUPON', kind: 'FIXED_CART', isActive: true,
+      customerId: null, tradeOnly: false, startsAt: null, endsAt: new Date('2099-01-01T00:00:00Z'),
+      maxRedemptions: 5, usedCount: 0, perCustomerLimit: 1, percentBp: null, amount: 1000n,
+    }) },
+    coupon: {
+      createMany: vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 }),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 'coupon-fixture' }),
+    },
     newsletterConsent: {
       findMany: vi.fn(async () => consent ? [consent] : []),
       findUnique: vi.fn(async () => consent),
@@ -75,6 +84,27 @@ describe('verified newsletter policy and consent', () => {
     expect(audit.record).toHaveBeenCalledTimes(2);
     vi.stubEnv('NEWSLETTER_SMS_ENABLED', 'false');
     expect(await service.admin()).toMatchObject({ channels: { sms: { subscribed: 1, available: false }, email: { subscribed: 0 } } });
+  });
+  it('issues a customer-bound welcome offer only on a fresh approved verified SMS opt-in', async () => {
+    const { service, db, audit } = harness();
+    for (const [key, value] of Object.entries(policyEnv)) vi.stubEnv(key, value);
+    vi.stubEnv('NEWSLETTER_WELCOME_COUPON_ENABLED', 'true');
+    vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION', NEWSLETTER_CONSENT_VERSION);
+    vi.stubEnv('NEWSLETTER_WELCOME_PROMOTION_ID', 'test-promotion');
+    const input = { channel: 'SMS' as const, enabled: true, consentVersion: NEWSLETTER_CONSENT_VERSION, expectedGeneration: 0 };
+    await service.update('account', input, 'fixture-welcome');
+    expect(db.coupon.createMany).toHaveBeenCalledTimes(1);
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'newsletter.welcome.issued', entityType: 'Coupon', entityId: 'coupon-fixture',
+      after: { promotionId: 'test-promotion' },
+    }), db);
+    await service.update('account', { ...input, expectedGeneration: 1 }, 'fixture-repeat');
+    expect(db.coupon.createMany).toHaveBeenCalledTimes(1);
+    await service.update('account', { ...input, enabled: false }, 'fixture-withdraw');
+    expect(db.coupon.createMany).toHaveBeenCalledTimes(1);
+    await service.update('account', { ...input, expectedGeneration: 2 }, 'fixture-rejoin');
+    expect(db.coupon.createMany).toHaveBeenCalledTimes(2);
+    expect(db.coupon.findUniqueOrThrow).toHaveBeenCalledTimes(1);
   });
   it('writes a withdrawal tombstone even before any opt-in, preventing a delayed first grant', async () => {
     const { service } = harness();
