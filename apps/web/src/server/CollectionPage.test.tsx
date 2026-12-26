@@ -10,8 +10,8 @@ vi.mock('./catalog', () => ({
   categories: async () => categories,
   resolveCategory: async (slug: string) => ({ item: categories.find(item => item.slug === slug) }),
   categoryEditorial: async () => ({ seoBodyHtml: '<p>Category editorial</p>', seoFaq: [{ question: 'Question', answer: 'Answer' }] }),
-  categoryFilters: async () => [],
-  brands: async () => [brand],
+  categoryFilters: async () => ({ attributes: [], brandCounts: [{ brandId: brand.id, count: 2 }] }),
+  brands: async () => [brand, { id: 'other', slug: 'blum', name: 'BLUM' }],
   products: async () => ({ items: [{}], meta: { total: 30, pages: 2 } }),
   eligibility: vi.fn(async () => true),
 }))
@@ -52,4 +52,13 @@ describe('category guide links', () => {
     vi.mocked(eligibility).mockResolvedValueOnce(false)
     expect(await render(slug)).not.toContain('category-guides-title')
   })
+})
+
+it('limits category brands to eligible products and keeps a selected zero-count option removable', async () => {
+  const html = await render('drawer-slides', { page: '2' })
+  expect(html).toContain('Brand (۲)')
+  expect(html).not.toContain('BLUM')
+  expect(await render('drawer-slides', { brand: 'blum' })).toContain('BLUM (۰)')
+  const catalog = renderToStaticMarkup(await CollectionPage({ kind: 'catalog', query: {} }))
+  expect(catalog).toContain('BLUM')
 })

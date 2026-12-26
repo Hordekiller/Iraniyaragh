@@ -4,8 +4,8 @@ import { notFound, permanentRedirect } from 'next/navigation'
 import type { HighlightPublicGroup, BrandListResponse, BrandSummary, ProductComplementsResponse, ShopPublicConfig, ShopPublicResponse } from '@iranyaragh/contracts'
 import { CatalogFixtureClient } from '../services/catalog/fixtures'
 import { fixtureAllProducts } from '../services/catalog/fixture-data'
-import type { CatalogApi } from '../services/catalog/types'
-import { CatalogHttpClient } from '../services/catalog/http'
+import type { CatalogApi, CatalogQuery } from '../services/catalog/types'
+import { appendProductFilters, CatalogHttpClient } from '../services/catalog/http'
 import { CatalogError } from '../services/catalog/errors'
 import { requestedCatalogVariant, variantUrl } from '../services/catalog/variants'
 import { decodedRouteSlug, entityPath, validSlug, type SearchParams } from './policy'
@@ -95,7 +95,27 @@ export const shopConfig = cache(async (): Promise<ShopPublicConfig> => {
   return (await publicJson<ShopPublicResponse>('/api/v1/catalog/shop')).data.config
 })
 
-export const categoryFilters = cache(async (categoryId: string): Promise<Array<{code: string; name: string; options: Array<{code: string; label: string}>}>> => isolatedFixture() ? [] : (await publicJson<{data: {attributes: Array<{code: string; name: string; options: Array<{code: string; label: string}>}>}}>(`/api/v1/catalog/categories/${encodeURIComponent(categoryId)}/filters`)).data.attributes)
+type CategoryFacets = {
+  attributes: Array<{code: string; name: string; options: Array<{code: string; label: string}>}>
+  brandCounts: Array<{brandId: string; count: number}>
+}
+export async function categoryFilters(categoryId: string, filters: CatalogQuery = {}): Promise<CategoryFacets> {
+  if (isolatedFixture()) {
+    const counts = new Map<string, number>()
+    const client = catalogApi()
+    let page = 1
+    for (;;) {
+      const result = await client.listProducts({ ...filters, categoryId, brand: undefined, page, perPage: 100 })
+      for (const item of result.items) if (item.brand) counts.set(item.brand, (counts.get(item.brand) ?? 0) + 1)
+      if (page++ >= result.meta.pages) break
+    }
+    return { attributes: [], brandCounts: Array.from(counts, ([brandId, count]) => ({ brandId, count })) }
+  }
+  const params = new URLSearchParams()
+  appendProductFilters(params, filters)
+  const path = `/api/v1/catalog/categories/${encodeURIComponent(categoryId)}/filters`
+  return (await publicJson<{data: CategoryFacets}>(params.size ? path + '?' + params : path)).data
+}
 
 // Optional merchandising should never make the main product unavailable.
 export const complementaryProducts = cache(async (slug: string) => {

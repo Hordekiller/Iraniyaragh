@@ -869,9 +869,18 @@ export class CatalogService {
     return { data: { ...category, seoBodyHtml: category.seoBodyHtml === null ? null : this.sanitizeDescription(category.seoBodyHtml, { images: 'drop' }).html } };
   }
 
-  async categoryFilters(categoryId: string) {
+  async categoryFilters(categoryId: string, query: Partial<ProductListQueryDto> = {}) {
     const ids = await this.publicCategoryIds(categoryId);
-    if (!ids.length) return { data: { attributes: [] } };
+    if (!ids.length) return { data: { attributes: [], brandCounts: [] } };
+    // Brand is a single-choice facet. Count all alternatives before pagination,
+    // retaining every other public listing constraint, including descendants.
+    const matched = filteredCatalogSql({ ...query, brandId: undefined }, ids,
+      Boolean(query.minPrice || query.maxPrice || query.discounted === 'true'));
+    const brandCounts = await this.prisma.$queryRaw<Array<{ brandId: string; count: number }>>(Prisma.sql`
+      SELECT product."brandId", COUNT(*)::integer AS count
+      FROM (${matched}) eligible JOIN "Product" product ON product.id = eligible.id
+      WHERE product."brandId" IS NOT NULL
+      GROUP BY product."brandId" ORDER BY product."brandId"`);
     const rows = await this.prisma.$queryRaw<Array<{ code: string; name: string; optionCode: string; label: string }>>(Prisma.sql`
       SELECT DISTINCT a.code, a.name, o.code AS "optionCode", o.label
       FROM "Product" p JOIN "ProductVariant" v ON v."productId" = p.id
@@ -881,13 +890,13 @@ export class CatalogService {
       WHERE p.status = 'ACTIVE' AND ${publicCatalogProductSql()} AND p."categoryId" IN (${Prisma.join(ids)}) AND v."isActive" AND v.status = 'ACTIVE' AND a.status = 'ACTIVE' AND o.status = 'ACTIVE'
       ORDER BY a.code, o.code LIMIT 201`);
     // A truncated facet could hide valid values. Omit it rather than pretend it is complete.
-    if (rows.length > 200) return { data: { attributes: [] } };
+    if (rows.length > 200) return { data: { attributes: [], brandCounts } };
     const groups = new Map<string, { code: string; name: string; options: Array<{ code: string; label: string }> }>();
     for (const row of rows) {
       const group = groups.get(row.code) ?? { code: row.code, name: row.name, options: [] };
       group.options.push({ code: row.optionCode, label: row.label }); groups.set(row.code, group);
     }
-    return { data: { attributes: [...groups.values()].slice(0, 8) } };
+    return { data: { attributes: [...groups.values()].slice(0, 8), brandCounts } };
   }
 
   async categoryTree(): Promise<CategoryTreeResponse> {
