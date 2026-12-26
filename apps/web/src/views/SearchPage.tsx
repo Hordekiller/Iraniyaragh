@@ -146,7 +146,7 @@ export function SearchPage() {
   }
 
   return (
-    <main className="mx-auto max-w-[1280px] px-4 py-5 lg:px-6 lg:py-8">
+    <div className="mx-auto max-w-[1280px] px-4 py-5 lg:px-6 lg:py-8">
       <nav
         aria-label="مسیر صفحه"
         className="mb-4 flex items-center gap-2 text-xs text-slate-500"
@@ -472,6 +472,6 @@ export function SearchPage() {
           )}
         </section>
       )}
-    </main>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AnalyticsTracker } from './AnalyticsTracker'
-import { ANALYTICS_MEASUREMENT_ID, CONSENT_EVENT, CONSENT_KEY, externalAnalyticsReferrer } from './analytics-policy'
+import { ANALYTICS_MEASUREMENT_ID, CONSENT_EVENT, CONSENT_KEY, openAnalyticsSettings, externalAnalyticsReferrer } from './analytics-policy'
 
 const expandedConsentChoice = 'accepted-funnel-v2' as const
 const route = vi.hoisted(() => ({ pathname: '/products/hinge' }))
@@ -242,4 +242,16 @@ it('never re-enables analytics after a public renewal navigates to private check
     delete document.body.dataset.analyticsFunnel
     window.history.replaceState({}, '', '/')
   }
+})
+
+it('focuses the in-flow choice when reopened and makes both decisions available before expanding details', async () => {
+  window.localStorage.setItem(CONSENT_KEY, 'rejected')
+  render(<AnalyticsTracker />)
+  act(() => openAnalyticsSettings())
+  const choice = await screen.findByRole('dialog', { name: 'انتخاب آمار بازدید' })
+  await waitFor(() => expect(choice).toHaveFocus())
+  expect(choice.querySelector('details')).not.toHaveAttribute('open')
+  expect(screen.getByRole('button', { name: 'می‌پذیرم' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'رد می‌کنم' })).toBeVisible()
+  expect(document.getElementById('iraniyaragh-ga4')).toBeNull()
 })
