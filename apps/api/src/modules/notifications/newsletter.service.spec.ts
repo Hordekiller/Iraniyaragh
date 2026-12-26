@@ -22,8 +22,10 @@ function harness() {
     promotion: { findUnique: vi.fn().mockResolvedValue({
       id: 'test-promotion', mode: 'COUPON', kind: 'FIXED_CART', isActive: true,
       customerId: null, tradeOnly: false, startsAt: null, endsAt: new Date('2099-01-01T00:00:00Z'),
-      maxRedemptions: 5, usedCount: 0, perCustomerLimit: 1, percentBp: null, amount: 1000n,
+      maxRedemptions: 5, usedCount: 0, perCustomerLimit: 1, percentBp: null, amount: 1000n, firstPurchaseOnly: false,
     }) },
+    order: { count: vi.fn().mockResolvedValue(0) },
+    promotionRedemption: { count: vi.fn().mockResolvedValue(0) },
     coupon: {
       createMany: vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 }),
       findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 'coupon-fixture' }),
@@ -101,6 +103,8 @@ describe('verified newsletter policy and consent', () => {
     await service.update('account', { ...input, expectedGeneration: 1 }, 'fixture-repeat');
     expect(db.coupon.createMany).toHaveBeenCalledTimes(1);
     await service.update('account', { ...input, enabled: false }, 'fixture-withdraw');
+    expect(db.coupon.createMany).toHaveBeenCalledTimes(1);
+    await expect(service.update('account', input, 'fixture-stale-after-withdraw')).rejects.toMatchObject({ status: 409 });
     expect(db.coupon.createMany).toHaveBeenCalledTimes(1);
     await service.update('account', { ...input, expectedGeneration: 2 }, 'fixture-rejoin');
     expect(db.coupon.createMany).toHaveBeenCalledTimes(2);

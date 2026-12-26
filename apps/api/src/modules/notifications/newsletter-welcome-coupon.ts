@@ -27,7 +27,7 @@ export async function issueNewsletterWelcomeCoupon(
     where: { id: promotionId },
     select: { id: true, mode: true, kind: true, isActive: true, customerId: true,
       startsAt: true, endsAt: true, maxRedemptions: true, usedCount: true,
-      perCustomerLimit: true, percentBp: true, amount: true, tradeOnly: true },
+      perCustomerLimit: true, percentBp: true, amount: true, tradeOnly: true, firstPurchaseOnly: true },
   });
   if (!promotion || !promotion.isActive || promotion.mode !== 'COUPON' ||
       promotion.customerId !== null || promotion.tradeOnly ||
@@ -38,6 +38,16 @@ export async function issueNewsletterWelcomeCoupon(
       !((promotion.kind === 'PERCENTAGE' && promotion.percentBp !== null &&
           promotion.percentBp >= 1 && promotion.percentBp <= 10000) ||
         (promotion.kind === 'FIXED_CART' && promotion.amount !== null && promotion.amount > 0n))) return null;
+
+  // Match the checkout engine's account-level eligibility before issuing.
+  // No cart-specific target, minimum spend or redemption capacity is promised
+  // here; the checkout engine rechecks those at use.
+  if (promotion.firstPurchaseOnly && await tx.order.count({
+    where: { customerId: customer.id, status: { in: ['PENDING_PAYMENT', 'PAID', 'CREDIT_APPROVED'] } },
+  })) return null;
+  if (await tx.promotionRedemption.count({
+    where: { promotionId, customerId: customer.id, status: { in: ['RESERVED', 'CONFIRMED'] } },
+  }) >= promotion.perCustomerLimit) return null;
 
   // Stable globally per customer, not per command/consent generation or campaign.
   // Coupon uniqueness is the durable guard after idempotency records expire.

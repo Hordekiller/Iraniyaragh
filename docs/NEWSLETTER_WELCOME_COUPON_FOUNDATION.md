@@ -2,7 +2,7 @@
 
 This release adds the internal issuance transaction, **not a live customer offer**. Do not enable the feature until the owner approves the campaign terms and a customer-facing delivery/read path is independently reviewed and accepted.
 
-The default configuration is disabled (the following variables absent). All three
+The default configuration is disabled (also explicit in the example environment files). All three
 must be explicitly configured for issuance:
 
 - `NEWSLETTER_WELCOME_COUPON_ENABLED=true`
@@ -18,7 +18,11 @@ The configured promotion itself must be active, non-trade, customer-unrestricted
 coupon mode, fixed-cart or percentage, explicitly finite in time and aggregate
 redemption budget, and limited to one redemption per customer. Its pricing
 terms, targets, purchase floor and first-purchase policy are configured in the
-existing promotion editor, without guessed monetary or duration defaults.
+existing promotion editor, without guessed monetary or duration defaults. Account-level
+eligibility is checked against the same reserved/confirmed redemption and prior
+order states as checkout. Issuance does not reserve remaining promotion budget;
+cart targets, spend thresholds, aggregate capacity and eligibility are rechecked
+at redemption. Never promise guaranteed redemption based on issuance alone.
 
 The coupon's deterministic code is internal, bound to the customer by
 the existing coupon engine. Audit records contain only coupon/promotion IDs,

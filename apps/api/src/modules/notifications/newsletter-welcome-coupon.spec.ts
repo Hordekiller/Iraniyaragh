@@ -21,13 +21,15 @@ const promotion = {
   id: 'configured-promotion', mode: 'COUPON', kind: 'FIXED_CART',
   isActive: true, customerId: null, tradeOnly: false, startsAt: null,
   endsAt: new Date('2027-01-01T00:00:00Z'), maxRedemptions: 20,
-  usedCount: 0, perCustomerLimit: 1, percentBp: null, amount: 1000n,
+  usedCount: 0, perCustomerLimit: 1, percentBp: null, amount: 1000n, firstPurchaseOnly: false,
 };
 function harness() {
   const seen = new Set<string>();
   const tx = {
     customer: { findFirst: vi.fn().mockResolvedValue({ id: 'customer-fixture' }) },
     promotion: { findUnique: vi.fn().mockResolvedValue(promotion) },
+    order: { count: vi.fn().mockResolvedValue(0) },
+    promotionRedemption: { count: vi.fn().mockResolvedValue(0) },
     coupon: {
       createMany: vi.fn(async ({ data }: { data: { code: string } }) => {
         if (seen.has(data.code)) return { count: 0 };
@@ -64,6 +66,24 @@ describe('newsletter welcome coupon issuance', () => {
     tx.promotion.findUnique.mockResolvedValueOnce({ ...promotion, id: 'another-promotion' });
     await expect(issue({ ...env, NEWSLETTER_WELCOME_PROMOTION_ID: 'another-promotion' })).resolves.toBeNull();
     expect(tx.coupon.findUniqueOrThrow).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not issue a coupon for an existing reserved/confirmed use or an ineligible first purchase', async () => {
+    const { tx, issue } = harness();
+    tx.promotion.findUnique.mockResolvedValueOnce({ ...promotion, firstPurchaseOnly: true });
+    tx.order.count.mockResolvedValueOnce(1);
+    await expect(issue()).resolves.toBeNull();
+    expect(tx.order.count).toHaveBeenCalledWith({
+      where: { customerId: 'customer-fixture', status: { in: ['PENDING_PAYMENT', 'PAID', 'CREDIT_APPROVED'] } },
+    });
+    tx.promotionRedemption.count.mockResolvedValueOnce(1);
+    await expect(issue()).resolves.toBeNull();
+    expect(tx.promotionRedemption.count).toHaveBeenCalledWith({
+      where: { promotionId: promotion.id, customerId: 'customer-fixture', status: { in: ['RESERVED', 'CONFIRMED'] } },
+    });
+    expect(tx.coupon.createMany).not.toHaveBeenCalled();
+    tx.promotion.findUnique.mockResolvedValueOnce({ ...promotion, firstPurchaseOnly: true });
+    await expect(issue()).resolves.toEqual({ couponId: 'coupon-fixture', promotionId: promotion.id });
   });
 
   it('fails closed for missing or incompatible commercial policy', async () => {
