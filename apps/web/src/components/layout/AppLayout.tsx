@@ -23,7 +23,7 @@ import { ROUTES } from '../../lib/routes'
  * renders the routed page content via <Outlet/>. Auth/Cart/Catalog providers
  * wrap this layout in App.
  */
-export function AppLayout({ children, serverMetadata = false }: { children?: ReactNode; serverMetadata?: boolean } = {}) {
+export function AppLayout({ children, serverMetadata = false, consentNotice }: { children?: ReactNode; serverMetadata?: boolean; consentNotice?: ReactNode } = {}) {
   const auth = useAuth()
   const shopMode = useShopNavigation()
   const [searchQuery, setSearchQuery] = useState('')
@@ -58,6 +58,7 @@ export function AppLayout({ children, serverMetadata = false }: { children?: Rea
       >
         پرش به محتوای اصلی
       </a>
+      {consentNotice}
       <TopBar />
       {shopMode && <div className="border-b border-brand-100 bg-brand-50 px-4 py-1 text-left text-xs"><Link to={ROUTES.home} className="inline-flex min-h-9 items-center font-bold text-brand-900 underline-offset-4 hover:underline">بازگشت به سایت اصلی</Link></div>}
       <SiteHeader
