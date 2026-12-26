@@ -132,3 +132,32 @@ describe('SMS-only membership presentation', () => {
       expect.objectContaining({json: {channel: 'EMAIL', enabled: false, consentVersion: 'v1'}}))
   })
 })
+
+describe('welcome offer visibility', () => {
+  const terms = { status: 'AVAILABLE', offerRevision: 'a'.repeat(64), code: null, kind: 'FIXED_CART', amountIrr: '1000', percentBp: null,
+    minOrderIrr: '5000', maxOrderIrr: null, maxDiscountIrr: '1000', campaignMaxDiscountIrr: '20000',
+    maxRedemptions: 20, expiresAt: '2099-01-01T00:00:00.000Z', firstPurchaseOnly: true, stackable: false } as const
+  const code = 'NW' + 'A'.repeat(38)
+  it('shows precise terms before opt-in, and a code only after confirmed server consent; hides on withdrawal', async () => {
+    const before = { data: { ...snapshot().data, welcomeCoupon: terms } }
+    const issued = { data: { ...snapshot(true).data, welcomeCoupon: { ...terms, status: 'ISSUED', code } } }
+    mocks.request.mockReset().mockResolvedValueOnce(before).mockResolvedValueOnce(issued).mockResolvedValueOnce(snapshot(false))
+    render(<NewsletterMembership />)
+    expect(await screen.findByText('پیشنهاد هدیه عضویت خبرنامه')).toBeVisible()
+    expect(screen.queryByText(code)).not.toBeInTheDocument()
+    expect(screen.getByText(/تخصیص و اعمال تخفیف قطعی نیست/)).toBeVisible()
+    await optIn()
+    expect(await screen.findByText(code)).toBeVisible()
+    expect(mocks.request.mock.calls[1]?.[1]?.json.expectedWelcomeOfferRevision).toBe(terms.offerRevision)
+    fireEvent.click(screen.getByRole('button', { name: 'لغو عضویت پیامک' }))
+    await screen.findByText('لغو عضویت شما ثبت شد.')
+    expect(screen.queryByText(code)).not.toBeInTheDocument()
+  })
+  it('drops a malformed or non-consented code without preventing consent management', async () => {
+    mocks.request.mockReset().mockResolvedValueOnce({ data: { ...snapshot().data, welcomeCoupon: { ...terms, status: 'ISSUED', code } } })
+    render(<NewsletterMembership />)
+    await screen.findByRole('button', { name: 'ثبت عضویت پیامک' })
+    expect(screen.queryByText(code)).not.toBeInTheDocument()
+    expect(screen.queryByText('کد هدیه عضویت شما')).not.toBeInTheDocument()
+  })
+})
