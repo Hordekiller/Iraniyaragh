@@ -1,3 +1,4 @@
+import { loyaltyBlockers } from './loyalty-readiness';
 import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiHeader, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { UpdateLoyaltyPolicy } from '@iranyaragh/contracts';
@@ -51,8 +52,8 @@ export class LoyaltyAdminController {
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
-  @ApiOkResponse({ schema: loyaltyOpenApi.policy })
-  async policy() { return { data: { policy: await this.service.policy() } }; }
+  @ApiOkResponse({ schema: loyaltyOpenApi.readiness })
+  async policy() { return { data: { policy: await this.service.policy(), blockers: loyaltyBlockers() } }; }
 
   @Put()
   @RequireFreshAuthentication('STAFF_MFA')

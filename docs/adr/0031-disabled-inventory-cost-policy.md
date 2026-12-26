@@ -30,3 +30,18 @@ same-key/different-key concurrency, restart/replay, immutable evidence and audit
 rollback; Admin loading/empty/validation/conflict/uncertain retry and reload;
 browser navigation/select/save/reload; full CI/security and official release.
 No live cost ledger, stock or payment mutation belongs to this slice.
+
+## Location checks before posting
+
+The staff receipt evidence view also checks current recorded movement continuity
+within the same snapshot. This is independent of the dated receipt page.
+A location is required. More than 1,000 retained movements produces a scope
+limit warning and no inference from a partial chain. A saved method, apparent
+zero opening and reconciled final quantity cannot establish complete history.
+
+Before enabling posting, require signed opening quantities and cost layers
+or independently verified inception from zero, immutable acquisition costs,
+unique physical event order, sale-to-reservation attribution, transfer basis,
+adjustment and stocktake rules, reversal links, approved rounding and effective
+policy version, and a durable posting ledger with idempotent source references.
+No public values or supplier information are added to the report.

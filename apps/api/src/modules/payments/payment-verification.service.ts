@@ -1,3 +1,4 @@
+import { settleLoyaltyForOrderIn } from '../loyalty/loyalty-redemption-persistence';
 import {
   BadRequestException,
   ConflictException,
@@ -227,7 +228,7 @@ export class PaymentVerificationService {
 
             const settled = await tx.payment.findUnique({
               where: { id: payment.id },
-              include: { order: { select: { id: true, status: true, grandTotal: true, customDoorOrder: { select: { id: true } } } } },
+              include: { order: { select: { id: true, status: true, grandTotal: true, customerId: true, loyaltyRedemptionReservation: { select: { state: true } }, customDoorOrder: { select: { id: true } } } } },
             });
             if (!settled) {
               throw new NotFoundException({
@@ -333,6 +334,13 @@ export class PaymentVerificationService {
               },
             });
 
+            // Only the durable PAID transition plus its outbox proof may debit a hold.
+            // Missing/conflicting proof must preserve the gateway result for reconciliation.
+            const loyalty = settled.order.loyaltyRedemptionReservation
+              ? await settleLoyaltyForOrderIn(tx, { orderId, customerId: settled.order.customerId,
+                  kind: 'VERIFIED_PAYMENT', paymentId: payment.id })
+              : undefined;
+
             await this.auditLog.record(
               {
                 action: 'payment.paid',
@@ -343,6 +351,9 @@ export class PaymentVerificationService {
                   status: 'PAID',
                   referenceId,
                   consumedReservations,
+                  ...(loyalty === undefined ? {} : {
+                    loyaltySettlement: loyalty?.effect === 'CONSUME' ? 'CONSUMED' : 'REVIEW_REQUIRED',
+                  }),
                   fulfillmentId: fulfillment.id,
                 },
                 metadata: { provider: payment.provider, gatewayEnvironment: payment.gatewayEnvironment },

@@ -138,6 +138,7 @@ export class AdminPaymentRefundService {
               where: { id: input.paymentId },
               select: {
                 id: true, status: true, amount: true, refundedAmount: true, orderId: true,
+                order: { select: { loyaltyRedemptionReservation: { select: { state: true } } } },
               },
             });
             if (!payment) {
@@ -248,6 +249,8 @@ export class AdminPaymentRefundService {
                   status: nextStatus,
                   refundedTotal: refundedTotal.toString(),
                   refundId: refund.id,
+                  // No conversion from cash to points without an approved allocation.
+                  ...(payment.order?.loyaltyRedemptionReservation ? { loyaltyRestoration: 'REVIEW_REQUIRED' } : {}),
                 },
               },
               tx,

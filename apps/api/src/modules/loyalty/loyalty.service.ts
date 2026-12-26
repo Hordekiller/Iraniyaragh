@@ -1,3 +1,4 @@
+import { balanceTier } from './loyalty-readiness';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { LoyaltyPolicy, Prisma } from '@prisma/client';
@@ -78,7 +79,8 @@ export class LoyaltyService {
         tx.loyaltyEntry.findMany({ where: { customerId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 30 }),
       ]);
       const { purchaseUnitIrr, referralBonus, referralFloorIrr } = view(policy);
-      return { rules: { purchaseUnitIrr, referralBonus, referralFloorIrr }, balance: totals[0]?.points ?? '0',
+      const balance = totals[0]?.points ?? '0';
+      return { rules: { purchaseUnitIrr, referralBonus, referralFloorIrr }, balance, displayTier: balanceTier(balance),
         inviteCode: invite?.code ?? null, referralRegistered: Boolean(referral),
         recent: recent.map(row => ({ id: row.id, kind: row.kind, points: row.points.toString(), createdAt: row.createdAt.toISOString() })) };
     }, { isolationLevel: 'RepeatableRead' });

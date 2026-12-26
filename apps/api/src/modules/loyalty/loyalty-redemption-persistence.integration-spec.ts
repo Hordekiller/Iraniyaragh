@@ -1,3 +1,7 @@
+import { AuditLogService } from '../audit/audit-log.service';
+import { AdminPaymentRefundService } from '../payments/admin-payment-refund.service';
+import { PaymentVerificationService } from '../payments/payment-verification.service';
+import { OrderCommandService } from '../orders/order-command.service';
 import { LoyaltyService } from './loyalty.service';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -182,5 +186,65 @@ describe.skipIf(!enabled)('loyalty reservation persistence on disposable Postgre
       deduplicationKey: `fixture-refund-${id}`,
     } });
     expect(await reserve(target.id,c.customerId)).toBeNull();
+  });
+  const audit = new AuditLogService(db);
+  const inventory = {
+    releaseReservationsForOrder: async () => 0,
+    releaseReservationsForOrderFromExpiry: async () => 0,
+    consumeReservationsForOrder: async () => 0,
+  } as never;
+  const commands = new OrderCommandService(db, audit, inventory);
+  async function pending(customerId: string, label: string) {
+    const target = await order(customerId, label);
+    expect(await reserve(target.id, customerId)).not.toBeNull();
+    return target;
+  }
+  it('releases exactly once through actual customer cancellation and worker expiry', async () => {
+    const { customerId } = await customer('commands');
+    const target = await pending(customerId, 'cancel-command');
+    const command = { requestId: randomUUID(), idempotencyKey: randomUUID() };
+    const cancel = () => commands.cancelAsCustomer(customerId, target.id, command);
+    expect(await cancel()).toEqual(await cancel());
+    expect((await account.account(customerId)).balance).toBe('15');
+    const expired = await pending(customerId, 'expiry-command');
+    await db.order.update({ where: { id: expired.id }, data: { reservationExpiresAt: new Date(0) } });
+    expect(await commands.expireAbandonedOrderAsSystem(expired.id, randomUUID())).toBe(true);
+    expect(await commands.expireAbandonedOrderAsSystem(expired.id, randomUUID())).toBe(false);
+    expect((await account.account(customerId)).balance).toBe('15');
+  });
+
+  it('preserves a hold during ambiguous payment, consumes once on verification and flags cash refunds', async () => {
+    const { customerId } = await customer('callback');
+    const target = await pending(customerId, 'callback');
+    const authority = 'fixture-' + randomUUID();
+    const p = await db.payment.create({ data: {
+      orderId: target.id, provider: 'zarinpal', amount: 4500n, status: 'PENDING', gatewayEnvironment: 'live',
+      authority, idempotencyKey: randomUUID(), idempotencyFingerprint: 'b'.repeat(64),
+    } });
+    await db.order.update({ where: { id: target.id }, data: { reservationExpiresAt: new Date(0) } });
+    expect(await commands.expireAbandonedOrderAsSystem(target.id, randomUUID())).toBe(false);
+    let confirmed = false;
+    const verification = new PaymentVerificationService(db, {
+      verify: async () => confirmed ? { status: 'verified', referenceId: 'fixture-' + id } : { status: 'ambiguous' },
+    } as never, { providerName: 'zarinpal', mode: 'live' } as never, audit, inventory);
+    const callback = () => verification.verify({ authority, requestId: randomUUID(), status: 'OK' });
+    await callback();
+    const read = () => db.loyaltyRedemptionReservation.findUniqueOrThrow({ where: { orderId: target.id } });
+    expect((await read()).state).toBe('RESERVED');
+    confirmed = true;
+    await Promise.all([callback(), callback()]);
+    expect(await read()).toMatchObject({ state: 'CONSUMED', paymentId: p.id });
+    const service = new AdminPaymentRefundService(db, audit);
+    for (const amountMinorUnits of ['500', '4000']) {
+      const input = { amountMinorUnits, paymentId: p.id, actorId: customerId, requestId: randomUUID(),
+        gatewayReferenceId: randomUUID(), reason: 'Fixture refund evidence', idempotencyKey: randomUUID() };
+      await service.record(input);
+      await service.record(input);
+      const evidence = await db.auditLog.findFirstOrThrow({ where: { requestId: input.requestId, action: 'payment.refund.recorded' } });
+      expect(evidence.after).toMatchObject({ loyaltyRestoration: 'REVIEW_REQUIRED' });
+    }
+    expect((await read()).state).toBe('CONSUMED');
+    expect((await account.account(customerId)).balance).toBe('5');
+    expect(await db.refund.count({ where: { paymentId: p.id } })).toBe(2);
   });
 });

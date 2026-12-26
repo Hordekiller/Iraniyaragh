@@ -17,7 +17,10 @@ export type LoyaltyEntryView = {
 export type LoyaltyAccountView = {
   rules: Omit<LoyaltyPolicyView, 'version'>;
   balance: string;
+  displayTier?: { label: string; revision: string } | null;
   inviteCode: string | null;
   referralRegistered: boolean;
   recent: LoyaltyEntryView[];
 };
+
+export type LoyaltyBlocker = 'CHECKOUT_ALLOCATION_REQUIRED' | 'REFUND_POLICY_REQUIRED' | 'EXPIRY_LOTS_REQUIRED' | 'REDEMPTION_TERMS_REQUIRED' | 'REDEMPTION_DISABLED' | 'TIER_TERMS_REQUIRED' | 'TIERS_DISABLED';
