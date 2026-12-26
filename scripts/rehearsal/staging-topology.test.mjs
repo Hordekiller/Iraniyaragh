@@ -58,6 +58,23 @@ describe('isolated staging topology candidate',()=>{
     assert.match(overlay,/ports: !reset \[\]/);assert.match(overlay,/internal: true/);assert.match(overlay,/CLAMAV_NO_FRESHCLAMD: "true"/);
     assert.throws(()=>isolatedOverlay('iranyaragh'));assert.equal(assertIsolatedTopology(fixture(),inputs),true);
   });
+  it('rejects every configured external provider field on each isolated backend service',()=>{
+    const fields = [
+      'SMS_IR_API_KEY',
+      'ZARINPAL_MERCHANT_ID',
+      'GA4_FUNNEL_API_SECRET',
+      'GA4_FUNNEL_MEASUREMENT_ID',
+      'BALE_BOT_TOKEN',
+      'SUPPORT_CHAT_BALE_BOT_TOKEN',
+    ];
+    for (const service of ['migrate','media-bucket','api','media-worker','pdf-render-worker']) {
+      for (const field of fields) {
+        const config = fixture();
+        config.services[service].environment[field] = 'fixture';
+        assert.throws(()=>assertIsolatedTopology(config,inputs),/unexpected external credential/);
+      }
+    }
+  });
   const tamper=[
     c=>c.services.web.ports=[{published:'443',target:443}],
     c=>c.networks.default.internal=false,

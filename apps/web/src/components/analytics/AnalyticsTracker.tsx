@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
-import { analyticsMeasurementId, CONSENT_EVENT, CONSENT_KEY, externalAnalyticsReferrer, publicAnalyticsPath } from './analytics-policy'
+import { analyticsMeasurementId, CONSENT_EVENT, CONSENT_KEY, SETTINGS_EVENT, externalAnalyticsReferrer, publicAnalyticsPath } from './analytics-policy'
 
 import { clearPendingFunnel, capturePublicFunnelSession, flushRevocation, funnelConsentActive, funnelChoice, funnelEnabled, grantFunnelFromClick, hasPendingRevocation, queueRevocation } from './ecommerce'
 
@@ -61,6 +61,12 @@ export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
   const pathname = usePathname()
   const choice = useSyncExternalStore(subscribe, getChoice, () => 'loading')
   const [configured, setConfigured] = useState(false)
+  const dialog = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const focusSettings = () => window.requestAnimationFrame(() => dialog.current?.focus())
+    window.addEventListener(SETTINGS_EVENT, focusSettings)
+    return () => window.removeEventListener(SETTINGS_EVENT, focusSettings)
+  }, [])
   const lastTrackedPath = useRef<string | null>(null)
   const trackedFirstPage = useRef(false)
 
@@ -182,15 +188,19 @@ export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
   }
 
   return <>
-    {consentNotice && <p role="status" dir="rtl" className="fixed inset-x-3 bottom-20 z-[101] mx-auto max-w-2xl rounded-xl bg-white p-3 text-sm shadow">{consentNotice}</p>}
+    {consentNotice && <p role="status" dir="rtl" className="mx-auto max-w-2xl rounded-xl bg-white p-3 text-sm shadow">{consentNotice}</p>}
     {(choice === 'loading' || choice === 'pending' || (choice === 'accepted' && renewalRequired)) && <aside
-      data-consent-preview={choice === 'loading' ? '' : undefined}
-      inert={choice === 'loading'} role="dialog" aria-label="انتخاب آمار بازدید" className="fixed inset-x-3 bottom-3 z-[100] mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-4 text-right text-sm leading-7 text-slate-800 shadow-xl" dir="rtl">
-      <p>برای سنجش بازدیدهای عمومی سایت از Google Analytics استفاده می‌کنیم. فقط با رضایت شما فعال می‌شود؛ مسیرهای حساب، سبد خرید و تسویه‌حساب ثبت نمی‌شوند. {funnel && 'با پذیرش، بازدید کالا، شروع خرید و خرید تأییدشده نیز بدون مبلغ، نشانی، اطلاعات تماس یا شناسهٔ حساب اندازه‌گیری می‌شوند.'}</p>
+      ref={dialog} tabIndex={-1} data-consent-preview={choice === 'loading' ? '' : undefined}
+      inert={choice === 'loading'} role="dialog" aria-label="انتخاب آمار بازدید" className="mx-auto max-w-2xl border-b border-slate-200 bg-white px-3 py-2 text-right text-sm leading-6 text-slate-800" dir="rtl">
+      <p>آیا با سنجش بازدیدهای عمومی{funnel && ' و رویدادهای خرید'} در Google Analytics موافقید؟</p>
+      <details>
+        <summary className="cursor-pointer font-medium text-brand-800 underline">جزئیات حریم خصوصی</summary>
+        <p>فقط با رضایت شما فعال می‌شود. مسیرهای حساب، سبد خرید و تسویه‌حساب ثبت نمی‌شوند. {funnel && 'با پذیرش، بازدید کالا، شروع خرید و خرید تأییدشده نیز بدون مبلغ، نشانی، اطلاعات تماس یا شناسهٔ حساب اندازه‌گیری می‌شوند.'}</p>
+      </details>
       {choice === 'accepted' && renewalRequired && <p>مجوز موقت سنجش خرید منقضی شده یا در دسترس نیست؛ برای فعال‌کردن دوباره به انتخاب صریح شما نیاز است.</p>}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => saveChoice('accepted')} className="rounded-lg bg-slate-900 px-4 py-2 font-bold text-white focus-visible:outline-2 focus-visible:outline-brand-600">می‌پذیرم</button>
-        <button type="button" onClick={() => saveChoice('rejected')} className="rounded-lg border border-slate-300 px-4 py-2 font-bold focus-visible:outline-2 focus-visible:outline-brand-600">رد می‌کنم</button>
+      <div className="mt-1 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => saveChoice('accepted')} className="min-h-11 rounded-lg border border-slate-400 px-2 py-2 font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-600">می‌پذیرم</button>
+        <button type="button" onClick={() => saveChoice('rejected')} className="min-h-11 rounded-lg border border-slate-400 px-2 py-2 font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-600">رد می‌کنم</button>
       </div>
     </aside>}
   </>
