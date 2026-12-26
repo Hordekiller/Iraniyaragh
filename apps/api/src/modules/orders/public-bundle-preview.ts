@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import type { PublicBundleOffer, PublicBundlePreview } from '@iranyaragh/contracts';
 import type { Prisma } from '@prisma/client';
 import { promotionsService, type PricingLine } from '../promotions/promotions.service';
 import { MAX_CART_LINES } from './cart.constants';
 import { cartLineLimitExceeded, hashCartValue, validateCartQuantity } from './cart-runtime';
 import { cartInclude, pricingLines } from './cart-view';
-import { loadPublicBundle } from './public-bundle';
+import { loadPublicBundle, publicBundleWhere } from './public-bundle';
 
 const money = (amount: bigint) => ({ amount: amount.toString(), currency: 'IRR' as const });
 const compareVariant = (a: { variantId: string }, b: { variantId: string }) =>
@@ -117,5 +118,37 @@ export async function pricePublicBundle(
     couponIntent: before?.couponIntent?.code ?? null, previous: previous ? promotionsService.cartView(previous) : null,
     data,
   }));
-  return { preview: { ...data, previewKey }, items };
+  const preview: PublicBundlePreview = { ...data, previewKey };
+  return { preview, items };
+}
+
+/** At most 12 explicitly approved, currently sellable and applicable offers.
+ * No public marketing price: the customer must still explicitly review a fresh
+ * cart preview. The cap bounds pricing work and nothing is cached across users.
+ */
+export async function listPublicBundleOffers(
+  tx: Prisma.TransactionClient, customerId: string, approved: string[], now: Date,
+): Promise<PublicBundleOffer[]> {
+  if (!approved.length) return [];
+  const candidates = await tx.promotion.findMany({
+    where: { ...publicBundleWhere(now), id: { in: approved } },
+    orderBy: [{ priority: 'asc' }, { id: 'asc' }], take: 12,
+    select: { id: true, name: true, version: true },
+  });
+  const offers: PublicBundleOffer[] = [];
+  for (const candidate of candidates) {
+    try {
+      const { preview } = await pricePublicBundle(tx, customerId, candidate.id, candidate.version, now);
+      offers.push({
+        promotionId: candidate.id, promotionVersion: candidate.version, name: candidate.name,
+        components: preview.lines.filter(line => line.addQuantity > 0).map(line => ({
+          variantId: line.variantId, sku: line.sku, title: line.title, quantity: line.addQuantity,
+        })),
+      });
+    } catch (error) {
+      if (!(error instanceof NotFoundException || error instanceof ConflictException || error instanceof UnprocessableEntityException)) throw error;
+      // Ineligible, unavailable or no longer beneficial: do not show a CTA.
+    }
+  }
+  return offers;
 }

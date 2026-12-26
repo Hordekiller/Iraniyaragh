@@ -16,19 +16,10 @@ export async function loadPublicBundle(
   now: Date,
   allowlist = process.env.PUBLIC_BUNDLE_PROMOTION_IDS,
 ): Promise<Array<{ variantId: string; quantity: number }>> {
-  const approved = (allowlist ?? '').split(',').map(id => id.trim()).filter(Boolean);
-  if (approved.length > 100 || !approved.includes(promotionId)) throw unavailable();
+  const approved = publicBundleApprovalIds(allowlist);
+  if (!approved.includes(promotionId)) throw unavailable();
   const promotion = await tx.promotion.findFirst({
-    where: {
-      id: promotionId, version: expectedVersion, kind: 'FIXED_BUNDLE_PRICE',
-      mode: 'AUTOMATIC', isActive: true, tradeOnly: false,
-      customerId: null, firstPurchaseOnly: false,
-      AND: [
-        { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-        { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
-      ],
-      targets: { none: {} },
-    },
+    where: { ...publicBundleWhere(now), id: promotionId, version: expectedVersion },
     select: { bundleComponents: true },
   });
   if (!promotion) throw unavailable();
@@ -44,4 +35,23 @@ export async function loadPublicBundle(
     items.push({ variantId, quantity });
   }
   return items;
+}
+
+/** No wildcard or default offer. An overlarge operator allowlist fails closed. */
+export function publicBundleApprovalIds(allowlist = process.env.PUBLIC_BUNDLE_PROMOTION_IDS): string[] {
+  const approved = (allowlist ?? '').split(',').map(id => id.trim()).filter(Boolean);
+  if (approved.length > 100 || approved.some(id => !/^[A-Za-z0-9_-]{1,64}$/u.test(id))) return [];
+  return [...new Set(approved)];
+}
+
+export function publicBundleWhere(now: Date): Prisma.PromotionWhereInput {
+  return {
+    kind: 'FIXED_BUNDLE_PRICE', mode: 'AUTOMATIC', isActive: true, tradeOnly: false,
+    customerId: null, firstPurchaseOnly: false,
+    AND: [
+      { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+      { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+    ],
+    targets: { none: {} },
+  };
 }

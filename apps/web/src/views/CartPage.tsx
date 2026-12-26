@@ -16,9 +16,23 @@ import { ROUTES } from '../lib/routes'
 import { commerceErrorMessage } from '../services/commerce/errors'
 import { CouponBox } from '../components/cart/CouponBox'
 import { QuantityStepper } from '../components/cart/QuantityStepper'
+import { PublicBundleOffers } from '../components/cart/PublicBundleOffers'
 import { MAX_CART_LINE_QUANTITY, type PromotionKind } from '@iranyaragh/contracts'
 
 export function CartPage() {
+  const { state, reload } = useCart()
+  const auth = useAuth()
+  return <>
+    {state.owner === 'customer' && auth.state.phase === 'authenticated' && (
+      <div className="mx-auto max-w-[1280px] px-4 lg:px-6">
+        <PublicBundleOffers key={auth.identityVersion} request={auth.request} reload={reload} enabled={state.phase === 'ready'} />
+      </div>
+    )}
+    <CartPageContent />
+  </>
+}
+
+function CartPageContent() {
   const { state, setQuantity, remove, clear, reload } = useCart()
   const auth = useAuth()
   const lines = state.cart.lines

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { CartResponse, TradeQuickOrderCommit, TradeQuickOrderInput, TradeQuickOrderPreviewResponse } from '@iranyaragh/contracts';
+import type { CartResponse, PublicBundleOffersResponse, PublicBundlePreviewResponse, TradeQuickOrderCommit, TradeQuickOrderInput, TradeQuickOrderPreviewResponse } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
 import {
   CART_REPLAY_TTL_MS,
@@ -18,7 +18,8 @@ import {
 } from './cart-runtime';
 import { buildCartView, buildEmptyCartView, cartInclude, pricingLines } from './cart-view';
 import { normalizeTradeQuickOrder, priceTradeQuickOrder, requireTradeCustomer } from './trade-quick-order';
-import { bundleQuoteChanged, normalizePublicBundleReference, pricePublicBundle, requirePublicBundleCustomer } from './public-bundle-preview';
+import { bundleQuoteChanged, listPublicBundleOffers, normalizePublicBundleReference, pricePublicBundle, requirePublicBundleCustomer } from './public-bundle-preview';
+import { publicBundleApprovalIds } from './public-bundle';
 import { promotionsService } from '../promotions/promotions.service';
 
 type CartMutationResult = {
@@ -174,8 +175,19 @@ export class CartService {
       });
   }
 
-  /** Private, read-only current-cart quote. No route is registered yet. */
-  async previewPublicBundleForUser(userId: string, promotionId: string, expectedVersion: number) {
+  async listPublicBundlesForUser(userId: string): Promise<PublicBundleOffersResponse> {
+    const approved = publicBundleApprovalIds();
+    if (!approved.length) return { data: { items: [] } };
+    const customer = await this.customer(userId);
+    return this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      await requirePublicBundleCustomer(tx, customer.id, userId);
+      return { data: { items: await listPublicBundleOffers(tx, customer.id, approved, new Date()) } };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  /** Private, read-only current-cart quote. */
+  async previewPublicBundleForUser(userId: string, promotionId: string, expectedVersion: number): Promise<PublicBundlePreviewResponse> {
     const request = normalizePublicBundleReference(promotionId, expectedVersion);
     const customer = await this.customer(userId);
     return this.prisma.$transaction(async tx => {
