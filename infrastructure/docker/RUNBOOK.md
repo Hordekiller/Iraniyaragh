@@ -22,13 +22,79 @@ inspectable on a real host.
 | `scripts/deploy/ensure-certificate.sh` | Obtain and renew the Let's Encrypt domain certificate |
 | `infrastructure/systemd/iranyaragh-certbot-renew.{service,timer}` | Unattended renewal, twice a day |
 | `scripts/deploy/backup-postgres.sh` | Dumped automatically before every migration |
-| `scripts/deploy/restore-postgres.sh` | Destructive restore, with an explicit confirmation flag |
+| `scripts/deploy/restore-postgres.sh` | Isolated paired-backup verification and explicit clean-database cutover |
 | `scripts/deploy/rollback.sh` | Return to a named image tag |
 | `scripts/deploy/logs.sh` | Tail every service |
 
 `infrastructure/docker/docker-compose.yml` remains the local development stack.
 It is not a deployment target: it publishes Postgres, Redis and the object store
 on host ports and ships dev-only credentials.
+
+## Manual schema recovery (separate from ordinary rollback)
+
+The normal signed application-image rollback refuses a changed Prisma schema.
+Do not bypass those checks or invoke this manual procedure through the normal
+GitHub deploy/rollback path. First validate it in an isolated, representative
+PostgreSQL 18/Docker staging rehearsal, record the old and new release SHA,
+check storage and the effect of restoring historical order/outbox state, and
+obtain explicit operational approval. Never provide an untrusted dump.
+
+For a **previously deployed** immutable release with a complete backup pair:
+
+```bash
+scripts/deploy/restore-postgres.sh <dump-file> --verify-only <target-release-sha>
+```
+
+The verified marker, exact SHA-256 sidecar, paired media manifest (all object
+paths, sizes and hashes), target recorded image evidence and every applied
+Prisma migration name/checksum are required. The isolated verifier restores
+the pair on a private disposable network, with no production credentials or
+host ports. It refuses unexpected migration history, capacity or integrity
+failures. This does not assert that live deployment or release staging passed.
+
+Only after a representative rehearsal and an explicit maintenance/recovery
+approval, use the **separate** destructive cutover command:
+
+```bash
+scripts/deploy/restore-postgres.sh <dump-file> --confirm <target-release-sha> --replace-clean-database
+```
+
+The operation locks release and backup activity, re-verifies the selected
+pair, inventories the exact project containers, stops all application and
+one-shot writers (including PDF and any separately configured Bale worker),
+refuses unknown services or remaining DB clients, and restores into a new
+database created from template0. It verifies candidate migrations and the current schema's referenced product
+renditions, door attachments and in-processing source objects against the backup
+manifest. Before the database-name swap it performs read-only live object GETs
+to compare **all** backup-object checksums, lengths, HTTP/user metadata and bucket
+policy (including a final policy reread). Only a complete version 2 manifest
+with recorded policy can establish compatibility. No media writes, policy
+changes or repairs occur in this schema cutover. The original database remains
+retained under the printed recovery name, with connections disabled. There is
+no automatic database deletion, client termination, Docker cleanup, service
+restart or migration. Additional capacity is required for both databases,
+WAL and temporary verification; the script's floor is not a measured peak.
+
+If any step fails after stopping writers, leave them stopped. Inspect the
+reported candidate/retained names and media state. A missing, stale or differently
+configured live object/policy blocks cutover. Do not repair the live bucket
+inside this command or bypass the gate: separately approve and rehearse media
+recovery into an isolated destination (or an equivalently controlled media
+repair procedure with its own retained backup, integrity and rollback plan),
+then re-verify compatibility read-only. Reconcile any later paid orders before
+resuming service. Never remove a retained database as routine cleanup.
+
+For a successful cutover, independently verify the exact restored migration
+set/database and media, then approve a controlled restart of only the matching
+immutable application release. Plain Compose up and newer migrations are
+forbidden. The normal panel topology intentionally requires its reviewed Bale
+writer to be running; the restore does **not** weaken that check or silently
+restart an external integration. Before any explicit Bale restart, review
+historical outbox/notifications and confirm the printed exact container/image,
+unchanged role bindings and compatibility with the restored schema. Resume
+only through a separately rehearsed, approved manual recovery path. Follow with
+public/API/checkout/readiness and operator-panel checks. This manual path is
+not an approval to deploy or send notifications.
 
 ## Images are built in CI, not on the host
 
@@ -170,7 +236,7 @@ that rollback. Schema rollback still requires the verified pre-migration backup.
 Offline runtime contracts (synthetic config and upstreams only):
 
 ```bash
-node --test scripts/deploy/runtime-provenance.test.mjs scripts/deploy/rollback-topology.test.mjs
+node --test scripts/deploy/runtime-provenance.test.mjs scripts/deploy/rollback-topology.test.mjs scripts/deploy/restore-safety.test.mjs scripts/deploy/verify-live-media.test.mjs
 node --test scripts/deploy/storefront-routing.test.mjs
 ```
 
