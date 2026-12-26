@@ -10,8 +10,13 @@ HTTP endpoint, database table, external provider, upload or telemetry is added.
 Price, stock and compatibility are intentionally absent; ordinary product
 pages and checkout remain authoritative.
 
-The image intent returns unavailable. Inputs containing bytes, links, personal
-account identifiers or extra fields are rejected. Do not reuse catalog media
+The image intent returns unavailable. Extra fields (such as image data, file
+references and account identifiers) are rejected. Text retrieval rejects raw
+control characters, common contact/phone-like strings and URL/data references;
+it is not a PII detector. A private name, address or identifier can still look
+like an ordinary catalog term. Use only product terms. The port bypasses search
+controller metrics, but database/APM/proxy query logging and retention must be
+reviewed before any user-facing integration. Do not reuse catalog media
 upload intents for customer images: those are staff-authorized publication flows,
 not a private ephemeral customer-image processing contract.
 
@@ -25,5 +30,5 @@ privacy/security review and human acceptance. No image or query is sent to a
 third party by this foundation. No AI-generated commerce claims are enabled.
 
 Focused unit tests cover policy off, unknown fields, unconfigured image intent,
-query bounds, public projection, citation deduplication and failure fallback.
+raw query bounds, obvious contact/URL screening, valid numeric product terms, public projection, citation deduplication and failure fallback.
 The existing public search route remains unchanged.

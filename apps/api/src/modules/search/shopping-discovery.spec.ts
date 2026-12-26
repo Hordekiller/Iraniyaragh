@@ -52,6 +52,29 @@ describe('internal shopping discovery boundary', () => {
     expect(searchPublicProducts).not.toHaveBeenCalled();
   });
 
+  it('rejects contact and URL-like text, raw control characters and padded oversized text', async () => {
+    const { catalog, searchPublicProducts } = fixture();
+    const port = createShoppingDiscovery(catalog, enabled);
+    for (const query of [
+      'لولا https://example.invalid/private.jpg', 'www.example.invalid',
+      'example.invalid/private.jpg', 'data:image/png;base64,AAAA', 'file:/private.jpg',
+      'user@example.invalid', 'لولا 09123456789', 'لولا ۰۹۱۲۳۴۵۶۷۸۹',
+      '+98 (912) 345-6789', '\nلولا', 'لولا\r', ' '.repeat(151) + 'لولا',
+    ]) {
+      expect(await port.discover({ kind: 'text', query })).toEqual({ kind: 'unavailable', reason: 'INVALID_INPUT' });
+    }
+    expect(searchPublicProducts).not.toHaveBeenCalled();
+  });
+
+  it('keeps ordinary numeric product sizes and short SKU searches available', async () => {
+    const { catalog, searchPublicProducts } = fixture();
+    const port = createShoppingDiscovery(catalog, enabled);
+    for (const query of ['ریل ۵۰ سانت', 'لولا 165', 'ELKA-1016', 'مته 3.5']) {
+      expect(await port.discover({ kind: 'text', query })).toMatchObject({ kind: 'catalog' });
+      expect(searchPublicProducts).toHaveBeenLastCalledWith({ search: query, page: 1, perPage: 8, sortBy: 'relevance' });
+    }
+  });
+
   it('uses the existing bounded Persian catalog search and returns only public cited identity', async () => {
     const { catalog, searchPublicProducts } = fixture();
     const result = await createShoppingDiscovery(catalog, enabled).discover({ kind: 'text', query: '  لولا  ' });

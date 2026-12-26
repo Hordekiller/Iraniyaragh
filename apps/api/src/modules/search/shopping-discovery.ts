@@ -32,8 +32,8 @@ export function createShoppingDiscovery(
       }
       const request = input as Record<string, unknown>;
       const keys = Object.keys(request);
-      // No image bytes, URLs, file references, account identifiers or other
-      // untrusted fields enter retrieval, even if a caller requests image mode.
+      // Reject unsupported request fields, including image bytes, file
+      // references and account identifiers, even for image intent.
       if (request.kind === 'image' && keys.length === 1 && keys[0] === 'kind') {
         return { kind: 'unavailable', reason: 'IMAGE_NOT_CONFIGURED' };
       }
@@ -41,9 +41,19 @@ export function createShoppingDiscovery(
         || typeof request.query !== 'string') {
         return { kind: 'unavailable', reason: 'INVALID_INPUT' };
       }
-      const query = request.query.trim();
-      if (query.length < 2 || query.length > 150 || query.split(/\s+/u).length > 8
-        || /\p{Cc}/u.test(query) || query.replace(/[^\p{L}\p{N}]/gu, '').length < 2) {
+      // Bound the raw input before trimming. Common contact details and
+      // URL/data references are not catalog terms; do not pass them to SQL.
+      // This is only a conservative screen, not an anonymization guarantee.
+      const rawQuery = request.query;
+      if (rawQuery.length > 150 || /\p{Cc}/u.test(rawQuery)
+        || rawQuery.includes('@') || /:\/\/|\b(?:https?|ftp|file|data|mailto):|\bwww\./iu.test(rawQuery)
+        || /\.\p{L}{2,}/u.test(rawQuery)
+        || /\p{Nd}{10,}/u.test(rawQuery.replace(/[\p{Zs}()+.-]/gu, ''))) {
+        return { kind: 'unavailable', reason: 'INVALID_INPUT' };
+      }
+      const query = rawQuery.trim();
+      if (query.length < 2 || query.split(/\s+/u).length > 8
+        || query.replace(/[^\p{L}\p{N}]/gu, '').length < 2) {
         return { kind: 'unavailable', reason: 'INVALID_INPUT' };
       }
       try {
