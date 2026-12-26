@@ -35,6 +35,7 @@ const future = new Date('2099-01-01T00:00:00.000Z');
 
 function setup() {
   const tx = {
+    customer: { findFirst: vi.fn().mockResolvedValue({ id: 'customer-1' }) },
     order: { findFirst: vi.fn() },
     cartMutation: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -83,6 +84,11 @@ describe('CartService', () => {
   it('rejects invalid bundle reference before touching persistence', async () => {
     const { service, prisma } = setup();
     await expect(service.addPublicBundleForUser('user-1', 'bundle', 0, 'attempt')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 2_147_483_648, 'attempt')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle\u0000', 1, 'attempt')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 1, null as never)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 1, '')).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.customer.findUnique).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
@@ -165,6 +171,27 @@ describe('CartService', () => {
       responseJson: response, expiresAt: future,
     });
     await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, 'bundle-replay')).resolves.toEqual(response);
+    expect(tx.customer.findFirst).toHaveBeenCalledWith({
+      where: { id: 'customer-1', userId: 'user-1', status: 'ACTIVE' }, select: { id: true },
+    });
+    expect(tx.cartItem.upsert).not.toHaveBeenCalled();
+    expect(tx.cartMutation.create).not.toHaveBeenCalled();
+  });
+
+  it('does not read a stored replay after bundle customer ownership or activity is lost', async () => {
+    const { service, tx } = setup();
+    tx.customer.findFirst.mockResolvedValueOnce(null);
+    tx.cartMutation.findUnique.mockResolvedValueOnce({
+      fingerprint: fingerprint('cart.public-bundle:/api/v1/cart/public-bundle', { promotionId: 'bundle', expectedVersion: 2 }),
+      responseJson: { data: { cart: { id: persistedCart.id } } }, expiresAt: future,
+    });
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, 'bundle-replay'))
+      .rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+    expect(tx.customer.findFirst).toHaveBeenCalledWith({
+      where: { id: 'customer-1', userId: 'user-1', status: 'ACTIVE' }, select: { id: true },
+    });
+    expect(tx.cartMutation.findMany).not.toHaveBeenCalled();
+    expect(tx.cartMutation.findUnique).not.toHaveBeenCalled();
     expect(tx.cartItem.upsert).not.toHaveBeenCalled();
     expect(tx.cartMutation.create).not.toHaveBeenCalled();
   });
