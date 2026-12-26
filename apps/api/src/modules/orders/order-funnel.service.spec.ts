@@ -42,6 +42,17 @@ function fixture(order = paid) {
   ) };
 }
 describe('GA4 first-party receipt', () => {
+  it('checks only existing consent capability without modifying evidence or sending events', async () => {
+    const { service, query, sql, setActive, read } = fixture();
+    await expect(service.consentActive()).resolves.toBe(false);
+    expect(query).not.toHaveBeenCalled();
+    await expect(service.consentActive(consent)).resolves.toBe(true);
+    setActive(false);
+    await expect(service.consentActive(consent)).resolves.toBe(false);
+    expect(sql).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it('fails closed without enablement, complete credentials, or expanded consent', async () => {
     expect(funnelConfig({})).toBeNull();
     expect(funnelInput({ ...request, contact: 'extra-field' })).toBeNull();
