@@ -2,16 +2,17 @@
 
 This release adds the internal issuance transaction, **not a live customer offer**. Do not enable the feature until the owner approves the campaign terms and a customer-facing delivery/read path is independently reviewed and accepted.
 
-The default configuration is disabled (also explicit in the example environment files). All three
+The default configuration is disabled (also explicit in the example environment files). All four
 must be explicitly configured for issuance:
 
 - `NEWSLETTER_WELCOME_COUPON_ENABLED=true`
 - `NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION` equal to the current approved SMS newsletter consent version
 - `NEWSLETTER_WELCOME_PROMOTION_ID` equal to the ID of an existing manually approved coupon promotion
+- `NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION` equal to the exact canonical positive integer version reviewed and approved for that promotion. Admin rule/activation changes increment the version; new issuance fails closed until approved again.
 
 The normal newsletter SMS policy must also be ready. A fresh SMS opt-in with a
 verified active account and correct consent generation can create a single
-customer-bound, one-use coupon in the same serializable consent transaction.
+customer-bound, single-capacity coupon in the same serializable consent transaction.
 Existing membership is not backfilled, withdrawal is not blocked, and rejoining
 or changing campaigns does not create another gift for the same customer.
 The configured promotion itself must be active, non-trade, customer-unrestricted,
@@ -36,7 +37,7 @@ spend, ceiling, expiry and budget; add verified-account coupon visibility and an
 approved consent-compliant delivery path (with separate SMS delivery evidence);
 run live acceptance only with owner authorization. Disable the welcome promotion
 in the existing admin flow to stop already issued coupons; disabling issuance
-alone stops new coupons, not redemption of previously issued ones.
+alone stops new coupons, not redemption of previously issued ones. Existing coupon redemption uses the current promotion version; before activation define how edits to an already-issued offer are handled (freeze the promotion or explicitly deactivate/recommission it). The existing redemption lifecycle restores capacity after a cancelled reservation or full paid refund (partial refunds keep it consumed). This foundation does not impose a different welcome-specific refund or lifetime-use rule; owner approval is required before representing it to customers as lifetime single use.
 
 ## Loyalty next boundary
 

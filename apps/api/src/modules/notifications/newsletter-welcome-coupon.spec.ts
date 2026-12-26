@@ -16,9 +16,10 @@ const env = {
   NEWSLETTER_WELCOME_COUPON_ENABLED: 'true',
   NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION: NEWSLETTER_CONSENT_VERSION,
   NEWSLETTER_WELCOME_PROMOTION_ID: 'configured-promotion',
+  NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION: '1',
 };
 const promotion = {
-  id: 'configured-promotion', mode: 'COUPON', kind: 'FIXED_CART',
+  id: 'configured-promotion', version: 1, mode: 'COUPON', kind: 'FIXED_CART',
   isActive: true, customerId: null, tradeOnly: false, startsAt: null,
   endsAt: new Date('2027-01-01T00:00:00Z'), maxRedemptions: 20,
   usedCount: 0, perCustomerLimit: 1, percentBp: null, amount: 1000n, firstPurchaseOnly: false,
@@ -48,10 +49,24 @@ describe('newsletter welcome coupon issuance', () => {
     for (const patch of [{ NEWSLETTER_WELCOME_COUPON_ENABLED: undefined },
       { NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION: 'old' },
       { NEWSLETTER_WELCOME_PROMOTION_ID: '' },
+      { NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION: undefined },
+      { NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION: '01' },
+      { NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION: '2147483648' },
       { NEWSLETTER_SMS_ENABLED: 'false' }]) {
       await expect(issue({ ...env, ...patch })).resolves.toBeNull();
     }
     expect(tx.customer.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('rejects a promotion whose editor revision changed until its new terms are explicitly approved', async () => {
+    const { tx, issue } = harness();
+    const modified = { ...promotion, version: 2, amount: 2000n };
+    tx.promotion.findUnique.mockResolvedValueOnce(modified);
+    await expect(issue()).resolves.toBeNull();
+    expect(tx.coupon.createMany).not.toHaveBeenCalled();
+    tx.promotion.findUnique.mockResolvedValueOnce(modified);
+    await expect(issue({ ...env, NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION: '2' }))
+      .resolves.toEqual({ couponId: 'coupon-fixture', promotionId: promotion.id });
   });
 
   it('issues only a one-use customer-bound coupon, once even across campaign changes', async () => {

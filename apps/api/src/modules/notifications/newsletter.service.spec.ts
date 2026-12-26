@@ -20,7 +20,7 @@ function harness() {
     user: { findFirst: vi.fn().mockResolvedValue(target) },
     customer: { findFirst: vi.fn().mockResolvedValue({ mobile: target.mobile, id: 'customer-fixture' }) },
     promotion: { findUnique: vi.fn().mockResolvedValue({
-      id: 'test-promotion', mode: 'COUPON', kind: 'FIXED_CART', isActive: true,
+      id: 'test-promotion', version: 1, mode: 'COUPON', kind: 'FIXED_CART', isActive: true,
       customerId: null, tradeOnly: false, startsAt: null, endsAt: new Date('2099-01-01T00:00:00Z'),
       maxRedemptions: 5, usedCount: 0, perCustomerLimit: 1, percentBp: null, amount: 1000n, firstPurchaseOnly: false,
     }) },
@@ -93,6 +93,7 @@ describe('verified newsletter policy and consent', () => {
     vi.stubEnv('NEWSLETTER_WELCOME_COUPON_ENABLED', 'true');
     vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION', NEWSLETTER_CONSENT_VERSION);
     vi.stubEnv('NEWSLETTER_WELCOME_PROMOTION_ID', 'test-promotion');
+    vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION', '1');
     const input = { channel: 'SMS' as const, enabled: true, consentVersion: NEWSLETTER_CONSENT_VERSION, expectedGeneration: 0 };
     await service.update('account', input, 'fixture-welcome');
     expect(db.coupon.createMany).toHaveBeenCalledTimes(1);

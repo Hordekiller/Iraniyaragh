@@ -14,10 +14,12 @@ export async function issueNewsletterWelcomeCoupon(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<Issuance | null> {
   const promotionId = env.NEWSLETTER_WELCOME_PROMOTION_ID;
+  const approvedPromotionVersion = env.NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION;
   if (env.NEWSLETTER_WELCOME_COUPON_ENABLED !== 'true' ||
       env.NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION !== NEWSLETTER_CONSENT_VERSION ||
       !promotionId || !/^[A-Za-z0-9_-]{1,100}$/u.test(promotionId) ||
-      !newsletterSmsPolicy(env)) return null;
+      !approvedPromotionVersion || !/^[1-9][0-9]{0,9}$/u.test(approvedPromotionVersion) ||
+      Number(approvedPromotionVersion) > 2147483647 || !newsletterSmsPolicy(env)) return null;
 
   const customer = await tx.customer.findFirst({
     where: { userId, status: 'ACTIVE' }, select: { id: true },
@@ -25,11 +27,13 @@ export async function issueNewsletterWelcomeCoupon(
   if (!customer) return null;
   const promotion = await tx.promotion.findUnique({
     where: { id: promotionId },
-    select: { id: true, mode: true, kind: true, isActive: true, customerId: true,
+    select: { id: true, version: true, mode: true, kind: true, isActive: true, customerId: true,
       startsAt: true, endsAt: true, maxRedemptions: true, usedCount: true,
       perCustomerLimit: true, percentBp: true, amount: true, tradeOnly: true, firstPurchaseOnly: true },
   });
-  if (!promotion || !promotion.isActive || promotion.mode !== 'COUPON' ||
+  // The admin editor increments version on rule or activation changes; a
+  // matching ID alone does not prove that the approved offer is unchanged.
+  if (!promotion || String(promotion.version) !== approvedPromotionVersion || !promotion.isActive || promotion.mode !== 'COUPON' ||
       promotion.customerId !== null || promotion.tradeOnly ||
       promotion.perCustomerLimit !== 1 || promotion.maxRedemptions === null ||
       promotion.usedCount >= promotion.maxRedemptions ||

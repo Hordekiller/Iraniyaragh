@@ -150,8 +150,10 @@ describe.sequential('newsletter real database consent/outbox', () => {
     vi.stubEnv('NEWSLETTER_WELCOME_COUPON_ENABLED', 'true');
     vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION', NEWSLETTER_CONSENT_VERSION);
     vi.stubEnv('NEWSLETTER_WELCOME_PROMOTION_ID', promotion.id);
+    vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION', String(promotion.version));
     const opt = (enabled: boolean, expectedGeneration = 0) => ({ channel: 'SMS' as const, enabled, consentVersion: NEWSLETTER_CONSENT_VERSION, expectedGeneration });
-    const send = vi.spyOn(NewsletterSmsProvider.prototype, 'send');
+    const send = vi.spyOn(NewsletterSmsProvider.prototype, 'send')
+      .mockResolvedValue({ status: 'SUBMITTED', providerMessageId: 'fixture-only', providerPackId: '00000000-0000-4000-8000-000000000001' });
     send.mockClear();
     try {
       const concurrent = await Promise.allSettled([
@@ -174,12 +176,19 @@ describe.sequential('newsletter real database consent/outbox', () => {
       await expect(newsletter.update(actor, opt(true), 'fixture-welcome-concurrent-a')).rejects.toMatchObject({ status: 409 });
       const next = await makePromotion();
       vi.stubEnv('NEWSLETTER_WELCOME_PROMOTION_ID', next.id);
+      vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION', String(next.version));
       await newsletter.update(actor, opt(true, 2), 'fixture-welcome-rejoin');
       expect(await db.coupon.count({ where: { customerId: customer.id } })).toBe(1);
       expect(await db.coupon.count({ where: { promotionId: next.id } })).toBe(0);
       expect(await db.promotion.findUnique({ where: { id: promotion.id }, select: { usedCount: true } })).toEqual({ usedCount: 0 });
       expect(await db.promotionRedemption.count({ where: { promotionId: promotion.id } })).toBe(0);
       expect(await db.newsletterDelivery.count({ where: { userId: actor } })).toBe(0);
+      // A changed commercial revision must not issue to an otherwise eligible
+      // account. Consent itself remains available and is not rolled back.
+      await db.promotion.update({ where: { id: next.id }, data: { amount: 2000n, version: { increment: 1 } } });
+      await newsletter.update(actors[2]!, opt(true), 'fixture-welcome-unapproved-edit');
+      expect((await newsletter.me(actors[2]!)).channels.sms.enabled).toBe(true);
+      expect(await db.coupon.count({ where: { customerId: other.id } })).toBe(0);
       // Consent issuance never uses the provider, even in the approved test fixture.
       expect(send).not.toHaveBeenCalled();
     } finally {
