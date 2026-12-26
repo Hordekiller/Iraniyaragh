@@ -317,7 +317,7 @@ describe("Door configurator", () => {
     });
     expect(
       screen.getByRole("img", {
-        name: /دودی روشن، عرض 120 و ارتفاع 210 سانتی‌متر/,
+        name: /دودی روشن، ابعاد نمونه، عرض 90 و ارتفاع 210 سانتی‌متر/,
       }),
     ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("ارتفاع (سانتی‌متر)"), {
@@ -328,8 +328,15 @@ describe("Door configurator", () => {
         name: /دودی روشن، عرض 120 و ارتفاع 240 سانتی‌متر/,
       }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "باز کردن درب" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("سمت دستگیره"), { target: { value: "RIGHT" } });
+    fireEvent.change(screen.getByLabelText("محل گازور / لولا"), { target: { value: "LEFT" } });
     fireEvent.click(screen.getByRole("button", { name: "باز کردن درب" }));
     expect(screen.getByRole("button", { name: "بستن درب" })).toBeVisible();
+    expect(preview).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("عرض (سانتی‌متر)")).toHaveValue("۱۲۰");
+    expect(screen.getByLabelText("ارتفاع (سانتی‌متر)")).toHaveValue("۲۴۰");
   });
   it("requests authentication before creating an anonymous customer's restored order", async () => {
     restoreRow();

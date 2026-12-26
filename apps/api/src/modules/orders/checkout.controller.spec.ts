@@ -1,3 +1,6 @@
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { CheckoutCreateDto } from './checkout.dto';
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { REQUIRE_AUTH_LEVEL } from '../auth/auth.guard';
@@ -64,4 +67,16 @@ describe('CheckoutController', () => {
       expect.any(String),
     );
   });
+});
+
+it('accepts legacy checkout and opaque keys while refusing malformed or client-priced redemption', async () => {
+  const check = (extra: Record<string, unknown>) => validate(plainToInstance(CheckoutCreateDto, {
+    address, shippingQuoteId: 'quote', ...extra,
+  }), { whitelist: true, forbidNonWhitelisted: true });
+  expect(await check({})).toEqual([]);
+  expect(await check({ salesSource: 'ANDROID_APP', redemptionKey: 'a'.repeat(64) })).toEqual([]);
+  for (const redemptionKey of [null, '', 7, 'G'.repeat(64), '0'.repeat(63), { percent: 10 }]) {
+    expect(await check({ redemptionKey })).toMatchObject([{ property: 'redemptionKey' }]);
+  }
+  expect(await check({ discountIrr: '123' })).toMatchObject([{ property: 'discountIrr' }]);
 });

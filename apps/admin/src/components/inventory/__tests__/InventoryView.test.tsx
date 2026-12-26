@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InventoryView } from '../InventoryView';
 
 const mocks = vi.hoisted(() => ({
-  user: { permissions: ['inventory.read', 'inventory.adjust'] },
+  user: { authenticationLevel: 'STAFF_MFA', permissions: ['inventory.read', 'inventory.adjust'] },
   listBalances: vi.fn(), listMovements: vi.fn(), changeStock: vi.fn(),
 }));
 vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ user: mocks.user }) }));
@@ -16,14 +16,14 @@ const movement = { id: 'move-1', warehouseId: 'wh-1', locationId: 'loc-1', varia
 
 describe('InventoryView', () => {
   beforeEach(() => {
-    mocks.user = { permissions: ['inventory.read', 'inventory.adjust'] };
+    mocks.user = { authenticationLevel: 'STAFF_MFA', permissions: ['inventory.read', 'inventory.adjust'] };
     mocks.listBalances.mockReset().mockResolvedValue({ items: [balance], count: 1 });
     mocks.listMovements.mockReset().mockResolvedValue({ items: [movement], count: 1 });
     mocks.changeStock.mockReset();
   });
 
   it('fails closed without read permission', () => {
-    mocks.user = { permissions: [] };
+    mocks.user = { authenticationLevel: 'STAFF_MFA', permissions: [] };
     render(<InventoryView />);
     expect(screen.getByText('دسترسی ندارید')).toBeInTheDocument();
     expect(mocks.listBalances).not.toHaveBeenCalled();
@@ -31,13 +31,21 @@ describe('InventoryView', () => {
   });
 
   it('shows live balance and ledger rows in read-only mode', async () => {
-    mocks.user = { permissions: ['inventory.read'] };
+    mocks.user = { authenticationLevel: 'STAFF_MFA', permissions: ['inventory.read'] };
     render(<InventoryView />);
     expect(await screen.findByText('رسید')).toBeInTheDocument();
     expect(screen.getAllByText('sku-1').length).toBeGreaterThan(0);
     expect(screen.getByText('دسترسی شما فقط خواندنی است. تغییر فیزیکی موجودی نیازمند inventory.adjust است.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'رسید یا تعدیل' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'رسید/تعدیل' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'فیلتر شواهد بهای خرید' })).not.toBeInTheDocument();
+  });
+
+  it('shows evidence controls only with all three report permissions', async () => {
+    mocks.user = { authenticationLevel: 'STAFF_MFA', permissions: ['inventory.read', 'reports.read', 'pricing.read'] };
+    render(<InventoryView />);
+    expect(screen.getByRole('form', { name: 'فیلتر شواهد بهای خرید' })).toBeVisible();
+    await screen.findByText('رسید');
   });
 
   it('applies exact filters and opens a version-prefilled stock command', async () => {

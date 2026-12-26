@@ -1,3 +1,4 @@
+import { aggregateAlertReports, marketingReportEnabled } from './newsletter-sms-report';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import type { NewsletterAdminStatus, NewsletterChannel, NewsletterConsentInput, NewsletterPreferences, NewsletterStatus } from '@iranyaragh/contracts';
 import type { NewsletterConsent, Prisma } from '@prisma/client';
@@ -6,6 +7,8 @@ import { getRequestId } from '../../common/request-context';
 import { AuditLogService } from '../audit/audit-log.service';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
 import { NEWSLETTER_CONSENT_VERSION, newsletterSmsPolicy, newsletterSmsReadiness } from './newsletter-policy';
+
+import { issueNewsletterWelcomeCoupon, newsletterWelcomeReadiness, readNewsletterWelcomeOffer } from './newsletter-welcome-coupon';
 
 const canonicalMobile = /^\+989\d{9}$/u;
 const canonicalEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
@@ -50,7 +53,9 @@ export class NewsletterService {
     return { ...user, mobileMatchesCustomer: user.mobile !== null && customer.mobile === user.mobile };
   }
 
-  async me(userId: string, db: Prisma.TransactionClient = this.prisma): Promise<NewsletterPreferences> {
+  async me(userId: string, db?: Prisma.TransactionClient): Promise<NewsletterPreferences> {
+    // Read the verified identity, current consent generation and offer in one coherent snapshot.
+    if (!db) return this.prisma.$transaction(tx => this.me(userId, tx), { isolationLevel: 'RepeatableRead' });
     const [identity, rows] = await Promise.all([
       this.identity(userId, db), db.newsletterConsent.findMany({ where: { userId } }),
     ]);
@@ -65,7 +70,9 @@ export class NewsletterService {
         generation: current?.version ?? 0,
       };
     };
-    return { consentVersion: status.consentVersion, channels: { sms: preference('SMS'), email: preference('EMAIL') } };
+    const sms = preference('SMS');
+    return { consentVersion: status.consentVersion, channels: { sms, email: preference('EMAIL') },
+      welcomeCoupon: sms.verified && sms.available ? await readNewsletterWelcomeOffer(db, userId, sms.enabled, new Date()) : null };
   }
 
   async update(userId: string, input: NewsletterConsentInput, key: string): Promise<NewsletterPreferences> {
@@ -74,6 +81,8 @@ export class NewsletterService {
     }
     if (input.enabled && (!Number.isSafeInteger(input.expectedGeneration) || input.expectedGeneration! < 0 || input.expectedGeneration! > 2147483647))
       throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'A current consent generation is required for opt-in.' });
+    if (input.expectedWelcomeOfferRevision !== undefined && (typeof input.expectedWelcomeOfferRevision !== 'string' || !/^[a-f0-9]{64}$/u.test(input.expectedWelcomeOfferRevision)))
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Invalid welcome offer revision.' });
     // Withdrawal is always allowed, including when a policy revision or provider is unavailable.
     if (input.enabled && input.consentVersion !== NEWSLETTER_CONSENT_VERSION)
       throw new ConflictException({ code: 'CONFLICT', message: 'Reload the current newsletter consent policy.' });
@@ -85,6 +94,14 @@ export class NewsletterService {
       if (input.enabled && (!target || !this.status().channels[input.channel === 'SMS' ? 'sms' : 'email']))
         throw new ConflictException({ code: 'CONFLICT', message: 'This newsletter channel is not ready for this account.' });
       const currentEnabled = newsletterConsentIsCurrent(current ?? undefined, target?.verifiedAt);
+      // If the customer saw terms, never silently substitute a changed offer
+      // between the preview and the explicit opt-in. Generic newsletter opt-in
+      // (including older clients) remains available when no preview was supplied.
+      if (input.channel === 'SMS' && input.enabled && !currentEnabled && input.expectedWelcomeOfferRevision) {
+        const preview = await readNewsletterWelcomeOffer(tx, userId, false, new Date());
+        if (preview?.status !== 'AVAILABLE' || preview.offerRevision !== input.expectedWelcomeOfferRevision)
+          throw new ConflictException({ code: 'STALE_VERSION', message: 'The welcome offer changed. Reload the terms and explicitly confirm again.' });
+      }
       // Every distinct withdrawal (including an already disabled/no-row state)
       // increments the consent generation. Thus a delayed opt-in obtained
       // before withdrawal cannot grant consent after the idempotency TTL.
@@ -102,6 +119,15 @@ export class NewsletterService {
           before: { channel: input.channel, version: current?.version ?? 0, enabled: Boolean(current?.optedInAt) },
           after: { channel: input.channel, version: row.version, enabled: input.enabled, consentVersion, optedInAt: optedInAt?.toISOString() ?? null },
         }, tx);
+        // Only a fresh, verified SMS opt-in can issue the welcome coupon.
+        // The production gate stays off until terms and customer delivery are accepted.
+        if (input.channel === 'SMS' && input.enabled && !currentEnabled && optedInAt) {
+          const issued = await issueNewsletterWelcomeCoupon(tx, userId, optedInAt);
+          if (issued) await this.audit.record({ actorId: userId, requestId: getRequestId(),
+            action: 'newsletter.welcome.issued', entityType: 'Coupon', entityId: issued.couponId,
+            after: { promotionId: issued.promotionId },
+          }, tx);
+        }
       }
       return { response: { recorded: true } };
     } });
@@ -122,8 +148,8 @@ export class NewsletterService {
       ) GROUP BY n.channel`;
     const count = (channel: NewsletterChannel) => Number(counts.find(row => row.channel === channel)?.count ?? 0n);
     const policy = newsletterSmsPolicy();
-    return { consentVersion: NEWSLETTER_CONSENT_VERSION, channels: {
-      sms: { available: policy !== null, subscribed: count('SMS'), ...newsletterSmsReadiness() },
+    return { consentVersion: NEWSLETTER_CONSENT_VERSION, welcomeCoupon: await newsletterWelcomeReadiness(this.prisma, new Date()), channels: {
+      sms: { available: policy !== null, subscribed: count('SMS'), ...newsletterSmsReadiness(), alertReport: await aggregateAlertReports(this.prisma, new Date(), policy !== null && marketingReportEnabled()) },
       email: { available: false, subscribed: count('EMAIL') },
     } };
   }

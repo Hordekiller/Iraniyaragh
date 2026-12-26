@@ -302,3 +302,13 @@ describe('AdminPaymentRefundService', () => {
     expect(ctx.tx.refund.create).not.toHaveBeenCalled();
   });
 });
+
+it('flags a points restoration review once without changing cash on replay', async () => {
+  const payment = { id: 'payment-1', status: 'PAID', amount: 100000n, refundedAmount: 0n, orderId: 'order-1',
+    order: { loyaltyRedemptionReservation: { state: 'CONSUMED' } } };
+  const ctx = setup({ payment });
+  await ctx.service.record(request());
+  await ctx.service.record(request());
+  expect(ctx.audit.record).toHaveBeenCalledOnce();
+  expect(ctx.audit.record.mock.calls[0][0]).toMatchObject({ after: { refundedTotal: '40000', loyaltyRestoration: 'REVIEW_REQUIRED' } });
+});

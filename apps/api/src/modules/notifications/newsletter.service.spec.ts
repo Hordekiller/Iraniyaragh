@@ -18,7 +18,19 @@ function harness() {
   let consent: { userId: string; channel: 'SMS'; optedInAt: Date | null; verifiedAt: Date | null; consentVersion: string; version: number } | null = null;
   const db = {
     user: { findFirst: vi.fn().mockResolvedValue(target) },
-    customer: { findFirst: vi.fn().mockResolvedValue({ mobile: target.mobile }) },
+    customer: { findFirst: vi.fn().mockResolvedValue({ mobile: target.mobile, id: 'customer-fixture' }) },
+    promotion: { findUnique: vi.fn().mockResolvedValue({
+      id: 'test-promotion', version: 1, mode: 'COUPON', kind: 'FIXED_CART', isActive: true,
+      customerId: null, tradeOnly: false, startsAt: null, endsAt: new Date('2099-01-01T00:00:00Z'),
+      maxRedemptions: 5, usedCount: 0, perCustomerLimit: 1, percentBp: null, amount: 1000n, firstPurchaseOnly: false, minOrder: null, maxOrder: null, maxDiscount: null, stackable: false, _count: { targets: 0 }, shippingGeography: null, shippingMethodCode: null, shippingMinimumQuantity: null,
+    }) },
+    order: { count: vi.fn().mockResolvedValue(0) },
+    promotionRedemption: { count: vi.fn().mockResolvedValue(0) },
+    coupon: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      createMany: vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 }),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 'coupon-fixture' }),
+    },
     newsletterConsent: {
       findMany: vi.fn(async () => consent ? [consent] : []),
       findUnique: vi.fn(async () => consent),
@@ -31,7 +43,7 @@ function harness() {
   };
   const records = { run: async (req: { execute: (tx: typeof db) => Promise<unknown> }) => req.execute(db) };
   const audit = { record: vi.fn() };
-  const service = new NewsletterService(db as never, records as never, audit as never);
+  const service = new NewsletterService({ ...db, $transaction: async (fn: (tx: typeof db) => Promise<unknown>) => fn(db) } as never, records as never, audit as never);
   return { service, db, audit };
 }
 
@@ -74,7 +86,44 @@ describe('verified newsletter policy and consent', () => {
     expect((await service.me('account')).channels.sms).toMatchObject({ generation: 2, enabled: false });
     expect(audit.record).toHaveBeenCalledTimes(2);
     vi.stubEnv('NEWSLETTER_SMS_ENABLED', 'false');
-    expect(await service.admin()).toMatchObject({ channels: { sms: { subscribed: 1, available: false }, email: { subscribed: 0 } } });
+    db.$queryRaw.mockResolvedValueOnce([{channel:'SMS',count:1n}]).mockResolvedValueOnce([{submitted:0,dispatchUnknown:0,dispatchFailed:0,handsetDelivered:0,handsetNotDelivered:0,carrierPending:0,reportUnknown:0,providerCostCount:0,providerCostTotal:null}]);
+    expect(await service.admin()).toMatchObject({ channels: { sms: { subscribed: 1, available: false, alertReport:{reportEnabled:false,providerCostTotal:null} }, email: { subscribed: 0 } } });
+  });
+  it('reports the independent marketing receipt readiness only with a commissioned policy and enabled collector',async()=>{
+    const {service,db}=harness();
+    const summary={submitted:1,dispatchUnknown:0,dispatchFailed:0,handsetDelivered:1,handsetNotDelivered:0,carrierPending:0,reportUnknown:0,providerCostCount:1,providerCostTotal:'1.25'};
+    for (const [key,value] of Object.entries(policyEnv)) vi.stubEnv(key,value);
+    vi.stubEnv('NEWSLETTER_SMS_REPORT_ENABLED','true');
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([summary]);
+    expect(await service.admin()).toMatchObject({channels:{sms:{available:true,alertReport:{...summary,reportEnabled:true}}}});
+    vi.stubEnv('NEWSLETTER_SMS_REPORT_ENABLED','false');
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([summary]);
+    expect(await service.admin()).toMatchObject({channels:{sms:{available:true,alertReport:{...summary,reportEnabled:false}}}});
+  });
+  it('issues a customer-bound welcome offer only on a fresh approved verified SMS opt-in', async () => {
+    const { service, db, audit } = harness();
+    for (const [key, value] of Object.entries(policyEnv)) vi.stubEnv(key, value);
+    vi.stubEnv('NEWSLETTER_WELCOME_COUPON_ENABLED', 'true');
+    vi.stubEnv('NEWSLETTER_WELCOME_CUSTOMER_DISPLAY_ENABLED', 'true');
+    vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION', NEWSLETTER_CONSENT_VERSION);
+    vi.stubEnv('NEWSLETTER_WELCOME_PROMOTION_ID', 'test-promotion');
+    vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION', '1');
+    const input = { channel: 'SMS' as const, enabled: true, consentVersion: NEWSLETTER_CONSENT_VERSION, expectedGeneration: 0 };
+    await service.update('account', input, 'fixture-welcome');
+    expect(db.coupon.createMany).toHaveBeenCalledTimes(1);
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'newsletter.welcome.issued', entityType: 'Coupon', entityId: 'coupon-fixture',
+      after: { promotionId: 'test-promotion' },
+    }), db);
+    await service.update('account', { ...input, expectedGeneration: 1 }, 'fixture-repeat');
+    expect(db.coupon.createMany).toHaveBeenCalledTimes(1);
+    await service.update('account', { ...input, enabled: false }, 'fixture-withdraw');
+    expect(db.coupon.createMany).toHaveBeenCalledTimes(1);
+    await expect(service.update('account', input, 'fixture-stale-after-withdraw')).rejects.toMatchObject({ status: 409 });
+    expect(db.coupon.createMany).toHaveBeenCalledTimes(1);
+    await service.update('account', { ...input, expectedGeneration: 2 }, 'fixture-rejoin');
+    expect(db.coupon.createMany).toHaveBeenCalledTimes(2);
+    expect(db.coupon.findUniqueOrThrow).toHaveBeenCalledTimes(1);
   });
   it('writes a withdrawal tombstone even before any opt-in, preventing a delayed first grant', async () => {
     const { service } = harness();

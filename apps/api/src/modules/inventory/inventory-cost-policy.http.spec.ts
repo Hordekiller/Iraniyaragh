@@ -21,7 +21,7 @@ const resolver = { resolveBearerToken: vi.fn(async (authorization?: string) => {
   if (token in principals) return principals[token];
   throw new AuthSessionException('AUTH_SESSION_INVALID');
 }) };
-const service = { read: vi.fn(async () => ({ policy: null, valuationEnabled: false, activationGate: 'COST_LEDGER_ACCEPTANCE_REQUIRED', missingCostTreatment: 'REQUIRE_EVIDENCE' })), revise: vi.fn(async () => ({ policy: { id: 'revision-test', version: 1, method: null }, valuationEnabled: false })) };
+const service = { read: vi.fn(async () => ({ policy: null, valuationEnabled: false, activationGate: 'COST_LEDGER_ACCEPTANCE_REQUIRED', missingCostTreatment: 'REQUIRE_EVIDENCE' })), revise: vi.fn(async () => ({ policy: { id: 'revision-test', version: 1, method: null }, valuationEnabled: false })), posting: vi.fn(async () => ({state:'DISABLED',posted:null,approval:null})) };
 @Module({ imports: [ApiFoundationModule], controllers: [InventoryCostPolicyController], providers: [
   { provide: InventoryCostPolicyService, useValue: service }, { provide: AuthPrincipalService, useValue: resolver },
   { provide: APP_GUARD, useValue: new AuthGuard(resolver as unknown as AuthPrincipalService, { record: vi.fn(async () => undefined) } as unknown as AuditLogService) },
@@ -54,6 +54,18 @@ describe('Inventory cost configuration authoritative HTTP guards', () => {
   });
   it.each([{ actorId: 'spoof' }, { version: 100 }, { requestId: 'spoof' }, { valuationEnabled: true }, { isActive: true }, { openingCost: '0' }, { method: 'DEFAULT' }, { method: undefined }, { expectedVersion: undefined }, { expectedVersion: 0 }, { reason: '' }])('rejects undeclared/missing/invalid fields before mutation', async patch => {
     expect((await call('PUT', 'staff', { ...input, ...patch })).status).toBe(400); expect(service.revise).not.toHaveBeenCalled();
+  });
+  it('posting route requires fresh staff MFA and passes principal/body to authoritative service', async () => {
+    const body={warehouseId:'warehouse',locationId:'location',variantId:'variant',openingStocktakeItemId:'count',historyVerified:true};
+    const post=(token?:string)=>fetch(`${origin}/api/v1/settings/admin/inventory-cost-policy/posting`,{
+      method:'POST',headers:{...(token?{authorization:`Bearer ${token}`}:{}),'content-type':'application/json'},body:JSON.stringify(body),
+    });
+    expect((await post()).status).toBe(401);
+    expect((await post('customer')).status).toBe(403);
+    expect((await post('stale')).status).toBe(401);
+    expect(service.posting).not.toHaveBeenCalled();
+    expect((await post('staff')).status).toBe(200);
+    expect(service.posting).toHaveBeenCalledWith(principals.staff,body,expect.any(String));
   });
   it('requires a bounded idempotency header', async () => {
     expect((await call('PUT', 'staff', input, '')).status).toBe(400);

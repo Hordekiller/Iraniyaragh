@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CartCouponController } from './cart-coupon.controller';
+import { promotionsService } from '../promotions/promotions.service';
 import { CartCouponService } from './cart-coupon.service';
 
 const principal = { userId: 'u1' } as never;
@@ -37,4 +38,26 @@ describe('cart coupon service guards', () => {
     await expect(service.apply('u', 'SAVE10', 'r')).rejects.toMatchObject({ status: 429 });
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+});
+
+it('does not put a bound welcome coupon code in the cart application audit', async () => {
+  const code = 'NW' + 'A'.repeat(38);
+  const audit = { record: vi.fn() };
+  const tx = {
+    cart: { findUnique: vi.fn().mockResolvedValue({ id: 'cart', items: [{ variantId: 'v', quantity: 1,
+      variant: { productId: 'p', salePrice: 5000n, product: { categoryId: null, brandId: null } } }] }), update: vi.fn() },
+    cartCouponIntent: { upsert: vi.fn() },
+  };
+  const prisma = { customer: { findUnique: vi.fn().mockResolvedValue({ id: 'c' }) },
+    $transaction: async (fn: (db: typeof tx) => Promise<unknown>) => fn(tx) };
+  const price = vi.spyOn(promotionsService, 'price').mockResolvedValue({ couponError: null } as never);
+  try {
+    const service = new CartCouponService(prisma as never, { getForUser: vi.fn() } as never,
+      { enforce: vi.fn() } as never, audit as never);
+    await service.apply('u', code, 'r');
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ metadata: { welcomeCoupon: true } }), tx);
+    expect(JSON.stringify(audit.record.mock.calls[0]?.[0])).not.toContain(code);
+  } finally {
+    price.mockRestore();
+  }
 });

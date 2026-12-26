@@ -1,3 +1,4 @@
+import { settleLoyaltyForOrderIn } from "../loyalty/loyalty-redemption-persistence";
 import { createHash } from "node:crypto";
 import { promotionsService } from '../promotions/promotions.service';
 import {
@@ -246,6 +247,7 @@ export class OrderCommandService {
                 id: true,
                 number: true,
                 customerId: true,
+                loyaltyRedemptionReservation: { select: { state: true } },
                 status: true,
                 customDoorOrder: { select: { id: true } },
               },
@@ -293,6 +295,12 @@ export class OrderCommandService {
                 requestId: command.requestId,
               });
             await promotionsService.releaseForOrder(tx, order.id, command.reason);
+            if (order.loyaltyRedemptionReservation) {
+              const released = await settleLoyaltyForOrderIn(tx, {
+                orderId: order.id, customerId: order.customerId, kind: "RELEASE", reason: "CANCELLED",
+              });
+              if (released?.effect !== "RELEASE") throw new OrderCommandContentionError();
+            }
 
             const cancelledAt = now.toISOString();
             const result: OrderCommandResult = {
@@ -370,6 +378,7 @@ export class OrderCommandService {
                 id: true,
                 number: true,
                 customerId: true,
+                loyaltyRedemptionReservation: { select: { state: true } },
                 status: true,
                 customDoorOrder: { select: { id: true } },
                 reservationExpiresAt: true,
@@ -402,6 +411,12 @@ export class OrderCommandService {
               : await this.inventory.releaseReservationsForOrder(tx, order.id, context);
 
             await promotionsService.releaseForOrder(tx, order.id, RELEASE_REASON.expiry);
+            if (order.loyaltyRedemptionReservation) {
+              const released = await settleLoyaltyForOrderIn(tx, {
+                orderId: order.id, customerId: order.customerId, kind: "RELEASE", reason: "EXPIRED",
+              });
+              if (released?.effect !== "RELEASE") throw new OrderCommandContentionError();
+            }
             const expiredAt = now.toISOString();
             await tx.outboxEvent.create({
               data: {

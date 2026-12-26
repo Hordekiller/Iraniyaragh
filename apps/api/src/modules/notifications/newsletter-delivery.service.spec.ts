@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewsletterDeliveryService, composeNewsletterSms } from './newsletter-delivery.service';
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
 import { newsletterUnsubscribeTokenHash } from './newsletter-unsubscribe.service';
@@ -36,6 +36,27 @@ function harness() {
 
 describe('CRM SMS delivery guards', () => {
   beforeEach(() => vi.mocked(newsletterSmsPolicy).mockReturnValue(policy));
+  afterEach(() => vi.unstubAllEnvs());
+  it('enrolls only newly submitted marketing dispatches when report collection is enabled, without retrying a send', async () => {
+    vi.stubEnv('NEWSLETTER_SMS_REPORT_ENABLED','true');
+    const {db,service,send}=harness();
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([row]).mockResolvedValueOnce([]).mockResolvedValueOnce([eligible]);
+    db.$executeRaw.mockResolvedValue(0); // no report lease or provider read
+    await service.dispatch(now);
+    expect(send).toHaveBeenCalledOnce();
+    const queries=db.$executeRaw.mock.calls.map(args=>String(args[0]));
+    expect(queries.some(sql=>sql.includes("\"reportState\"='accepted'")&&sql.includes('"reportLineNumber"'))).toBe(true);
+    expect(queries.some(sql=>sql.includes("marketing-dlr"))).toBe(true);
+    expect(db.newsletterDelivery.updateMany).not.toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({status:'SUBMITTED'})}));
+  });
+  it('does not request a marketing report lease if the provider policy is disabled',async()=>{
+    vi.stubEnv('NEWSLETTER_SMS_REPORT_ENABLED','true');
+    vi.mocked(newsletterSmsPolicy).mockReturnValue(null);
+    const {db,service,send}=harness();
+    await service.dispatch(now);
+    expect(send).not.toHaveBeenCalled();
+    expect(db.$executeRaw.mock.calls.some(args=>String(args[0]).includes('marketing-dlr'))).toBe(false);
+  });
   it('requires cart activity strictly after the current SMS opt-in', async () => {
     const { db, service } = harness();
     db.$queryRaw.mockResolvedValueOnce([{ ...eligible, optedInAt: new Date(2000) }]);

@@ -1,3 +1,5 @@
+import { costPosting, postingScope } from './inventory-cost-posting';
+import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { ConflictException, HttpException, Inject, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { Prisma, type InventoryCostPolicyRevision } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -18,6 +20,18 @@ export const disabledCostPolicy = (policy: InventoryCostPolicy | null): Inventor
 @Injectable()
 export class InventoryCostPolicyService {
   constructor(@Inject(PrismaService) private readonly database: PrismaService, @Inject(AuditLogService) private readonly audit: AuditLogService) {}
+
+  async posting(principal: AuthPrincipalContext, input: Parameters<typeof postingScope>[1], requestId: string) {
+    const scope = postingScope(principal, input);
+    return withSerializableRetry({
+      isContention: error => isPrismaTransactionConflict(error) || (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'),
+      conflictMessage: 'Inventory changed concurrently. Review the latest cutoff.',
+      operation: () => this.database.$transaction(async tx => {
+        if (input.approval) await tx.$executeRaw`SELECT pg_advisory_xact_lock(1768842863, 1668248436)`;
+        return costPosting(tx, scope, principal.userId, requestId, this.audit, input.approval, input.openingStocktakeItemId);
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }),
+    });
+  }
 
   async read(): Promise<InventoryCostPolicyState> {
     try {

@@ -320,3 +320,23 @@ describe('CheckoutPage', () => {
     expect(screen.getByLabelText('نام تحویل‌گیرنده')).toHaveValue('علی رضایی')
   })
 })
+
+it('binds the exact chosen redemption to the order and retries it unchanged', async () => {
+  const option = { percent: 5, points: '14', key: 'a'.repeat(64), version: 7, discountIrr: '9000', payableIrr: '141005' }
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { options: [option] } }),
+    { headers: { 'Content-Type': 'application/json' } })))
+  try {
+    const createCheckout = vi.fn().mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce({ id: ORDER.id })
+    renderPage(commerceStub({ createCheckout }))
+    await screen.findByText('دریل رونیکس ۲۲۱۰')
+    fillValidAddress()
+    fireEvent.click(screen.getByRole('button', { name: 'محاسبه هزینه ارسال' }))
+    fireEvent.click(await screen.findByRole('radio', { name: /۱۴ امتیاز/ }))
+    expect(screen.getByText(/۱۴۱۰۰۵ ریال/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت سفارش' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'بررسی دوباره ثبت سفارش' }))
+    expect(await screen.findByTestId('payment-route')).toBeVisible()
+    expect(createCheckout.mock.calls[0][4]).toBe(option.key)
+    expect(createCheckout.mock.calls[1]).toEqual(createCheckout.mock.calls[0])
+  } finally { vi.unstubAllGlobals() }
+})

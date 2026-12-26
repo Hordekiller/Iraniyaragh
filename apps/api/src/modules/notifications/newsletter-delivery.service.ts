@@ -6,6 +6,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { isPrismaTransactionConflict, withSerializableRetry } from '../../common/serializable-retry';
 import { NEWSLETTER_CONSENT_VERSION, NEWSLETTER_SMS_FOOTER, NEWSLETTER_SMS_MAX_LENGTH, NEWSLETTER_SMS_MAX_BODY_LENGTH, NEWSLETTER_UNSUBSCRIBE_TOKEN_LENGTH, newsletterSmsPolicy, type NewsletterSmsPolicy } from './newsletter-policy';
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
+import { marketingReportEnabled, reconcileMarketingReports } from './newsletter-sms-report';
 
 type SmsCandidate = { userId: string; sourceKey: string; text: string; cartUpdatedAt?: Date };
 type Eligible = { userId: string; version: number; mobile: string };
@@ -82,7 +83,13 @@ export class NewsletterDeliveryService {
         const provider = new NewsletterSmsProvider(policy);
         const result = await provider.send(claim.mobile, composeNewsletterSms(claim.row.content, claim.unsubscribeToken));
         const completedAt = new Date();
-        await this.prisma.newsletterDelivery.updateMany({
+        if (result.status === 'SUBMITTED' && marketingReportEnabled()) {
+          await this.prisma.$executeRaw`UPDATE "NewsletterDelivery" SET status='SUBMITTED',
+            "completedAt"=${completedAt}, "providerMessageId"=${result.providerMessageId},
+            "providerPackId"=${result.providerPackId}, "reportState"='accepted', "reportLineNumber"=${BigInt(policy.lineNumber)},
+            "reportNextCheckAt"=${new Date(completedAt.getTime()+120_000)}
+            WHERE id=${claim.row.id} AND status='DISPATCHING'`;
+        } else await this.prisma.newsletterDelivery.updateMany({
           where: { id: claim.row.id, status: 'DISPATCHING' },
           data: result.status === 'SUBMITTED'
             ? { status: result.status, completedAt, providerMessageId: result.providerMessageId, providerPackId: result.providerPackId }
@@ -97,6 +104,7 @@ export class NewsletterDeliveryService {
       WHERE c.channel::text = 'SMS' AND c."completedAt" IS NULL AND c."cancelledAt" IS NULL
         AND (c."audienceCompletedAt" IS NOT NULL OR c."endsAt" <= ${now})
         AND NOT EXISTS (SELECT 1 FROM "NewsletterDelivery" d WHERE d."campaignId" = c.id AND d.status::text IN ('PENDING','DISPATCHING'))`;
+    if (policy && marketingReportEnabled()) await reconcileMarketingReports(this.prisma, policy, new Date());
   }
 
   private eligible(tx: Prisma.TransactionClient, ids: string[]) {

@@ -19,6 +19,7 @@ import {
   isPrismaTransactionConflict,
   withSerializableRetry,
 } from "../../common/serializable-retry";
+import { percentageOptions, staleTier, tierSettings, digest as termsHash } from "../loyalty/percent-redemption";
 import { cartInclude, pricingLines } from "./cart-view";
 import {
   CouponRejection,
@@ -81,7 +82,7 @@ export class CheckoutService {
 
   async createForUser(
     userId: string,
-    input: { address: CheckoutAddress; shippingQuoteId: string; salesSource?: SalesSource },
+    input: { address: CheckoutAddress; shippingQuoteId: string; redemptionKey?: string; salesSource?: SalesSource },
     idempotencyKey: string,
     requestId: string,
   ): Promise<CheckoutResponse> {
@@ -107,7 +108,7 @@ export class CheckoutService {
 
     const keyHash = hash(idempotencyKey);
     const fingerprint = hash(
-      JSON.stringify({ address, shippingQuoteId: input.shippingQuoteId, ...(input.salesSource && { salesSource: input.salesSource }), ...(dynamic && { acknowledgementFingerprint: dynamic.acknowledgementFingerprint }) }),
+      JSON.stringify({ address, shippingQuoteId: input.shippingQuoteId, ...(input.redemptionKey && { redemptionKey: input.redemptionKey }), ...(input.salesSource && { salesSource: input.salesSource }), ...(dynamic && { acknowledgementFingerprint: dynamic.acknowledgementFingerprint }) }),
     );
 
     return withSerializableRetry({
@@ -247,7 +248,7 @@ export class CheckoutService {
               couponCode: cart.couponIntent?.code ?? null,
               now,
             });
-            const discount = priced.result.totalDiscount;
+            let discount = priced.result.totalDiscount;
             const sameShippingDiscount = shippingQuote.shippingDiscount === priced.result.shippingDiscount ||
               (shippingQuote.shippingDiscount === null && discount === 0n);
             if (discount !== shippingQuote.promotionDiscount || !sameShippingDiscount) {
@@ -255,6 +256,23 @@ export class CheckoutService {
                 code: "QUOTE_CHANGED",
                 message: "Promotions changed and the cart must be reviewed.",
               });
+            }
+            const beforePoints = subtotal + shippingQuote.amount - discount;
+            const eligible = subtotal - discount + priced.result.shippingDiscount;
+            let hold: Prisma.LoyaltyRedemptionReservationUncheckedCreateWithoutOrderInput | undefined;
+            if (input.redemptionKey !== undefined) {
+              if (dynamic) throw staleTier();
+              await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${customer.id} FOR UPDATE`;
+              const options = await percentageOptions(tx, { cart, customerId: customer.id, subtotal,
+                quoteId: input.shippingQuoteId, shipping: shippingQuote.amount, promotion: discount,
+                shippingDiscount: priced.result.shippingDiscount });
+              const selected = options.find(o => o.key === input.redemptionKey);
+              if (!selected) throw staleTier();
+              const settings = await tierSettings(tx);
+              hold = { tierVersion: selected.version, tierPercent: selected.percent, termsDigest: termsHash(settings.terms),
+                checkoutFingerprint: fingerprint, points: BigInt(selected.points), discountIrr: BigInt(selected.discountIrr),
+                eligibleGoodsIrr: eligible, payableBeforeLoyaltyIrr: beforePoints, paymentIrr: BigInt(selected.payableIrr) };
+              discount += hold.discountIrr as bigint;
             }
             const grandTotal = subtotal + shippingQuote.amount - discount;
 
@@ -271,6 +289,7 @@ export class CheckoutService {
                 discount,
                 shipping: shippingQuote.amount,
                 grandTotal,
+                ...(hold && { loyaltyRedemptionReservation: { create: hold } }),
                 addressSnapshot: address as Prisma.InputJsonObject,
                 shippingMethod: shippingQuote.methodCode,
                 shippingMethodTitle: shippingQuote.methodTitle,

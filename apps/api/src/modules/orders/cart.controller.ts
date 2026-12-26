@@ -22,16 +22,17 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import type { CartResponse, TradeQuickOrderCommit, TradeQuickOrderInput, TradeQuickOrderPreviewResponse } from '@iranyaragh/contracts';
+import type { CartResponse, PublicBundleOffersResponse, PublicBundlePreviewResponse, TradeQuickOrderCommit, TradeQuickOrderInput, TradeQuickOrderPreviewResponse } from '@iranyaragh/contracts';
 import { CurrentPrincipal, RequireAuthentication } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
-import { CartLineDto } from './cart.dto';
+import { CartLineDto, PublicBundleCommitDto, PublicBundleReferenceDto } from './cart.dto';
 import {
   cartIdempotencyHeader,
   normalizeCartIdempotencyKey,
   normalizeCartOrderId,
   normalizeCartVariantId,
 } from './cart-http';
+import { openApiPublicBundle } from './public-bundle.openapi';
 import { openApiCart } from './cart.openapi';
 import { openApiTradeQuickOrder } from './trade-quick-order.openapi';
 import { CartService } from './cart.service';
@@ -58,6 +59,52 @@ export class CartController {
     @CurrentPrincipal() principal: AuthPrincipalContext,
   ): Promise<CartResponse> {
     return this.cart.getForUser(principal.userId);
+  }
+
+  @Get('public-bundles')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'List explicitly approved bundle offers currently applicable to this customer cart' })
+  @ApiOkResponse({ schema: openApiPublicBundle.offers })
+  @ApiResponse({ status: 401, schema: openApiCart.failures.unauthorized })
+  @ApiResponse({ status: 403, schema: openApiCart.failures.forbidden })
+  @ApiResponse({ status: 404, schema: openApiPublicBundle.notFound })
+  @ApiResponse({ status: 409, schema: openApiPublicBundle.conflict })
+  publicBundles(@CurrentPrincipal() principal: AuthPrincipalContext): Promise<PublicBundleOffersResponse> {
+    return this.cart.listPublicBundlesForUser(principal.userId);
+  }
+
+  @Post('public-bundle/preview')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Review current cart pricing and stock for one approved complete bundle' })
+  @ApiBody({ schema: openApiPublicBundle.reference })
+  @ApiOkResponse({ schema: openApiPublicBundle.preview })
+  @ApiResponse({ status: 400, schema: openApiCart.failures.validation })
+  @ApiResponse({ status: 401, schema: openApiCart.failures.unauthorized })
+  @ApiResponse({ status: 403, schema: openApiCart.failures.forbidden })
+  @ApiResponse({ status: 404, schema: openApiPublicBundle.notFound })
+  @ApiResponse({ status: 409, schema: openApiPublicBundle.conflict })
+  @ApiResponse({ status: 422, schema: openApiPublicBundle.stock })
+  previewPublicBundle(@CurrentPrincipal() principal: AuthPrincipalContext, @Body() input: PublicBundleReferenceDto): Promise<PublicBundlePreviewResponse> {
+    return this.cart.previewPublicBundleForUser(principal.userId, input.promotionId, input.expectedVersion);
+  }
+
+  @Post('public-bundle')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Atomically add one approved complete bundle from this customer’s current preview' })
+  @ApiHeader(cartIdempotencyHeader())
+  @ApiBody({ schema: openApiPublicBundle.commit })
+  @ApiOkResponse({ schema: openApiCart.response })
+  @ApiResponse({ status: 400, schema: openApiCart.failures.validation })
+  @ApiResponse({ status: 401, schema: openApiCart.failures.unauthorized })
+  @ApiResponse({ status: 403, schema: openApiCart.failures.forbidden })
+  @ApiResponse({ status: 404, schema: openApiPublicBundle.notFound })
+  @ApiResponse({ status: 409, schema: openApiPublicBundle.conflict })
+  @ApiResponse({ status: 422, schema: openApiPublicBundle.stock })
+  commitPublicBundle(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') key: string | undefined,
+    @Body() input: PublicBundleCommitDto): Promise<CartResponse> {
+    return this.cart.addPublicBundleForUser(principal.userId, input.promotionId, input.expectedVersion, input.previewKey, normalizeCartIdempotencyKey(key));
   }
 
   @Post('trade-quick-order/preview')

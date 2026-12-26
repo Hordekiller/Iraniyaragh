@@ -1,8 +1,9 @@
 'use client';
 
+import { RedemptionSettingsPanel } from './RedemptionSettingsPanel';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Paper, Stack, TextField, Typography } from '@mui/material';
-import type { LoyaltyPolicyView, UpdateLoyaltyPolicy } from '@iranyaragh/contracts';
+import type { LoyaltyBlocker, LoyaltyPolicyView, UpdateLoyaltyPolicy } from '@iranyaragh/contracts';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ApiClientError, apiFetch } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -10,6 +11,15 @@ import { getAccessToken } from '@/lib/auth/token-store';
 import { randomUuid } from '@/lib/crypto/random-uuid';
 import { canManageSettings } from '@/lib/settings/settings-permissions';
 
+const reasons: Record<LoyaltyBlocker, string> = {
+  REDEMPTION_DISABLED: 'خرج امتیاز غیرفعال است.',
+  REDEMPTION_TERMS_REQUIRED: 'درگاه پرداخت برای تبدیل امتیاز آماده نیست.',
+  CHECKOUT_ALLOCATION_REQUIRED: 'تخصیص تخفیف به ردیف‌های خرید و صورتحساب لازم است.',
+  REFUND_POLICY_REQUIRED: 'قاعده بازگرداندن امتیاز پس از بازپرداخت نیازمند بررسی دستی است.',
+  EXPIRY_LOTS_REQUIRED: 'انقضا به سابقه مصرف هر نوبت کسب امتیاز و سیاست تأییدشده نیاز دارد.',
+  TIERS_DISABLED: 'نمایش سطح امتیاز غیرفعال است.',
+  TIER_TERMS_REQUIRED: 'مرزها و نام‌های سطح امتیاز تأیید نشده‌اند.',
+};
 const path = '/settings/admin/loyalty';
 type Draft = { unit: string; bonus: string; floor: string };
 type Command = { key: string; body: UpdateLoyaltyPolicy };
@@ -28,6 +38,7 @@ export function LoyaltySettingsPage() {
 }
 
 function LoyaltyPolicyForm() {
+  const [blockers, setBlockers] = useState<LoyaltyBlocker[]>([]);
   const [policy, setPolicy] = useState<LoyaltyPolicyView | null>(null);
   const [draft, setDraft] = useState<Draft>(defaults);
   const [reload, requestReload] = useState(0);
@@ -39,8 +50,9 @@ function LoyaltyPolicyForm() {
 
   useEffect(() => {
     const abort = new AbortController();
-    void apiFetch<{ policy: LoyaltyPolicyView }>(path, { token: getAccessToken(), signal: abort.signal }).then(({ data }) => {
+    void apiFetch<{ policy: LoyaltyPolicyView; blockers?: LoyaltyBlocker[] }>(path, { token: getAccessToken(), signal: abort.signal }).then(({ data }) => {
       if (abort.signal.aborted) return;
+      setBlockers(data.blockers ?? []);
       setPolicy(data.policy);
       setDraft(toDraft(data.policy));
     }).catch(() => { if (!abort.signal.aborted) setError('دریافت قواعد باشگاه ممکن نشد.'); });
@@ -102,6 +114,9 @@ function LoyaltyPolicyForm() {
     {saved && <Alert severity="success">نسخهٔ جدید قواعد باشگاه ثبت شد.</Alert>}
     {!policy && (error ? <Button onClick={() => { setError(''); requestReload(n => n + 1); }}>دریافت دوبارهٔ قواعد</Button> :
       <Typography role="status">در حال دریافت قواعد…</Typography>)}
+    {blockers.length > 0 && <Alert severity="info"><ul>{blockers.map(code =>
+      <li key={code}>{Object.hasOwn(reasons, code) ? reasons[code] : 'شرایط سرور بررسی شود.'}</li>)}</ul></Alert>}
+    {policy && <RedemptionSettingsPanel />}
     {policy && <Paper variant="outlined" sx={{ p: 3 }}>
       <Stack spacing={2} component="form" onSubmit={event => {
         event.preventDefault();

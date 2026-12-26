@@ -1291,6 +1291,7 @@ model StocktakeItem {
   variant     ProductVariant     @relation(fields: [variantId], references: [id])
   location    WarehouseLocation  @relation(fields: [locationId], references: [id], onDelete: Restrict)
   movement    InventoryMovement? @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  costOpening InventoryCostPosting?
 
   @@unique([stocktakeId, locationId, variantId], map: "StocktakeItem_stocktake_location_variant_key")
   @@index([variantId])
@@ -1510,6 +1511,7 @@ enum SalesSource {
 }
 
 model Order {
+  loyaltyRedemptionReservation LoyaltyRedemptionReservation?
   balePaidOrderDelivery      BalePaidOrderDelivery?
   ga4FunnelContext           Ga4FunnelContext?
   salesSource                SalesSource?
@@ -1914,6 +1916,7 @@ model SmsDeliveryPollLease {
 }
 
 model Payment {
+  loyaltyRedemptionReservation LoyaltyRedemptionReservation?
   loyaltyPurchase LoyaltyPurchase?
   doorAllocation         DoorPaymentAllocation?
   id                     String                 @id @default(cuid())
@@ -3279,6 +3282,8 @@ model Coupon {
   maxRedemptions Int?
   usedCount      Int                   @default(0)
   customerId     String?
+  /// Set only for newsletter welcome issuance; immutable approved promotion revision.
+  welcomePromotionVersion Int?
   promotion      Promotion             @relation(fields: [promotionId], references: [id], onDelete: Restrict)
   customer       Customer?             @relation(fields: [customerId], references: [id], onDelete: Restrict)
   redemptions    PromotionRedemption[]
@@ -3695,6 +3700,12 @@ model NewsletterDelivery {
   estimatedMaxCostIrr Int?
   providerMessageId String? @db.VarChar(32)
   providerPackId String? @db.VarChar(36)
+  reportState String? @db.VarChar(32)
+  reportLineNumber BigInt?
+  reportCheckedAt DateTime?
+  reportNextCheckAt DateTime?
+  reportCheckCount Int @default(0)
+  providerReportedCost Decimal? @db.Decimal(30, 8)
   resultReason String? @db.VarChar(40)
   unsubscribeTokenHash String? @unique @db.Char(64)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -3704,6 +3715,7 @@ model NewsletterDelivery {
   @@index([status, expiresAt, createdAt])
   @@index([channel, claimedAt, userId])
   @@index([campaignId, status])
+  @@index([reportNextCheckAt, reportCheckCount])
 }
 
 enum InboxCampaignChannel {
@@ -3795,6 +3807,65 @@ model LoyaltyEntry {
   event        OutboxEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
   @@unique([eventId, kind])
   @@index([customerId, createdAt, id])
+}
+
+model LoyaltyRedemptionPolicySnapshot {
+  revision           String @id @db.VarChar(64)
+  termsDigest        String @unique @db.Char(64)
+  irrPerPoint        BigInt
+  minimumPoints      BigInt
+  maximumDiscountIrr BigInt
+  maximumDiscountBps BigInt
+  createdAt          DateTime @default(now())
+  reservations       LoyaltyRedemptionReservation[]
+  @@unique([revision, termsDigest])
+}
+
+enum LoyaltyReservationState {
+  RESERVED
+  CONSUMED
+  RELEASED
+}
+
+enum LoyaltyReservationReleaseReason {
+  CANCELLED
+  EXPIRED
+}
+
+model LoyaltyTierRevision {
+  version Int @id
+  terms Json
+  digest String @db.Char(64)
+  actorId String
+  createdAt DateTime @default(now())
+  holds LoyaltyRedemptionReservation[]
+}
+
+model LoyaltyRedemptionReservation {
+  orderId               String @id
+  customerId            String
+  checkoutFingerprint   String @db.Char(64)
+  policyRevision        String? @db.VarChar(64)
+  termsDigest           String @db.Char(64)
+  irrPerPoint           BigInt?
+  tierVersion           Int?
+  tierPercent           Int?
+  tier LoyaltyTierRevision? @relation(fields: [tierVersion], references: [version], onDelete: Restrict, onUpdate: Restrict)
+  points                BigInt
+  eligibleGoodsIrr      BigInt
+  payableBeforeLoyaltyIrr BigInt
+  discountIrr           BigInt
+  paymentIrr            BigInt
+  state                 LoyaltyReservationState @default(RESERVED)
+  paymentId             String? @unique
+  releaseReason         LoyaltyReservationReleaseReason?
+  terminalAt            DateTime?
+  createdAt             DateTime @default(now())
+  order                 Order @relation(fields: [orderId, customerId], references: [id, customerId], onDelete: Restrict, onUpdate: Restrict)
+  policy                LoyaltyRedemptionPolicySnapshot? @relation(fields: [policyRevision, termsDigest], references: [revision, termsDigest], onDelete: Restrict, onUpdate: Restrict)
+  payment               Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([orderId, customerId])
+  @@index([customerId, state])
 }
 
 enum SalesChannelOnboarding {
@@ -4280,4 +4351,28 @@ model ShippingQuoteEvidence {
   costBreakdown          Json
   quote                  ShippingQuote?          @relation(fields: [quoteId], references: [id], onDelete: SetNull)
   order                  Order?                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+}
+
+model InventoryCostPosting {
+  id String @id @default(cuid())
+  balanceId String
+  sequence Int
+  policyVersion Int
+  method InventoryCostMethod
+  opening Boolean
+  openingStocktakeItemId String? @unique
+  openingStocktakeItem StocktakeItem? @relation(fields: [openingStocktakeItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  openingEvidenceDigest String? @db.Char(64)
+  movementCount Int
+  sourceDigest String @db.Char(64)
+  quantity Int
+  remainingIrr BigInt
+  acquiredIrr BigInt
+  consumedIrr BigInt
+  entries Json
+  actorId String
+  commandKey String @unique @db.Char(64)
+  fingerprint String @db.Char(64)
+  createdAt DateTime @default(now())
+  @@unique([balanceId, sequence])
 }

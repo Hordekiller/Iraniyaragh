@@ -5,6 +5,8 @@ import { PrismaService } from '../../database/prisma.service';
 import { assertIsolatedTestDatabase } from '../../test/database-url.guard';
 import { AuditLogService } from '../audit/audit-log.service';
 import { EMPTY_AXIS_SIGNATURE, canonicalizeSku } from '../catalog/variant-identifiers';
+import { ReceiptCostEvidenceReportService } from '../inventory/receipt-cost-evidence-report.service';
+import { calculateReceiptOnlyCostCandidate } from '../inventory/receipt-only-cost-candidate';
 import { PurchasingService } from './purchasing.service';
 
 describe.sequential('PurchasingService database integration', () => {
@@ -236,5 +238,40 @@ describe.sequential('PurchasingService database integration', () => {
       locationId: { in: [locationId, secondLocationId] } } });
     expect(balances.reduce((sum, balance) => sum + balance.onHand, 0)).toBe(beforeOnHand + 3);
     expect(balances.reduce((sum, balance) => sum + balance.available, 0)).toBe(beforeAvailable + 3);
+    // The staff evidence report is exercised through actual Prisma receipt relations,
+    // within a consistent snapshot. This does not activate valuation or expose money.
+    const principal = { authenticationLevel: 'STAFF_MFA' as const, userId: actorId, sessionId: 'fixture-session', tokenId: 'fixture-token',
+      authenticatedAt: new Date(), accessExpiresAt: new Date(Date.now() + 60_000),
+      permissions: new Set(['reports.read', 'inventory.read', 'pricing.read']) };
+    const query = { warehouseId, variantId, locationId: secondLocationId,
+      from: new Date(Date.now() - 60 * 60 * 1000), toExclusive: new Date(Date.now() + 60 * 1000),
+      limit: 100, offset: 0 };
+    const report = new ReceiptCostEvidenceReportService(prisma);
+    const page = await report.read(principal, { ...query, from: query.from.toISOString(), toExclusive: query.toExclusive.toISOString(),
+      limit: String(query.limit), offset: String(query.offset) });
+    expect(page.currentCostBlockers).toContain("POSTING_CONTROLS_REQUIRED");
+    expect(page.currentCostBlockers).not.toContain("RECEIPT_REQUIRED");
+    const secondLine = receipt.lines.find(line => line.locationId === secondLocationId)!;
+    expect(page).toMatchObject({ valuationEnabled: false, recordedPageCount: 1, evidenceRequiredPageCount: 0,
+      hasMore: false, items: [{ movementId: secondLine.movementId, movementType: 'RECEIPT',
+        status: 'PURCHASE_RECEIPT_COST_RECORDED', reason: null }] });
+    expect(page.items[0]).not.toHaveProperty('recordedUnitCostIrr');
+    expect(page.items[0]).not.toHaveProperty('recordedLineCostIrr');
+    // This fixture starts at zero in the second location and has no other movements.
+    // Check the private candidate against genuine persisted purchase evidence and balance.
+    const candidate = await prisma.$transaction(async tx => {
+      const movements = await tx.inventoryMovement.findMany({ where: { warehouseId, variantId, locationId: secondLocationId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], include: { purchaseReceiptLine: {
+          include: { receipt: true, location: true, purchaseOrderItem: { include: { purchaseOrder: true } } },
+        } } });
+      const balance = await tx.inventoryBalance.findUniqueOrThrow({ where: {
+        warehouseId_locationId_variantId: { warehouseId, variantId, locationId: secondLocationId },
+      } });
+      return calculateReceiptOnlyCostCandidate({ scope: { warehouseId, variantId, locationId: secondLocationId },
+        history: 'VERIFIED_COMPLETE_FROM_ZERO', selectedMethod: 'FIFO', policyRevision: 1,
+        asOf: new Date(), expectedOnHand: balance.onHand, movements });
+    }, { isolationLevel: 'RepeatableRead' });
+    expect(candidate).toMatchObject({ valuationEnabled: false, status: 'CANDIDATE_ONLY', quantity: 2,
+      acquiredCostIrr: '240000', consumedCostIrr: '0', remainingCostIrr: '240000' });
   });
 });

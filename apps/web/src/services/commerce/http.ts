@@ -179,6 +179,7 @@ export class CommerceHttpClient implements CommerceApi {
     shippingQuoteId: string,
     idempotencyKey: string,
     salesSource?: SalesSource,
+    redemptionKey?: string,
   ) {
     const response = await this.request<CheckoutResponse['data']>(
       '/api/v1/checkout',
@@ -187,7 +188,7 @@ export class CommerceHttpClient implements CommerceApi {
         method: 'POST',
         credentials: 'include',
         headers: { 'Idempotency-Key': idempotencyKey },
-        json: { address, shippingQuoteId, ...(salesSource && { salesSource }) },
+        json: { address, shippingQuoteId, ...(redemptionKey && { redemptionKey }), ...(salesSource && { salesSource }) },
       },
     )
     return response.data.order

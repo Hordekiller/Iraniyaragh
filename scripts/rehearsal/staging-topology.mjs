@@ -5,7 +5,10 @@ import { createHash } from 'node:crypto';
 
 export const canonicalHost = 'iraniyaragh.com';
 export const serviceNames = ['postgres','redis','object-store','migrate','media-bucket','malware-scanner','api','media-worker','pdf-render-worker','admin','storefront','web'];
-export const disabledFlags = ['NEWSLETTER_SMS_ENABLED','SMS_IR_SHIPMENT_TRACKING_ENABLED','SMS_IR_ORDER_STATUS_ENABLED','SMS_IR_DELIVERY_REPORT_ENABLED','WEB_STORIES_ENABLED','HIGHLIGHT_VIDEO_ENABLED','SHIPPING_DYNAMIC_QUOTES_ENABLED','SHIPPING_V2_DYNAMIC_ENABLED','TOROB_PRODUCT_API_ENABLED','GA4_FUNNEL_ENABLED','GA4_FUNNEL_STAGING_MODE','GA4_FUNNEL_PRIVACY_APPROVED','SMS_IR_TEST_SEND_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_POLLING_ENABLED','SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED','SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_BALE_TEXT_FORWARDING','ANDROID_PAYMENT_RETURN_ENABLED','ORDER_EXPIRY_ENABLED'];
+export const disabledFlags = ['NEWSLETTER_SMS_ENABLED','SMS_IR_SHIPMENT_TRACKING_ENABLED','SMS_IR_ORDER_STATUS_ENABLED','SMS_IR_DELIVERY_REPORT_ENABLED','WEB_STORIES_ENABLED','HIGHLIGHT_VIDEO_ENABLED','SHIPPING_DYNAMIC_QUOTES_ENABLED','SHIPPING_V2_DYNAMIC_ENABLED','TOROB_PRODUCT_API_ENABLED','GA4_FUNNEL_ENABLED','GA4_FUNNEL_STAGING_MODE','GA4_FUNNEL_PRIVACY_APPROVED','SMS_IR_TEST_SEND_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_POLLING_ENABLED','SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED','SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_BALE_TEXT_FORWARDING','ANDROID_PAYMENT_RETURN_ENABLED','ORDER_EXPIRY_ENABLED',
+  'INVENTORY_COST_POSTING_ENABLED',
+  'NEWSLETTER_SMS_REPORT_ENABLED','NEWSLETTER_WELCOME_COUPON_ENABLED','NEWSLETTER_WELCOME_CUSTOMER_DISPLAY_ENABLED','LOYALTY_PERCENT_REDEMPTION_ENABLED',
+];
 const applications = {migrate:'api-migrate','media-bucket':'api',api:'api','media-worker':'api','pdf-render-worker':'pdf-render-worker',admin:'admin',storefront:'storefront',web:'web'};
 const sidecars = {
   postgres:'postgres:18-alpine',
@@ -91,10 +94,10 @@ export function assertIsolatedTopology(cfg,{project,sha,root}) {
       !/^[a-f0-9]{64}$/u.test(env.POSTGRES_PASSWORD ?? ''))) fail('unexpected PostgreSQL target');
     if (name === 'admin' && (env.NODE_ENV !== 'production' || env.APP_ENVIRONMENT !== 'staging' ||
         env.SMS_PROVIDER_MODE !== 'disabled' || env.PAYMENT_PROVIDER_MODE !== 'disabled' ||
-        disabledFlags.some(flag=>env[flag] !== 'false'))) fail('admin not isolated');
+        (disabledFlags.some(flag=>env[flag] !== 'false') || env.PUBLIC_BUNDLE_PROMOTION_IDS))) fail('admin not isolated');
     if (['migrate','media-bucket','api','media-worker','pdf-render-worker'].includes(name)) {
       if (env.NODE_ENV !== 'staging' || env.PAYMENT_PROVIDER_MODE !== 'disabled' || env.SMS_PROVIDER_MODE !== 'disabled' ||
-          disabledFlags.some(flag=>env[flag] !== 'false') || env.ALLOW_DATABASE_SEED !== 'false' ||
+          (disabledFlags.some(flag=>env[flag] !== 'false') || env.PUBLIC_BUNDLE_PROMOTION_IDS) || env.ALLOW_DATABASE_SEED !== 'false' ||
           !/^postgresql:\/\/iyr:[a-f0-9]{64}@postgres:5432\/iyr[0-9a-f]{16}_test\?schema=public$/u.test(env.DATABASE_URL ?? '') ||
           !env.DATABASE_URL.includes('/'+project+'_test?') ||
           !/^redis:\/\/:[a-f0-9]{64}@redis:6379$/u.test(env.REDIS_URL ?? '') ||
@@ -170,7 +173,7 @@ export function exhaustiveSchemaDifferences(source, restored) {
       sourceObject:ma,restoredObject:mb,constraint:candidate?name:null,
       kind:knownCast?'known-cast-only':candidate?'unapproved-cast-candidate':'unclassified',castHashes:candidate?captures:[]};
     tally.update(JSON.stringify(entry)+'\n');
-    if(samples.length<33)samples.push(entry);
+    if(samples.length<34)samples.push(entry);
   }
   return {positionalDifferenceCount:total,knownCastCount:known,unapprovedCastCandidateCount:candidates,
     unclassifiedCount:total-known-candidates,sampleCount:samples.length,truncated:total>samples.length,
@@ -242,7 +245,7 @@ export function catalogMismatchSummary(source,restored){
     known+=Number(castOnly);
     const item={keySha256:hash(key),sourceSha256:left?hash(JSON.stringify(left)):null,restoredSha256:right?hash(JSON.stringify(right)):null,castOnly};
     ledger.update(JSON.stringify(item)+'\n');
-    if(samples.length<32)samples.push(item);
+    if(samples.length<33)samples.push(item);
   }
   return {sourceCount:a.size,restoredCount:b.size,different,knownCastCount:known,unclassifiedCount:different-known,
     truncated:different>samples.length,mismatchLedgerSha256:ledger.digest('hex'),samples};

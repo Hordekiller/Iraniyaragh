@@ -55,4 +55,38 @@ describe('loyalty policy form', () => {
     expect(screen.getByRole('alert')).toBeVisible();
     expect(call).not.toHaveBeenCalled();
   });
+
+  it('explains commissioning blockers without displaying unknown server diagnostics', async () => {
+    call.mockResolvedValueOnce({ data: { policy: off, blockers: ['REFUND_POLICY_REQUIRED', 'constructor'] } });
+    render(<LoyaltySettingsPage />);
+    expect(await screen.findByText(/قاعده بازگرداندن امتیاز/)).toBeVisible();
+    expect(screen.getByText(/شرایط سرور بررسی شود/)).toBeVisible();
+    expect(screen.queryByText(/constructor/)).toBeNull();
+  });
+});
+
+it('approves explicit IRR limits and reuses the exact tier command on uncertain response', async () => {
+  auth.user.permissions = ['settings.manage'];
+  call.mockReset().mockResolvedValueOnce(result()).mockResolvedValueOnce({ data: { version: 0, terms: null, operational: false } })
+    .mockRejectedValueOnce(new Error('unknown'));
+  render(<LoyaltySettingsPage />);
+  const load = await screen.findByText('دریافت قواعد تبدیل امتیاز');
+  fireEvent.click(load);
+  const saveTier = await screen.findByText('تأیید و ثبت نسخه تبدیل امتیاز');
+  const fill = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fill(/حداقل مبلغ کالا/, '۰'); fill(/سقف تخفیف/, '۱۰۰۰۰'); fill(/ترکیب تخفیف/, 'NONE');
+  fireEvent.click(screen.getByLabelText(/بازپرداخت کامل/));
+  fireEvent.click(saveTier);
+  expect(call).toHaveBeenCalledTimes(2);
+  fill(/امتیاز برای 10٪/, '۱۲'); fill(/شناسه تنوع/, 'xyz,abc');
+  fireEvent.click(screen.getByLabelText(/فعال‌سازی/));
+  fireEvent.click(saveTier);
+  const retry = await screen.findByText('تکرار همان درخواست');
+  const command = call.mock.calls[2][1]!;
+  expect(command.body).toMatchObject({ expectedVersion: 0, terms: { enabled: true, capIrr: '10000', minimumIrr: '0',
+    tiers: [{ percent: 10, points: '12' }], excludedVariantIds: ['xyz','abc'] } });
+  call.mockResolvedValueOnce({ data: { version: 1, terms: (command.body as { terms: unknown }).terms, operational: true } });
+  fireEvent.click(retry);
+  expect(await screen.findByText(/نسخه 1 • فعال/)).toBeVisible();
+  expect(call.mock.calls[3][1]).toEqual(command);
 });

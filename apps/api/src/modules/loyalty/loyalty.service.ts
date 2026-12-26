@@ -1,3 +1,5 @@
+import { customerOptions, tierSettings, digest, validateTerms } from './percent-redemption';
+import { balanceTier } from './loyalty-readiness';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { LoyaltyPolicy, Prisma } from '@prisma/client';
@@ -29,6 +31,29 @@ export class LoyaltyService {
 
   private latest(db: Prisma.TransactionClient) {
     return db.loyaltyPolicy.findFirst({ orderBy: { version: 'desc' } });
+  }
+
+  options(userId: string, quoteId?: string) {
+    return this.db.$transaction(tx => customerOptions(tx, userId, quoteId), { isolationLevel: 'RepeatableRead' });
+  }
+
+  redemptionSettings() { return tierSettings(this.db); }
+
+  approveTiers(actorId: string, key: string, input: { expectedVersion: number; terms: unknown }) {
+    if (!input || Object.keys(input).length !== 2 || !Number.isSafeInteger(input.expectedVersion)) throw invalid('Expected revision required.');
+    const terms = validateTerms(input.terms);
+    return this.records.run({ actorId, scope: 'loyalty.approveTiers', key, payload: { expectedVersion: input.expectedVersion, terms }, execute: async tx => {
+      const current = await tierSettings(tx);
+      const stale = () => new ConflictException({ code: 'STALE_VERSION', message: 'Reload redemption tiers.' });
+      if (current.version !== input.expectedVersion) throw stale();
+      const version = current.version + 1;
+      const hash = digest(terms);
+      const written = await tx.loyaltyTierRevision.createMany({ data: { version, terms, digest: hash, actorId }, skipDuplicates: true });
+      if (!written.count) throw stale();
+      await this.audit.record({ actorId, requestId: getRequestId(), action: 'loyalty.tiers.approved',
+        entityType: 'LoyaltyTierRevision', entityId: String(version), after: { version, enabled: terms.enabled, digest: hash } }, tx);
+      return { response: await tierSettings(tx) };
+    } });
   }
 
   async policy() { return view(await this.latest(this.db)); }
@@ -70,11 +95,16 @@ export class LoyaltyService {
         this.latest(tx),
         tx.loyaltyInvite.findUnique({ where: { customerId }, select: { code: true } }),
         tx.loyaltyReferral.findUnique({ where: { customerId }, select: { customerId: true } }),
-        tx.$queryRaw<{ points: string }[]>`SELECT COALESCE(SUM(points), 0)::text AS points FROM "LoyaltyEntry" WHERE "customerId" = ${customerId}`,
+        tx.$queryRaw<{ points: string }[]>`SELECT (
+          COALESCE((SELECT SUM(points) FROM "LoyaltyEntry" WHERE "customerId" = ${customerId}), 0)
+          - COALESCE((SELECT SUM(points) FROM "LoyaltyRedemptionReservation"
+              WHERE "customerId" = ${customerId} AND state IN ('RESERVED', 'CONSUMED')), 0)
+        )::text AS points`,
         tx.loyaltyEntry.findMany({ where: { customerId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 30 }),
       ]);
       const { purchaseUnitIrr, referralBonus, referralFloorIrr } = view(policy);
-      return { rules: { purchaseUnitIrr, referralBonus, referralFloorIrr }, balance: totals[0]?.points ?? '0',
+      const balance = totals[0]?.points ?? '0';
+      return { rules: { purchaseUnitIrr, referralBonus, referralFloorIrr }, balance, displayTier: balanceTier(balance),
         inviteCode: invite?.code ?? null, referralRegistered: Boolean(referral),
         recent: recent.map(row => ({ id: row.id, kind: row.kind, points: row.points.toString(), createdAt: row.createdAt.toISOString() })) };
     }, { isolationLevel: 'RepeatableRead' });

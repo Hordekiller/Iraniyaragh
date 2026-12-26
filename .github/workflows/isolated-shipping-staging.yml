@@ -18,10 +18,11 @@ concurrency:
 jobs:
   rehearsal:
     if: >-
-      github.event.pull_request.number == 712 &&
+      github.event.pull_request.number == 725 &&
       github.event.pull_request.draft == true &&
-      github.event.pull_request.head.ref == 'release/storefront-isolation' &&
+      github.event.pull_request.head.ref == 'release/commerce-final' &&
       github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.base.sha == '3166fd1d475591fdc4f63b5d9687a625182007e3' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 90

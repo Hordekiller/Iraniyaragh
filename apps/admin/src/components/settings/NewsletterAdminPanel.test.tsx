@@ -32,6 +32,23 @@ describe('SMS-only newsletter configuration status', () => {
     fireEvent.click(screen.getByRole('button', { name: /دریافت دوباره/ }));
     expect(refresh).toHaveBeenCalledOnce();
   });
+  it('reports automatic marketing alerts for the last 30 days without asserting a currency', () => {
+    render(<NewsletterAdminPanel status={{...status,channels:{...status.channels,sms:{...status.channels.sms,
+      alertReport:{reportEnabled:false,submitted:3,dispatchUnknown:1,dispatchFailed:0,handsetDelivered:1,
+        handsetNotDelivered:0,carrierPending:1,reportUnknown:1,providerCostCount:1,providerCostTotal:'10.12345678'}
+    }}}} error={false} refresh={vi.fn()} />);
+    expect(screen.getByText(/گزارش پیامک‌های خودکار/)).toBeVisible();
+    expect(screen.getByText(/10\.12345678/)).toBeVisible();
+    expect(screen.getByText(/واحد و تسویه نهایی تأیید نشده/)).toBeVisible();
+  });
+  it('shows active collection and missing provider cost as unknown', () => {
+    render(<NewsletterAdminPanel status={{...status,channels:{...status.channels,sms:{...status.channels.sms,
+      alertReport:{reportEnabled:true,submitted:0,dispatchUnknown:0,dispatchFailed:0,handsetDelivered:0,
+        handsetNotDelivered:0,carrierPending:0,reportUnknown:0,providerCostCount:0,providerCostTotal:null}
+    }}}} error={false} refresh={vi.fn()} />);
+    expect(screen.getByText(/گزارش تحویل: فعال/)).toBeVisible();
+    expect(screen.getByText(/هزینه گزارش‌شده: نامشخص/)).toBeVisible();
+  });
   it('labels older server readiness as unconfirmed and never shows email', () => {
     render(<NewsletterAdminPanel status={{ ...status, channels: { ...status.channels, sms: { ...status.channels.sms, readiness: undefined } } }} error={false} refresh={vi.fn()} />);
     expect(screen.getByText(/جزئیات آمادگی از این نسخهٔ سرور/)).toBeVisible();
@@ -62,4 +79,19 @@ describe('marketing readiness transitions', () => {
     expect(screen.getByText(/نیازمند بررسی: تنظیم ضروری/)).toBeVisible();
     expect(screen.queryByText(/constructor|__proto__/)).not.toBeInTheDocument();
   });
+});
+
+it('reports welcome commissioning blockers without advertising an active reward', () => {
+  render(<NewsletterAdminPanel status={{ ...status, welcomeCoupon: { ready: false, blockingReason: 'PROMOTION_REVISION_CHANGED' } }} error={false} refresh={vi.fn()} />);
+  expect(screen.getByText('آمادگی هدیه عضویت')).toBeVisible();
+  expect(screen.getByText(/شرایط پیشنهاد تغییر کرده/)).toBeVisible();
+});
+
+it('distinguishes readiness from entitlement and suppresses unknown diagnostic values', () => {
+  const props = { error: false, refresh: vi.fn() };
+  const { rerender } = render(<NewsletterAdminPanel {...props} status={{ ...status, welcomeCoupon: { ready: true, blockingReason: null } }} />);
+  expect(screen.getByText(/تخصیص و تخفیف نهایی تضمین نمی‌شود/)).toBeVisible();
+  rerender(<NewsletterAdminPanel {...props} status={{ ...status, welcomeCoupon: { ready: false, blockingReason: 'constructor' as never } }} />);
+  expect(screen.getByText(/آمادگی هدیه نیازمند بررسی است/)).toBeVisible();
+  expect(screen.queryByText(/constructor/)).toBeNull();
 });

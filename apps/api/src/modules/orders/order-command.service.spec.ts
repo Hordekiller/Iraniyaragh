@@ -1,3 +1,4 @@
+import * as holds from '../loyalty/loyalty-redemption-persistence';
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrderCommandService } from './order-command.service';
@@ -446,4 +447,16 @@ describe('OrderCommandService', () => {
     ).rejects.toMatchObject({ response: { code: 'CONFLICT' } });
     expect(ctx.prisma.order.findMany).not.toHaveBeenCalled();
   });
+});
+
+it.each(['CANCELLED', 'EXPIRED'])('requires the matching release before committing %s', async reason => {
+  const order = { ...pendingOrder, reservationExpiresAt: new Date(0), loyaltyRedemptionReservation: { state: 'RESERVED' } };
+  const ctx = setup({ order });
+  const resolve = vi.spyOn(holds, 'settleLoyaltyForOrderIn').mockResolvedValue({ effect: 'RELEASE' } as never);
+  const run = () => reason === 'EXPIRED' ? ctx.service.expireAbandonedOrderAsSystem(order.id, 'req-1')
+    : ctx.service.cancelAsCustomer('owner', order.id, { idempotencyKey: 'key', requestId: 'req-1' });
+  await run();
+  expect(resolve).toHaveBeenCalledWith(ctx.tx, { kind: 'RELEASE', reason, customerId: order.customerId, orderId: order.id });
+  resolve.mockResolvedValue(null);
+  await expect(run()).rejects.toThrow();
 });
