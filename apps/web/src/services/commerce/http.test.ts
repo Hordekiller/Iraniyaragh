@@ -490,3 +490,12 @@ it('sends the opaque redemption key without a client price', async () => {
     json: { address: ADDRESS, shippingQuoteId: 'quote', redemptionKey: 'a'.repeat(64) },
   }))
 })
+
+it('retains Android attribution with a server-issued points selection', async () => {
+  const request = requestStub()
+  const redemptionKey = 'b'.repeat(64)
+  await new CommerceHttpClient(scopedStub(request)).createCheckout(ADDRESS, 'quote', 'key', 'ANDROID_APP', redemptionKey)
+  expect(request).toHaveBeenCalledWith('/api/v1/checkout', expect.objectContaining({
+    json: { address: ADDRESS, shippingQuoteId: 'quote', salesSource: 'ANDROID_APP', redemptionKey },
+  }))
+})

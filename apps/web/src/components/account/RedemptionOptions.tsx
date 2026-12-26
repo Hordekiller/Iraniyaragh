@@ -18,7 +18,7 @@ export function RedemptionOptions({ quoteId, selected, disabled, onSelect }: Pro
     const query = quoteId ? '?quoteId=' + encodeURIComponent(quoteId) : ''
     const load = async () => {
       const result = await request.forCurrentPrincipal()<{ options: RedemptionOption[] }>(
-        '/api/v1/loyalty/me/redemption' + query, { baseUrl: process.env.NEXT_PUBLIC_API_BASE_URL, credentials: 'include' })
+        '/api/v1/loyalty/me/redemption' + query, { credentials: 'same-origin' })
       if (current && Array.isArray(result.data.options)) setItems(result.data.options)
     }
     void load().catch(() => { if (current) setItems([]) })

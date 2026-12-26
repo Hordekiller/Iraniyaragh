@@ -27,7 +27,7 @@ it('reviews eligible options only for the selected shipping quote and can opt ou
   expect(await screen.findByRole('radio', { name: /۱۲ امتیاز/ })).toBeChecked()
   fireEvent.click(screen.getByRole('radio', { name: /بدون استفاده/ }))
   expect(choose).toHaveBeenCalledWith()
-  expect(scoped).toHaveBeenCalledWith('/api/v1/loyalty/me/redemption?quoteId=quote-1', expect.anything())
+  expect(scoped).toHaveBeenCalledWith('/api/v1/loyalty/me/redemption?quoteId=quote-1', { credentials: 'same-origin' })
 })
 
 it('keeps cart offers read-only and hides them on failure', async () => {
