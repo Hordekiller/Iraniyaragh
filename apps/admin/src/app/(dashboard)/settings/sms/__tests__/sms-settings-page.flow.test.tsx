@@ -126,12 +126,12 @@ describe('SMS settings page (fixture flow)', () => {
     setSmsSettingsServiceOverrideForTests(fixture);
     render(<SmsSettingsPage />);
     await screen.findByText('وضعیت سرویس پیامک');
-    expect(screen.getByLabelText('شناسهٔ قالب تأیید (templateId)')).toBeDisabled();
-    expect(screen.getByLabelText('ارسال پیامک OTP فعال باشد')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'ذخیرهٔ تنظیمات' })).toBeDisabled();
+    expect(screen.getByText('تنظیمات محیط سرور (فقط مشاهده)')).toBeVisible();
+    expect(screen.queryByLabelText('ارسال پیامک OTP فعال باشد')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ذخیرهٔ تنظیمات' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'چرخش کلید' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'بررسی پیکربندی' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ تنظیمات' }));
+    expect(screen.getByRole('button', { name: 'ارسال پیام آزمایشی' })).toBeDisabled();
     expect(update).not.toHaveBeenCalled();
   });
 

@@ -1,12 +1,20 @@
+import { canonicalSmsIrMessageId } from "./sms-ir-message-id";
 import type { SmsValidation } from "@iranyaragh/contracts";
 import type {
   SmsProvider,
   SmsRejectionReason,
   SmsSendRequest,
   SmsSendResult,
+  SmsDeliveryReport,
+  SmsDeliveryState,
 } from "./sms-provider";
 
 const SMS_IR_VERIFY_URL = "https://api.sms.ir/v1/send/verify";
+const SMS_IR_REPORT_URL = "https://api.sms.ir/v1/send/";
+const REPORT_STATES: Readonly<Record<number, SmsDeliveryState>> = {
+  1: "handset_delivered", 2: "handset_not_delivered", 3: "telecom_processing",
+  4: "telecom_not_reached", 5: "carrier_received", 6: "delivery_error", 7: "blacklisted",
+};
 const CANONICAL_IRANIAN_MOBILE = /^\+989\d{9}$/u;
 const PARAMETER_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/u;
 const MAX_PARAMETER_COUNT = 20;
@@ -52,17 +60,13 @@ function rejectionReason(status: number): SmsRejectionReason {
 function parseAcceptedMessageId(data: unknown): string | null {
   if (typeof data !== "object" || data === null || !("messageId" in data))
     return null;
-  const messageId = (data as { messageId?: unknown }).messageId;
-  if (
-    (typeof messageId === "number" &&
-      Number.isSafeInteger(messageId) &&
-      messageId > 0) ||
-    (typeof messageId === "string" &&
-      messageId.length <= 128 &&
-      /^[1-9]\d*$/u.test(messageId))
-  )
-    return String(messageId);
-  return null;
+  return canonicalSmsIrMessageId((data as { messageId?: unknown }).messageId);
+}
+
+function hasMessageEvidence(data: unknown): boolean {
+  return typeof data === "object" && data !== null && "messageId" in data &&
+    (data as { messageId?: unknown }).messageId !== null &&
+    (data as { messageId?: unknown }).messageId !== undefined;
 }
 
 async function readBoundedEnvelope(
@@ -202,6 +206,48 @@ export class SmsIrProvider implements SmsProvider {
     }
   }
 
+  async getDeliveryReport(providerMessageId: string): Promise<SmsDeliveryReport> {
+    // The official endpoint accepts a numeric message ID, not a mobile or URL.
+    if (canonicalSmsIrMessageId(providerMessageId) !== providerMessageId) return { status: "unknown" };
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
+    try {
+      const response = await this.fetcher(SMS_IR_REPORT_URL + providerMessageId, {
+        method: "GET", redirect: "error", signal: controller.signal,
+        headers: { accept: "application/json", "x-api-key": this.config.apiKey },
+      });
+      if (response.status === 429) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "rate_limited" };
+      }
+      if (response.status === 401 || response.status === 403 || response.status >= 500 || response.status === 408) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "unavailable" };
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "unknown" };
+      }
+      const envelope = await readBoundedEnvelope(response);
+      if (envelope?.status === 20) return { status: "rate_limited" };
+      if (typeof envelope?.status === "number" && Number.isInteger(envelope.status) && envelope.status >= 10 && envelope.status <= 14)
+        return { status: "unavailable" };
+      if (envelope?.status !== 1 || parseAcceptedMessageId(envelope.data) !== providerMessageId ||
+          !envelope.data || typeof envelope.data !== "object" || Array.isArray(envelope.data)) return { status: "unknown" };
+      const data = envelope.data as { deliveryState?: unknown; sendDateTime?: unknown };
+      if (typeof data.deliveryState !== "number" || !Number.isInteger(data.deliveryState) ||
+          !REPORT_STATES[data.deliveryState] || typeof data.sendDateTime !== "number" ||
+          !Number.isSafeInteger(data.sendDateTime) || data.sendDateTime <= 0) return { status: "unknown" };
+      // Deliberately project only the documented state and UNIX send seconds.
+      // Vendor response may contain mobile and messageText; never expose either.
+      return { status: "reported", state: REPORT_STATES[data.deliveryState]!, sendDateTime: data.sendDateTime };
+    } catch {
+      return { status: "unavailable" };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   async send(request: SmsSendRequest): Promise<SmsSendResult> {
     let mobile: string;
     try {
@@ -246,14 +292,19 @@ export class SmsIrProvider implements SmsProvider {
         }),
         signal: controller.signal,
       });
-      if (response.status === 429 || response.status >= 500) {
+      if (response.status === 408 || response.status >= 500) {
         await response.body?.cancel().catch(() => undefined);
-        // A gateway failure can follow an accepted dispatch.
-        return {
-          status: response.status === 429 ? "rate_limited" : "unknown_result",
-        };
+        // A timeout or gateway failure can follow an accepted dispatch.
+        return { status: "unknown_result" };
       }
+      // Vendor JSON can be mislabeled text/plain. Read bounded bodies before
+      // classifying throttles; malformed or contradictory evidence is unsafe.
       const envelope = await readBoundedEnvelope(response);
+      if (response.status === 429) {
+        return envelope?.status === 20 && !hasMessageEvidence(envelope.data)
+          ? { status: "rate_limited" }
+          : { status: "unknown_result" };
+      }
       if (envelope === null) {
         if (response.status === 401 || response.status === 403)
           return { status: "rejected", reason: "authentication" };
@@ -267,10 +318,10 @@ export class SmsIrProvider implements SmsProvider {
           ? { status: "accepted", providerMessageId }
           : { status: "unknown_result" };
       }
-      if (envelope.status === 1) return { status: "unknown_result" };
+      if (envelope.status === 1 || hasMessageEvidence(envelope.data)) return { status: "unknown_result" };
       if (envelope.status === 0) return { status: "unknown_result" };
       if (envelope.status === 20) return { status: "rate_limited" };
-      if (typeof envelope.status === "number") {
+      if (typeof envelope.status === "number" && Number.isInteger(envelope.status)) {
         const reason = rejectionReason(envelope.status);
         return reason === "unknown"
           ? { status: "unknown_result" }

@@ -26,6 +26,7 @@ function setup(
     },
     orderItem: { count: vi.fn().mockResolvedValue(1) },
     fulfillmentPick: { count: vi.fn().mockResolvedValue(1) },
+    outboxEvent: { create: vi.fn().mockResolvedValue({}) },
     fulfillmentTransition: {
       create: vi.fn().mockResolvedValue({ id: "transition-1" }),
     },
@@ -151,6 +152,10 @@ describe("FulfillmentCommandService", () => {
       valid.service.execute("order-1", "ready", valid.context),
     ).resolves.toMatchObject({
       data: { fulfillment: { status: "READY_TO_SHIP" } },
+    });
+    expect(valid.tx.outboxEvent.create).toHaveBeenCalledExactlyOnceWith({
+      data: { topic: "ORDER_READY_TO_SHIP", aggregateType: "order", aggregateId: "order-1",
+        payload: { fulfillmentId: "fulfillment-1" }, deduplicationKey: "fulfillment:fulfillment-1:ready-to-ship" },
     });
     expect(valid.tx.stockReservation.count).not.toHaveBeenCalled();
     expect(valid.tx.fulfillmentPick.count).toHaveBeenCalledWith({ where: { fulfillmentId: "fulfillment-1" } });

@@ -59862,6 +59862,431 @@
         ]
       }
     },
+    "/notifications/newsletter/status": {
+      "get": {
+        "operationId": "NewsletterController_readiness",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "consentVersion",
+                        "channels"
+                      ],
+                      "properties": {
+                        "consentVersion": {
+                          "type": "string"
+                        },
+                        "channels": {
+                          "type": "object",
+                          "required": [
+                            "sms",
+                            "email"
+                          ],
+                          "properties": {
+                            "sms": {
+                              "type": "boolean"
+                            },
+                            "email": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "newsletter"
+        ]
+      }
+    },
+    "/notifications/newsletter/me": {
+      "get": {
+        "operationId": "NewsletterController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "consentVersion",
+                        "channels"
+                      ],
+                      "properties": {
+                        "consentVersion": {
+                          "type": "string"
+                        },
+                        "channels": {
+                          "type": "object",
+                          "required": [
+                            "sms",
+                            "email"
+                          ],
+                          "properties": {
+                            "sms": {
+                              "type": "object",
+                              "required": [
+                                "available",
+                                "verified",
+                                "enabled",
+                                "generation"
+                              ],
+                              "properties": {
+                                "available": {
+                                  "type": "boolean"
+                                },
+                                "verified": {
+                                  "type": "boolean"
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "generation": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            },
+                            "email": {
+                              "type": "object",
+                              "required": [
+                                "available",
+                                "verified",
+                                "enabled",
+                                "generation"
+                              ],
+                              "properties": {
+                                "available": {
+                                  "type": "boolean"
+                                },
+                                "verified": {
+                                  "type": "boolean"
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "generation": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "newsletter"
+        ]
+      },
+      "put": {
+        "operationId": "NewsletterController_update",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "consentVersion",
+                        "channels"
+                      ],
+                      "properties": {
+                        "consentVersion": {
+                          "type": "string"
+                        },
+                        "channels": {
+                          "type": "object",
+                          "required": [
+                            "sms",
+                            "email"
+                          ],
+                          "properties": {
+                            "sms": {
+                              "type": "object",
+                              "required": [
+                                "available",
+                                "verified",
+                                "enabled",
+                                "generation"
+                              ],
+                              "properties": {
+                                "available": {
+                                  "type": "boolean"
+                                },
+                                "verified": {
+                                  "type": "boolean"
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "generation": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            },
+                            "email": {
+                              "type": "object",
+                              "required": [
+                                "available",
+                                "verified",
+                                "enabled",
+                                "generation"
+                              ],
+                              "properties": {
+                                "available": {
+                                  "type": "boolean"
+                                },
+                                "verified": {
+                                  "type": "boolean"
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "generation": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "newsletter"
+        ]
+      }
+    },
+    "/notifications/newsletter/admin": {
+      "get": {
+        "operationId": "NewsletterController_admin",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "consentVersion",
+                        "channels"
+                      ],
+                      "properties": {
+                        "consentVersion": {
+                          "type": "string"
+                        },
+                        "channels": {
+                          "type": "object",
+                          "required": [
+                            "sms",
+                            "email"
+                          ],
+                          "properties": {
+                            "sms": {
+                              "type": "object",
+                              "required": [
+                                "available",
+                                "subscribed",
+                                "maxRecipients",
+                                "maxCostPerSendIrr",
+                                "dailyMaxSends",
+                                "minIntervalHours"
+                              ],
+                              "properties": {
+                                "available": {
+                                  "type": "boolean"
+                                },
+                                "subscribed": {
+                                  "type": "integer"
+                                },
+                                "maxRecipients": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "maxCostPerSendIrr": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "dailyMaxSends": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "minIntervalHours": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "readiness": {
+                                  "type": "object",
+                                  "required": [
+                                    "enabled",
+                                    "production",
+                                    "providerModeAllowed",
+                                    "approvedPolicy",
+                                    "keyConfigured",
+                                    "lineConfigured",
+                                    "missingFields",
+                                    "blockingReasons"
+                                  ],
+                                  "properties": {
+                                    "enabled": {
+                                      "type": "boolean"
+                                    },
+                                    "production": {
+                                      "type": "boolean"
+                                    },
+                                    "providerModeAllowed": {
+                                      "type": "boolean"
+                                    },
+                                    "approvedPolicy": {
+                                      "type": "boolean"
+                                    },
+                                    "keyConfigured": {
+                                      "type": "boolean"
+                                    },
+                                    "lineConfigured": {
+                                      "type": "boolean"
+                                    },
+                                    "missingFields": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "NEWSLETTER_SMS_ENABLED",
+                                          "NEWSLETTER_SMS_APPROVED_POLICY_VERSION",
+                                          "NEWSLETTER_SMS_API_KEY",
+                                          "NEWSLETTER_SMS_LINE_NUMBER",
+                                          "NEWSLETTER_SMS_TIMEOUT_MS",
+                                          "NEWSLETTER_SMS_MAX_RECIPIENTS",
+                                          "NEWSLETTER_SMS_MAX_COST_PER_SEND_IRR",
+                                          "NEWSLETTER_SMS_DAILY_MAX_SENDS",
+                                          "NEWSLETTER_SMS_MIN_INTERVAL_HOURS"
+                                        ]
+                                      }
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "NOT_PRODUCTION",
+                                          "SMS_PROVIDER_DISABLED",
+                                          "DISABLED",
+                                          "INVALID_CONFIGURATION",
+                                          "POLICY_NOT_APPROVED"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "email": {
+                              "type": "object",
+                              "required": [
+                                "available",
+                                "subscribed"
+                              ],
+                              "properties": {
+                                "available": {
+                                  "type": "boolean"
+                                },
+                                "subscribed": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "newsletter"
+        ]
+      }
+    },
     "/notifications/campaigns/admin": {
       "get": {
         "operationId": "InboxCampaignAdminController_list",
@@ -59925,6 +60350,41 @@
                             "type": "string",
                             "format": "date-time",
                             "nullable": true
+                          },
+                          "channel": {
+                            "type": "string",
+                            "enum": [
+                              "IN_APP",
+                              "SMS"
+                            ]
+                          },
+                          "segment": {
+                            "type": "string",
+                            "enum": [
+                              "ALL",
+                              "WITH_PREVIOUS_PAID_ORDER",
+                              "WITHOUT_PREVIOUS_PAID_ORDER"
+                            ]
+                          },
+                          "maxRecipients": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "budgetIrr": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "submitted": {
+                            "type": "integer"
+                          },
+                          "failed": {
+                            "type": "integer"
+                          },
+                          "unknown": {
+                            "type": "integer"
+                          },
+                          "suppressed": {
+                            "type": "integer"
                           }
                         }
                       }
@@ -60013,6 +60473,41 @@
                           "type": "string",
                           "format": "date-time",
                           "nullable": true
+                        },
+                        "channel": {
+                          "type": "string",
+                          "enum": [
+                            "IN_APP",
+                            "SMS"
+                          ]
+                        },
+                        "segment": {
+                          "type": "string",
+                          "enum": [
+                            "ALL",
+                            "WITH_PREVIOUS_PAID_ORDER",
+                            "WITHOUT_PREVIOUS_PAID_ORDER"
+                          ]
+                        },
+                        "maxRecipients": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "budgetIrr": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "submitted": {
+                          "type": "integer"
+                        },
+                        "failed": {
+                          "type": "integer"
+                        },
+                        "unknown": {
+                          "type": "integer"
+                        },
+                        "suppressed": {
+                          "type": "integer"
                         }
                       }
                     }
@@ -60102,6 +60597,41 @@
                           "type": "string",
                           "format": "date-time",
                           "nullable": true
+                        },
+                        "channel": {
+                          "type": "string",
+                          "enum": [
+                            "IN_APP",
+                            "SMS"
+                          ]
+                        },
+                        "segment": {
+                          "type": "string",
+                          "enum": [
+                            "ALL",
+                            "WITH_PREVIOUS_PAID_ORDER",
+                            "WITHOUT_PREVIOUS_PAID_ORDER"
+                          ]
+                        },
+                        "maxRecipients": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "budgetIrr": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "submitted": {
+                          "type": "integer"
+                        },
+                        "failed": {
+                          "type": "integer"
+                        },
+                        "unknown": {
+                          "type": "integer"
+                        },
+                        "suppressed": {
+                          "type": "integer"
                         }
                       }
                     }
@@ -60831,6 +61361,512 @@
                                 }
                               }
                             },
+                            "purposeReadiness": {
+                              "type": "object",
+                              "description": "Configuration readiness only, not provider or handset evidence.",
+                              "properties": {
+                                "otp": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderPaid": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentDispatched": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentDelivered": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentTracking": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderCancelled": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderExpired": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderReady": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "deliveryReport": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "testSend": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
                             "secretBackend": {
                               "type": "string",
                               "enum": [
@@ -61220,6 +62256,512 @@
                                 },
                                 "shipmentDelivered": {
                                   "type": "boolean"
+                                }
+                              }
+                            },
+                            "purposeReadiness": {
+                              "type": "object",
+                              "description": "Configuration readiness only, not provider or handset evidence.",
+                              "properties": {
+                                "otp": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderPaid": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentDispatched": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentDelivered": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentTracking": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderCancelled": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderExpired": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderReady": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "deliveryReport": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "testSend": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
                                 }
                               }
                             },
@@ -61726,6 +63268,512 @@
                                 }
                               }
                             },
+                            "purposeReadiness": {
+                              "type": "object",
+                              "description": "Configuration readiness only, not provider or handset evidence.",
+                              "properties": {
+                                "otp": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderPaid": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentDispatched": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentDelivered": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentTracking": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderCancelled": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderExpired": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderReady": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "deliveryReport": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "testSend": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
                             "secretBackend": {
                               "type": "string",
                               "enum": [
@@ -62175,6 +64223,512 @@
                                 },
                                 "shipmentDelivered": {
                                   "type": "boolean"
+                                }
+                              }
+                            },
+                            "purposeReadiness": {
+                              "type": "object",
+                              "description": "Configuration readiness only, not provider or handset evidence.",
+                              "properties": {
+                                "otp": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderPaid": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentDispatched": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentDelivered": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "shipmentTracking": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderCancelled": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderExpired": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "orderReady": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "deliveryReport": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "testSend": {
+                                  "type": "object",
+                                  "required": [
+                                    "ready",
+                                    "blockingReasons",
+                                    "warnings"
+                                  ],
+                                  "properties": {
+                                    "ready": {
+                                      "type": "boolean"
+                                    },
+                                    "configured": {
+                                      "type": "boolean"
+                                    },
+                                    "gateEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "cutoffUtc": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "blockingReasons": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_NOT_CONFIGURED",
+                                          "BASE_TEMPLATES_NOT_READY",
+                                          "TEMPLATE_MISSING",
+                                          "TEMPLATE_INVALID",
+                                          "TEMPLATE_DUPLICATE",
+                                          "DISABLED",
+                                          "INVALID_CUTOFF",
+                                          "PROVIDER_CAPABILITY_MISSING",
+                                          "TEST_DESTINATION_MISSING"
+                                        ]
+                                      }
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "TEMPLATE_ID_INT32_COMPATIBILITY"
+                                        ]
+                                      }
+                                    }
+                                  }
                                 }
                               }
                             },
@@ -63002,7 +65556,11 @@
                             "otpTemplateId",
                             "orderPaidTemplateId",
                             "shipmentDispatchedTemplateId",
-                            "shipmentDeliveredTemplateId"
+                            "shipmentDeliveredTemplateId",
+                            "shipmentTrackingTemplateId",
+                            "orderCancelledTemplateId",
+                            "orderExpiredTemplateId",
+                            "orderReadyTemplateId"
                           ],
                           "properties": {
                             "otpTemplateId": {
@@ -63024,6 +65582,30 @@
                               "maximum": 9999999999
                             },
                             "shipmentDeliveredTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "shipmentTrackingTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderCancelledTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderExpiredTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderReadyTemplateId": {
                               "type": "integer",
                               "nullable": true,
                               "minimum": 1,
@@ -63136,7 +65718,7 @@
             "access-token": []
           }
         ],
-        "summary": "Read the four non-secret template IDs; configured does not mean provider approved.",
+        "summary": "Read non-secret template IDs, including optional tracking and order status templates; configured does not mean provider approved.",
         "tags": [
           "notifications"
         ]
@@ -63184,6 +65766,30 @@
                     "minimum": 1,
                     "maximum": 9999999999
                   },
+                  "shipmentTrackingTemplateId": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 1,
+                    "maximum": 9999999999
+                  },
+                  "orderCancelledTemplateId": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 1,
+                    "maximum": 9999999999
+                  },
+                  "orderExpiredTemplateId": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 1,
+                    "maximum": 9999999999
+                  },
+                  "orderReadyTemplateId": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 1,
+                    "maximum": 9999999999
+                  },
                   "expectedVersion": {
                     "type": "integer",
                     "minimum": 0,
@@ -63225,7 +65831,11 @@
                             "otpTemplateId",
                             "orderPaidTemplateId",
                             "shipmentDispatchedTemplateId",
-                            "shipmentDeliveredTemplateId"
+                            "shipmentDeliveredTemplateId",
+                            "shipmentTrackingTemplateId",
+                            "orderCancelledTemplateId",
+                            "orderExpiredTemplateId",
+                            "orderReadyTemplateId"
                           ],
                           "properties": {
                             "otpTemplateId": {
@@ -63247,6 +65857,30 @@
                               "maximum": 9999999999
                             },
                             "shipmentDeliveredTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "shipmentTrackingTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderCancelledTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderExpiredTemplateId": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 1,
+                              "maximum": 9999999999
+                            },
+                            "orderReadyTemplateId": {
                               "type": "integer",
                               "nullable": true,
                               "minimum": 1,
@@ -63561,6 +66195,49 @@
                                 "not_configured"
                               ],
                               "description": "Last recorded sanitized error category, if any."
+                            },
+                            "deliveryReports": {
+                              "type": "object",
+                              "description": "Aggregate provider receipt outcomes for monitored accepted messages; no recipient data.",
+                              "required": [
+                                "windowHours",
+                                "accepted",
+                                "handsetDelivered",
+                                "carrierAccepted",
+                                "pending",
+                                "failed",
+                                "unknown"
+                              ],
+                              "properties": {
+                                "windowHours": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "accepted": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "handsetDelivered": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "carrierAccepted": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "pending": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "failed": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "unknown": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
                             }
                           }
                         }
@@ -63853,6 +66530,49 @@
         ],
         "tags": [
           "StaffNotifications"
+        ]
+      }
+    },
+    "/notifications/newsletter/unsubscribe": {
+      "post": {
+        "operationId": "NewsletterUnsubscribeController_revoke",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "processed"
+                      ],
+                      "properties": {
+                        "processed": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited; Retry-After."
+          }
+        },
+        "tags": [
+          "newsletter"
         ]
       }
     },
