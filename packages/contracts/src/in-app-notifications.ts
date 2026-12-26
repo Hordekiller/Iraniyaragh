@@ -58,11 +58,32 @@ export type NewsletterStatus = {
   channels: { sms: boolean; email: boolean };
 };
 export type NewsletterPreference = { available: boolean; verified: boolean; enabled: boolean; generation: number };
+export type NewsletterWelcomeOffer = {
+  status: 'AVAILABLE' | 'ISSUED';
+  offerRevision: string;
+  code: string | null;
+  kind: 'PERCENTAGE' | 'FIXED_CART';
+  amountIrr: string | null;
+  percentBp: number | null;
+  minOrderIrr: string | null;
+  maxOrderIrr: string | null;
+  maxDiscountIrr: string;
+  campaignMaxDiscountIrr: string;
+  maxRedemptions: number;
+  expiresAt: string;
+  firstPurchaseOnly: boolean;
+  stackable: boolean;
+};
+export type NewsletterWelcomeBlocker = 'DISABLED' | 'DISPLAY_NOT_APPROVED' | 'SMS_NOT_READY' |
+  'APPROVAL_MISSING' | 'PROMOTION_UNAVAILABLE' | 'PROMOTION_REVISION_CHANGED' |
+  'UNSUPPORTED_TERMS' | 'CAPACITY_EXHAUSTED';
+export type NewsletterWelcomeReadiness = { ready: boolean; blockingReason: NewsletterWelcomeBlocker | null };
 export type NewsletterPreferences = {
   consentVersion: string;
   channels: { sms: NewsletterPreference; email: NewsletterPreference };
+  welcomeCoupon?: NewsletterWelcomeOffer | null;
 };
-export type NewsletterConsentInput = { channel: NewsletterChannel; enabled: boolean; consentVersion: string; expectedGeneration?: number };
+export type NewsletterConsentInput = { channel: NewsletterChannel; enabled: boolean; consentVersion: string; expectedGeneration?: number; expectedWelcomeOfferRevision?: string };
 export type NewsletterSmsReadiness = {
   enabled: boolean; production: boolean; providerModeAllowed: boolean; approvedPolicy: boolean;
   keyConfigured: boolean; lineConfigured: boolean;
@@ -71,6 +92,7 @@ export type NewsletterSmsReadiness = {
 };
 export type NewsletterAdminStatus = {
   consentVersion: string;
+  welcomeCoupon?: NewsletterWelcomeReadiness;
   channels: {
     sms: { available: boolean; subscribed: number; maxRecipients: number | null; maxCostPerSendIrr: number | null; dailyMaxSends: number | null; minIntervalHours: number | null; readiness?: NewsletterSmsReadiness };
     email: { available: boolean; subscribed: number };

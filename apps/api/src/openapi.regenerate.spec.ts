@@ -21,5 +21,8 @@ describe('OpenAPI artifact regeneration', () => {
       writeFileSync(OPENAPI_ARTIFACT_PATH, `${JSON.stringify(document, null, 2)}\n`, 'utf8');
     }
     expect(document.paths).toBeDefined();
+    expect(document.paths['/notifications/newsletter/me']?.put?.requestBody).toMatchObject({ content: {
+      'application/json': { schema: { properties: { expectedWelcomeOfferRevision: { type: 'string' } } } },
+    } });
   });
 });

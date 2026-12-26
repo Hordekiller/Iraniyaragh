@@ -37,7 +37,7 @@ export class CartCouponService {
       await tx.cartCouponIntent.upsert({ where: { cartId: cart.id }, create: { cartId: cart.id, code }, update: { code } });
       // Invalidates any shipping quote priced without this coupon.
       await tx.cart.update({ where: { id: cart.id }, data: { version: { increment: 1 } } });
-      await this.audit.record({ action: 'cart.coupon.applied', entityType: 'cart', entityId: cart.id, metadata: { code }, actorId: userId, requestId }, tx);
+      await this.audit.record({ action: 'cart.coupon.applied', entityType: 'cart', entityId: cart.id, metadata: /^NW[0-9A-F]{38}$/u.test(code) ? { welcomeCoupon: true } : { code }, actorId: userId, requestId }, tx);
     });
     return this.cart.getForUser(userId);
   }

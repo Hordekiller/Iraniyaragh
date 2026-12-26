@@ -5,6 +5,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { assertIsolatedTestDatabase } from '../../test/database-url.guard';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
 import { NewsletterService } from './newsletter.service';
+import { PromotionsService } from '../promotions/promotions.service';
 import { NewsletterDeliveryService } from './newsletter-delivery.service';
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
 import { InboxCampaignsService } from './inbox-campaigns.service';
@@ -27,8 +28,9 @@ describe.sequential('newsletter real database consent/outbox', () => {
   const queue = new NewsletterDeliveryService(db);
   const campaigns = new InboxCampaignsService(db, idempotency, audit, queue);
   const suffix = randomUUID().slice(0, 8);
-  const actors = ['subscriber', 'revoked', 'never', 'uncertain'].map(name => `newsletter-fixture-${suffix}-${name}`);
+  const actors = ['subscriber', 'revoked', 'never', 'uncertain', 'welcome'].map(name => `newsletter-fixture-${suffix}-${name}`);
   const campaignIds: string[] = [];
+  const welcomePromotionIds: string[] = [];
   let connected = false;
 
   beforeAll(async () => {
@@ -50,6 +52,8 @@ describe.sequential('newsletter real database consent/outbox', () => {
     await db.newsletterDelivery.deleteMany({ where: { userId: { in: actors } } });
     await db.inboxCampaign.deleteMany({ where: { id: { in: campaignIds } } });
     await db.catalogIdempotencyRecord.deleteMany({ where: { actorId: { in: actors } } });
+    await db.coupon.deleteMany({ where: { promotionId: { in: welcomePromotionIds } } });
+    await db.promotion.deleteMany({ where: { id: { in: welcomePromotionIds } } });
     await db.customer.deleteMany({ where: { userId: { in: actors } } });
     await db.user.deleteMany({ where: { id: { in: actors } } });
     await db.$disconnect();
@@ -127,5 +131,107 @@ describe.sequential('newsletter real database consent/outbox', () => {
     expect((await newsletter.me(subscriber)).channels.sms).toMatchObject({ available: false, enabled: false });
     await queue.dispatch(new Date(start.getTime() + 4000));
     expect(send).toHaveBeenCalledTimes(2);
+  }, 30_000);
+
+  it('commits one bound welcome coupon across concurrent opt-ins, replays, withdrawal and a campaign change', async () => {
+    const actor = actors[4]!;
+    const customer = await db.customer.findUniqueOrThrow({ where: { userId: actor } });
+    const other = await db.customer.findUniqueOrThrow({ where: { userId: actors[2]! } });
+    const makePromotion = async () => {
+      const row = await db.promotion.create({ data: {
+        name: 'Isolated welcome fixture', mode: 'COUPON', kind: 'FIXED_CART', amount: 1000n,
+        maxRedemptions: 10, perCustomerLimit: 1, endsAt: new Date(Date.now() + 600_000),
+      } });
+      welcomePromotionIds.push(row.id);
+      return row;
+    };
+    const promotion = await makePromotion();
+    state.ready = true;
+    vi.stubEnv('NEWSLETTER_WELCOME_COUPON_ENABLED', 'true');
+    vi.stubEnv('NEWSLETTER_WELCOME_CUSTOMER_DISPLAY_ENABLED', 'true');
+    vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION', NEWSLETTER_CONSENT_VERSION);
+    vi.stubEnv('NEWSLETTER_WELCOME_PROMOTION_ID', promotion.id);
+    vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION', String(promotion.version));
+    const opt = (enabled: boolean, expectedGeneration = 0) => ({ channel: 'SMS' as const, enabled, consentVersion: NEWSLETTER_CONSENT_VERSION, expectedGeneration });
+    const send = vi.spyOn(NewsletterSmsProvider.prototype, 'send')
+      .mockResolvedValue({ status: 'SUBMITTED', providerMessageId: 'fixture-only', providerPackId: '00000000-0000-4000-8000-000000000001' });
+    send.mockClear();
+    try {
+      const preview = (await newsletter.me(actor)).welcomeCoupon;
+      expect(preview).toMatchObject({ status: 'AVAILABLE', code: null, amountIrr: '1000' });
+      const previewed = { ...opt(true), expectedWelcomeOfferRevision: preview!.offerRevision };
+      const concurrent = await Promise.allSettled([
+        newsletter.update(actor, previewed, 'fixture-welcome-concurrent-a'),
+        newsletter.update(actor, previewed, 'fixture-welcome-concurrent-b'),
+      ]);
+      expect(concurrent.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+      expect(concurrent.find(result => result.status === 'rejected')).toMatchObject({ reason: { status: 409 } });
+      expect((await newsletter.me(actor)).channels.sms).toMatchObject({ enabled: true, generation: 1 });
+      const [coupon] = await db.coupon.findMany({ where: { customerId: customer.id } });
+      expect(coupon).toMatchObject({ promotionId: promotion.id, maxRedemptions: 1, usedCount: 0, isActive: true, welcomePromotionVersion: promotion.version });
+      expect((await newsletter.me(actor)).welcomeCoupon).toMatchObject({ status: 'ISSUED', code: coupon!.code });
+      expect((await newsletter.me(actors[2]!)).welcomeCoupon).toMatchObject({ status: 'AVAILABLE', code: null });
+      expect(await db.coupon.count({ where: { customerId: customer.id } })).toBe(1);
+      const price = await new PromotionsService().price(db, {
+        customerId: other.id, couponCode: coupon!.code, shipping: 0n, now: new Date(),
+        lines: [{ variantId: 'fixture', productId: 'fixture', categoryId: null, brandId: null, unitPrice: 5000n, quantity: 1 }],
+      });
+      expect(price.couponError?.code).toBe('COUPON_NOT_ELIGIBLE');
+      const pricing = { customerId: customer.id, couponCode: coupon!.code, shipping: 0n, now: new Date(),
+        lines: [{ variantId: 'fixture', productId: 'fixture', categoryId: null, brandId: null, unitPrice: 5000n, quantity: 1 }] };
+      const previouslyPriced = await new PromotionsService().price(db, pricing);
+      expect(previouslyPriced.couponError).toBeNull();
+      expect(previouslyPriced.result.applied.some(row => row.couponId === coupon!.id)).toBe(true);
+      await expect(db.coupon.create({ data: {
+        promotionId: promotion.id, code: 'NW' + 'F'.repeat(38), maxRedemptions: 1, welcomePromotionVersion: promotion.version,
+      } })).rejects.toThrow();
+      await expect(db.coupon.create({ data: {
+        promotionId: promotion.id, code: 'NW' + 'E'.repeat(38), customerId: customer.id, maxRedemptions: 1, welcomePromotionVersion: promotion.version,
+      } })).rejects.toThrow();
+      await expect(db.coupon.update({ where: { id: coupon!.id }, data: { welcomePromotionVersion: promotion.version + 1 } })).rejects.toThrow();
+      const legacy = await db.coupon.create({ data: {
+        promotionId: promotion.id, code: 'LEGACY' + suffix.toUpperCase(), customerId: other.id, maxRedemptions: 1,
+      } });
+      const edited = await db.promotion.update({ where: { id: promotion.id }, data: { amount: 2000n, version: { increment: 1 } } });
+      vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION', String(edited.version));
+      expect((await newsletter.me(actor)).welcomeCoupon).toBeNull();
+      expect((await new PromotionsService().price(db, pricing)).couponError?.code).toBe('COUPON_INACTIVE');
+      await expect(db.$transaction(tx => new PromotionsService().reserve(tx, {
+        orderId: 'no-order-should-ever-be-written', customerId: customer.id, result: previouslyPriced.result, now: new Date(),
+      }))).rejects.toMatchObject({ code: 'COUPON_INACTIVE' });
+      expect(await db.promotion.findUnique({ where: { id: promotion.id }, select: { usedCount: true } })).toEqual({ usedCount: 0 });
+      expect((await new PromotionsService().price(db, { ...pricing, customerId: other.id, couponCode: legacy.code })).couponError).toBeNull();
+      await newsletter.update(actor, opt(false), 'fixture-welcome-withdraw');
+      expect((await newsletter.me(actor)).welcomeCoupon).toBeNull();
+      await db.catalogIdempotencyRecord.deleteMany({ where: { actorId: actor, scope: 'newsletter.consent' } });
+      await expect(newsletter.update(actor, opt(true), 'fixture-welcome-concurrent-a')).rejects.toMatchObject({ status: 409 });
+      const next = await makePromotion();
+      vi.stubEnv('NEWSLETTER_WELCOME_PROMOTION_ID', next.id);
+      vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION', String(next.version));
+      await newsletter.update(actor, opt(true, 2), 'fixture-welcome-rejoin');
+      expect(await db.coupon.count({ where: { customerId: customer.id } })).toBe(1);
+      expect(await db.coupon.count({ where: { promotionId: next.id } })).toBe(0);
+      expect((await newsletter.me(actor)).welcomeCoupon).toBeNull();
+      expect(await db.promotion.findUnique({ where: { id: promotion.id }, select: { usedCount: true } })).toEqual({ usedCount: 0 });
+      expect(await db.promotionRedemption.count({ where: { promotionId: promotion.id } })).toBe(0);
+      expect(await db.newsletterDelivery.count({ where: { userId: actor } })).toBe(0);
+      // A changed commercial revision must not issue to an otherwise eligible
+      // account. Consent itself remains available and is not rolled back.
+      const otherPreview = (await newsletter.me(actors[2]!)).welcomeCoupon;
+      expect(otherPreview).toMatchObject({ status: 'AVAILABLE', code: null });
+      await db.promotion.update({ where: { id: next.id }, data: { amount: 2000n, version: { increment: 1 } } });
+      await expect(newsletter.update(actors[2]!, { ...opt(true), expectedWelcomeOfferRevision: otherPreview!.offerRevision }, 'fixture-welcome-stale-terms')).rejects.toMatchObject({ status: 409 });
+      expect((await newsletter.me(actors[2]!)).channels.sms.enabled).toBe(false);
+      await newsletter.update(actors[2]!, opt(true), 'fixture-welcome-unapproved-edit');
+      expect((await newsletter.me(actors[2]!)).channels.sms.enabled).toBe(true);
+      expect(await db.coupon.count({ where: { customerId: other.id, welcomePromotionVersion: { not: null } } })).toBe(0);
+      expect((await newsletter.me(actors[2]!)).welcomeCoupon).toBeNull();
+      // Consent issuance never uses the provider, even in the approved test fixture.
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      send.mockRestore();
+      vi.unstubAllEnvs();
+      state.ready = false;
+    }
   }, 30_000);
 });

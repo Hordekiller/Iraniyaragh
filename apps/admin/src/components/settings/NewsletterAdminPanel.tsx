@@ -11,6 +11,16 @@ const reasonLabels = new Map(Object.entries({
   INVALID_CONFIGURATION: 'یک یا چند تنظیم ضروری معتبر نیست.',
   POLICY_NOT_APPROVED: 'نسخهٔ سیاست و رضایت خبرنامه هنوز تأیید نشده است.',
 }));
+const welcomeReasons = new Map(Object.entries({
+  DISABLED: 'هدیه عضویت غیرفعال است.',
+  DISPLAY_NOT_APPROVED: 'نمایش هدیه به حساب مشتری هنوز تأیید نشده است.',
+  SMS_NOT_READY: 'آمادگی سیاست پیامک خبرنامه تأیید نشده است.',
+  APPROVAL_MISSING: 'شناسه یا نسخه تأییدشده پیشنهاد ناقص است.',
+  PROMOTION_UNAVAILABLE: 'پیشنهاد فعال یا معتبر زمانی نیست.',
+  PROMOTION_REVISION_CHANGED: 'شرایط پیشنهاد تغییر کرده و نیازمند تأیید مجدد است.',
+  UNSUPPORTED_TERMS: 'شرایط پیشنهاد یا سقف مالی برای نمایش قابل تأیید نیست.',
+  CAPACITY_EXHAUSTED: 'ظرفیت استفاده کمپین کامل شده است.',
+}));
 const fieldLabels = new Map(Object.entries({
   NEWSLETTER_SMS_ENABLED: 'مجوز فعال‌سازی',
   NEWSLETTER_SMS_APPROVED_POLICY_VERSION: 'نسخهٔ سیاست تأییدشده',
@@ -57,7 +67,13 @@ export function NewsletterAdminPanel({ status, error, refresh }: {
         <Typography variant="body2">سقف هزینهٔ هر پیامک (ریال): {status.channels.sms.maxCostPerSendIrr == null ? 'تعیین نشده' : count.format(status.channels.sms.maxCostPerSendIrr)}</Typography>
         <Typography variant="body2">سقف ارسال روزانه: {status.channels.sms.dailyMaxSends == null ? 'تعیین نشده' : count.format(status.channels.sms.dailyMaxSends)}</Typography>
         <Typography variant="body2">فاصلهٔ حداقل پیام‌ها به هر مشترک (ساعت): {status.channels.sms.minIntervalHours == null ? 'تعیین نشده' : count.format(status.channels.sms.minIntervalHours)}</Typography>
-        <Alert severity="info">اطلاعات خط و کلید API در سرور تنظیم می‌شوند. آمادگی تنظیمات به معنی تأیید خط یا اعتبار حساب توسط ارائه‌دهنده و تضمین تحویل پیام نیست و هدیهٔ عضویت خودکار تعریف نشده است.</Alert>
+        <Alert severity={status.welcomeCoupon?.ready ? 'success' : 'info'}>
+          <Typography variant="body2" fontWeight={700}>آمادگی هدیه عضویت</Typography>
+          {status.welcomeCoupon?.ready ? 'شرایط و نمایش پیشنهاد در سرور آماده است؛ تخصیص و تخفیف نهایی تضمین نمی‌شود.' :
+            status.welcomeCoupon?.blockingReason ? (welcomeReasons.get(status.welcomeCoupon.blockingReason) ?? 'آمادگی هدیه نیازمند بررسی است.') :
+              'آمادگی هدیه عضویت از سرور تأیید نشده است.'}
+        </Alert>
+        <Alert severity="info">اطلاعات خط و کلید API در سرور تنظیم می‌شوند. آمادگی تنظیمات به معنی تأیید خط یا اعتبار حساب توسط ارائه‌دهنده و تضمین تحویل پیام نیست . هدیه عضویت فقط با شرایط تأییدشده و نمایش در حساب مشتری ارائه می‌شود؛ این وضعیت به معنی ارسال پیامک هدیه نیست.</Alert>
       </>}
       <Button onClick={refresh} sx={{ alignSelf: 'flex-start' }}>دریافت دوبارهٔ وضعیت خبرنامه</Button>
     </Stack>

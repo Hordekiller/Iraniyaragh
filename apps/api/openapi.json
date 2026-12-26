@@ -66712,6 +66712,94 @@
                               }
                             }
                           }
+                        },
+                        "welcomeCoupon": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "status",
+                            "offerRevision",
+                            "code",
+                            "kind",
+                            "amountIrr",
+                            "percentBp",
+                            "minOrderIrr",
+                            "maxOrderIrr",
+                            "maxDiscountIrr",
+                            "campaignMaxDiscountIrr",
+                            "maxRedemptions",
+                            "expiresAt",
+                            "firstPurchaseOnly",
+                            "stackable"
+                          ],
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "AVAILABLE",
+                                "ISSUED"
+                              ]
+                            },
+                            "offerRevision": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            },
+                            "code": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^NW[0-9A-F]{38}$"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "PERCENTAGE",
+                                "FIXED_CART"
+                              ]
+                            },
+                            "amountIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "percentBp": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 10000,
+                              "nullable": true
+                            },
+                            "minOrderIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "maxOrderIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "maxDiscountIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "campaignMaxDiscountIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "maxRedemptions": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "firstPurchaseOnly": {
+                              "type": "boolean"
+                            },
+                            "stackable": {
+                              "type": "boolean"
+                            }
+                          }
                         }
                       }
                     }
@@ -66742,6 +66830,48 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "channel",
+                  "enabled",
+                  "consentVersion"
+                ],
+                "properties": {
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "SMS",
+                      "EMAIL"
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "consentVersion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "expectedGeneration": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "expectedWelcomeOfferRevision": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -66817,6 +66947,94 @@
                                   "minimum": 0
                                 }
                               }
+                            }
+                          }
+                        },
+                        "welcomeCoupon": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "status",
+                            "offerRevision",
+                            "code",
+                            "kind",
+                            "amountIrr",
+                            "percentBp",
+                            "minOrderIrr",
+                            "maxOrderIrr",
+                            "maxDiscountIrr",
+                            "campaignMaxDiscountIrr",
+                            "maxRedemptions",
+                            "expiresAt",
+                            "firstPurchaseOnly",
+                            "stackable"
+                          ],
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "AVAILABLE",
+                                "ISSUED"
+                              ]
+                            },
+                            "offerRevision": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            },
+                            "code": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^NW[0-9A-F]{38}$"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "PERCENTAGE",
+                                "FIXED_CART"
+                              ]
+                            },
+                            "amountIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "percentBp": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 10000,
+                              "nullable": true
+                            },
+                            "minOrderIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "maxOrderIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "maxDiscountIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "campaignMaxDiscountIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "maxRedemptions": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "firstPurchaseOnly": {
+                              "type": "boolean"
+                            },
+                            "stackable": {
+                              "type": "boolean"
                             }
                           }
                         }
@@ -66982,6 +67200,32 @@
                                   "type": "integer"
                                 }
                               }
+                            }
+                          }
+                        },
+                        "welcomeCoupon": {
+                          "type": "object",
+                          "required": [
+                            "ready",
+                            "blockingReason"
+                          ],
+                          "properties": {
+                            "ready": {
+                              "type": "boolean"
+                            },
+                            "blockingReason": {
+                              "type": "string",
+                              "nullable": true,
+                              "enum": [
+                                "DISABLED",
+                                "DISPLAY_NOT_APPROVED",
+                                "SMS_NOT_READY",
+                                "APPROVAL_MISSING",
+                                "PROMOTION_UNAVAILABLE",
+                                "PROMOTION_REVISION_CHANGED",
+                                "UNSUPPORTED_TERMS",
+                                "CAPACITY_EXHAUSTED"
+                              ]
                             }
                           }
                         }
