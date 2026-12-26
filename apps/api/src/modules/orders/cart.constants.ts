@@ -18,6 +18,7 @@ export const CUSTOMER_CART_SCOPES = {
   mergeGuest: 'cart.merge:/api/v1/cart/merge-guest',
   reorder: 'cart.reorder:/api/v1/cart/reorder/:orderId',
   tradeQuickOrder: 'cart.trade-quick-order:/api/v1/cart/trade-quick-order',
+  addPublicBundle: 'cart.public-bundle:/api/v1/cart/public-bundle',
   addProject: 'cart.project:/api/v1/customers/me/projects/:id/cart',
 } as const;
 
