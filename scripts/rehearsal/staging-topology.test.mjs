@@ -81,6 +81,12 @@ describe('isolated staging topology candidate',()=>{
     c=>c.networks.default.driver_opts={'com.docker.network.bridge.host_binding_ipv4':'0.0.0.0'},
     c=>c.networks.default.ipam={config:[{subnet:'192.0.2.0/24'}]},
     c=>c.services.api.networks.default={ipv4_address:'192.0.2.10'},
+    c=>c.services.api.environment.PUBLIC_BUNDLE_PROMOTION_IDS='fixture',
+    c=>c.services.api.environment.LOYALTY_PERCENT_REDEMPTION_ENABLED='true',
+    c=>c.services.api.environment.NEWSLETTER_WELCOME_CUSTOMER_DISPLAY_ENABLED='true',
+    c=>c.services.api.environment.NEWSLETTER_WELCOME_COUPON_ENABLED='true',
+    c=>c.services.api.environment.NEWSLETTER_SMS_REPORT_ENABLED='true',
+    c=>c.services.api.environment.INVENTORY_COST_POSTING_ENABLED='true',
     c=>c.services.api.environment.SHIPPING_V2_DYNAMIC_ENABLED='true',
     c=>c.services.api.environment.HIGHLIGHT_VIDEO_ENABLED='true',
     c=>c.services.api.environment.WEB_STORIES_ENABLED='true',
@@ -167,7 +173,7 @@ describe('schema-only exact comparison',()=>{
     const tampered=schemaMismatchSummary([header,before].join('\n'),[header,after.replace('kind =','kind <>')].join('\n')).differences;
     assert.equal(tampered.unclassifiedCount,1);
     const many=schemaMismatchSummary(Array.from({length:40},(_,i)=>'old'+i).join('\n'),Array.from({length:40},(_,i)=>'new'+i).join('\n')).differences;
-    assert.equal(many.positionalDifferenceCount,40);assert.equal(many.samples.length,33);assert.equal(many.truncated,true);
+    assert.equal(many.positionalDifferenceCount,40);assert.equal(many.samples.length,34);assert.equal(many.truncated,true);
     const added=schemaMismatchSummary('one','one\ntwo').differences;
     assert.equal(added.positionalDifferenceCount,1);assert.equal(added.samples[0].leftHash,null);
   });
@@ -205,7 +211,7 @@ describe('closed-list PG18 semantic restore evidence',()=>{
  });
  it('uses every named public CHECK constraint once as catalog identity',()=>{
    const expected=m.schemaPairs.filter(p=>p.constraint!==null).map(p=>JSON.stringify(['public',p.table,null,p.constraint,'c'])).sort();
-   assert.equal(expected.length,32);assert.equal(new Set(expected).size,32);
+   assert.equal(expected.length,33);assert.equal(new Set(expected).size,33);
    assert.deepEqual(m.catalogPairs.map(p=>JSON.stringify(p.identity)).sort(),expected);
  });
  it('accepts only the independently reproduced complete pair set',()=>{
@@ -224,8 +230,8 @@ describe('closed-list PG18 semantic restore evidence',()=>{
      const {schema,catalog}=fixtures();mutate(catalog);assert.throws(()=>assertProvenSchemaPairs(schema,catalog));
    }
  });
- it('retains all 22 exact array witnesses, PostgreSQL 18 version gate and 27-case NULL-aware boolean witness',()=>{
-   const q=provenSchemaWitnessSql(); assert.equal((q.match(/array_send\(/g)||[]).length,44);
+ it('retains all 23 exact array witnesses, PostgreSQL 18 version gate and 27-case NULL-aware boolean witness',()=>{
+   const q=provenSchemaWitnessSql(); assert.equal((q.match(/array_send\(/g)||[]).length,46);
    assert.match(q,/BETWEEN 180000 AND 189999/);assert.match(q,/count\(\*\)=27/);assert.match(q,/IS NOT DISTINCT FROM/);
  });
 });

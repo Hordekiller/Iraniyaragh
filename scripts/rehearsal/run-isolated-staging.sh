@@ -6,9 +6,9 @@ fail(){ echo "REHEARSAL_BLOCKED: $*" >&2; exit 1; }
 [[ $# == 2 && $1 == --execute-isolated && $2 =~ ^[0-9a-f]{40}$ ]] || fail 'explicit exact SHA required'
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]] || fail 'GitHub-hosted disposable runner only'
 [[ ${GITHUB_EVENT_NAME:-} == pull_request || ${GITHUB_EVENT_NAME:-} == workflow_dispatch ]] || fail 'unsupported event'
-branch=release/loyalty-percent
+branch=release/commerce-final
 if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
-  [[ ${GITHUB_HEAD_REF:-} == "$branch" && -n ${GITHUB_REPOSITORY:-} && ${REHEARSAL_PR_REPO:-} == "$GITHUB_REPOSITORY" && ${REHEARSAL_PR_BASE:-} == release/commerce-readiness && ${REHEARSAL_PR_NUMBER:-} == 721 ]] || fail 'same-repository integration draft PR only'
+  [[ ${GITHUB_HEAD_REF:-} == "$branch" && -n ${GITHUB_REPOSITORY:-} && ${REHEARSAL_PR_REPO:-} == "$GITHUB_REPOSITORY" && ${REHEARSAL_PR_BASE:-} == main && ${REHEARSAL_PR_NUMBER:-} == 725 ]] || fail 'same-repository integration draft PR only'
 else
   [[ ${GITHUB_REF:-} == "refs/heads/$branch" ]] || fail 'integration branch manual dispatch only'
 fi
@@ -175,6 +175,32 @@ for service in postgres redis object-store malware-scanner; do
   [[ $(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q "$service")") == healthy ]] || fail "offline dependency health: $service"
 done
 compose run --rm --no-deps --pull never migrate
+# Verify the exact PR base upgrade separately from the clean installation.
+base=3166fd1d475591fdc4f63b5d9687a625182007e3
+[[ $(git rev-parse "$sha^1") == "$base" ]] || fail 'unexpected migration baseline'
+upgrade="${project}_upgrade_test"
+compose exec -T postgres createdb --username=iyr --template=template0 "$upgrade"
+git archive "$base:apps/api" prisma/schema.prisma prisma/migrations prisma.config.mjs |
+  compose run -T --rm --no-deps --pull never migrate sh -ec '
+    export DATABASE_URL="${DATABASE_URL%/*}/$1?schema=public"
+    dest=$(mktemp -d)
+    ln -s "$PWD/node_modules" "$dest/node_modules"
+    cd "$dest"
+    tar -xf -
+    node node_modules/prisma/build/index.js migrate deploy
+  ' sh "$upgrade"
+compose run -T --rm --no-deps --pull never migrate sh -ec '
+  export DATABASE_URL="${DATABASE_URL%/*}/$1?schema=public"
+  node node_modules/prisma/build/index.js migrate deploy
+' sh "$upgrade"
+for target in "$db" "$upgrade"; do
+  compose exec -T postgres pg_dump -U iyr -d "$target" --schema-only > "$root/$target.install"
+  node "$guard" canonical-schema "$root/$target.install" > "$root/$target.clean"
+  compose exec -T postgres psql -U iyr -d "$target" -AtX -v ON_ERROR_STOP=1 -c     'SELECT migration_name,checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name' > "$root/$target.ledger"
+done
+cmp "$root/$db.clean" "$root/$upgrade.clean"
+cmp "$root/$db.ledger" "$root/$upgrade.ledger"
+echo 'PG18 main upgrade matches fresh schema and migration checksums.'
 # Real existing deterministic CI seed and first-admin core; staging runtime
 # remains staging. These commands alone use test + _test guard, not a bypass.
 compose run --rm --no-deps --pull never -e NODE_ENV=test -e ALLOW_DATABASE_SEED=true api node prisma/seed.mjs
@@ -264,7 +290,7 @@ SQL
   compose exec -T postgres psql --username=iyr --dbname="$proof" -qAtX -v ON_ERROR_STOP=1 < "$root/constraint-catalog.sql" > "$root/$proof.constraints.jsonl"
   cmp "$root/$proof.constraints.jsonl" "$root/$restore.constraints.jsonl" || fail 'independently reparsed catalog mismatch'
   [[ $(compose exec -T postgres psql --username=iyr --dbname="$proof" -qAtX -v ON_ERROR_STOP=1 < "$root/cast-witness.sql") == t ]] || fail 'schema proof witness rejected'
-  echo 'PG18 exact 33 raw pairs/32 catalog pairs and independent schema reparse passed.'
+  echo 'PG18 exact 34 raw pairs/33 catalog pairs and independent schema reparse passed.'
 
 fi
 sha256sum "$root/$db.schema.canonical" | awk '{print "synthetic schema SHA256="$1}'
