@@ -1,0 +1,81 @@
+import { describe, expect, it, vi } from 'vitest';
+import { NEWSLETTER_CONSENT_VERSION } from './newsletter-policy';
+import { issueNewsletterWelcomeCoupon } from './newsletter-welcome-coupon';
+
+const now = new Date('2026-12-25T12:00:00Z');
+const env = {
+  NODE_ENV: 'production',
+  NEWSLETTER_SMS_ENABLED: 'true',
+  NEWSLETTER_SMS_APPROVED_POLICY_VERSION: NEWSLETTER_CONSENT_VERSION,
+  NEWSLETTER_SMS_API_KEY: 'fixture',
+  NEWSLETTER_SMS_LINE_NUMBER: '3000000000',
+  NEWSLETTER_SMS_MAX_RECIPIENTS: '20',
+  NEWSLETTER_SMS_MAX_COST_PER_SEND_IRR: '1000',
+  NEWSLETTER_SMS_DAILY_MAX_SENDS: '20',
+  NEWSLETTER_SMS_MIN_INTERVAL_HOURS: '24',
+  NEWSLETTER_WELCOME_COUPON_ENABLED: 'true',
+  NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION: NEWSLETTER_CONSENT_VERSION,
+  NEWSLETTER_WELCOME_PROMOTION_ID: 'configured-promotion',
+};
+const promotion = {
+  id: 'configured-promotion', mode: 'COUPON', kind: 'FIXED_CART',
+  isActive: true, customerId: null, tradeOnly: false, startsAt: null,
+  endsAt: new Date('2027-01-01T00:00:00Z'), maxRedemptions: 20,
+  usedCount: 0, perCustomerLimit: 1, percentBp: null, amount: 1000n,
+};
+function harness() {
+  const seen = new Set<string>();
+  const tx = {
+    customer: { findFirst: vi.fn().mockResolvedValue({ id: 'customer-fixture' }) },
+    promotion: { findUnique: vi.fn().mockResolvedValue(promotion) },
+    coupon: {
+      createMany: vi.fn(async ({ data }: { data: { code: string } }) => {
+        if (seen.has(data.code)) return { count: 0 };
+        seen.add(data.code);
+        return { count: 1 };
+      }),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 'coupon-fixture' }),
+    },
+  };
+  return { tx, issue: (e: NodeJS.ProcessEnv = env) =>
+    issueNewsletterWelcomeCoupon(tx as never, 'user-fixture', now, e) };
+}
+describe('newsletter welcome coupon issuance', () => {
+  it('does not access the database without explicit and current policy approval', async () => {
+    const { tx, issue } = harness();
+    for (const patch of [{ NEWSLETTER_WELCOME_COUPON_ENABLED: undefined },
+      { NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION: 'old' },
+      { NEWSLETTER_WELCOME_PROMOTION_ID: '' },
+      { NEWSLETTER_SMS_ENABLED: 'false' }]) {
+      await expect(issue({ ...env, ...patch })).resolves.toBeNull();
+    }
+    expect(tx.customer.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('issues only a one-use customer-bound coupon, once even across campaign changes', async () => {
+    const { tx, issue } = harness();
+    await expect(issue()).resolves.toEqual({ couponId: 'coupon-fixture', promotionId: promotion.id });
+    expect(tx.coupon.createMany).toHaveBeenCalledWith({
+      data: { promotionId: promotion.id, customerId: 'customer-fixture',
+        code: expect.stringMatching(/^NW[0-9A-F]{38}$/u), maxRedemptions: 1, isActive: true },
+      skipDuplicates: true,
+    });
+    await expect(issue()).resolves.toBeNull();
+    tx.promotion.findUnique.mockResolvedValueOnce({ ...promotion, id: 'another-promotion' });
+    await expect(issue({ ...env, NEWSLETTER_WELCOME_PROMOTION_ID: 'another-promotion' })).resolves.toBeNull();
+    expect(tx.coupon.findUniqueOrThrow).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed for missing or incompatible commercial policy', async () => {
+    const { tx, issue } = harness();
+    for (const patch of [{ isActive: false }, { mode: 'AUTOMATIC' },
+      { customerId: 'different-customer' }, { tradeOnly: true },
+      { perCustomerLimit: null }, { maxRedemptions: null }, { usedCount: 20 },
+      { endsAt: null }, { endsAt: now }, { startsAt: new Date('2027-01-01T00:00:00Z') },
+      { amount: 0n }, { kind: 'PERCENTAGE', percentBp: 10001 }, { kind: 'FREE_SHIPPING' }]) {
+      tx.promotion.findUnique.mockResolvedValueOnce({ ...promotion, ...patch });
+      await expect(issue()).resolves.toBeNull();
+    }
+    expect(tx.coupon.createMany).not.toHaveBeenCalled();
+  });
+});
