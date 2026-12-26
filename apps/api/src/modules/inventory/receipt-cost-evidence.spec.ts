@@ -9,6 +9,7 @@ function fixture(): ReceiptCostEvidenceInput {
     purchaseReceiptLine: {
       id: 'line-1', receiptId: 'receipt-1', purchaseOrderItemId: 'item-1',
       locationId: 'location-1', quantity: 3, movementId: 'movement-1',
+      location: { warehouseId: 'warehouse-1' },
       receipt: { id: 'receipt-1', purchaseOrderId: 'order-1', warehouseId: 'warehouse-1' },
       purchaseOrderItem: {
         id: 'item-1', purchaseOrderId: 'order-1', variantId: 'variant-1',
@@ -57,6 +58,8 @@ describe('purchase receipt cost evidence (not valuation)', () => {
     ['wrong reference', m => { m.referenceId = 'other'; }],
     ['wrong movement', m => { m.purchaseReceiptLine!.movementId = 'other'; }],
     ['wrong location', m => { m.purchaseReceiptLine!.locationId = 'other'; }],
+    ['location belongs to another warehouse', m => { m.purchaseReceiptLine!.location.warehouseId = 'other'; }],
+    ['completed order with incomplete item', m => { m.purchaseReceiptLine!.purchaseOrderItem.purchaseOrder.status = 'RECEIVED'; }],
     ['wrong receipt warehouse', m => { m.purchaseReceiptLine!.receipt.warehouseId = 'other'; }],
     ['wrong PO warehouse', m => { m.purchaseReceiptLine!.purchaseOrderItem.purchaseOrder.warehouseId = 'other'; }],
     ['wrong variant', m => { m.purchaseReceiptLine!.purchaseOrderItem.variantId = 'other'; }],

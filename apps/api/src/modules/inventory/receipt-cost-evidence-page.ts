@@ -55,6 +55,7 @@ export async function readReceiptEvidencePage(
       purchaseReceiptLine: {
         select: {
           id: true, receiptId: true, purchaseOrderItemId: true, locationId: true, quantity: true, movementId: true,
+          location: { select: { warehouseId: true } },
           receipt: { select: { id: true, purchaseOrderId: true, warehouseId: true } },
           purchaseOrderItem: {
             select: {

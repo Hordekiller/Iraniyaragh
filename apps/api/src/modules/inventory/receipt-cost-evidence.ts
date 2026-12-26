@@ -24,6 +24,7 @@ export type ReceiptCostEvidenceInput = Pick<
     PurchaseReceiptLine,
     'id' | 'receiptId' | 'purchaseOrderItemId' | 'locationId' | 'quantity' | 'movementId'
   > & {
+    location: { warehouseId: string };
     receipt: Pick<PurchaseReceipt, 'id' | 'purchaseOrderId' | 'warehouseId'>;
     purchaseOrderItem: Pick<
       PurchaseOrderItem,
@@ -67,6 +68,7 @@ export function classifyReceiptCostEvidence(movement: ReceiptCostEvidenceInput):
     movement.referenceId !== line.id ||
     movement.id !== line.movementId ||
     movement.locationId !== line.locationId ||
+    movement.warehouseId !== line.location.warehouseId ||
     movement.warehouseId !== receipt.warehouseId ||
     movement.warehouseId !== order.warehouseId ||
     movement.variantId !== item.variantId ||
@@ -80,6 +82,7 @@ export function classifyReceiptCostEvidence(movement: ReceiptCostEvidenceInput):
     !validQuantity(item.orderedQty) ||
     !validQuantity(item.receivedQty) ||
     item.receivedQty > item.orderedQty ||
+    (order.status === 'RECEIVED' && item.receivedQty !== item.orderedQty) ||
     line.quantity > item.receivedQty ||
     !validBalance(movement.beforeOnHand) ||
     !validBalance(movement.afterOnHand) ||

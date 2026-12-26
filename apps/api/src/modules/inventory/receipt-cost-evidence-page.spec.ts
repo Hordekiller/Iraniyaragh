@@ -18,6 +18,7 @@ const movement = {
   purchaseReceiptLine: {
     id: 'line-1', receiptId: 'receipt-1', purchaseOrderItemId: 'item-1',
     locationId: query.locationId, quantity: 1, movementId: 'movement-1',
+    location: { warehouseId: query.warehouseId },
     receipt: { id: 'receipt-1', purchaseOrderId: 'order-1', warehouseId: query.warehouseId },
     purchaseOrderItem: {
       id: 'item-1', purchaseOrderId: 'order-1', variantId: query.variantId,
@@ -55,6 +56,20 @@ describe('read-only acquisition evidence page', () => {
         createdAt: { gte: query.from, lt: query.toExclusive },
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], skip: 0, take: 2,
+    }));
+  });
+  it('rejects contradictory location ownership even when movement and receipt line agree', async () => {
+    const { tx, findMany } = fixture([{ ...movement, purchaseReceiptLine: {
+      ...movement.purchaseReceiptLine, location: { warehouseId: 'other-warehouse' },
+    } }]);
+    expect(await readReceiptEvidencePage(tx, principal, query)).toMatchObject({
+      recordedPageCount: 0, evidenceRequiredPageCount: 1,
+      items: [{ status: 'EVIDENCE_REQUIRED', reason: 'INCONSISTENT_RECEIPT' }],
+    });
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({ purchaseReceiptLine: { select: expect.objectContaining({
+        location: { select: { warehouseId: true } },
+      }) } }),
     }));
   });
   it('counts missing evidence instead of treating it as zero cost', async () => {
