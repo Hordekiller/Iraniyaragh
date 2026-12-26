@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   upgrade-and-recover:
-    if: (github.event.pull_request.head.ref == 'integration/newsletter-crm-sms' || github.event.pull_request.head.ref == 'integration/sms-crm-reviewed') && github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.event.pull_request.head.ref == 'integration/newsletter-crm-sms' || github.event.pull_request.head.ref == 'integration/sms-crm-reviewed' || github.event.pull_request.head.ref == 'release/crm-recovery-consent') && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
