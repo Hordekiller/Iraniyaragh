@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties } from "react";
-import type { DoorMaterial, DoorType } from "@iranyaragh/contracts";
+import { DOOR_PROFILE_COLORS, DOOR_SIDES, type DoorMaterial, type DoorType } from "@iranyaragh/contracts";
 import type { ManufacturingEntry } from "./manufacturing-entry";
 
 /** Visual-only preview. It never computes price; the server quote is authoritative. */
@@ -37,6 +37,33 @@ function doorFinish(material: DoorMaterial | undefined): Finish {
 const MAX_BOX = 250; // px for the tallest object in the scene
 const PERSON_MM = 1700;
 
+type Side = Exclude<ManufacturingEntry["hingeSide"], "">;
+const swing: Record<Side, { origin: string; axis: "X" | "Y"; degrees: number }> = {
+  LEFT: { origin: "left center", axis: "Y", degrees: -70 },
+  RIGHT: { origin: "right center", axis: "Y", degrees: 70 },
+  TOP: { origin: "center top", axis: "X", degrees: 70 },
+  BOTTOM: { origin: "center bottom", axis: "X", degrees: -70 },
+};
+
+// Illustrative swatches for the existing nominal manufacturing color codes.
+// They are not verified physical samples or finish specifications.
+const profiles: Record<Exclude<ManufacturingEntry["profileColor"], "">, { fill: string; edge: string }> = {
+  BLACK: { fill: "linear-gradient(90deg,#171717,#404040 50%,#171717)", edge: "#262626" },
+  WHITE: { fill: "linear-gradient(90deg,#e5e5e5,#ffffff 50%,#d4d4d4)", edge: "#e5e5e5" },
+  GOLD: { fill: "linear-gradient(90deg,#a67c28,#e5c66a 50%,#a67c28)", edge: "#b69037" },
+  BRONZE: { fill: "linear-gradient(90deg,#79533d,#ad8060 50%,#79533d)", edge: "#8d624a" },
+};
+function faceSide(side: Side, back: boolean): Side {
+  if (!back) return side;
+  return side === "LEFT" ? "RIGHT" : side === "RIGHT" ? "LEFT" : side;
+}
+function horizontal(side: Side) {
+  return side === "TOP" || side === "BOTTOM";
+}
+function borderProperty(side: Side): "left" | "right" | "top" | "bottom" {
+  return ({ LEFT: "left", RIGHT: "right", TOP: "top", BOTTOM: "bottom" } as const)[side];
+}
+
 export function DoorPreview3D({
   widthMm,
   heightMm,
@@ -48,11 +75,11 @@ export function DoorPreview3D({
   heightMm: number;
   type: DoorType;
   material: DoorMaterial | undefined;
-  manufacturing?: Pick<ManufacturingEntry, "handleSide" | "hingeSide" | "handleModel">;
+  manufacturing?: Pick<ManufacturingEntry, "handleSide" | "hingeSide" | "handleModel" | "profileColor">;
 }) {
-  const sample = !(widthMm > 0 && heightMm > 0);
-  const w = widthMm > 0 ? widthMm : 900;
-  const h = heightMm > 0 ? heightMm : 2100;
+  const sample = !(Number.isFinite(widthMm) && widthMm > 0 && Number.isFinite(heightMm) && heightMm > 0);
+  const w = sample ? 900 : widthMm;
+  const h = sample ? 2100 : heightMm;
   const scale = Math.min(MAX_BOX / Math.max(h, PERSON_MM), 230 / w);
   const W = Math.max(1, w * scale);
   const H = Math.max(1, h * scale);
@@ -60,6 +87,13 @@ export function DoorPreview3D({
   const T = framed ? 10 : 5; // exaggerated depth so the slab reads as 3D
   const profile = framed ? Math.max(4, 35 * scale) : 0;
   const finish = doorFinish(material);
+  const color = manufacturing?.profileColor;
+  const selectedProfile = color && Object.prototype.hasOwnProperty.call(profiles, color) ? profiles[color] : undefined;
+  const profileLabel = selectedProfile && color ? DOOR_PROFILE_COLORS[color] : color ? "نامشخص" : "انتخاب نشده";
+  const handleSide = manufacturing?.handleSide && Object.prototype.hasOwnProperty.call(swing, manufacturing.handleSide) ? manufacturing.handleSide : undefined;
+  const hingeSide = manufacturing?.hingeSide && Object.prototype.hasOwnProperty.call(swing, manufacturing.hingeSide) ? manufacturing.hingeSide : undefined;
+  const opening = hingeSide && swing[hingeSide];
+  const canOpen = Boolean(opening && handleSide !== hingeSide);
 
   const [angle, setAngle] = useState(-28);
   const [open, setOpen] = useState(false);
@@ -71,7 +105,7 @@ export function DoorPreview3D({
     backfaceVisibility: "hidden",
     ...extra,
   });
-  const edge = framed ? "#9aa0a7" : "rgba(170,205,200,0.9)";
+  const edge = framed ? (selectedProfile?.edge ?? "#9aa0a7") : "rgba(170,205,200,0.9)";
   const glass = (
     <div
       style={{
@@ -99,42 +133,46 @@ export function DoorPreview3D({
   );
   const leafFace = (back: boolean) => (
     <div
+      data-preview-face={back ? "back" : "front"}
       style={face({
         width: W,
         height: H,
         transform: `${back ? "rotateY(180deg) " : ""}translateZ(${T / 2}px)`,
         background: framed
-          ? "linear-gradient(90deg,#c3c8ce,#e6e9ec 50%,#b5bbc2)"
+          ? (selectedProfile?.fill ?? "linear-gradient(90deg,#c3c8ce,#e6e9ec 50%,#b5bbc2)")
           : "transparent",
         borderRadius: framed ? 2 : 3,
       })}
     >
       {glass}
-      {/* handle */}
-      <div
-        style={{
-          position: "absolute",
-          [(manufacturing?.handleSide === "RIGHT") !== back ? "right" : "left"]: Math.max(6, W * 0.08),
-          top: H * 0.38,
-          width: 4,
-          height: Math.max(18, H * 0.22),
-          borderRadius: 3,
-          transform: manufacturing?.handleModel === "45" ? "skewY(-22deg)" : undefined,
-          background: "linear-gradient(90deg,#6b7280,#e5e7eb,#6b7280)",
-          boxShadow: "0 1px 2px rgba(0,0,0,0.35)",
-        }}
-      />
-      {/* frameless patch fittings on the hinge side */}
-      {!framed &&
-        [0.06, 0.88].map((y) => (
+      {/* Side positions are expressed in front-view coordinates, mirrored on the back. */}
+      {handleSide && (
+        <div
+          data-preview-handle={faceSide(handleSide, back)}
+          style={{
+            position: "absolute",
+            [borderProperty(faceSide(handleSide, back))]: Math.max(6, (horizontal(handleSide) ? H : W) * 0.08),
+            ...(horizontal(handleSide)
+              ? { left: W * 0.39, height: 4, width: Math.max(18, W * 0.22) }
+              : { top: H * 0.39, width: 4, height: Math.max(18, H * 0.22) }),
+            borderRadius: 3,
+            transform: manufacturing?.handleModel === "45" ? (horizontal(handleSide) ? "skewX(-22deg)" : "skewY(-22deg)") : undefined,
+            background: "linear-gradient(90deg,#6b7280,#e5e7eb,#6b7280)",
+            boxShadow: "0 1px 2px rgba(0,0,0,0.35)",
+          }}
+        />
+      )}
+      {!framed && hingeSide &&
+        [0.06, 0.88].map((position) => (
           <div
-            key={y}
+            key={position}
+            data-preview-fitting={faceSide(hingeSide, back)}
             style={{
               position: "absolute",
-              [(manufacturing?.hingeSide === "LEFT") !== back ? "left" : "right"]: 0,
-              top: H * y,
-              width: Math.max(8, W * 0.1),
-              height: Math.max(6, H * 0.05),
+              [borderProperty(faceSide(hingeSide, back))]: 0,
+              ...(horizontal(hingeSide)
+                ? { left: W * position, width: Math.max(6, W * 0.05), height: Math.max(8, H * 0.035) }
+                : { top: H * position, width: Math.max(8, W * 0.1), height: Math.max(6, H * 0.05) }),
               background: "linear-gradient(180deg,#d1d5db,#9ca3af)",
               borderRadius: 1,
             }}
@@ -147,7 +185,7 @@ export function DoorPreview3D({
     <div className="rounded-2xl bg-gradient-to-b from-slate-100 to-slate-50 p-4">
       <div
         role="img"
-        aria-label={`پیش‌نمایش سه‌بعدی درب ${framed ? "دکوفیکس" : "فریم‌لس"} با ${finish.label}، عرض ${w / 10} و ارتفاع ${h / 10} سانتی‌متر${manufacturing?.hingeSide ? `، گازور ${manufacturing.hingeSide === "LEFT" ? "چپ" : manufacturing.hingeSide === "RIGHT" ? "راست" : "عمودی"}` : ""}${manufacturing?.handleSide ? ` و دستگیره ${manufacturing.handleSide === "LEFT" ? "چپ" : manufacturing.handleSide === "RIGHT" ? "راست" : "عمودی"}` : ""}`}
+        aria-label={`پیش‌نمایش سه‌بعدی درب ${framed ? "دکوفیکس" : "فریم‌لس"} با ${finish.label}، ${sample ? "ابعاد نمونه، " : ""}عرض ${w / 10} و ارتفاع ${h / 10} سانتی‌متر${hingeSide ? `، گازور ${DOOR_SIDES[hingeSide]}` : ""}${handleSide ? ` و دستگیره ${DOOR_SIDES[handleSide]}` : ""}${framed ? `، رنگ پروفیل ${profileLabel}` : ""}`}
         className="relative mx-auto flex h-[300px] cursor-grab touch-none select-none items-end justify-center active:cursor-grabbing"
         style={{ perspective: 900 }}
         onPointerDown={(e) => {
@@ -191,7 +229,7 @@ export function DoorPreview3D({
             style={{ width: PERSON_MM * scale * 0.22 }}
           />
           <span className="absolute -bottom-5 whitespace-nowrap text-[10px] text-slate-700">
-            ۱۷۰ سانتی‌متر
+            قد انسان نمونه: ۱۷۰ سانتی‌متر
           </span>
         </div>
         <div
@@ -217,14 +255,15 @@ export function DoorPreview3D({
                 "radial-gradient(ellipse at center,rgba(15,23,42,0.28),transparent 70%)",
             }}
           />
-          {/* leaf, hinged on the right edge */}
+          {/* The virtual pivot follows the selected manufacturing hinge side. */}
           <div
+            data-preview-leaf
             style={{
               position: "absolute",
               inset: 0,
               transformStyle: "preserve-3d",
-              transformOrigin: manufacturing?.hingeSide === "LEFT" ? "left center" : "right center",
-              transform: `rotateY(${open ? (manufacturing?.hingeSide === "LEFT" ? -70 : 70) : 0}deg)`,
+              transformOrigin: opening ? opening.origin : "center",
+              transform: opening ? `rotate${opening.axis}(${open && canOpen ? opening.degrees : 0}deg)` : undefined,
             }}
             className="transition-transform duration-700 motion-reduce:transition-none"
           >
@@ -277,16 +316,17 @@ export function DoorPreview3D({
           {((w * h) / 1e6).toLocaleString("fa-IR", {
             maximumFractionDigits: 2,
           })}{" "}
-          متر مربع · {finish.label}
+          متر مربع (مساحت هندسی، نه مبنای قیمت) · {finish.label}
         </span>
         <span className="flex gap-2">
           <button
             type="button"
             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-bold focus-visible:ring-2 focus-visible:ring-brand-700"
             onClick={() => setOpen((v) => !v)}
-            aria-pressed={open}
+            disabled={!canOpen}
+            aria-pressed={open && canOpen}
           >
-            {open ? "بستن درب" : "باز کردن درب"}
+            {open && canOpen ? "بستن درب" : "باز کردن درب"}
           </button>
           <button
             type="button"
