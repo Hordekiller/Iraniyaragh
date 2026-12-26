@@ -64,6 +64,7 @@ export function ProductAlertControls({ variantId, outOfStock }: Readonly<{ varia
   return <div className="mt-3 flex flex-wrap gap-2">
     {showStock && <button type="button" aria-pressed={watched('STOCK')} className={buttonClass} disabled={busy} onClick={() => toggle('STOCK')}>{watched('STOCK') ? 'لغو اعلان موجودی' : 'موجود شد خبرم کن'}</button>}
     {showPrice && <button type="button" aria-pressed={watched('PRICE')} className={buttonClass} disabled={busy} onClick={() => toggle('PRICE')}>{watched('PRICE') ? 'لغو اعلان قیمت' : 'قیمت کم شد خبرم کن'}</button>}
+    <p className="w-full text-xs leading-5 text-slate-600">اعلان در حساب کاربری شما ثبت می‌شود. در صورت فعال بودن سرویس و رضایت جداگانه برای خبرنامهٔ پیامکی، ممکن است پیامک هم دریافت کنید.</p>
     {error && <p role="alert" className="text-sm text-red-800">تغییر اعلان تأیید نشد. وضعیت کالا را بررسی کنید و دوباره تلاش کنید.</p>}
   </div>
 }
@@ -76,6 +77,7 @@ export function CartReminderControls() {
       <input type="checkbox" checked={preferences.cart} disabled={busy} onChange={event => void change('/cart', { enabled: event.target.checked })} />
       یادآوری سبد خرید در همین صندوق اعلان
     </label>
+    <p className="text-xs leading-5 text-slate-600">دریافت پیامک علاوه بر این اعلان، به فعال بودن سرویس و رضایت جداگانه برای خبرنامهٔ پیامکی نیاز دارد.</p>
     {error && <p role="alert" className="text-sm text-red-800">تغییر تنظیمات تأیید نشد. دوباره تلاش کنید.</p>}
   </section>
 }

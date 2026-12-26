@@ -115,3 +115,24 @@ describe('EnvironmentSmsSettingsStore', () => {
   });
 
 });
+
+
+describe('Receipt diagnostics aggregate', () => {
+  it('exposes aggregate evidence only when an effective real provider cutoff enables monitoring', async () => {
+    const deliverySummary = vi.fn(async () => ({ windowHours: 168, accepted: 6, handsetDelivered: 2,
+      carrierAccepted: 1, pending: 1, failed: 1, unknown: 1 }));
+    const provider = { send: vi.fn(), getDeliveryReport: vi.fn() };
+    const config = new ConfigService({ NODE_ENV: 'production', SMS_IR_API_KEY: 'unit-key',
+      SMS_IR_OTP_TEMPLATE_ID: 123, SMS_IR_DELIVERY_REPORT_ENABLED: true, SMS_IR_DELIVERY_REPORT_FROM: '2020-01-01T00:00:00.000Z' });
+    const subject = new EnvironmentSmsSettingsStore(config, provider, { send: vi.fn(), deliverySummary });
+    expect((await subject.read()).settings.deliveryStatusEnabled).toBe(true);
+    expect((await subject.diagnostics()).deliveryReports).toEqual({ windowHours: 168, accepted: 6,
+      handsetDelivered: 2, carrierAccepted: 1, pending: 1, failed: 1, unknown: 1 });
+    config.set('SMS_IR_DELIVERY_REPORT_ENABLED', false);
+    expect((await subject.read()).settings.deliveryStatusEnabled).toBe(false);
+    expect((await subject.diagnostics()).deliveryReports).toBeUndefined();
+    expect(deliverySummary).toHaveBeenCalledTimes(1);
+    expect(provider.getDeliveryReport).not.toHaveBeenCalled();
+    expect(provider.send).not.toHaveBeenCalled();
+  });
+});

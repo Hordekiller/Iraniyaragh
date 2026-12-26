@@ -78,7 +78,7 @@ describe("SmsIrProvider", () => {
   });
 
   it.each([
-    [429, 0],
+    [429, 20],
     [200, 20],
   ])(
     "maps rate limiting from HTTP/vendor status",
@@ -214,6 +214,10 @@ describe("SmsIrProvider", () => {
     "-1",
     "x",
     "1".repeat(129),
+    "9223372036854775808",
+    "042",
+    "42\n",
+    " 42",
     null,
   ])("never accepts an invalid message id (%j)", async (messageId) => {
     expect(
@@ -224,14 +228,14 @@ describe("SmsIrProvider", () => {
     ).toEqual({ status: "unknown_result" });
   });
 
-  it("accepts a positive decimal-string id without converting its precision", async () => {
+  it.each(["9007199254740993", "9223372036854775807"])("accepts a positive decimal-string id without converting its precision: %s", async id => {
     expect(
       await new SmsIrProvider(
         { apiKey: "unit-test-key", timeoutMs: 100 },
         async () =>
-          response(200, { status: 1, data: { messageId: "9007199254740993" } }),
+          response(200, { status: 1, data: { messageId: id } }),
       ).send(request),
-    ).toEqual({ status: "accepted", providerMessageId: "9007199254740993" });
+    ).toEqual({ status: "accepted", providerMessageId: id });
   });
 
   it("cancels a declared oversized response before reading its stream", async () => {
@@ -267,7 +271,33 @@ describe("SmsIrProvider", () => {
     expect(body.locked).toBe(false);
   });
 
-  it.each([429, 500, 503])(
+  it.each([
+    [429, { status: 1, data: { messageId: 42 } }],
+    [429, { status: 20, data: { messageId: "42" } }],
+    [429, { status: 1, data: {} }],
+    [408, { status: 20 }],
+    [429, { status: 0 }],
+    [429, { status: 999 }],
+    [429, { status: "20" }],
+    [429, { status: 20.1 }],
+    [200, { status: 20, data: { messageId: 42 } }],
+    [200, { status: 10.5 }],
+  ])("does not retry contradictory or ambiguous provider evidence (HTTP %s)", async (status, body) => {
+    expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
+      response(status as number, body)).send(request)).toEqual({ status: "unknown_result" });
+  });
+
+  it("does not retry an incorrectly labelled JSON acceptance on HTTP 429", async () => {
+    const body = JSON.stringify({ status: 1, data: { messageId: 42 } });
+    expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
+      new Response(body, { status: 429, headers: { "content-type": "text/plain" } })).send(request))
+      .toEqual({ status: "unknown_result" });
+  });
+  it.each(["not json", "", "x".repeat(33 * 1024)])("fails closed on unreadable/oversized HTTP 429", async body => {
+    expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
+      new Response(body, { status: 429 })).send(request)).toEqual({ status: "unknown_result" });
+  });
+  it.each([408, 500, 503])(
     "cancels HTTP %s response bodies",
     async (status) => {
       const cancel = vi.fn();
@@ -375,5 +405,65 @@ describe("SmsIrProvider account health", () => {
       ).checkHealth(),
     ).toMatchObject({ providerHealth: "down", errorClass: "timeout" });
     expect(fetcher).toHaveBeenCalledOnce();
+  });
+});
+
+
+describe("SMS.ir read-only delivery reports", () => {
+  const sendDateTime = 1_798_000_000;
+  const body = (deliveryState: unknown, messageId: unknown = "42") => ({
+    status: 1, data: { messageId, deliveryState, sendDateTime, mobile: 989120000000,
+      messageText: "private receipt content", lineNumber: 300001, cost: 2, deliveryDateTime: null },
+  });
+  it.each([
+    [1, "handset_delivered"], [2, "handset_not_delivered"], [3, "telecom_processing"],
+    [4, "telecom_not_reached"], [5, "carrier_received"], [6, "delivery_error"], [7, "blacklisted"],
+  ])("maps documented state %s without confusing carrier and handset delivery", async (code, state) => {
+    const fetcher = vi.fn(async () => response(200, body(code)));
+    const provider = new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, fetcher);
+    const result = await provider.getDeliveryReport("42");
+    expect(result).toEqual({ status: "reported", state, sendDateTime });
+    expect(fetcher).toHaveBeenCalledWith("https://api.sms.ir/v1/send/42", expect.objectContaining({
+      method: "GET", redirect: "error", headers: { accept: "application/json", "x-api-key": "unit-test-key" },
+    }));
+    expect(JSON.stringify(result)).not.toContain("private receipt content");
+    expect(JSON.stringify(result)).not.toContain("989120000000");
+  });
+  it.each([null, "1", 0, 8, 1.5])("does not invent delivery evidence from invalid state %j", async code => {
+    const result = await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () => response(200, body(code))).getDeliveryReport("42");
+    expect(result).toEqual({ status: "unknown" });
+  });
+  it("rejects mismatched ID, absent UNIX send time and non-authoritative report absence", async () => {
+    for (const envelope of [body(1, "43"), { status: 1, data: { messageId: 42, deliveryState: 1 } }, { status: 111 }]) {
+      expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
+        response(200, envelope)).getDeliveryReport("42")).toEqual({ status: "unknown" });
+    }
+  });
+  it.each(["", "0", "-42", "42/other", "1?x", "9".repeat(20), "9223372036854775808", "042", "42\n"])("rejects unsafe identifier %s before network", async id => {
+    const fetcher = vi.fn();
+    expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, fetcher)
+      .getDeliveryReport(id)).toEqual({ status: "unknown" });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("matches the exact signed Int64 ceiling without rounding", async () => {
+    const id = "9223372036854775807";
+    const provider = new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () => response(200, body(1, id)));
+    expect(await provider.getDeliveryReport(id)).toMatchObject({ status: "reported" });
+    const unsafe = new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () => response(200, body(1, Number(id))));
+    expect(await unsafe.getDeliveryReport(id)).toEqual({ status: "unknown" });
+  });
+  it.each([10,11,12,13,14])("fails closed and backs off provider auth/account body status %s", async status => {
+    expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
+      response(200, { status })).getDeliveryReport("42")).toEqual({ status: "unavailable" });
+  });
+  it("handles rate-limit/outage and HTTP failure without inventing delivery", async () => {
+    for (const [status, expected] of [[429, "rate_limited"], [503, "unavailable"], [404, "unknown"]] as const)
+      expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
+        response(status, body(1))).getDeliveryReport("42")).toEqual({ status: expected });
+  });
+  it("treats oversized report and mismatched send state as unknown", async () => {
+    expect(await new SmsIrProvider({ apiKey: "unit-test-key", timeoutMs: 100 }, async () =>
+      response(200, { status: 1, data: { ...body(1).data, messageText: "x".repeat(33 * 1024) } }))
+      .getDeliveryReport("42")).toEqual({ status: "unknown" });
   });
 });

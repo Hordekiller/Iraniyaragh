@@ -3,6 +3,7 @@ import { CommerceAlertsService } from './commerce-alerts.service';
 
 const enabled = { version: 1, stockEnabled: true, priceEnabled: true, cartDelayMinutes: 45 };
 function harness() {
+  const newsletter = { queueAlerts: vi.fn(), suppressWatch: vi.fn() };
   const db = {
     commerceAlertSettings: { findUnique: vi.fn().mockResolvedValue(enabled), createMany: vi.fn().mockResolvedValue({ count: 1 }), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     commerceAlertPreference: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn() },
@@ -15,7 +16,7 @@ function harness() {
   const transaction = { ...db, $transaction: async (cb: (tx: typeof db) => unknown) => cb(db) };
   const records = { run: async (request: { execute: (tx: typeof db) => Promise<{ response: unknown }> }) => (await request.execute(db)).response };
   const audit = { record: vi.fn() };
-  return { db, audit, service: new CommerceAlertsService(transaction as never, audit as never, records as never) };
+  return { db, audit, newsletter, service: new CommerceAlertsService(transaction as never, audit as never, records as never, newsletter as never) };
 }
 
 describe('private commerce alert policy', () => {
@@ -68,11 +69,11 @@ describe('private commerce alert policy', () => {
   });
 
   it('projects both watch kinds and eligible carts with stable deduplication keys in one transaction', async () => {
-    const { db, service } = harness();
+    const { db, service, newsletter } = harness();
     db.commerceAlertSettings.findUnique.mockResolvedValueOnce(null);
     await expect(service.dispatch()).resolves.toBe(0);
-    db.$queryRaw.mockResolvedValueOnce([{ id: 'price', userId: 'u1', kind: 'PRICE', slug: 'hinge' },
-      { id: 'stock', userId: 'u2', kind: 'STOCK', slug: 'ی'.repeat(100) }]).mockResolvedValueOnce([{ id: 'cart', userId: 'u3', version: 6 }]);
+    db.$queryRaw.mockResolvedValueOnce([{ id: 'price', userId: 'u1', variantId: 'v1', kind: 'PRICE', slug: 'hinge' },
+      { id: 'stock', userId: 'u2', variantId: 'v2', kind: 'STOCK', slug: 'ی'.repeat(100) }]).mockResolvedValueOnce([{ id: 'cart', userId: 'u3', version: 6, updatedAt: new Date(1234) }]);
     await expect(service.dispatch()).resolves.toBe(3);
     expect(db.inAppNotification.createMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ skipDuplicates: true, data: [
       expect.objectContaining({ dedupKey: 'commerce-watch:price', href: '/products/hinge' }),
@@ -81,6 +82,13 @@ describe('private commerce alert policy', () => {
     expect(db.inAppNotification.createMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ skipDuplicates: true, data: [
       expect.objectContaining({ dedupKey: 'commerce-cart:cart:6', href: '/cart' }),
     ] }));
+    expect(newsletter.queueAlerts).toHaveBeenNthCalledWith(1, db, [
+      { userId: 'u1', sourceKey: 'commerce-watch:PRICE:v1:price', text: 'اعلان قیمت کالای انتخابی را در حساب کاربری ببینید.' },
+      { userId: 'u2', sourceKey: 'commerce-watch:STOCK:v2:stock', text: 'اعلان موجودی کالای انتخابی را در حساب کاربری ببینید.' },
+    ], expect.any(Date));
+    expect(newsletter.queueAlerts).toHaveBeenNthCalledWith(2, db, [
+      expect.objectContaining({ userId: 'u3', cartUpdatedAt: new Date(1234), sourceKey: 'commerce-cart:cart:6' }),
+    ], expect.any(Date));
     expect(db.commerceWatch.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['price', 'stock'] } } });
     await expect(service.dispatch()).resolves.toBe(0);
   });

@@ -62,3 +62,13 @@ describe('filterNavigationByPermissions', () => {
       .toContainEqual(expect.objectContaining({ href: '/shipments' }));
   });
 });
+
+describe('newsletter navigation', () => {
+  it('advertises the newsletter only under the existing settings permission', () => {
+    const entry = { href: '/settings/inbox-campaigns', label: 'خبرنامه و کمپین‌ها', permission: 'settings.manage' };
+    expect(filterNavigationByPermissions(navigation, ['orders.read']).flatMap(group => group.items))
+      .not.toContainEqual(expect.objectContaining(entry));
+    expect(filterNavigationByPermissions(navigation, ['settings.manage']).flatMap(group => group.items))
+      .toContainEqual(expect.objectContaining(entry));
+  });
+});

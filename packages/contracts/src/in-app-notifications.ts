@@ -38,8 +38,41 @@ export type InboxCampaignView = {
   cancelledAt: string | null;
   completedAt: string | null;
   delivered: number;
+  channel?: 'IN_APP' | 'SMS';
+  segment?: 'ALL' | 'WITH_PREVIOUS_PAID_ORDER' | 'WITHOUT_PREVIOUS_PAID_ORDER';
+  maxRecipients?: number | null;
+  budgetIrr?: number | null;
+  submitted?: number;
+  failed?: number;
+  unknown?: number;
+  suppressed?: number;
 };
 
-export type InboxCampaignInput = Pick<InboxCampaignView, 'title' | 'body' | 'startsAt' | 'endsAt'>;
+export type InboxCampaignInput = Pick<InboxCampaignView, 'title' | 'body' | 'startsAt' | 'endsAt' | 'channel' | 'segment' | 'maxRecipients' | 'budgetIrr'>;
 
 export type InboxCampaignConsent = { enabled: boolean };
+
+export type NewsletterChannel = 'SMS' | 'EMAIL';
+export type NewsletterStatus = {
+  consentVersion: string;
+  channels: { sms: boolean; email: boolean };
+};
+export type NewsletterPreference = { available: boolean; verified: boolean; enabled: boolean; generation: number };
+export type NewsletterPreferences = {
+  consentVersion: string;
+  channels: { sms: NewsletterPreference; email: NewsletterPreference };
+};
+export type NewsletterConsentInput = { channel: NewsletterChannel; enabled: boolean; consentVersion: string; expectedGeneration?: number };
+export type NewsletterSmsReadiness = {
+  enabled: boolean; production: boolean; providerModeAllowed: boolean; approvedPolicy: boolean;
+  keyConfigured: boolean; lineConfigured: boolean;
+  missingFields: Array<'NEWSLETTER_SMS_ENABLED' | 'NEWSLETTER_SMS_APPROVED_POLICY_VERSION' | 'NEWSLETTER_SMS_API_KEY' | 'NEWSLETTER_SMS_LINE_NUMBER' | 'NEWSLETTER_SMS_TIMEOUT_MS' | 'NEWSLETTER_SMS_MAX_RECIPIENTS' | 'NEWSLETTER_SMS_MAX_COST_PER_SEND_IRR' | 'NEWSLETTER_SMS_DAILY_MAX_SENDS' | 'NEWSLETTER_SMS_MIN_INTERVAL_HOURS'>;
+  blockingReasons: Array<'NOT_PRODUCTION' | 'SMS_PROVIDER_DISABLED' | 'DISABLED' | 'INVALID_CONFIGURATION' | 'POLICY_NOT_APPROVED'>;
+};
+export type NewsletterAdminStatus = {
+  consentVersion: string;
+  channels: {
+    sms: { available: boolean; subscribed: number; maxRecipients: number | null; maxCostPerSendIrr: number | null; dailyMaxSends: number | null; minIntervalHours: number | null; readiness?: NewsletterSmsReadiness };
+    email: { available: boolean; subscribed: number };
+  };
+};

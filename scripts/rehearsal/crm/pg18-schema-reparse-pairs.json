@@ -1,0 +1,219 @@
+[
+  {
+    "table": "CreditSaleReturn",
+    "name": "CreditSaleReturn_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"CreditSaleReturn_bounds\" CHECK ((((kind)::text = ANY ((ARRAY['CANCEL'::character varying, 'RETURN'::character varying])::text[])) AND (amount >= 0) AND (\"debtCredit\" >= 0) AND (\"refundDue\" >= 0) AND (((\"debtCredit\")::numeric + (\"refundDue\")::numeric) = (amount)::numeric) AND (((\"debtCredit\" = 0) AND (\"entryId\" IS NULL)) OR ((\"debtCredit\" > 0) AND (\"entryId\" IS NOT NULL))) AND (length(btrim((\"evidenceReference\")::text)) > 0) AND (length(btrim((reason)::text)) > 0) AND (length(btrim((\"requestId\")::text)) > 0)))",
+    "restored": "    CONSTRAINT \"CreditSaleReturn_bounds\" CHECK ((((kind)::text = ANY (ARRAY[('CANCEL'::character varying)::text, ('RETURN'::character varying)::text])) AND (amount >= 0) AND (\"debtCredit\" >= 0) AND (\"refundDue\" >= 0) AND (((\"debtCredit\")::numeric + (\"refundDue\")::numeric) = (amount)::numeric) AND (((\"debtCredit\" = 0) AND (\"entryId\" IS NULL)) OR ((\"debtCredit\" > 0) AND (\"entryId\" IS NOT NULL))) AND (length(btrim((\"evidenceReference\")::text)) > 0) AND (length(btrim((reason)::text)) > 0) AND (length(btrim((\"requestId\")::text)) > 0)))"
+  },
+  {
+    "table": "DoorAttachment",
+    "name": "door_attachment_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT door_attachment_bounds CHECK ((((bytes >= 1) AND (bytes <= 8388608)) AND ((mime)::text = ANY ((ARRAY['image/jpeg'::character varying, 'image/png'::character varying, 'image/webp'::character varying, 'application/pdf'::character varying])::text[])) AND (\"checksumSha256\" ~ '^[a-f0-9]{64}$'::text) AND (\"objectKey\" ~~ 'quarantine/custom-doors/%'::text)))",
+    "restored": "    CONSTRAINT door_attachment_bounds CHECK (((bytes >= 1) AND (bytes <= 8388608) AND ((mime)::text = ANY (ARRAY[('image/jpeg'::character varying)::text, ('image/png'::character varying)::text, ('image/webp'::character varying)::text, ('application/pdf'::character varying)::text])) AND (\"checksumSha256\" ~ '^[a-f0-9]{64}$'::text) AND (\"objectKey\" ~~ 'quarantine/custom-doors/%'::text)))"
+  },
+  {
+    "table": "DoorCatalogRevision",
+    "name": "door_revision_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT door_revision_bounds CHECK (((version > 0) AND ((\"entityType\")::text = ANY ((ARRAY['MODEL'::character varying, 'MATERIAL'::character varying, 'VISIBILITY'::character varying, 'NOTIFICATION'::character varying])::text[])) AND (jsonb_typeof(snapshot) = 'object'::text)))",
+    "restored": "    CONSTRAINT door_revision_bounds CHECK (((version > 0) AND ((\"entityType\")::text = ANY (ARRAY[('MODEL'::character varying)::text, ('MATERIAL'::character varying)::text, ('VISIBILITY'::character varying)::text, ('NOTIFICATION'::character varying)::text])) AND (jsonb_typeof(snapshot) = 'object'::text)))"
+  },
+  {
+    "table": "DoorMaterial",
+    "name": "door_material_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT door_material_bounds CHECK ((((category)::text = ANY ((ARRAY['GLASS'::character varying, 'PROFILE'::character varying, 'HARDWARE'::character varying, 'SERVICE'::character varying])::text[])) AND (version > 0) AND ((code)::text ~ '^[a-z][a-z0-9-]{0,63}$'::text) AND (length(btrim((title)::text)) > 0) AND (jsonb_typeof(configuration) = 'object'::text) AND ((\"variantId\" IS NULL) OR ((category)::text <> 'SERVICE'::text))))",
+    "restored": "    CONSTRAINT door_material_bounds CHECK ((((category)::text = ANY (ARRAY[('GLASS'::character varying)::text, ('PROFILE'::character varying)::text, ('HARDWARE'::character varying)::text, ('SERVICE'::character varying)::text])) AND (version > 0) AND ((code)::text ~ '^[a-z][a-z0-9-]{0,63}$'::text) AND (length(btrim((title)::text)) > 0) AND (jsonb_typeof(configuration) = 'object'::text) AND ((\"variantId\" IS NULL) OR ((category)::text <> 'SERVICE'::text))))"
+  },
+  {
+    "table": "DoorModel",
+    "name": "door_model_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT door_model_bounds CHECK ((((type)::text = ANY ((ARRAY['FORMLEX'::character varying, 'DECOFIX'::character varying])::text[])) AND (version > 0) AND ((code)::text ~ '^[a-z][a-z0-9-]{0,63}$'::text) AND (length(btrim((title)::text)) > 0) AND (jsonb_typeof(configuration) = 'object'::text)))",
+    "restored": "    CONSTRAINT door_model_bounds CHECK ((((type)::text = ANY (ARRAY[('FORMLEX'::character varying)::text, ('DECOFIX'::character varying)::text])) AND (version > 0) AND ((code)::text ~ '^[a-z][a-z0-9-]{0,63}$'::text) AND (length(btrim((title)::text)) > 0) AND (jsonb_typeof(configuration) = 'object'::text)))"
+  },
+  {
+    "table": "DoorPaymentAllocation",
+    "name": "door_allocation_purpose",
+    "kind": "constraint",
+    "source": "    CONSTRAINT door_allocation_purpose CHECK (((purpose)::text = ANY ((ARRAY['DEPOSIT'::character varying, 'SETTLEMENT'::character varying])::text[])))",
+    "restored": "    CONSTRAINT door_allocation_purpose CHECK (((purpose)::text = ANY (ARRAY[('DEPOSIT'::character varying)::text, ('SETTLEMENT'::character varying)::text])))"
+  },
+  {
+    "table": "InvoiceDocumentLine",
+    "name": "invoice_document_line_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT invoice_document_line_bounds CHECK ((((ordinal >= 0) AND (ordinal <= 49)) AND ((quantity >= 1) AND (quantity <= 1000)) AND (\"unitPrice\" >= 0) AND (discount >= 0) AND (\"netAmount\" >= 0) AND (tax >= 0) AND (total >= 0) AND (((\"unitPrice\")::numeric * (quantity)::numeric) <= ('9223372036854775807'::bigint)::numeric) AND ((discount)::numeric <= ((\"unitPrice\")::numeric * (quantity)::numeric)) AND (((\"netAmount\")::numeric + (tax)::numeric) = (total)::numeric)))",
+    "restored": "    CONSTRAINT invoice_document_line_bounds CHECK (((ordinal >= 0) AND (ordinal <= 49) AND ((quantity >= 1) AND (quantity <= 1000)) AND (\"unitPrice\" >= 0) AND (discount >= 0) AND (\"netAmount\" >= 0) AND (tax >= 0) AND (total >= 0) AND (((\"unitPrice\")::numeric * (quantity)::numeric) <= ('9223372036854775807'::bigint)::numeric) AND ((discount)::numeric <= ((\"unitPrice\")::numeric * (quantity)::numeric)) AND (((\"netAmount\")::numeric + (tax)::numeric) = (total)::numeric)))"
+  },
+  {
+    "table": "InvoiceDraftLine",
+    "name": "invoice_draft_line_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT invoice_draft_line_bounds CHECK ((((ordinal >= 0) AND (ordinal <= 49)) AND ((quantity >= 1) AND (quantity <= 1000)) AND (\"unitPrice\" >= 0) AND (discount >= 0) AND (((\"unitPrice\")::numeric * (quantity)::numeric) <= ('9223372036854775807'::bigint)::numeric) AND ((discount)::numeric <= ((\"unitPrice\")::numeric * (quantity)::numeric)) AND (length(btrim((sku)::text)) > 0) AND (length(btrim((title)::text)) > 0)))",
+    "restored": "    CONSTRAINT invoice_draft_line_bounds CHECK (((ordinal >= 0) AND (ordinal <= 49) AND ((quantity >= 1) AND (quantity <= 1000)) AND (\"unitPrice\" >= 0) AND (discount >= 0) AND (((\"unitPrice\")::numeric * (quantity)::numeric) <= ('9223372036854775807'::bigint)::numeric) AND ((discount)::numeric <= ((\"unitPrice\")::numeric * (quantity)::numeric)) AND (length(btrim((sku)::text)) > 0) AND (length(btrim((title)::text)) > 0)))"
+  },
+  {
+    "table": "InvoiceDraftRevision",
+    "name": "invoice_draft_revision_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT invoice_draft_revision_bounds CHECK (((version >= 0) AND ((action)::text = ANY ((ARRAY['CREATED'::character varying, 'EDITED'::character varying, 'REQUOTED'::character varying, 'CANCELLED'::character varying, 'ISSUED'::character varying])::text[])) AND (((version = 0) AND ((action)::text = 'CREATED'::text)) OR ((version > 0) AND ((action)::text <> 'CREATED'::text))) AND (((action)::text <> 'CANCELLED'::text) OR (length(btrim((reason)::text)) > 0)) AND (length(btrim((\"requestId\")::text)) > 0) AND (jsonb_typeof(snapshot) = 'object'::text)))",
+    "restored": "    CONSTRAINT invoice_draft_revision_bounds CHECK (((version >= 0) AND ((action)::text = ANY (ARRAY[('CREATED'::character varying)::text, ('EDITED'::character varying)::text, ('REQUOTED'::character varying)::text, ('CANCELLED'::character varying)::text, ('ISSUED'::character varying)::text])) AND (((version = 0) AND ((action)::text = 'CREATED'::text)) OR ((version > 0) AND ((action)::text <> 'CREATED'::text))) AND (((action)::text <> 'CANCELLED'::text) OR (length(btrim((reason)::text)) > 0)) AND (length(btrim((\"requestId\")::text)) > 0) AND (jsonb_typeof(snapshot) = 'object'::text)))"
+  },
+  {
+    "table": "InvoicePdfArtifact",
+    "name": "InvoicePdfArtifact_bytes",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"InvoicePdfArtifact_bytes\" CHECK ((((\"byteCount\" >= 5) AND (\"byteCount\" <= 2097152)) AND (octet_length(bytes) = \"byteCount\") AND (SUBSTRING(bytes FROM 1 FOR 5) = convert_to('%PDF-'::text, 'UTF8'::name)) AND (encode(sha256(bytes), 'hex'::text) = (\"pdfSha256\")::text))),",
+    "restored": "    CONSTRAINT \"InvoicePdfArtifact_bytes\" CHECK (((\"byteCount\" >= 5) AND (\"byteCount\" <= 2097152) AND (octet_length(bytes) = \"byteCount\") AND (SUBSTRING(bytes FROM 1 FOR 5) = convert_to('%PDF-'::text, 'UTF8'::name)) AND (encode(sha256(bytes), 'hex'::text) = (\"pdfSha256\")::text))),"
+  },
+  {
+    "table": "InvoicePdfRenderJob",
+    "name": "InvoicePdfRenderJob_hashes",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"InvoicePdfRenderJob_hashes\" CHECK (((\"documentPayloadHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"renderInputHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"fontSha256\" ~ '^[a-f0-9]{64}$'::text) AND (\"payloadHash\" ~ '^[a-f0-9]{64}$'::text) AND ((\"rendererRevision\")::text ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'::text) AND ((\"templateRevision\")::text ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'::text) AND ((\"requestedByScope\")::text = ANY ((ARRAY['staff'::character varying, 'customer'::character varying])::text[])) AND ((attempts >= 0) AND (attempts <= 20)))),",
+    "restored": "    CONSTRAINT \"InvoicePdfRenderJob_hashes\" CHECK (((\"documentPayloadHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"renderInputHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"fontSha256\" ~ '^[a-f0-9]{64}$'::text) AND (\"payloadHash\" ~ '^[a-f0-9]{64}$'::text) AND ((\"rendererRevision\")::text ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'::text) AND ((\"templateRevision\")::text ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'::text) AND ((\"requestedByScope\")::text = ANY (ARRAY[('staff'::character varying)::text, ('customer'::character varying)::text])) AND ((attempts >= 0) AND (attempts <= 20)))),"
+  },
+  {
+    "table": "InvoicePdfRenderJob",
+    "name": "InvoicePdfRenderJob_status",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"InvoicePdfRenderJob_status\" CHECK ((((status)::text = ANY ((ARRAY['PENDING'::character varying, 'RUNNING'::character varying, 'READY'::character varying, 'FAILED'::character varying])::text[])) AND ((\"failureReason\" IS NULL) OR ((\"failureReason\")::text ~ '^[A-Za-z][A-Za-z0-9._-]{0,99}$'::text))))",
+    "restored": "    CONSTRAINT \"InvoicePdfRenderJob_status\" CHECK ((((status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('RUNNING'::character varying)::text, ('READY'::character varying)::text, ('FAILED'::character varying)::text])) AND ((\"failureReason\" IS NULL) OR ((\"failureReason\")::text ~ '^[A-Za-z][A-Za-z0-9._-]{0,99}$'::text))))"
+  },
+  {
+    "table": "InvoicePdfRenderJobCommand",
+    "name": "InvoicePdfRenderJobCommand_hashes",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"InvoicePdfRenderJobCommand_hashes\" CHECK (((\"keyHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"payloadHash\" ~ '^[a-f0-9]{64}$'::text) AND ((scope)::text = ANY ((ARRAY['staff'::character varying, 'customer'::character varying])::text[])) AND ((outcome)::text = ANY ((ARRAY['PENDING'::character varying, 'READY'::character varying])::text[]))))",
+    "restored": "    CONSTRAINT \"InvoicePdfRenderJobCommand_hashes\" CHECK (((\"keyHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"payloadHash\" ~ '^[a-f0-9]{64}$'::text) AND ((scope)::text = ANY (ARRAY[('staff'::character varying)::text, ('customer'::character varying)::text])) AND ((outcome)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('READY'::character varying)::text]))))"
+  },
+  {
+    "table": "InvoicePdfStorageCapacity",
+    "name": "InvoicePdfStorageCapacity_pending",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"InvoicePdfStorageCapacity_pending\" CHECK ((((\"pendingJobCount\" >= 0) AND (\"pendingJobCount\" <= 1707777)) AND (\"maxPendingJobs\" >= 0) AND (\"pendingJobCount\" <= \"maxPendingJobs\")))",
+    "restored": "    CONSTRAINT \"InvoicePdfStorageCapacity_pending\" CHECK (((\"pendingJobCount\" >= 0) AND (\"pendingJobCount\" <= 1707777) AND (\"maxPendingJobs\" >= 0) AND (\"pendingJobCount\" <= \"maxPendingJobs\")))"
+  },
+  {
+    "table": "InvoicePublicationEvent",
+    "name": "invoice_publication_event_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT invoice_publication_event_bounds CHECK ((((version >= 1) AND (version <= 2147483647)) AND (length(btrim((reason)::text)) > 0) AND (length(btrim((\"requestId\")::text)) > 0)))",
+    "restored": "    CONSTRAINT invoice_publication_event_bounds CHECK (((version >= 1) AND (version <= 2147483647) AND (length(btrim((reason)::text)) > 0) AND (length(btrim((\"requestId\")::text)) > 0)))"
+  },
+  {
+    "table": "OutboxEffect",
+    "name": "OutboxEffect_sms_delivery_evidence_check",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"OutboxEffect_sms_delivery_evidence_check\" CHECK ((((\"smsDeliveryCheckCount\" >= 0) AND (\"smsDeliveryCheckCount\" <= 8)) AND (((\"smsDeliveryState\" IS NULL) AND (\"smsDeliveryCheckCount\" = 0) AND (\"smsDeliveryCheckedAt\" IS NULL) AND (\"smsDeliveryNextCheckAt\" IS NULL)) OR ((\"smsDeliveryState\" IS NOT NULL) AND (status = 'COMPLETED'::public.\"OutboxEffectStatus\") AND (\"lastResultCode\" IS NOT NULL) AND ((\"lastResultCode\")::text = 'accepted'::text) AND (\"providerMessageId\" IS NOT NULL) AND (\"lastAttemptAt\" IS NOT NULL) AND ((\"smsDeliveryState\")::text = ANY ((ARRAY['accepted'::character varying, 'telecom_processing'::character varying, 'carrier_received'::character varying, 'handset_delivered'::character varying, 'handset_not_delivered'::character varying, 'telecom_not_reached'::character varying, 'delivery_error'::character varying, 'blacklisted'::character varying, 'unknown'::character varying])::text[])) AND ((\"smsDeliveryCheckCount\" = 0) OR (\"smsDeliveryCheckedAt\" IS NOT NULL)) AND ((\"smsDeliveryCheckCount\" < 8) OR (\"smsDeliveryNextCheckAt\" IS NULL)) AND (((\"smsDeliveryState\")::text <> ALL ((ARRAY['handset_delivered'::character varying, 'handset_not_delivered'::character varying, 'telecom_not_reached'::character varying, 'delivery_error'::character varying, 'blacklisted'::character varying])::text[])) OR (\"smsDeliveryNextCheckAt\" IS NULL)))))),",
+    "restored": "    CONSTRAINT \"OutboxEffect_sms_delivery_evidence_check\" CHECK (((\"smsDeliveryCheckCount\" >= 0) AND (\"smsDeliveryCheckCount\" <= 8) AND (((\"smsDeliveryState\" IS NULL) AND (\"smsDeliveryCheckCount\" = 0) AND (\"smsDeliveryCheckedAt\" IS NULL) AND (\"smsDeliveryNextCheckAt\" IS NULL)) OR ((\"smsDeliveryState\" IS NOT NULL) AND (status = 'COMPLETED'::public.\"OutboxEffectStatus\") AND (\"lastResultCode\" IS NOT NULL) AND ((\"lastResultCode\")::text = 'accepted'::text) AND (\"providerMessageId\" IS NOT NULL) AND (\"lastAttemptAt\" IS NOT NULL) AND ((\"smsDeliveryState\")::text = ANY (ARRAY[('accepted'::character varying)::text, ('telecom_processing'::character varying)::text, ('carrier_received'::character varying)::text, ('handset_delivered'::character varying)::text, ('handset_not_delivered'::character varying)::text, ('telecom_not_reached'::character varying)::text, ('delivery_error'::character varying)::text, ('blacklisted'::character varying)::text, ('unknown'::character varying)::text])) AND ((\"smsDeliveryCheckCount\" = 0) OR (\"smsDeliveryCheckedAt\" IS NOT NULL)) AND ((\"smsDeliveryCheckCount\" < 8) OR (\"smsDeliveryNextCheckAt\" IS NULL)) AND (((\"smsDeliveryState\")::text <> ALL (ARRAY[('handset_delivered'::character varying)::text, ('handset_not_delivered'::character varying)::text, ('telecom_not_reached'::character varying)::text, ('delivery_error'::character varying)::text, ('blacklisted'::character varying)::text])) OR (\"smsDeliveryNextCheckAt\" IS NULL)))))),"
+  },
+  {
+    "table": "OutboxEffect",
+    "name": "OutboxEffect_sms_template_evidence_check",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"OutboxEffect_sms_template_evidence_check\" CHECK ((((\"smsTemplateId\" IS NULL) AND (\"smsTemplatePurpose\" IS NULL)) OR ((\"smsTemplateId\" IS NOT NULL) AND ((\"smsTemplateId\" >= 1) AND (\"smsTemplateId\" <= '9999999999'::bigint)) AND (\"smsTemplatePurpose\" IS NOT NULL) AND ((\"smsTemplatePurpose\")::text = ANY ((ARRAY['door_quote_approved'::character varying, 'order_paid'::character varying, 'shipment_dispatched'::character varying, 'shipment_delivered'::character varying, 'shipment_tracking'::character varying, 'order_cancelled'::character varying, 'order_expired'::character varying, 'order_ready'::character varying])::text[])))))",
+    "restored": "    CONSTRAINT \"OutboxEffect_sms_template_evidence_check\" CHECK ((((\"smsTemplateId\" IS NULL) AND (\"smsTemplatePurpose\" IS NULL)) OR ((\"smsTemplateId\" IS NOT NULL) AND ((\"smsTemplateId\" >= 1) AND (\"smsTemplateId\" <= '9999999999'::bigint)) AND (\"smsTemplatePurpose\" IS NOT NULL) AND ((\"smsTemplatePurpose\")::text = ANY (ARRAY[('door_quote_approved'::character varying)::text, ('order_paid'::character varying)::text, ('shipment_dispatched'::character varying)::text, ('shipment_delivered'::character varying)::text, ('shipment_tracking'::character varying)::text, ('order_cancelled'::character varying)::text, ('order_expired'::character varying)::text, ('order_ready'::character varying)::text])))))"
+  },
+  {
+    "table": "Payment",
+    "name": "Payment_gateway_environment_valid",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"Payment_gateway_environment_valid\" CHECK (((\"gatewayEnvironment\")::text = ANY ((ARRAY['sandbox'::character varying, 'live'::character varying])::text[]))),",
+    "restored": "    CONSTRAINT \"Payment_gateway_environment_valid\" CHECK (((\"gatewayEnvironment\")::text = ANY (ARRAY[('sandbox'::character varying)::text, ('live'::character varying)::text]))),"
+  },
+  {
+    "table": "ProductMedia",
+    "name": "ProductMedia_scope_check",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"ProductMedia_scope_check\" CHECK (((((\"assetScope\")::text = 'PRODUCT'::text) AND (\"productId\" IS NOT NULL)) OR (((\"assetScope\")::text = ANY ((ARRAY['STOREFRONT'::character varying, 'BLOG'::character varying])::text[])) AND (\"productId\" IS NULL) AND (kind = 'IMAGE'::public.\"MediaKind\") AND (role = 'GALLERY'::public.\"MediaRole\")) OR (((\"assetScope\")::text = 'HIGHLIGHT'::text) AND (\"productId\" IS NULL) AND (kind = 'VIDEO'::public.\"MediaKind\") AND (role = 'GALLERY'::public.\"MediaRole\")))),",
+    "restored": "    CONSTRAINT \"ProductMedia_scope_check\" CHECK (((((\"assetScope\")::text = 'PRODUCT'::text) AND (\"productId\" IS NOT NULL)) OR (((\"assetScope\")::text = ANY (ARRAY[('STOREFRONT'::character varying)::text, ('BLOG'::character varying)::text])) AND (\"productId\" IS NULL) AND (kind = 'IMAGE'::public.\"MediaKind\") AND (role = 'GALLERY'::public.\"MediaRole\")) OR (((\"assetScope\")::text = 'HIGHLIGHT'::text) AND (\"productId\" IS NULL) AND (kind = 'VIDEO'::public.\"MediaKind\") AND (role = 'GALLERY'::public.\"MediaRole\")))),"
+  },
+  {
+    "table": "ProductVariant",
+    "name": "door_inventory_unit",
+    "kind": "constraint",
+    "source": "    CONSTRAINT door_inventory_unit CHECK (((\"inventoryUnit\")::text = ANY ((ARRAY['PIECE'::character varying, 'MM'::character varying, 'MM2'::character varying])::text[])))",
+    "restored": "    CONSTRAINT door_inventory_unit CHECK (((\"inventoryUnit\")::text = ANY (ARRAY[('PIECE'::character varying)::text, ('MM'::character varying)::text, ('MM2'::character varying)::text])))"
+  },
+  {
+    "table": "ReportExportArtifact",
+    "name": "ReportExportArtifact_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"ReportExportArtifact_bounds\" CHECK ((((\"byteCount\" >= 1) AND (\"byteCount\" <= 10485760)) AND (octet_length(bytes) = \"byteCount\") AND (encode(sha256(bytes), 'hex'::text) = (\"contentSha256\")::text) AND (((\"outputFormat\")::text <> 'xlsx'::text) OR (SUBSTRING(bytes FROM 1 FOR 2) = convert_to('PK'::text, 'UTF8'::name))) AND ((\"reportKind\")::text = ANY ((ARRAY['operations-summary'::character varying, 'orders'::character varying, 'debtors'::character varying])::text[])) AND (\"jobRequestKeyHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"definitionHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"contentSha256\" ~ '^[a-f0-9]{64}$'::text) AND ((\"rendererRevision\")::text ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'::text))),",
+    "restored": "    CONSTRAINT \"ReportExportArtifact_bounds\" CHECK (((\"byteCount\" >= 1) AND (\"byteCount\" <= 10485760) AND (octet_length(bytes) = \"byteCount\") AND (encode(sha256(bytes), 'hex'::text) = (\"contentSha256\")::text) AND (((\"outputFormat\")::text <> 'xlsx'::text) OR (SUBSTRING(bytes FROM 1 FOR 2) = convert_to('PK'::text, 'UTF8'::name))) AND ((\"reportKind\")::text = ANY (ARRAY[('operations-summary'::character varying)::text, ('orders'::character varying)::text, ('debtors'::character varying)::text])) AND (\"jobRequestKeyHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"definitionHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"contentSha256\" ~ '^[a-f0-9]{64}$'::text) AND ((\"rendererRevision\")::text ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'::text))),"
+  },
+  {
+    "table": "ReportExportCommand",
+    "name": "ReportExportCommand_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"ReportExportCommand_bounds\" CHECK ((((\"reportKind\")::text = ANY ((ARRAY['operations-summary'::character varying, 'orders'::character varying, 'debtors'::character varying])::text[])) AND ((\"outputFormat\")::text = ANY ((ARRAY['csv'::character varying, 'xlsx'::character varying])::text[])) AND (\"keyHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"payloadHash\" ~ '^[a-f0-9]{64}$'::text) AND ((outcome)::text = ANY ((ARRAY['PENDING'::character varying, 'READY'::character varying])::text[]))))",
+    "restored": "    CONSTRAINT \"ReportExportCommand_bounds\" CHECK ((((\"reportKind\")::text = ANY (ARRAY[('operations-summary'::character varying)::text, ('orders'::character varying)::text, ('debtors'::character varying)::text])) AND ((\"outputFormat\")::text = ANY (ARRAY[('csv'::character varying)::text, ('xlsx'::character varying)::text])) AND (\"keyHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"payloadHash\" ~ '^[a-f0-9]{64}$'::text) AND ((outcome)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('READY'::character varying)::text]))))"
+  },
+  {
+    "table": "ReportExportJob",
+    "name": "ReportExportJob_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"ReportExportJob_bounds\" CHECK ((((\"reportKind\")::text = ANY ((ARRAY['operations-summary'::character varying, 'orders'::character varying, 'debtors'::character varying])::text[])) AND ((\"outputFormat\")::text = ANY ((ARRAY['csv'::character varying, 'xlsx'::character varying])::text[])) AND (\"definitionHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"requestKeyHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"payloadHash\" ~ '^[a-f0-9]{64}$'::text) AND ((\"rendererRevision\")::text ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'::text) AND ((\"requestedByScope\")::text = 'staff'::text) AND ((attempts >= 0) AND (attempts <= 20)))),",
+    "restored": "    CONSTRAINT \"ReportExportJob_bounds\" CHECK ((((\"reportKind\")::text = ANY (ARRAY[('operations-summary'::character varying)::text, ('orders'::character varying)::text, ('debtors'::character varying)::text])) AND ((\"outputFormat\")::text = ANY (ARRAY[('csv'::character varying)::text, ('xlsx'::character varying)::text])) AND (\"definitionHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"requestKeyHash\" ~ '^[a-f0-9]{64}$'::text) AND (\"payloadHash\" ~ '^[a-f0-9]{64}$'::text) AND ((\"rendererRevision\")::text ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'::text) AND ((\"requestedByScope\")::text = 'staff'::text) AND ((attempts >= 0) AND (attempts <= 20)))),"
+  },
+  {
+    "table": "ReportExportJob",
+    "name": "ReportExportJob_status",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"ReportExportJob_status\" CHECK ((((status)::text = ANY ((ARRAY['PENDING'::character varying, 'RUNNING'::character varying, 'READY'::character varying, 'FAILED'::character varying])::text[])) AND ((\"failureReason\" IS NULL) OR ((\"failureReason\")::text ~ '^[A-Za-z][A-Za-z0-9._-]{0,99}$'::text))))",
+    "restored": "    CONSTRAINT \"ReportExportJob_status\" CHECK ((((status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('RUNNING'::character varying)::text, ('READY'::character varying)::text, ('FAILED'::character varying)::text])) AND ((\"failureReason\" IS NULL) OR ((\"failureReason\")::text ~ '^[A-Za-z][A-Za-z0-9._-]{0,99}$'::text))))"
+  },
+  {
+    "table": "ReportExportSnapshot",
+    "name": "ReportExportSnapshot_bounds",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"ReportExportSnapshot_bounds\" CHECK ((((\"byteCount\" >= 1) AND (\"byteCount\" <= 8388608)) AND (octet_length(bytes) = \"byteCount\") AND (encode(sha256(bytes), 'hex'::text) = (sha256)::text) AND ((\"rowCount\" >= 0) AND (\"rowCount\" <= 20000))))",
+    "restored": "    CONSTRAINT \"ReportExportSnapshot_bounds\" CHECK (((\"byteCount\" >= 1) AND (\"byteCount\" <= 8388608) AND (octet_length(bytes) = \"byteCount\") AND (encode(sha256(bytes), 'hex'::text) = (sha256)::text) AND ((\"rowCount\" >= 0) AND (\"rowCount\" <= 20000))))"
+  },
+  {
+    "table": "SmsOperatorTestSend",
+    "name": "SmsOperatorTestSend_status_check",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"SmsOperatorTestSend_status_check\" CHECK (((status)::text = ANY ((ARRAY['accepted'::character varying, 'rejected'::character varying, 'rate_limited'::character varying, 'unavailable'::character varying, 'unknown_result'::character varying])::text[])))",
+    "restored": "    CONSTRAINT \"SmsOperatorTestSend_status_check\" CHECK (((status)::text = ANY (ARRAY[('accepted'::character varying)::text, ('rejected'::character varying)::text, ('rate_limited'::character varying)::text, ('unavailable'::character varying)::text, ('unknown_result'::character varying)::text])))"
+  },
+  {
+    "table": "SmsTemplateSettings",
+    "name": "SmsTemplateSettings_order_cancelled_id_check",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"SmsTemplateSettings_order_cancelled_id_check\" CHECK (((\"orderCancelledTemplateId\" IS NULL) OR (((\"orderCancelledTemplateId\" >= 1) AND (\"orderCancelledTemplateId\" <= '9999999999'::bigint)) AND (\"orderCancelledTemplateId\" IS DISTINCT FROM \"otpTemplateId\") AND (\"orderCancelledTemplateId\" IS DISTINCT FROM \"orderPaidTemplateId\") AND (\"orderCancelledTemplateId\" IS DISTINCT FROM \"shipmentDispatchedTemplateId\") AND (\"orderCancelledTemplateId\" IS DISTINCT FROM \"shipmentDeliveredTemplateId\") AND (\"orderCancelledTemplateId\" IS DISTINCT FROM \"shipmentTrackingTemplateId\")))),",
+    "restored": "    CONSTRAINT \"SmsTemplateSettings_order_cancelled_id_check\" CHECK (((\"orderCancelledTemplateId\" IS NULL) OR ((\"orderCancelledTemplateId\" >= 1) AND (\"orderCancelledTemplateId\" <= '9999999999'::bigint) AND (\"orderCancelledTemplateId\" IS DISTINCT FROM \"otpTemplateId\") AND (\"orderCancelledTemplateId\" IS DISTINCT FROM \"orderPaidTemplateId\") AND (\"orderCancelledTemplateId\" IS DISTINCT FROM \"shipmentDispatchedTemplateId\") AND (\"orderCancelledTemplateId\" IS DISTINCT FROM \"shipmentDeliveredTemplateId\") AND (\"orderCancelledTemplateId\" IS DISTINCT FROM \"shipmentTrackingTemplateId\")))),"
+  },
+  {
+    "table": "SmsTemplateSettings",
+    "name": "SmsTemplateSettings_order_expired_id_check",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"SmsTemplateSettings_order_expired_id_check\" CHECK (((\"orderExpiredTemplateId\" IS NULL) OR (((\"orderExpiredTemplateId\" >= 1) AND (\"orderExpiredTemplateId\" <= '9999999999'::bigint)) AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"otpTemplateId\") AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"orderPaidTemplateId\") AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"shipmentDispatchedTemplateId\") AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"shipmentDeliveredTemplateId\") AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"shipmentTrackingTemplateId\") AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"orderCancelledTemplateId\")))),",
+    "restored": "    CONSTRAINT \"SmsTemplateSettings_order_expired_id_check\" CHECK (((\"orderExpiredTemplateId\" IS NULL) OR ((\"orderExpiredTemplateId\" >= 1) AND (\"orderExpiredTemplateId\" <= '9999999999'::bigint) AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"otpTemplateId\") AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"orderPaidTemplateId\") AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"shipmentDispatchedTemplateId\") AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"shipmentDeliveredTemplateId\") AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"shipmentTrackingTemplateId\") AND (\"orderExpiredTemplateId\" IS DISTINCT FROM \"orderCancelledTemplateId\")))),"
+  },
+  {
+    "table": "SmsTemplateSettings",
+    "name": "SmsTemplateSettings_order_ready_id_check",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"SmsTemplateSettings_order_ready_id_check\" CHECK (((\"orderReadyTemplateId\" IS NULL) OR (((\"orderReadyTemplateId\" >= 1) AND (\"orderReadyTemplateId\" <= '9999999999'::bigint)) AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"otpTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"orderPaidTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"shipmentDispatchedTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"shipmentDeliveredTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"shipmentTrackingTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"orderCancelledTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"orderExpiredTemplateId\")))),",
+    "restored": "    CONSTRAINT \"SmsTemplateSettings_order_ready_id_check\" CHECK (((\"orderReadyTemplateId\" IS NULL) OR ((\"orderReadyTemplateId\" >= 1) AND (\"orderReadyTemplateId\" <= '9999999999'::bigint) AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"otpTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"orderPaidTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"shipmentDispatchedTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"shipmentDeliveredTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"shipmentTrackingTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"orderCancelledTemplateId\") AND (\"orderReadyTemplateId\" IS DISTINCT FROM \"orderExpiredTemplateId\")))),"
+  },
+  {
+    "table": "SmsTemplateSettings",
+    "name": "SmsTemplateSettings_tracking_id_check",
+    "kind": "constraint",
+    "source": "    CONSTRAINT \"SmsTemplateSettings_tracking_id_check\" CHECK (((\"shipmentTrackingTemplateId\" IS NULL) OR (((\"shipmentTrackingTemplateId\" >= 1) AND (\"shipmentTrackingTemplateId\" <= '9999999999'::bigint)) AND (\"shipmentTrackingTemplateId\" IS DISTINCT FROM \"otpTemplateId\") AND (\"shipmentTrackingTemplateId\" IS DISTINCT FROM \"orderPaidTemplateId\") AND (\"shipmentTrackingTemplateId\" IS DISTINCT FROM \"shipmentDispatchedTemplateId\") AND (\"shipmentTrackingTemplateId\" IS DISTINCT FROM \"shipmentDeliveredTemplateId\")))),",
+    "restored": "    CONSTRAINT \"SmsTemplateSettings_tracking_id_check\" CHECK (((\"shipmentTrackingTemplateId\" IS NULL) OR ((\"shipmentTrackingTemplateId\" >= 1) AND (\"shipmentTrackingTemplateId\" <= '9999999999'::bigint) AND (\"shipmentTrackingTemplateId\" IS DISTINCT FROM \"otpTemplateId\") AND (\"shipmentTrackingTemplateId\" IS DISTINCT FROM \"orderPaidTemplateId\") AND (\"shipmentTrackingTemplateId\" IS DISTINCT FROM \"shipmentDispatchedTemplateId\") AND (\"shipmentTrackingTemplateId\" IS DISTINCT FROM \"shipmentDeliveredTemplateId\")))),"
+  },
+  {
+    "table": "InvoicePdfRenderJob",
+    "name": "InvoicePdfRenderJob_active_input_key",
+    "kind": "index",
+    "source": "CREATE UNIQUE INDEX \"InvoicePdfRenderJob_active_input_key\" ON public.\"InvoicePdfRenderJob\" USING btree (\"documentId\", \"renderInputHash\") WHERE ((status)::text = ANY ((ARRAY['PENDING'::character varying, 'RUNNING'::character varying])::text[]));",
+    "restored": "CREATE UNIQUE INDEX \"InvoicePdfRenderJob_active_input_key\" ON public.\"InvoicePdfRenderJob\" USING btree (\"documentId\", \"renderInputHash\") WHERE ((status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('RUNNING'::character varying)::text]));"
+  }
+]

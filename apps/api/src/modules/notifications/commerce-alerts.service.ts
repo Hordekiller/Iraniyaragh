@@ -1,4 +1,5 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { NewsletterDeliveryService } from './newsletter-delivery.service';
+import { ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { CommerceAlertPreferences, CommerceAlertSettings, CommerceWatchKind } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
@@ -20,6 +21,7 @@ export class CommerceAlertsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
     private readonly idempotency: CatalogIdempotencyService,
+    @Optional() private readonly newsletter?: NewsletterDeliveryService,
   ) {}
 
   async settings(db: Prisma.TransactionClient = this.prisma): Promise<CommerceAlertSettings> {
@@ -89,6 +91,7 @@ export class CommerceAlertsService {
       execute: async tx => {
         if (!enabled) {
           await tx.commerceWatch.deleteMany({ where: { userId, variantId, kind } });
+          await this.newsletter?.suppressWatch(tx, userId, variantId, kind);
           return { response: await this.preferences(userId, tx) };
         }
         const settings = await this.settings(tx);
@@ -122,8 +125,8 @@ export class CommerceAlertsService {
       conflictMessage: 'Commerce alerts changed during dispatch.',
       operation: () => this.prisma.$transaction(async tx => {
         const settings = await this.settings(tx);
-        const watches = settings.stockEnabled || settings.priceEnabled ? await tx.$queryRaw<{ id: string; userId: string; kind: CommerceWatchKind; slug: string }[]>`
-          SELECT w.id, w."userId", w.kind, p.slug
+        const watches = settings.stockEnabled || settings.priceEnabled ? await tx.$queryRaw<{ id: string; userId: string; variantId: string; kind: CommerceWatchKind; slug: string }[]>`
+          SELECT w.id, w."userId", w."variantId", w.kind, p.slug
           FROM "CommerceWatch" w
           JOIN "User" u ON u.id = w."userId" AND u.status::text = 'ACTIVE' AND u."deletedAt" IS NULL
           JOIN "ProductVariant" v ON v.id = w."variantId" AND v."isActive" AND v.status::text = 'ACTIVE'
@@ -153,13 +156,18 @@ export class CommerceAlertsService {
               };
             }),
           });
+          await this.newsletter?.queueAlerts(tx, watches.map(watch => ({
+            userId: watch.userId, sourceKey: `commerce-watch:${watch.kind}:${watch.variantId}:${watch.id}`,
+            text: watch.kind === 'STOCK' ? 'اعلان موجودی کالای انتخابی را در حساب کاربری ببینید.'
+              : 'اعلان قیمت کالای انتخابی را در حساب کاربری ببینید.',
+          })), now);
           await tx.commerceWatch.deleteMany({ where: { id: { in: watches.map(watch => watch.id) } } });
         }
 
         if (settings.cartDelayMinutes === null) return watches.length;
         const cutoff = new Date(now.getTime() - settings.cartDelayMinutes * 60_000);
-        const carts = await tx.$queryRaw<{ id: string; userId: string; version: number }[]>`
-          SELECT c.id, c.version, u.id AS "userId"
+        const carts = await tx.$queryRaw<{ id: string; userId: string; version: number; updatedAt: Date }[]>`
+          SELECT c.id, c.version, c."updatedAt", u.id AS "userId"
           FROM "Cart" c
           JOIN "Customer" a ON a.id = c."customerId" AND a.status::text = 'ACTIVE'
           JOIN "User" u ON u.id = a."userId" AND u.status::text = 'ACTIVE' AND u."deletedAt" IS NULL
@@ -177,6 +185,10 @@ export class CommerceAlertsService {
             href: '/cart', dedupKey: `commerce-cart:${cart.id}:${cart.version}`,
           })),
         });
+        if (carts.length) await this.newsletter?.queueAlerts(tx, carts.map(cart => ({
+          userId: cart.userId, cartUpdatedAt: cart.updatedAt, sourceKey: `commerce-cart:${cart.id}:${cart.version}`,
+          text: 'اقلامی برای بررسی در سبد خرید شما باقی مانده است.',
+        })), now);
         return watches.length + carts.length;
       }, { isolationLevel: 'Serializable' }),
     });

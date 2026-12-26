@@ -1,0 +1,65 @@
+import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { NewsletterAdminStatus } from '@iranyaragh/contracts';
+import { NewsletterAdminPanel } from './NewsletterAdminPanel';
+
+const status: NewsletterAdminStatus = {
+  consentVersion: 'v1',
+  channels: {
+    sms: {
+      available: false, subscribed: 2, maxRecipients: 10, maxCostPerSendIrr: 1000,
+      dailyMaxSends: 50, minIntervalHours: 24,
+      readiness: {
+        enabled: false, production: true, providerModeAllowed: true, approvedPolicy: false,
+        keyConfigured: true, lineConfigured: false,
+        blockingReasons: ['DISABLED','POLICY_NOT_APPROVED','INVALID_CONFIGURATION'],
+        missingFields: ['NEWSLETTER_SMS_LINE_NUMBER','NEWSLETTER_SMS_APPROVED_POLICY_VERSION'],
+      },
+    },
+    email: { available: false, subscribed: 0 },
+  },
+};
+
+describe('SMS-only newsletter configuration status', () => {
+  it('shows actionable blockers, caps and no email card or secret values', () => {
+    const refresh = vi.fn();
+    render(<NewsletterAdminPanel status={status} error={false} refresh={refresh} />);
+    expect(screen.getByText('در انتظار فعال‌سازی معتبر')).toBeVisible();
+    expect(screen.getByText(/مجوز فعال‌سازی خبرنامه در سرور ثبت نشده/)).toBeVisible();
+    expect(screen.getByText(/نیازمند بررسی: خط ارسال تبلیغاتی مجاز/)).toBeVisible();
+    expect(screen.getByText(/سقف هر کمپین پیامکی/)).toBeVisible();
+    expect(screen.queryByText('ایمیل')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /دریافت دوباره/ }));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+  it('labels older server readiness as unconfirmed and never shows email', () => {
+    render(<NewsletterAdminPanel status={{ ...status, channels: { ...status.channels, sms: { ...status.channels.sms, readiness: undefined } } }} error={false} refresh={vi.fn()} />);
+    expect(screen.getByText(/جزئیات آمادگی از این نسخهٔ سرور/)).toBeVisible();
+    expect(screen.queryByText('ایمیل')).not.toBeInTheDocument();
+  });
+});
+
+describe('marketing readiness transitions', () => {
+  it('shows ready local configuration separately from delivery and hides blocker list', () => {
+    const readiness = { enabled: true, production: true, providerModeAllowed: true, approvedPolicy: true,
+      keyConfigured: true, lineConfigured: true, blockingReasons: [], missingFields: [] };
+    render(<NewsletterAdminPanel status={{ ...status, channels: { ...status.channels, sms: {
+      ...status.channels.sms, available: true, readiness,
+    } } }} error={false} refresh={vi.fn()} />);
+    expect(screen.getByText('آمادهٔ زمان‌بندی')).toBeVisible();
+    expect(screen.queryByText(/نیازمند بررسی:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/آمادگی تنظیمات به معنی تأیید خط یا اعتبار حساب/)).toBeVisible();
+  });
+  it('uses safe generic labels for unsupported future reason/field values', () => {
+    const readiness = {
+      enabled: false, production: false, providerModeAllowed: false, approvedPolicy: false,
+      keyConfigured: false, lineConfigured: false, blockingReasons: ['constructor'], missingFields: ['__proto__'],
+    } as unknown as NonNullable<NewsletterAdminStatus['channels']['sms']['readiness']>;
+    render(<NewsletterAdminPanel status={{ ...status, channels: { ...status.channels, sms: {
+      ...status.channels.sms, readiness,
+    } } }} error={false} refresh={vi.fn()} />);
+    expect(screen.getByText(/مانع ناشناخته/)).toBeVisible();
+    expect(screen.getByText(/نیازمند بررسی: تنظیم ضروری/)).toBeVisible();
+    expect(screen.queryByText(/constructor|__proto__/)).not.toBeInTheDocument();
+  });
+});

@@ -73,6 +73,35 @@ const validDisabledStagingEnvironment = {
   SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID: undefined,
 };
 
+describe('optional transactional SMS activation', () => {
+  it('leaves the existing production SMS configuration alone and both additional groups off by default', () => {
+    const result = validateEnvironment(validProductionEnvironment);
+    expect(result).toMatchObject({ SMS_IR_OTP_TEMPLATE_ID: 123456,
+      SMS_IR_SHIPMENT_TRACKING_ENABLED: false, SMS_IR_ORDER_STATUS_ENABLED: false, SMS_IR_DELIVERY_REPORT_ENABLED: false });
+    expect(result.SMS_IR_SHIPMENT_TRACKING_FROM).toBeUndefined();
+    expect(result.SMS_IR_ORDER_STATUS_FROM).toBeUndefined();
+  });
+  it.each(['SMS_IR_SHIPMENT_TRACKING_FROM', 'SMS_IR_ORDER_STATUS_FROM', 'SMS_IR_DELIVERY_REPORT_FROM'])('requires explicit canonical UTC for %s', key => {
+    const valid = '2026-12-25T00:00:00.000Z';
+    expect(validateEnvironment({ ...validProductionEnvironment, [key]: valid })[key]).toBe(valid);
+    for (const value of [undefined, null, ''])
+      expect(validateEnvironment({ ...validProductionEnvironment, [key]: value })[key]).toBeUndefined();
+    for (const value of [123, '2026-12-25', '2026-12-25T00:00:00+03:30', '2026-02-30T12:00:00.000Z', '2026-99-99T12:00:00.000Z', 'today'])
+      expect(() => validateEnvironment({ ...validProductionEnvironment, [key]: value })).toThrow(key);
+  });
+});
+
+describe('optional notification template IDs and switches', () => {
+  it.each(['SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID', 'SMS_IR_ORDER_CANCELLED_TEMPLATE_ID', 'SMS_IR_ORDER_EXPIRED_TEMPLATE_ID', 'SMS_IR_ORDER_READY_TEMPLATE_ID'])('validates %s without making it mandatory', key => {
+    expect(validateEnvironment({ ...validProductionEnvironment, [key]: '9999999999' })[key]).toBe(9999999999);
+    expect(validateEnvironment({ ...validProductionEnvironment, [key]: '' })[key]).toBeUndefined();
+    expect(() => validateEnvironment({ ...validProductionEnvironment, [key]: '10000000000' })).toThrow(key);
+  });
+  it.each(['SMS_IR_SHIPMENT_TRACKING_ENABLED','SMS_IR_ORDER_STATUS_ENABLED','SMS_IR_DELIVERY_REPORT_ENABLED'])('requires an explicit boolean for %s', key => {
+    expect(validateEnvironment({ ...validProductionEnvironment, [key]: 'true' })[key]).toBe(true);
+    expect(() => validateEnvironment({ ...validProductionEnvironment, [key]: 'yes' })).toThrow(key);
+  });
+});
 describe('order expiry activation', () => {
   it('defaults off and requires an explicit boolean', () => {
     expect(validateEnvironment(validDevelopmentEnvironment).ORDER_EXPIRY_ENABLED).toBe(false);

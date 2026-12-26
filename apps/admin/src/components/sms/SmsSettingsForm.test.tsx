@@ -17,15 +17,15 @@ describe('SMS effective settings display', () => {
   it('shows refreshed environment-managed values even when the snapshot version is unchanged', () => {
     const submit = vi.fn();
     const { rerender } = render(<SmsSettingsForm snapshot={snapshot} busy={false} onSubmit={submit} />);
-    expect(screen.getByLabelText('شناسهٔ قالب تأیید (templateId)')).toHaveValue('');
+    expect(screen.getByText('تنظیم نشده')).toBeVisible();
     const refreshed = { ...snapshot, settings: { ...snapshot.settings, templateId: 123456,
       timeoutMs: 4000, enabled: true, outageMode: false } };
     rerender(<SmsSettingsForm snapshot={refreshed} busy={false} onSubmit={submit} />);
-    expect(screen.getByLabelText('شناسهٔ قالب تأیید (templateId)')).toHaveValue('123456');
-    expect(screen.getByLabelText('مهلت درخواست (میلی‌ثانیه)')).toHaveValue('4000');
-    expect(screen.getByRole('checkbox', { name: 'ارسال پیامک OTP فعال باشد' })).toBeChecked();
+    expect(screen.getByText('123456')).toBeVisible();
+    expect(screen.getByText('4000')).toBeVisible();
+    expect(screen.getByText('پیکربندی فعال')).toBeVisible();
     expect(screen.queryByText(/حالت قطع سرویس فعال است/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'ذخیرهٔ تنظیمات' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'ذخیرهٔ تنظیمات' })).not.toBeInTheDocument();
     expect(submit).not.toHaveBeenCalled();
   });
 

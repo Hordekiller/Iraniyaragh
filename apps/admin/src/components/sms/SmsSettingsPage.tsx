@@ -16,6 +16,7 @@ import { SmsSettingsSummary } from './SmsSettingsSummary';
 import { SmsSettingsForm, type SmsSettingsUpdatePatch } from './SmsSettingsForm';
 import { SmsSecretPanel } from './SmsSecretPanel';
 import { SmsActionsPanel } from './SmsActionsPanel';
+import { SmsReadinessPanel } from './SmsReadinessPanel';
 import { SmsDiagnosticsPanel } from './SmsDiagnosticsPanel';
 
 export function SmsSettingsPage() {
@@ -39,7 +40,7 @@ function SmsSettingsContent() {
       <PageHeader
         eyebrow="سیستم / اعلان‌ها"
         title="تنظیمات سرویس پیامک"
-        description="پیکربندی سرویس ارسال OTP، مدیریت کلید write-only و تشخیص وضعیت سرویس (ADR-0011 / issue #115)."
+        description="مدیریت قالب‌ها، آمادگی پیامک‌های تراکنشی و آزمایش کنترل‌شدهٔ سرویس."
         breadcrumbs={[{ label: 'تنظیمات', href: '/settings' }, { label: 'سرویس پیامک' }]}
       />
 
@@ -85,6 +86,7 @@ function SmsSettingsContent() {
       {model.status === 'ready' && model.snapshot ? (
         <Box sx={{ display: 'grid', gap: 3 }}>
           <SmsSettingsSummary snapshot={model.snapshot} diagnostics={model.diagnostics} />
+          <SmsReadinessPanel readiness={model.snapshot.purposeReadiness} />
           {'getTemplates' in service && 'updateTemplates' in service ?
             <SmsTemplatesPanel service={service as SmsTemplatesPort} onSaved={() => void model.refreshConfiguration()} /> : null}
 
@@ -109,8 +111,9 @@ function SmsSettingsContent() {
               lastOutcome={model.lastOutcome}
               onValidate={model.validateNow}
               onTestSend={model.testSend}
+              testReady={model.snapshot.secretBackend === 'read_only' ? model.snapshot.purposeReadiness?.testSend?.ready === true : undefined}
             />
-            <SmsDiagnosticsPanel diagnostics={model.diagnostics} />
+            <SmsDiagnosticsPanel diagnostics={model.diagnostics} deliveryStatusEnabled={model.snapshot.settings.deliveryStatusEnabled} />
           </Box>
         </Box>
       ) : null}
