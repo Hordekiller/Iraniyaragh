@@ -18,9 +18,9 @@ concurrency:
 jobs:
   rehearsal:
     if: >-
-      github.event.pull_request.number == 692 &&
+      github.event.pull_request.number == 708 &&
       github.event.pull_request.draft == true &&
-      github.event.pull_request.head.ref == 'integration/shipping-logistics-v2-verified' &&
+      github.event.pull_request.head.ref == 'release/shipping-v2-stories' &&
       github.event.pull_request.base.ref == 'main' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 
 export const canonicalHost = 'iraniyaragh.com';
 export const serviceNames = ['postgres','redis','object-store','migrate','media-bucket','malware-scanner','api','media-worker','pdf-render-worker','admin','storefront','web'];
-export const disabledFlags = ['WEB_STORIES_ENABLED','HIGHLIGHT_VIDEO_ENABLED','SHIPPING_DYNAMIC_QUOTES_ENABLED','SHIPPING_V2_DYNAMIC_ENABLED','TOROB_PRODUCT_API_ENABLED','GA4_FUNNEL_ENABLED','GA4_FUNNEL_STAGING_MODE','GA4_FUNNEL_PRIVACY_APPROVED','SMS_IR_TEST_SEND_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_POLLING_ENABLED','SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED','SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_BALE_TEXT_FORWARDING','ANDROID_PAYMENT_RETURN_ENABLED','ORDER_EXPIRY_ENABLED'];
+export const disabledFlags = ['NEWSLETTER_SMS_ENABLED','SMS_IR_SHIPMENT_TRACKING_ENABLED','SMS_IR_ORDER_STATUS_ENABLED','SMS_IR_DELIVERY_REPORT_ENABLED','WEB_STORIES_ENABLED','HIGHLIGHT_VIDEO_ENABLED','SHIPPING_DYNAMIC_QUOTES_ENABLED','SHIPPING_V2_DYNAMIC_ENABLED','TOROB_PRODUCT_API_ENABLED','GA4_FUNNEL_ENABLED','GA4_FUNNEL_STAGING_MODE','GA4_FUNNEL_PRIVACY_APPROVED','SMS_IR_TEST_SEND_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_POLLING_ENABLED','SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED','SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_BALE_TEXT_FORWARDING','ANDROID_PAYMENT_RETURN_ENABLED','ORDER_EXPIRY_ENABLED'];
 const applications = {migrate:'api-migrate','media-bucket':'api',api:'api','media-worker':'api','pdf-render-worker':'pdf-render-worker',admin:'admin',storefront:'storefront',web:'web'};
 const sidecars = {
   postgres:'postgres:18-alpine',
@@ -163,7 +163,7 @@ export function exhaustiveSchemaDifferences(source, restored) {
       sourceObject:ma,restoredObject:mb,constraint:candidate?name:null,
       kind:knownCast?'known-cast-only':candidate?'unapproved-cast-candidate':'unclassified',castHashes:candidate?captures:[]};
     tally.update(JSON.stringify(entry)+'\n');
-    if(samples.length<32)samples.push(entry);
+    if(samples.length<33)samples.push(entry);
   }
   return {positionalDifferenceCount:total,knownCastCount:known,unapprovedCastCandidateCount:candidates,
     unclassifiedCount:total-known-candidates,sampleCount:samples.length,truncated:total>samples.length,
