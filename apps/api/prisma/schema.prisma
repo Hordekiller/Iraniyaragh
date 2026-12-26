@@ -1510,6 +1510,7 @@ enum SalesSource {
 }
 
 model Order {
+  loyaltyRedemptionReservation LoyaltyRedemptionReservation?
   balePaidOrderDelivery      BalePaidOrderDelivery?
   ga4FunnelContext           Ga4FunnelContext?
   salesSource                SalesSource?
@@ -1914,6 +1915,7 @@ model SmsDeliveryPollLease {
 }
 
 model Payment {
+  loyaltyRedemptionReservation LoyaltyRedemptionReservation?
   loyaltyPurchase LoyaltyPurchase?
   doorAllocation         DoorPaymentAllocation?
   id                     String                 @id @default(cuid())
@@ -3797,6 +3799,53 @@ model LoyaltyEntry {
   event        OutboxEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
   @@unique([eventId, kind])
   @@index([customerId, createdAt, id])
+}
+
+model LoyaltyRedemptionPolicySnapshot {
+  revision           String @id @db.VarChar(64)
+  termsDigest        String @unique @db.Char(64)
+  irrPerPoint        BigInt
+  minimumPoints      BigInt
+  maximumDiscountIrr BigInt
+  maximumDiscountBps BigInt
+  createdAt          DateTime @default(now())
+  reservations       LoyaltyRedemptionReservation[]
+  @@unique([revision, termsDigest])
+}
+
+enum LoyaltyReservationState {
+  RESERVED
+  CONSUMED
+  RELEASED
+}
+
+enum LoyaltyReservationReleaseReason {
+  CANCELLED
+  EXPIRED
+}
+
+model LoyaltyRedemptionReservation {
+  orderId               String @id
+  customerId            String
+  checkoutFingerprint   String @db.Char(64)
+  policyRevision        String @db.VarChar(64)
+  termsDigest           String @db.Char(64)
+  irrPerPoint           BigInt
+  points                BigInt
+  eligibleGoodsIrr      BigInt
+  payableBeforeLoyaltyIrr BigInt
+  discountIrr           BigInt
+  paymentIrr            BigInt
+  state                 LoyaltyReservationState @default(RESERVED)
+  paymentId             String? @unique
+  releaseReason         LoyaltyReservationReleaseReason?
+  terminalAt            DateTime?
+  createdAt             DateTime @default(now())
+  order                 Order @relation(fields: [orderId, customerId], references: [id, customerId], onDelete: Restrict, onUpdate: Restrict)
+  policy                LoyaltyRedemptionPolicySnapshot @relation(fields: [policyRevision, termsDigest], references: [revision, termsDigest], onDelete: Restrict, onUpdate: Restrict)
+  payment               Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([orderId, customerId])
+  @@index([customerId, state])
 }
 
 enum SalesChannelOnboarding {
