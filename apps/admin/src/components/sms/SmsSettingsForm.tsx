@@ -90,7 +90,28 @@ function isUnchanged(values: FormValues, settings: SmsSettingsSnapshot['settings
  * summary card. Save always carries `expectedVersion` from the hook for CAS.
  */
 export function SmsSettingsForm({ snapshot, busy, onSubmit }: SmsSettingsFormProps) {
-  const readOnly = snapshot.secretBackend === 'read_only';
+  if (snapshot.secretBackend === 'read_only') return <ReadOnlySmsConfiguration snapshot={snapshot} />;
+  return <WritableSmsSettingsForm snapshot={snapshot} busy={busy} onSubmit={onSubmit} />;
+}
+
+function ReadOnlySmsConfiguration({snapshot}: Pick<SmsSettingsFormProps, 'snapshot'>) {
+  const settings = snapshot.settings;
+  return <Card>
+    <CardContent>
+      <Typography variant="h6" fontWeight={700}>تنظیمات محیط سرور (فقط مشاهده)</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>تنظیمات و کلید پیامک از محیط امن سرور مدیریت می‌شوند. کلید و مهلت درخواست (SMS_IR_API_KEY و SMS_IR_TIMEOUT_MS) فقط در تنظیمات خصوصی سرور قابل تغییرند.</Typography>
+      <Box component="dl" sx={{ display: 'grid', gap: 1, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
+        <Typography component="dt">وضعیت پیکربندی سرویس</Typography><Typography component="dd" sx={{ m: 0 }}>{settings.enabled ? 'پیکربندی فعال' : 'آماده نیست'}</Typography>
+        <Typography component="dt">شناسهٔ قالب ورود</Typography><Typography component="dd" sx={{ m: 0 }} dir="ltr">{settings.templateId ?? 'تنظیم نشده'}</Typography>
+        <Typography component="dt">مهلت درخواست (میلی‌ثانیه)</Typography><Typography component="dd" sx={{ m: 0 }} dir="ltr">{settings.timeoutMs}</Typography>
+        <Typography component="dt">استعلام تحویل</Typography><Typography component="dd" sx={{ m: 0 }}>{settings.deliveryStatusEnabled ? 'فعال' : 'غیرفعال'}</Typography>
+      </Box>
+      <Alert severity="info">هشدار سفارشی و آستانهٔ خطا، پیام حالت نگهداری و کنترل توقف سرویس از این نسخهٔ تنظیمات قابل اعمال نیستند. خط تبلیغاتی در تنظیمات جداگانهٔ خبرنامه مدیریت می‌شود.</Alert>
+    </CardContent>
+  </Card>;
+}
+
+function WritableSmsSettingsForm({ snapshot, busy, onSubmit }: SmsSettingsFormProps) {
   const initial = useMemo(() => toFormValues(snapshot.settings), [snapshot.settings]);
 
   const form = useInHouseForm<FormValues>({
@@ -114,10 +135,8 @@ export function SmsSettingsForm({ snapshot, busy, onSubmit }: SmsSettingsFormPro
     onSubmit: (values) => onSubmit(toPatch(values)),
   });
 
-  // Environment projections can change without a new editable-settings version
-  // (for example after saving the separate template configuration). Render the
-  // latest authoritative values directly; never reset a writable operator draft.
-  const values = readOnly ? initial : form.values;
+  // Preserve the editable operator draft when diagnostics refresh the same revision.
+  const values = form.values;
   const fieldProps = <K extends keyof FormValues>(key: K) => ({
     ...form.getFieldProps(key), value: values[key],
   });
@@ -130,8 +149,7 @@ export function SmsSettingsForm({ snapshot, busy, onSubmit }: SmsSettingsFormPro
           تنظیمات سرویس پیامک
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          {readOnly ? 'تنظیمات و کلید پیامک از محیط امن سرور مدیریت می‌شوند و اینجا فقط قابل مشاهده‌اند.'
-            : 'تنظیمات غیرمحرمانه از اینجا قابل ویرایش است؛ کلید از بخش مدیریت کلید اداره می‌شود.'}
+          تنظیمات غیرمحرمانه از اینجا قابل ویرایش است؛ کلید از بخش مدیریت کلید اداره می‌شود.
         </Typography>
         <Divider sx={{ my: 2 }} />
 
@@ -144,20 +162,20 @@ export function SmsSettingsForm({ snapshot, busy, onSubmit }: SmsSettingsFormPro
                 gap: 2,
               }}
             >
-              <FormField disabled={busy || readOnly} label="سرویس پیامک">
+              <FormField disabled={busy} label="سرویس پیامک">
                 <FormControlRow
                   checked={values.enabled}
                   onChange={(checked) => form.handleChange('enabled', checked)}
                   label="ارسال پیامک OTP فعال باشد"
-                  disabled={busy || readOnly}
+                  disabled={busy}
                 />
               </FormField>
-              <FormField disabled={busy || readOnly} label="درگاه اعلان وضعیت">
+              <FormField disabled={busy} label="درگاه اعلان وضعیت">
                 <FormControlRow
                   checked={values.deliveryStatusEnabled}
                   onChange={(checked) => form.handleChange('deliveryStatusEnabled', checked)}
                   label="دریافت وضعیت تحویل پیام‌ها"
-                  disabled={busy || readOnly}
+                  disabled={busy}
                 />
               </FormField>
             </Box>
@@ -166,32 +184,32 @@ export function SmsSettingsForm({ snapshot, busy, onSubmit }: SmsSettingsFormPro
               <TextField
                 {...fieldProps('templateId')}
                 label="شناسهٔ قالب تأیید (templateId)"
-                disabled={busy || readOnly}
+                disabled={busy}
                 slotProps={{ htmlInput: { inputMode: 'numeric', 'aria-required': true } }}
               />
               <TextField
                 {...fieldProps('timeoutMs')}
                 label="مهلت درخواست (میلی‌ثانیه)"
-                disabled={busy || readOnly}
+                disabled={busy}
                 slotProps={{ htmlInput: { inputMode: 'numeric' } }}
               />
             </Box>
 
-            <FormField disabled={busy || readOnly} label="خط فرستنده (برای تشخیص)" helperText="درخواست تأیید، فیلد خط فرستنده نمی‌پذیرد؛ این مقدار فقط برای گزارش است.">
+            <FormField disabled={busy} label="خط فرستنده (برای تشخیص)" helperText="درخواست تأیید، فیلد خط فرستنده نمی‌پذیرد؛ این مقدار فقط برای گزارش است.">
               <TextField
                 {...fieldProps('senderLine')}
                 placeholder="مثال: +989120000000"
-                disabled={busy || readOnly}
+                disabled={busy}
               />
             </FormField>
 
-            <FormField disabled={busy || readOnly} label="پیام «قطع سرویس» (خروجی اضطراری)">
+            <FormField disabled={busy} label="پیام «قطع سرویس» (خروجی اضطراری)">
               <TextField
                 {...fieldProps('maintenanceMessage')}
                 multiline
                 minRows={2}
                 placeholder="در صورت فعال بودن حالت قطع سرویس نمایش داده می‌شود"
-                disabled={busy || readOnly}
+                disabled={busy}
               />
             </FormField>
 
@@ -205,22 +223,22 @@ export function SmsSettingsForm({ snapshot, busy, onSubmit }: SmsSettingsFormPro
               <TextField
                 {...fieldProps('failureWindowMinutes')}
                 label="دورهٔ خطا (دقیقه)"
-                disabled={busy || readOnly}
+                disabled={busy}
                 slotProps={{ htmlInput: { inputMode: 'numeric' } }}
               />
               <TextField
                 {...fieldProps('failureCount')}
                 label="آستانهٔ شمارش خطا"
-                disabled={busy || readOnly}
+                disabled={busy}
                 slotProps={{ htmlInput: { inputMode: 'numeric' } }}
               />
               <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                <FormField disabled={busy || readOnly} label="حالت قطع سرویس">
+                <FormField disabled={busy} label="حالت قطع سرویس">
                   <FormControlRow
                     checked={values.outageMode}
                     onChange={(checked) => form.handleChange('outageMode', checked)}
                     label="fail-closed (توقف ارسال برابر با قطع سرویس)"
-                    disabled={busy || readOnly}
+                    disabled={busy}
                   />
                 </FormField>
               </Box>
@@ -237,11 +255,11 @@ export function SmsSettingsForm({ snapshot, busy, onSubmit }: SmsSettingsFormPro
                 variant="outlined"
                 color="secondary"
                 onClick={form.reset}
-                disabled={readOnly || busy || unchanged}
+                disabled={busy || unchanged}
               >
                 بازنشانی
               </Button>
-              <Button variant="contained" type="submit" disabled={readOnly || busy || unchanged || form.submitting}>
+              <Button variant="contained" type="submit" disabled={busy || unchanged || form.submitting}>
                 ذخیرهٔ تنظیمات
               </Button>
             </Box>

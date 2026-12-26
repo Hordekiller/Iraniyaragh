@@ -15,9 +15,10 @@ export type SmsActionsPanelProps = {
   lastOutcome: SmsSendOutcome | null;
   onValidate: () => void;
   onTestSend: () => void;
+  testReady?: boolean;
 };
 
-export function SmsActionsPanel({ busy, lastValidation, lastOutcome, onValidate, onTestSend }: SmsActionsPanelProps) {
+export function SmsActionsPanel({ busy, lastValidation, lastOutcome, onValidate, onTestSend, testReady }: SmsActionsPanelProps) {
   const [testOpen, setTestOpen] = useState(false);
   const validateBusy = busy === 'validate';
   const testBusy = busy === 'test';
@@ -29,7 +30,7 @@ export function SmsActionsPanel({ busy, lastValidation, lastOutcome, onValidate,
           بررسی و ارسال آزمایشی
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          بررسی پیکربندی بدون هزینه است؛ ارسال آزمایشی یک پیام واقعی ارسال می‌کند و نیاز به تأیید دارد.
+          بررسی پیکربندی با استعلام اعتبار حساب ارائه‌دهنده انجام می‌شود و پیامکی ارسال نمی‌کند؛ تأیید قالب یا دریافت روی گوشی نیست. آزمایش یک پیام واقعی به مقصد خصوصی از پیش مجازشده ارسال می‌کند و نیاز به تأیید دارد.
         </Typography>
         <Divider sx={{ my: 2 }} />
 
@@ -47,15 +48,16 @@ export function SmsActionsPanel({ busy, lastValidation, lastOutcome, onValidate,
             color="warning"
             startIcon={<Send size={17} />}
             onClick={() => setTestOpen(true)}
-            disabled={busy !== null}
+            disabled={busy !== null || testReady === false}
           >
             ارسال پیام آزمایشی
           </Button>
         </Stack>
 
+        {testReady === false && <Typography variant="body2" color="text.secondary">آمادگی آزمایش کنترل‌شده تأیید نشده است. وضعیت کاربردها و تنظیمات خصوصی سرور را بررسی کنید.</Typography>}
         {lastValidation ? (
           <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, m: 0 }}>
-            <ResultItem label="نتیجهٔ بررسی" value={<StatusChip {...smsLabels.health(lastValidation.providerHealth)} />} />
+            <ResultItem label="نتیجهٔ استعلام حساب" value={<StatusChip {...smsLabels.health(lastValidation.providerHealth)} />} />
             <ResultItem label="زمان بررسی" value={formatDateTime(lastValidation.lastCheckedAt)} />
           </Box>
         ) : null}
@@ -67,11 +69,7 @@ export function SmsActionsPanel({ busy, lastValidation, lastOutcome, onValidate,
                 نتیجهٔ ارسال آزمایشی:
               </Typography>
               <StatusChip {...smsLabels.sendStatus(lastOutcome.status)} />
-              {lastOutcome.messageId ? (
-                <Typography variant="caption" color="text.secondary" dir="ltr">
-                  شناسه: {lastOutcome.messageId}
-                </Typography>
-              ) : null}
+
             </Stack>
           </Box>
         ) : null}
@@ -82,10 +80,10 @@ export function SmsActionsPanel({ busy, lastValidation, lastOutcome, onValidate,
         setOpen={setTestOpen}
         type="dangerous"
         title="ارسال پیام آزمایشی"
-        description="این عملیات یک پیام واقعی از طریق سرویس پیامک ارسال می‌کند (ورود به حساب سرویس)."
+        description="این عملیات یک پیام واقعی به مقصد خصوصی و مجاز آزمایش می‌فرستد. دریافت روی گوشی باید جداگانه بررسی شود."
         confirmLabel="ارسال آزمایشی"
         loading={testBusy}
-        onConfirm={onTestSend}
+        onConfirm={() => { if (testReady !== false) onTestSend(); }}
       />
     </Card>
   );

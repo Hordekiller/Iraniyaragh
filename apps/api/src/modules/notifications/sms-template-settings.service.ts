@@ -19,28 +19,39 @@ import { PrismaService } from "../../database/prisma.service";
 import type { SmsPurpose, SmsTemplateResolver } from "./sms-provider";
 
 const SETTINGS_ID = "customer-sms";
-const FIELDS = [
+const REQUIRED_FIELDS = [
   "otpTemplateId",
   "orderPaidTemplateId",
   "shipmentDispatchedTemplateId",
   "shipmentDeliveredTemplateId",
 ] as const;
+const STATUS_FIELDS = ["orderCancelledTemplateId", "orderExpiredTemplateId", "orderReadyTemplateId"] as const;
+const OPTIONAL_FIELDS = ["shipmentTrackingTemplateId", ...STATUS_FIELDS] as const;
+const FIELDS = [...REQUIRED_FIELDS, ...OPTIONAL_FIELDS] as const;
 const ENVIRONMENT_FIELDS = [
   "SMS_IR_OTP_TEMPLATE_ID",
   "SMS_IR_ORDER_PAID_TEMPLATE_ID",
   "SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID",
   "SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID",
+  "SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID",
+  "SMS_IR_ORDER_CANCELLED_TEMPLATE_ID",
+  "SMS_IR_ORDER_EXPIRED_TEMPLATE_ID",
+  "SMS_IR_ORDER_READY_TEMPLATE_ID",
 ] as const;
 const PURPOSE_FIELD: Record<Exclude<SmsPurpose, "door_quote_approved">, (typeof FIELDS)[number]> = {
   customer_login: "otpTemplateId",
   order_paid: "orderPaidTemplateId",
   shipment_dispatched: "shipmentDispatchedTemplateId",
   shipment_delivered: "shipmentDeliveredTemplateId",
+  shipment_tracking: "shipmentTrackingTemplateId",
+  order_cancelled: "orderCancelledTemplateId",
+  order_expired: "orderExpiredTemplateId",
+  order_ready: "orderReadyTemplateId",
 };
 
 function hasDistinctTemplates(settings: SmsTemplateFields): boolean {
   const configured = FIELDS.map((field) => settings[field]).filter(
-    (value) => value !== null,
+    (value) => typeof value === "number",
   );
   return new Set(configured).size === configured.length;
 }
@@ -58,12 +69,12 @@ export class SmsTemplateSettingsService
   async onApplicationBootstrap(): Promise<void> {
     if (!this.activeRealProvider()) return;
     const settings = await this.read();
-    if (FIELDS.some((field) => settings[field] === null))
+    if (REQUIRED_FIELDS.some((field) => settings[field] === null))
       throw new Error(
         "Active SMS delivery requires all four configured templates in Admin or the private environment.",
       );
-    if (!hasDistinctTemplates(settings))
-      throw new Error("SMS purposes require four distinct approved templates.");
+    if (!hasDistinctTemplates({ ...settings, ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [field, null])) }))
+      throw new Error("SMS purposes require distinct approved templates.");
   }
 
   private activeRealProvider(): boolean {
@@ -108,6 +119,7 @@ export class SmsTemplateSettingsService
         row.shipmentDeliveredTemplateId === null
           ? null
           : Number(row.shipmentDeliveredTemplateId),
+      ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [field, row[field] === null ? null : Number(row[field])])),
       version: row.version,
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -118,7 +130,23 @@ export class SmsTemplateSettingsService
       const row = await this.prisma.doorCatalogRevision.findFirst({ where: { entityType: 'NOTIFICATION', entityId: 'quote-approved' }, orderBy: { version: 'desc' } });
       return (row?.snapshot as { templateId?: number | null } | undefined)?.templateId ?? undefined;
     }
-    return (await this.read())[PURPOSE_FIELD[purpose]] ?? undefined;
+    const settings = await this.read();
+    // An optional misconfigured tracking slot must not prevent established OTP or
+    // transactional functionality from starting. Never use a duplicate binding.
+    if (OPTIONAL_FIELDS.some(field => field === PURPOSE_FIELD[purpose]) && !hasDistinctTemplates(settings))
+      return undefined;
+    return settings[PURPOSE_FIELD[purpose]] ?? undefined;
+  }
+
+  async resolveOptionalStatuses(): Promise<Partial<Record<SmsPurpose, number>>> {
+    const settings = await this.read();
+    if (!hasDistinctTemplates(settings)) return {};
+    const result: Partial<Record<SmsPurpose, number>> = {};
+    for (const purpose of ["order_cancelled", "order_expired", "order_ready"] as const) {
+      const id = settings[PURPOSE_FIELD[purpose]];
+      if (id != null) result[purpose] = id;
+    }
+    return result;
   }
 
   async update(
@@ -133,7 +161,11 @@ export class SmsTemplateSettingsService
       .update(
         JSON.stringify([
           input.expectedVersion,
-          ...FIELDS.map((field) => input[field]),
+          ...REQUIRED_FIELDS.map((field) => input[field]),
+          ...(input.shipmentTrackingTemplateId === undefined ? [] : [input.shipmentTrackingTemplateId]),
+          ...(STATUS_FIELDS.some(field => input[field] !== undefined)
+            ? [["order-status-v1", ...STATUS_FIELDS.filter(field => input[field] !== undefined).map(field => [field, input[field]])]]
+            : []),
         ]),
       )
       .digest("hex");
@@ -150,25 +182,28 @@ export class SmsTemplateSettingsService
             message:
               "Idempotency key was reused with different template settings.",
           });
-        return previous.responseJson as unknown as SmsTemplateSettings;
+        return { ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [field, null])), ...(previous.responseJson as unknown as SmsTemplateSettings) };
       }
       if (
         this.activeRealProvider() &&
-        FIELDS.some((field) => input[field] === null)
+        REQUIRED_FIELDS.some((field) => input[field] === null)
       )
         throw new UnprocessableEntityException({
           code: "OPERATION_UNSUPPORTED",
           message:
             "Disable SMS through deployment configuration before clearing an active template.",
         });
-      if (!hasDistinctTemplates(input))
+      const row = await tx.smsTemplateSettings.findUnique({ where: { id: SETTINGS_ID } });
+      const defaults = this.environmentDefaults();
+      const effective = { ...input, ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [
+        field, input[field] !== undefined ? input[field] :
+          row ? (row[field] === null ? null : Number(row[field])) : defaults[field] ?? null,
+      ])) };
+      if (!hasDistinctTemplates(effective))
         throw new BadRequestException({
           code: "VALIDATION_ERROR",
           message: "Each SMS purpose requires a distinct approved template ID.",
         });
-      const row = await tx.smsTemplateSettings.findUnique({
-        where: { id: SETTINGS_ID },
-      });
       if ((row?.version ?? 0) !== input.expectedVersion)
         throw new ConflictException({
           code: "CONFLICT",
@@ -189,6 +224,7 @@ export class SmsTemplateSettingsService
           input.shipmentDeliveredTemplateId === null
             ? null
             : BigInt(input.shipmentDeliveredTemplateId),
+        ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [field, effective[field] == null ? null : BigInt(effective[field])])),
         version: input.expectedVersion + 1,
       };
       const saved = row
@@ -204,6 +240,7 @@ export class SmsTemplateSettingsService
         orderPaidTemplateId: input.orderPaidTemplateId,
         shipmentDispatchedTemplateId: input.shipmentDispatchedTemplateId,
         shipmentDeliveredTemplateId: input.shipmentDeliveredTemplateId,
+        ...Object.fromEntries(OPTIONAL_FIELDS.map(field => [field, effective[field] ?? null])),
         version: saved.version,
         updatedAt: saved.updatedAt.toISOString(),
       };
@@ -224,7 +261,7 @@ export class SmsTemplateSettingsService
           entityId: SETTINGS_ID,
           metadata: {
             version: saved.version,
-            configuredFields: FIELDS.filter((field) => input[field] !== null),
+            configuredFields: FIELDS.filter((field) => effective[field] !== null),
           },
         },
       });

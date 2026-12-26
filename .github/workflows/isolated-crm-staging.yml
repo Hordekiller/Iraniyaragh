@@ -1,0 +1,140 @@
+name: Isolated CRM staging
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: isolated-crm-staging-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  upgrade-and-recover:
+    if: (github.event.pull_request.head.ref == 'integration/newsletter-crm-sms' || github.event.pull_request.head.ref == 'integration/sms-crm-reviewed') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NODE_ENV: test
+      APP_ENVIRONMENT: test
+      TZ: UTC
+      SMS_PROVIDER_MODE: disabled
+      NEWSLETTER_SMS_ENABLED: 'false'
+      SMS_IR_TEST_SEND_ENABLED: 'false'
+      SMS_IR_SHIPMENT_TRACKING_ENABLED: 'false'
+      SMS_IR_ORDER_STATUS_ENABLED: 'false'
+      SMS_IR_DELIVERY_REPORT_ENABLED: 'false'
+      DATABASE_URL: postgresql://app_test:app_test@127.0.0.1:5432/crm_stage_test?schema=public
+      BASE_DB: postgresql://app_test:app_test@127.0.0.1:5432/crm_stage_test
+      RESTORED_DB: postgresql://app_test:app_test@127.0.0.1:5432/crm_restored_test
+      REDIS_URL: redis://127.0.0.1:6379
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PG_IMAGE: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+        env:
+          POSTGRES_DB: crm_stage_test
+          POSTGRES_USER: app_test
+          POSTGRES_PASSWORD: app_test
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+          TZ: UTC
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app_test -d crm_stage_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 0d4580740d150250a36953a83dd7c83538b5d5fb
+          path: .crm-rehearsal-base
+          persist-credentials: false
+      - name: Verify exact production baseline upgrade and fresh database restoration
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=$(mktemp -d "$RUNNER_TEMP/crm-rehearsal.XXXXXX")
+          trap 'rm -rf "$evidence"' EXIT
+          pg() { docker run --rm -i --network host -v "$PWD:$PWD:ro" -w "$PWD" "$PG_IMAGE" "$@"; }
+          query() { pg psql "$1" -X -v ON_ERROR_STOP=1 -At -c "$2"; }
+          sql() { pg psql "$1" -X -v ON_ERROR_STOP=1 -At -f "$2"; }
+          ledger() { query "$1" "SELECT migration_name || ':' || checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name"; }
+          schema() { pg pg_dump --schema-only --no-owner --no-acl "$1" | sed -e '/^\\restrict /d' -e '/^\\unrestrict /d'; }
+          test "$PR_BASE_SHA" = 0d4580740d150250a36953a83dd7c83538b5d5fb
+          test "$(git -C .crm-rehearsal-base rev-parse HEAD)" = "$PR_BASE_SHA"
+          test "$(query "$BASE_DB" 'SHOW server_version_num')" -ge 180000
+          test "$(query "$BASE_DB" 'SHOW server_version_num')" -lt 190000
+          test "$(query "$BASE_DB" 'SHOW server_encoding')" = UTF8
+          case "$(query "$BASE_DB" 'SHOW TimeZone')" in UTC|Etc/UTC) ;; *) exit 1 ;; esac
+          ln -s "$PWD/apps/api/node_modules" .crm-rehearsal-base/apps/api/node_modules
+          pnpm --filter @iranyaragh/api exec prisma migrate deploy --config "$PWD/.crm-rehearsal-base/apps/api/prisma.config.mjs"
+          ledger "$BASE_DB" > "$evidence/base.ledger"
+          sql "$BASE_DB" scripts/rehearsal/crm/base-fixture.sql
+          sql "$BASE_DB" scripts/rehearsal/crm/legacy-rows.sql > "$evidence/base.rows"
+          test "$(wc -l < "$evidence/base.rows")" -eq 9
+          pnpm --filter @iranyaragh/api exec prisma migrate deploy
+          pnpm --filter @iranyaragh/api exec prisma migrate status
+          pnpm --filter @iranyaragh/api prisma:generate
+          ledger "$BASE_DB" > "$evidence/candidate.ledger"
+          node scripts/rehearsal/crm/verify-migrations.mjs .crm-rehearsal-base/apps/api/prisma/migrations apps/api/prisma/migrations "$evidence/base.ledger" "$evidence/candidate.ledger"
+          sql "$BASE_DB" scripts/rehearsal/crm/legacy-rows.sql > "$evidence/upgraded.rows"
+          cmp "$evidence/base.rows" "$evidence/upgraded.rows"
+          sql "$BASE_DB" scripts/rehearsal/crm/verify-upgrade.sql
+          schema "$BASE_DB" > "$evidence/upgraded.schema"
+          pg pg_dump "$BASE_DB" -Fc --no-owner --no-acl > "$evidence/database.dump"
+          sha256sum "$evidence/database.dump" > "$evidence/database.sha256"
+          sha256sum -c "$evidence/database.sha256"
+          query "$BASE_DB" 'CREATE DATABASE crm_restored_test TEMPLATE template0'
+          pg pg_restore --dbname "$RESTORED_DB" --exit-on-error --single-transaction --no-owner --no-acl < "$evidence/database.dump"
+          ledger "$RESTORED_DB" > "$evidence/restored.ledger"
+          cmp "$evidence/candidate.ledger" "$evidence/restored.ledger"
+          sql "$RESTORED_DB" scripts/rehearsal/crm/legacy-rows.sql > "$evidence/restored.rows"
+          cmp "$evidence/base.rows" "$evidence/restored.rows"
+          sql "$RESTORED_DB" scripts/rehearsal/crm/verify-upgrade.sql
+          schema "$RESTORED_DB" > "$evidence/restored.schema"
+          node --test scripts/rehearsal/crm/verify-schema-reparse.test.mjs
+          catalog() { pg psql "$1" -qAtX -v ON_ERROR_STOP=1 -f scripts/rehearsal/crm/schema-catalog.sql; }
+          catalog "$BASE_DB" > "$evidence/upgraded.catalog"
+          catalog "$RESTORED_DB" > "$evidence/restored.catalog"
+          # Raw equality stays the preferred gate. The sole alternate path
+          # requires the exact observed PG18.6 pairs, unchanged catalog metadata,
+          # typed NULL-aware witnesses and an independently parsed empty database.
+          if cmp "$evidence/upgraded.schema" "$evidence/restored.schema"; then
+            cmp "$evidence/upgraded.catalog" "$evidence/restored.catalog"
+          else
+            diff -u "$evidence/upgraded.schema" "$evidence/restored.schema" || true
+            guard=scripts/rehearsal/crm/verify-schema-reparse.mjs
+            node "$guard" schema "$evidence/upgraded.schema" "$evidence/restored.schema"
+            node "$guard" catalog "$evidence/upgraded.catalog" "$evidence/restored.catalog"
+            node "$guard" witness > "$evidence/witness.sql"
+            test "$(pg psql "$BASE_DB" -qAtX -v ON_ERROR_STOP=1 < "$evidence/witness.sql")" = t
+            test "$(pg psql "$RESTORED_DB" -qAtX -v ON_ERROR_STOP=1 < "$evidence/witness.sql")" = t
+            proof_db=postgresql://app_test:app_test@127.0.0.1:5432/crm_schema_proof_test
+            test "$(query "$BASE_DB" "SELECT count(*) FROM pg_database WHERE datname='crm_schema_proof_test'")" = 0
+            query "$BASE_DB" 'CREATE DATABASE crm_schema_proof_test TEMPLATE template0'
+            test "$(query "$proof_db" "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'")" = 0
+            pg psql "$proof_db" -qX --single-transaction --file=- -v ON_ERROR_STOP=1 < "$evidence/upgraded.schema" > "$evidence/schema-proof.log"
+            schema "$proof_db" > "$evidence/proof.schema"
+            catalog "$proof_db" > "$evidence/proof.catalog"
+            cmp "$evidence/proof.schema" "$evidence/restored.schema"
+            cmp "$evidence/proof.catalog" "$evidence/restored.catalog"
+            test "$(pg psql "$proof_db" -qAtX -v ON_ERROR_STOP=1 < "$evidence/witness.sql")" = t
+            echo 'PG18.6 exact 31 reparse pairs, unchanged catalog metadata, 20 typed array and 27 three-valued AND cases, independent plain DDL schema and catalog passed.'
+          fi
+          sql "$RESTORED_DB" scripts/rehearsal/crm/cleanup-fixture.sql
+          echo 'Verified exact legacy ledger, rows, no backfill or implicit marketing consent, and candidate schema after restoration.'
+      - name: Exercise notifications integration against restored PostgreSQL
+        env:
+          DATABASE_URL: postgresql://app_test:app_test@127.0.0.1:5432/crm_restored_test?schema=public
+        run: pnpm --filter @iranyaragh/api exec vitest run --config vitest.integration.config.ts src/modules/notifications src/modules/outbox/outbox-consumer.integration-spec.ts

@@ -1,3 +1,4 @@
+import { smsPurposeReadiness } from './sms-purpose-readiness';
 import { ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { SmsDiagnostics, SmsSendOutcome, SmsSettingsSnapshot, SmsValidation } from '@iranyaragh/contracts';
@@ -25,8 +26,8 @@ export class EnvironmentSmsSettingsStore implements SmsSettingsStore {
 
   private lastValidation: SmsValidation | null = null;
 
-  constructor(config: ConfigService, private readonly provider?: SmsProvider,
-    private readonly operatorTest?: Pick<SmsOperatorTestService, 'send'> & Partial<Pick<SmsOperatorTestService, 'lastAcceptedAt'>>,
+  constructor(private readonly config: ConfigService, private readonly provider?: SmsProvider,
+    private readonly operatorTest?: Pick<SmsOperatorTestService, 'send'> & Partial<Pick<SmsOperatorTestService, 'lastAcceptedAt' | 'deliverySummary'>>,
     private readonly templateSettings?: Pick<SmsTemplateSettingsService, 'read'>) {
     const nodeEnvironment = config.get<string>('NODE_ENV') ?? 'development';
     const productionLike = nodeEnvironment === 'production' || nodeEnvironment === 'staging';
@@ -71,8 +72,12 @@ export class EnvironmentSmsSettingsStore implements SmsSettingsStore {
       shipmentDispatched: stored.shipmentDispatchedTemplateId !== null, shipmentDelivered: stored.shipmentDeliveredTemplateId !== null }
       : this.snapshot.templates;
     const enabled = this.snapshot.settings.enabled && (!stored || Object.values(templates ?? {}).every(Boolean));
-    return { ...this.snapshot, templates,
-      settings: { ...this.snapshot.settings, enabled, outageMode: !enabled,
+    const reportFrom = this.config.get<string>('SMS_IR_DELIVERY_REPORT_FROM');
+    const reportCutoff = typeof reportFrom === 'string' ? Date.parse(reportFrom) : NaN;
+    const deliveryStatusEnabled = enabled && !!this.provider?.getDeliveryReport &&
+      this.config.get<boolean>('SMS_IR_DELIVERY_REPORT_ENABLED') === true && Number.isFinite(reportCutoff) && reportCutoff <= Date.now();
+    return { ...this.snapshot, templates, purposeReadiness: smsPurposeReadiness(this.config, stored, this.snapshot.settings.enabled, !!this.provider?.getDeliveryReport, !!this.operatorTest),
+      settings: { ...this.snapshot.settings, enabled, outageMode: !enabled, deliveryStatusEnabled,
         templateId: stored ? stored.otpTemplateId : this.snapshot.settings.templateId },
       secret: { ...this.snapshot.secret, validated: this.lastValidation?.providerHealth === 'ok' } };
   }
@@ -120,6 +125,7 @@ export class EnvironmentSmsSettingsStore implements SmsSettingsStore {
       circuitState: 'unknown',
       lastSuccessfulSendAt: await this.operatorTest?.lastAcceptedAt?.() ?? null,
       lastErrorClass: snapshot.settings.enabled ? this.lastValidation?.errorClass ?? null : 'not_configured',
+      ...(snapshot.settings.deliveryStatusEnabled && this.operatorTest?.deliverySummary ? { deliveryReports: await this.operatorTest.deliverySummary() } : {}),
     };
   }
 }

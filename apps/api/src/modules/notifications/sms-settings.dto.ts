@@ -409,6 +409,16 @@ export const openApiSmsSchemas = {
                   otp: { type: 'boolean' }, orderPaid: { type: 'boolean' },
                   shipmentDispatched: { type: 'boolean' }, shipmentDelivered: { type: 'boolean' },
                 } },
+              purposeReadiness: { type: 'object', description: 'Configuration readiness only, not provider or handset evidence.', properties:
+                Object.fromEntries(['otp','orderPaid','shipmentDispatched','shipmentDelivered','shipmentTracking','orderCancelled','orderExpired','orderReady','deliveryReport','testSend'].map(p => [p, {
+                  type: 'object', required: ['ready','blockingReasons','warnings'], properties: {
+                    ready: { type: 'boolean' }, configured: { type: 'boolean' }, gateEnabled: { type: 'boolean' },
+                    cutoffUtc: { type: 'string', nullable: true, format: 'date-time' },
+                    blockingReasons: { type: 'array', items: { type: 'string', enum: ['PROVIDER_NOT_CONFIGURED','BASE_TEMPLATES_NOT_READY','TEMPLATE_MISSING','TEMPLATE_INVALID','TEMPLATE_DUPLICATE','DISABLED','INVALID_CUTOFF','PROVIDER_CAPABILITY_MISSING','TEST_DESTINATION_MISSING'] } },
+                    warnings: { type: 'array', items: { type: 'string', enum: ['TEMPLATE_ID_INT32_COMPATIBILITY'] } },
+                  },
+                }])),
+              },
               secretBackend: { type: 'string', enum: ['writable', 'read_only'], description: 'Secret backend capability.', example: 'writable' },
             },
           },
@@ -474,6 +484,7 @@ export const openApiSmsSchemas = {
               circuitState: { type: 'string', enum: ['closed', 'open', 'half_open', 'unknown'], description: 'Circuit breaker state.', example: 'closed' },
               lastSuccessfulSendAt: { type: 'string', format: 'date-time', nullable: true, description: 'ISO-8601 instant of the last successful send, if any.', example: '2026-09-08T09:00:00.000Z' },
               lastErrorClass: { type: 'string', nullable: true, enum: ['auth', 'rate_limit', 'invalid_request', 'provider_error', 'timeout', 'not_configured'], description: 'Last recorded sanitized error category, if any.' },
+              deliveryReports: { type: 'object', description: 'Aggregate provider receipt outcomes for monitored accepted messages; no recipient data.', required: ['windowHours','accepted','handsetDelivered','carrierAccepted','pending','failed','unknown'], properties: Object.fromEntries(['windowHours','accepted','handsetDelivered','carrierAccepted','pending','failed','unknown'].map(field => [field, { type: 'integer', minimum: 0 }])) },
             },
           },
         },

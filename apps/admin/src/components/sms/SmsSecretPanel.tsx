@@ -41,7 +41,7 @@ export function SmsSecretPanel({ snapshot, busy, onRotate, onClear }: SmsSecretP
           sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, m: 0 }}
         >
           <SummaryItem term="پیکربندی شده" value={yesNo(snapshot.secret.configured)} />
-          <SummaryItem term="اعتبارسنجی شده" value={yesNo(snapshot.secret.validated)} />
+          <SummaryItem term="آخرین استعلام موفق حساب" value={yesNo(snapshot.secret.validated)} />
           <SummaryItem term="نمایش" value={snapshot.secret.masked ?? '—'} />
           <SummaryItem term="آخرین چرخش" value={formatDateTime(snapshot.secret.lastRotatedAt)} />
         </Box>
