@@ -1,3 +1,4 @@
+import { RedemptionOptions } from './RedemptionOptions'
 import { useCallback, useEffect, useState } from 'react'
 import type { LoyaltyAccountView, LoyaltyEntryView } from '@iranyaragh/contracts'
 import { formatTimestamp, toPersianDigits } from '../../lib/format'
@@ -68,6 +69,7 @@ export function LoyaltyPanel() {
     {account && <div className="mt-3 space-y-4">
       <p className="text-base font-bold">ماندهٔ امتیاز {number(account.balance)}</p>
       {account.displayTier && <p className="text-sm text-slate-700">سطح بر اساس ماندهٔ فعلی: <bdi>{account.displayTier.label}</bdi> (صرفاً نمایشی)</p>}
+      <RedemptionOptions />
       {account.rules.purchaseUnitIrr && <p className="text-sm text-slate-700">هر {number(account.rules.purchaseUnitIrr)} ریال از مبلغ پرداخت تأییدشده، یک امتیاز دارد.</p>}
       {account.rules.referralBonus && account.rules.referralFloorIrr && <div className="space-y-3">
         <p className="text-sm text-slate-700">با خرید تأییدشدهٔ دوست شما به مبلغ حداقل {number(account.rules.referralFloorIrr)} ریال، {toPersianDigits(account.rules.referralBonus)} امتیاز معرفی ثبت می‌شود.</p>

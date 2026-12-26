@@ -1,3 +1,10 @@
+import { InventoryService } from '../inventory/inventory.service';
+import { InvoiceDraftService } from '../invoices/invoice-draft.service';
+import { ConfiguredShippingQuoteAdapter } from '../orders/configured-shipping-quote.adapter';
+import { CheckoutService } from '../orders/checkout.service';
+import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
+import { EMPTY_AXIS_SIGNATURE } from '../catalog/variant-identifiers';
+import { vi } from 'vitest';
 import { AuditLogService } from '../audit/audit-log.service';
 import { AdminPaymentRefundService } from '../payments/admin-payment-refund.service';
 import { PaymentVerificationService } from '../payments/payment-verification.service';
@@ -246,5 +253,79 @@ describe.skipIf(!enabled)('loyalty reservation persistence on disposable Postgre
     expect((await read()).state).toBe('CONSUMED');
     expect((await account.account(customerId)).balance).toBe('5');
     expect(await db.refund.count({ where: { paymentId: p.id } })).toBe(2);
+  });
+
+  it('redeems an exact approved percentage via checkout, preserving stale-quote and replay boundaries', async () => {
+    const { customerId } = await customer('percent');
+    const service = new LoyaltyService(db, new CatalogIdempotencyService(db), audit);
+    const checkout = new CheckoutService(db, audit, new ConfiguredShippingQuoteAdapter(db));
+    const product = await db.product.create({ data: { name: 'Fixture', slug: 'fixture-' + id, status: 'ACTIVE' } });
+    const sku = 'FX-' + id.toUpperCase();
+    const variant = await db.productVariant.create({ data: { productId: product.id, sku, skuKey: sku, combinationSignature: EMPTY_AXIS_SIGNATURE,
+      salePrice: 100005n, status: 'ACTIVE', isActive: true } });
+    const warehouse = await db.warehouse.create({ data: { code: sku, name: 'Fixture' } });
+    const location = await db.warehouseLocation.create({ data: { warehouseId: warehouse.id, code: 'X', name: 'X' } });
+    await db.inventoryBalance.create({ data: { warehouseId: warehouse.id, locationId: location.id, variantId: variant.id, onHand: 2, available: 2 } });
+    await db.cart.create({ data: { customerId, items: { create: { variantId: variant.id, quantity: 1 } } } });
+    await db.shippingMethod.upsert({ where: { code: 'STANDARD' }, update: {}, create: {
+      code: 'STANDARD', title: 'Fixture', amount: 50000n, policyRevision: 'fixture' } });
+    const address = { provinceCode: 'teh', city: 'تهران', address: 'خیابان آزادی، پلاک ۱۰', postalCode: '۱۲۳۴۵۶۷۸۹۰',
+      recipient: 'گیرنده آزمون', mobile: '۰۹۱۲۳۴۵۶۷۸۹' };
+    const shippingQuoteId = (await checkout.previewForUser(customerId, address)).data.shipping[0].quoteId;
+    const terms = { enabled: true, tiers: [{ percent: 10, points: '12' }], capIrr: '9000', minimumIrr: '100000',
+      stacking: 'NONE', excludedVariantIds: [], earnedExpiry: 'NO_AUTOMATIC_EXPIRY', refund: 'MANUAL_REVIEW' };
+    const expectedVersion = (await service.redemptionSettings()).version;
+    const approve = (version: number) => service.approveTiers(customerId, randomUUID(), { expectedVersion: version, terms });
+    await approve(expectedVersion);
+    vi.stubEnv('LOYALTY_PERCENT_REDEMPTION_ENABLED', 'true');
+    vi.stubEnv('PAYMENT_PROVIDER_MODE', 'live');
+    try {
+      const options = () => service.options(customerId, shippingQuoteId);
+      const [old] = await options();
+      expect(old).toMatchObject({ points: '12', discountIrr: '9000', payableIrr: '141005' });
+      await approve(expectedVersion + 1);
+      const key = randomUUID();
+      const buy = (redemptionKey: string) => checkout.createForUser(customerId, { address, shippingQuoteId, redemptionKey }, key, randomUUID());
+      await expect(buy(old.key)).rejects.toMatchObject({ status: 409 });
+      const [fresh] = await options();
+      const [first, second] = await Promise.all([buy(fresh.key), buy(fresh.key)]);
+      expect(first).toEqual(second);
+      expect(await buy(fresh.key)).toEqual(first);
+      await expect(buy(old.key)).rejects.toMatchObject({ status: 409 });
+      const hold = await db.loyaltyRedemptionReservation.findFirstOrThrow({ where: { customerId } });
+      expect(hold).toMatchObject({ tierPercent: 10, discountIrr: 9000n, paymentIrr: 141005n, state: 'RESERVED' });
+      expect((await service.account(customerId)).balance).toBe('3');
+      const source = await db.order.findUniqueOrThrow({ where: { id: hold.orderId } });
+      const drafts = new InvoiceDraftService(db, audit, {} as never, new ConfiguredShippingQuoteAdapter(db));
+      const { draft } = await drafts.fromOrder(customerId, randomUUID(), source.id,
+        { expectedOrderVersion: source.version, note: null }, randomUUID());
+      expect(draft.globalDiscount.amount).toBe('9000');
+      expect(source.grandTotal).toBe(source.subtotal + source.shipping - BigInt(draft.globalDiscount.amount));
+      const stock = new InventoryService(db, audit);
+      await new OrderCommandService(db, audit, stock).cancelAsCustomer(customerId, hold.orderId, { idempotencyKey: randomUUID(), requestId: randomUUID() });
+      expect((await service.account(customerId)).balance).toBe('15');
+      expect((await db.inventoryBalance.findFirstOrThrow({ where: { variantId: variant.id } })).reserved).toBe(0);
+      const cart = await db.cart.findUniqueOrThrow({ where: { customerId } });
+      await db.cart.update({ where: { id: cart.id }, data: { version: { increment: 1 }, items: { create: { variantId: variant.id, quantity: 1 } } } });
+      const nextId = (await checkout.previewForUser(customerId, address)).data.shipping[0].quoteId;
+      const [next] = await service.options(customerId, nextId);
+      await expect(checkout.createForUser(customerId, { address, shippingQuoteId: nextId, redemptionKey: fresh.key },
+        randomUUID(), randomUUID())).rejects.toMatchObject({ status: 409 });
+      const place = () => checkout.createForUser(customerId, { address, shippingQuoteId: nextId, redemptionKey: next.key }, randomUUID(), randomUUID());
+      const outcomes = await Promise.allSettled([place(), place()]);
+      expect(outcomes.filter(row => row.status === 'fulfilled')).toHaveLength(1);
+      const active = await db.loyaltyRedemptionReservation.findFirstOrThrow({ where: { customerId, state: 'RESERVED' } });
+      const authority = randomUUID();
+      await db.payment.create({ data: { orderId: active.orderId, provider: 'zarinpal', amount: active.paymentIrr, status: 'PENDING',
+        gatewayEnvironment: 'live', authority, idempotencyKey: randomUUID(), idempotencyFingerprint: 'c'.repeat(64) } });
+      vi.stubEnv('LOYALTY_PERCENT_REDEMPTION_ENABLED', 'false');
+      const verification = new PaymentVerificationService(db, { verify: async () => ({ status: 'verified', referenceId: 'tier-' + id }) } as never,
+        { providerName: 'zarinpal', mode: 'live' } as never, audit, stock);
+      const verify = () => verification.verify({ authority, status: 'OK', requestId: randomUUID() });
+      await Promise.all([verify(), verify()]);
+      expect(await db.loyaltyRedemptionReservation.count({ where: { customerId, state: 'CONSUMED' } })).toBe(1);
+      expect((await service.account(customerId)).balance).toBe('3');
+      expect((await db.inventoryBalance.findFirstOrThrow({ where: { variantId: variant.id } })).onHand).toBe(1);
+    } finally { vi.unstubAllEnvs(); }
   });
 });

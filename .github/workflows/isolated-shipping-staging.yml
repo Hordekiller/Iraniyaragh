@@ -2,7 +2,7 @@
 name: Isolated shipping staging rehearsal
 on:
   pull_request:
-    branches: [release/commerce-isolation]
+    branches: [release/commerce-readiness]
     paths:
       - 'apps/**'
       - 'packages/**'
@@ -18,11 +18,11 @@ concurrency:
 jobs:
   rehearsal:
     if: >-
-      github.event.pull_request.number == 720 &&
+      github.event.pull_request.number == 721 &&
       github.event.pull_request.draft == true &&
-      github.event.pull_request.head.ref == 'release/commerce-readiness' &&
-      github.event.pull_request.base.ref == 'release/commerce-isolation' &&
-      github.event.pull_request.base.sha == '368e0baaeb99003cafef7a5f2362f3cd216d5697' &&
+      github.event.pull_request.head.ref == 'release/loyalty-percent' &&
+      github.event.pull_request.base.ref == 'release/commerce-readiness' &&
+      github.event.pull_request.base.sha == '033072fda21089da997ef844985ab942a43644cd' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 90

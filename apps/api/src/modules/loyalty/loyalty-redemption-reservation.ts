@@ -17,7 +17,8 @@ type ReservationTerms = Readonly<{
   checkoutFingerprint: string;
   policyRevision: string;
   termsDigest: string;
-  irrPerPoint: bigint;
+  irrPerPoint: bigint | null;
+  tierPercent?: number | null;
   points: bigint;
   discountIrr: bigint;
   paymentIrr: bigint;
@@ -77,9 +78,11 @@ type Transition = Readonly<{
 
 function validReservation(row: LoyaltyReservation) {
   return identifier(row.orderId) && identifier(row.customerId) && digest(row.checkoutFingerprint) &&
-    digest(row.termsDigest) && identifier(row.policyRevision) && positive(row.irrPerPoint) &&
+    digest(row.termsDigest) && identifier(row.policyRevision) &&
     positive(row.points) && positive(row.discountIrr) && positive(row.paymentIrr) &&
-    row.points * row.irrPerPoint === row.discountIrr && row.paymentIrr + row.discountIrr <= MAX_I64 &&
+    (row.irrPerPoint === null
+      ? Number.isInteger(row.tierPercent) && row.tierPercent! >= 1 && row.tierPercent! <= 10
+      : positive(row.irrPerPoint) && row.points * row.irrPerPoint === row.discountIrr) && row.paymentIrr + row.discountIrr <= MAX_I64 &&
     (row.state === 'RESERVED' ||
       (row.state === 'CONSUMED' && identifier(row.paymentId)) ||
       (row.state === 'RELEASED' && (row.releaseReason === 'CANCELLED' || row.releaseReason === 'EXPIRED')));

@@ -53,6 +53,7 @@ export interface CommerceApi {
     shippingQuoteId: string,
     idempotencyKey: string,
     salesSource?: SalesSource,
+    redemptionKey?: string,
   ): Promise<CheckoutOrder>
   listOrders(page?: number): Promise<CustomerOrderPage>
   getOrder(id: string): Promise<OrderDetail>

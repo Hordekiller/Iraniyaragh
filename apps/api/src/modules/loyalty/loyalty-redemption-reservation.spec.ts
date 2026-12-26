@@ -72,3 +72,11 @@ describe('loyalty reservation persistence contract', () => {
     expect(applyLoyaltyReservationEvidence({ ...held.reservation, discountIrr: 1001n }, payment)).toBeNull();
   });
 });
+
+it('checks percentage evidence separately from fixed-rate holds', () => {
+  const tier = { ...held.reservation, tierPercent: 10, irrPerPoint: null };
+  expect(applyLoyaltyReservationEvidence(tier, payment)?.effect).toBe('CONSUME');
+  for (const tierPercent of [undefined, 0, 11]) {
+    expect(applyLoyaltyReservationEvidence({ ...tier, tierPercent }, payment)).toBeNull();
+  }
+});

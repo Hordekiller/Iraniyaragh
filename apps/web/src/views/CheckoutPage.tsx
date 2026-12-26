@@ -1,5 +1,6 @@
+import { RedemptionOptions } from '../components/account/RedemptionOptions'
 import { reportFunnelOrderSignal } from '../components/analytics/ecommerce'
-import type { SalesSource } from '@iranyaragh/contracts'
+import type { RedemptionOption, SalesSource } from '@iranyaragh/contracts'
 import { readDeliveryDestination, rememberDeliveryDestination } from '../lib/delivery-destination'
 import { readSalesSource } from '../lib/sales-source'
 import { useEffect, useRef, useState } from 'react'
@@ -79,7 +80,7 @@ function CheckoutContents() {
   const [geographyReload, setGeographyReload] = useState(0)
   const [addressReload, setAddressReload] = useState(0)
   const [addressesLoading, setAddressesLoading] = useState(true)
-  const checkoutKey = useRef<{ key: string; address: CheckoutAddress; quoteId: string; salesSource?: SalesSource } | null>(null)
+  const checkoutKey = useRef<{ key: string; address: CheckoutAddress; quoteId: string; salesSource?: SalesSource; redemptionKey?: string } | null>(null)
   const submitting = useRef(false)
   const previewGeneration = useRef(0)
   const previewInFlight = useRef(false)
@@ -135,6 +136,8 @@ function CheckoutContents() {
   const preview = quoteCurrent || unconfirmed || busy === 'create' ? previewSnapshot : null
   const quote = preview ? candidateQuote : null
   const lines = preview?.cart.lines ?? state.cart.lines
+  const [choice, setChoice] = useState<{ option: RedemptionOption; quoteId: string }>()
+  const selectedTier = choice && choice.quoteId === quote?.quoteId ? choice.option : undefined
   const quoteBreakdown = quote ? checkoutQuoteBreakdown(quote) : null
 
   useEffect(() => {
@@ -319,7 +322,7 @@ function CheckoutContents() {
         setQuoteClock(observeQuoteTime())
         return
       }
-      checkoutKey.current ??= { key: createCheckoutIdempotencyKey(), address: preview.address, quoteId: quote.quoteId, salesSource: readSalesSource() }
+      checkoutKey.current ??= { key: createCheckoutIdempotencyKey(), address: preview.address, quoteId: quote.quoteId, salesSource: readSalesSource(), redemptionKey: selectedTier?.key }
     }
     const request = checkoutKey.current
     if (!request) return
@@ -331,7 +334,7 @@ function CheckoutContents() {
         request.address,
         request.quoteId,
         request.key,
-        ...(request.salesSource ? [request.salesSource] as const : []),
+        request.salesSource, request.redemptionKey,
       )
       if (active.current) void reportFunnelOrderSignal(auth.request, order.id, 'begin_checkout')
       setUnconfirmed(false)
@@ -567,6 +570,7 @@ function CheckoutContents() {
                     onChange={() => {
                       setSelectedQuoteId(item.quoteId)
                       setQuoteClock(observeQuoteTime())
+                      setChoice(undefined)
                       checkoutKey.current = null
                     }}
                   />
@@ -638,7 +642,7 @@ function CheckoutContents() {
                   <dt>مبلغ قابل پرداخت (پیش‌نمایش)</dt>
                   <dd className="font-black text-white">
                     {formatToman(
-                      checkoutPreviewTotal(preview?.cart ?? state.cart, quote),
+                      selectedTier?.payableIrr ?? checkoutPreviewTotal(preview?.cart ?? state.cart, quote),
                     )}
                   </dd>
                 </div>
@@ -657,7 +661,12 @@ function CheckoutContents() {
               سرور ثبت می‌شود.
             </div>
             <p className="mt-4 text-xs leading-7 text-slate-300">پیش از ثبت سفارش، <Link to={ROUTES.terms} className="font-bold text-white underline">قوانین و شرایط فروش</Link> و <Link to={ROUTES.privacy} className="font-bold text-white underline">حریم خصوصی</Link> را بررسی کنید.</p>
-            {preview && quote && !unconfirmed && <PrintableProforma key={quote.quoteId} cart={preview.cart} quote={quote} currentCart={state.cart} />}
+            {quote && !unconfirmed && <RedemptionOptions key={quote.quoteId} quoteId={quote.quoteId}
+              selected={selectedTier?.key} disabled={busy !== null} onSelect={option => {
+                if (!submitting.current && !checkoutKey.current) setChoice(option && { option, quoteId: quote.quoteId })
+              }} />}
+            {selectedTier && <p>مبلغ دقیق پس از کسر امتیاز {toPersianDigits(selectedTier.payableIrr)} ریال</p>}
+            {preview && quote && !unconfirmed && !selectedTier && <PrintableProforma key={quote.quoteId} cart={preview.cart} quote={quote} currentCart={state.cart} />}
             <button
               type="button"
               data-help="checkout-place-order"

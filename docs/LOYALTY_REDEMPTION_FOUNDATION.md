@@ -1,3 +1,48 @@
+# Percentage redemption
+
+The customer can opt into exactly one approved tier for a fixed shipping
+quote. No tier, rate, minimum, stacking rule, cap or historical balance is
+seeded. The staff settings page requires settings.manage, fresh MFA to save,
+an expected revision and an idempotency key. Each approval appends a revision.
+The latest disabled revision blocks new holds. An independent server switch
+`LOYALTY_PERCENT_REDEMPTION_ENABLED` defaults off. Only an authorized live
+payment configuration can commission this feature. Never switch a test
+deployment to live payments to exercise it. Tests use a disposable database
+and a simulated payment provider.
+
+## Terms for explicit approval
+
+- Set points for each offered integer percentage from 1 through 10, a positive
+  whole-IRR cap and a minimum eligible goods amount in IRR (explicit zero allowed).
+  A capped discount still costs the tier's displayed points.
+- NONE rejects stacking with any promotion discount. AFTER_PROMOTIONS applies
+  the percentage to goods after item discounts. Excluded variants disqualify
+  the entire basket. Shipping never earns a redemption discount.
+- The amount is the lesser of the approved cap and eligible goods multiplied
+  by the percentage, divided by 100 and rounded down to whole IRR. No
+  zero discount or nonpositive payable is accepted.
+- Only MANUAL_REVIEW for both partial and full refunds and
+  NO_AUTOMATIC_EXPIRY for earned points are supported. Explicit staff acceptance
+  is required. Unsupported modes fail validation. No automatic restoration,
+  deletion, expiry of earned points or recalculation of historical invoices.
+  Order reservation expiry is independent of these policies.
+- Cart and account offers are advisory. Checkout recomputes in the existing
+  serializable order transaction, binds the customer, cart version, lines,
+  shipping quote and full tier revision, then creates the hold with the order.
+  An omitted redemptionKey preserves ordinary checkout. A changed key cannot
+  replay a prior command. The invoice uses the existing global goods discount
+  allocation and preserves the separate shipping discount. The browser's
+  pre-order printout is unavailable during a selected redemption.
+- Apply the forward migration first. Disable new redemption and let existing
+  holds settle on this compatible release before considering application
+  rollback. Older clients may omit redemption. Older servers cannot resolve
+  percentage holds. Retain all accounting evidence.
+
+## Earlier fixed-rate planning notes
+
+The following documents the prior private fixed-rate planner and design
+history. Those environment variables cannot commission percentage checkout.
+
 # Loyalty redemption foundations (inactive)
 
 The account balance subtracts reserved and consumed points once from the sum of append-only LoyaltyEntry points

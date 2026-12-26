@@ -1,3 +1,4 @@
+import { RedemptionOptions } from '../components/account/RedemptionOptions'
 import { DeliveryEstimate } from '../components/commerce/CommerceEstimatePanel'
 import { useCommerceEstimate } from '../components/commerce/useCommerceEstimate'
 import { Link } from 'react-router-dom'
@@ -25,6 +26,7 @@ export function CartPage() {
   return <>
     {state.owner === 'customer' && auth.state.phase === 'authenticated' && (
       <div className="mx-auto max-w-[1280px] px-4 lg:px-6">
+        {state.phase === 'ready' && <RedemptionOptions key={auth.identityVersion + 'cart' + state.cart.version} />}
         <PublicBundleOffers key={auth.identityVersion} request={auth.request} reload={reload} enabled={state.phase === 'ready'} />
       </div>
     )}

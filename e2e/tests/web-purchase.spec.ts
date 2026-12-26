@@ -117,3 +117,26 @@ test.describe('web: fixture purchase journey', () => {
     }
   })
 })
+
+test('customer explicitly selects and removes an exact server points discount at checkout', async ({ page }) => {
+  await page.route('**/api/v1/loyalty/me/redemption?*', route => route.fulfill({ json: { data: { options: [
+    { version: 3, percent: 5, points: '14', key: 'a'.repeat(64), discountIrr: '9000', payableIrr: '141005' },
+  ] } } }))
+  await signInFixtureCustomer(page)
+  await addFirstProduct(page)
+  await tap(page.getByRole('link', { name: /سبد خرید،/ }).first())
+  await tap(page.getByRole('link', { name: 'ادامه فرایند خرید' }))
+  await page.getByLabel('نام تحویل‌گیرنده').fill('علی رضایی')
+  await page.getByLabel('شماره موبایل').fill('۰۹۱۲۳۴۵۶۷۸۹')
+  await page.getByLabel('استان').selectOption({ label: 'تهران' })
+  await page.getByLabel('شهر').fill('تهران')
+  await page.getByLabel('کد پستی').fill('۱۲۳۴۵۶۷۸۹۰')
+  await page.getByLabel('نشانی کامل').fill('خیابان ولیعصر، کوچه ابزار، پلاک ۱۰')
+  await tap(page.getByRole('button', { name: 'محاسبه هزینه ارسال' }))
+  const without = page.getByRole('radio', { name: 'بدون استفاده از امتیاز' })
+  await expect(without).toBeChecked()
+  await tap(page.getByRole('radio', { name: /۱۴ امتیاز/ }))
+  await expect(page.getByText(/۱۴۱۰۰۵ ریال/)).toBeVisible()
+  await tap(without)
+  await expect(page.getByText(/۱۴۱۰۰۵ ریال/)).toHaveCount(0)
+})

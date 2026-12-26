@@ -3824,13 +3824,25 @@ enum LoyaltyReservationReleaseReason {
   EXPIRED
 }
 
+model LoyaltyTierRevision {
+  version Int @id
+  terms Json
+  digest String @db.Char(64)
+  actorId String
+  createdAt DateTime @default(now())
+  holds LoyaltyRedemptionReservation[]
+}
+
 model LoyaltyRedemptionReservation {
   orderId               String @id
   customerId            String
   checkoutFingerprint   String @db.Char(64)
-  policyRevision        String @db.VarChar(64)
+  policyRevision        String? @db.VarChar(64)
   termsDigest           String @db.Char(64)
-  irrPerPoint           BigInt
+  irrPerPoint           BigInt?
+  tierVersion           Int?
+  tierPercent           Int?
+  tier LoyaltyTierRevision? @relation(fields: [tierVersion], references: [version], onDelete: Restrict, onUpdate: Restrict)
   points                BigInt
   eligibleGoodsIrr      BigInt
   payableBeforeLoyaltyIrr BigInt
@@ -3842,7 +3854,7 @@ model LoyaltyRedemptionReservation {
   terminalAt            DateTime?
   createdAt             DateTime @default(now())
   order                 Order @relation(fields: [orderId, customerId], references: [id, customerId], onDelete: Restrict, onUpdate: Restrict)
-  policy                LoyaltyRedemptionPolicySnapshot @relation(fields: [policyRevision, termsDigest], references: [revision, termsDigest], onDelete: Restrict, onUpdate: Restrict)
+  policy                LoyaltyRedemptionPolicySnapshot? @relation(fields: [policyRevision, termsDigest], references: [revision, termsDigest], onDelete: Restrict, onUpdate: Restrict)
   payment               Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   @@unique([orderId, customerId])
   @@index([customerId, state])
