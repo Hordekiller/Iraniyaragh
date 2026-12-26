@@ -186,6 +186,8 @@ export class PromotionsService {
           include: { promotion: { include: promotionInclude } },
         });
         if (!coupon || coupon.promotion.mode !== 'COUPON') throw new CouponRejection('COUPON_NOT_FOUND');
+        if (coupon.welcomePromotionVersion != null && (coupon.welcomePromotionVersion !== coupon.promotion.version || draft?.id === coupon.promotionId))
+          throw new CouponRejection('COUPON_INACTIVE');
         const p = draft?.id === coupon.promotionId ? draft : coupon.promotion;
         if (p.mode !== 'COUPON') throw new CouponRejection('COUPON_NOT_FOUND');
         if (!coupon.isActive || ('isActive' in p && !p.isActive)) throw new CouponRejection('COUPON_INACTIVE');
@@ -288,12 +290,23 @@ export class PromotionsService {
         const used = await this.customerUsage(tx, promotion.id, input.customerId);
         if (used >= promotion.perCustomerLimit) throw new CouponRejection('COUPON_CUSTOMER_LIMIT');
       }
+      // Only welcome coupons pin the immutable issuance revision; ordinary
+      // promotion and coupon reserve semantics are unchanged.
+      if (a.couponId) {
+        const bound = await tx.coupon.findUnique({ where: { id: a.couponId }, select: {
+          welcomePromotionVersion: true, promotionId: true, customerId: true,
+        } });
+        if (bound?.welcomePromotionVersion != null &&
+            (bound.welcomePromotionVersion !== promotion.version || bound.promotionId !== promotion.id || bound.customerId !== input.customerId))
+          throw new CouponRejection('COUPON_INACTIVE');
+      }
       const claimed = await tx.$executeRaw`UPDATE "Promotion" SET "usedCount" = "usedCount" + 1, "updatedAt" = ${input.now}
         WHERE "id" = ${a.promotionId} AND "isActive" = true AND ("maxRedemptions" IS NULL OR "usedCount" < "maxRedemptions")`;
       if (claimed !== 1) throw new CouponRejection('COUPON_EXHAUSTED');
       if (a.couponId) {
         const coupon = await tx.$executeRaw`UPDATE "Coupon" SET "usedCount" = "usedCount" + 1
-          WHERE "id" = ${a.couponId} AND "isActive" = true AND ("maxRedemptions" IS NULL OR "usedCount" < "maxRedemptions")`;
+          WHERE "id" = ${a.couponId} AND "isActive" = true AND ("maxRedemptions" IS NULL OR "usedCount" < "maxRedemptions")
+          AND ("welcomePromotionVersion" IS NULL OR ("welcomePromotionVersion" = ${promotion.version} AND "customerId" = ${input.customerId} AND "promotionId" = ${promotion.id}))`;
         if (coupon !== 1) throw new CouponRejection('COUPON_EXHAUSTED');
       }
       await tx.promotionRedemption.create({

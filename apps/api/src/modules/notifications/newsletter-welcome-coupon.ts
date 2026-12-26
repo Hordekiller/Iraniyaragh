@@ -1,71 +1,125 @@
 import { createHash } from 'node:crypto';
+import type { NewsletterWelcomeBlocker, NewsletterWelcomeOffer, NewsletterWelcomeReadiness } from '@iranyaragh/contracts';
 import type { Prisma } from '@prisma/client';
 import { NEWSLETTER_CONSENT_VERSION, newsletterSmsPolicy } from './newsletter-policy';
 
 type Issuance = { couponId: string; promotionId: string };
+const campaignSelect = {
+  id: true, version: true, mode: true, kind: true, isActive: true, customerId: true,
+  startsAt: true, endsAt: true, maxRedemptions: true, usedCount: true,
+  perCustomerLimit: true, percentBp: true, amount: true, tradeOnly: true, firstPurchaseOnly: true,
+  minOrder: true, maxOrder: true, maxDiscount: true, stackable: true,
+  shippingGeography: true, shippingMethodCode: true, shippingMinimumQuantity: true,
+  _count: { select: { targets: true } },
+} satisfies Prisma.PromotionSelect;
+type Campaign = Prisma.PromotionGetPayload<{ select: typeof campaignSelect }>;
+type CampaignResult = { campaign: Campaign | null; readiness: NewsletterWelcomeReadiness };
+const blocked = (blockingReason: NewsletterWelcomeBlocker): CampaignResult =>
+  ({ campaign: null, readiness: { ready: false, blockingReason } });
+const positive = (n: bigint | null): n is bigint => n !== null && n > 0n;
 
-/**
- * Only run inside the serializable consent command, on a newly granted verified
- * SMS consent. A campaign must be explicitly approved and manually configured
- * in the existing promotions engine. No amount or expiry is supplied here.
- */
-export async function issueNewsletterWelcomeCoupon(
-  tx: Prisma.TransactionClient, userId: string, now: Date,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<Issuance | null> {
+// Approved terms must be representable without opaque product/brand IDs or
+// guessing a monetary ceiling. Unsupported targeted promotions remain inactive.
+function campaignCeiling(p: Campaign): bigint | null {
+  if (p.kind === 'PERCENTAGE' && p.percentBp !== null && p.percentBp >= 1 && p.percentBp <= 10000 && positive(p.maxDiscount))
+    return p.maxDiscount;
+  if (p.kind === 'FIXED_CART' && positive(p.amount))
+    return p.maxDiscount === null ? p.amount : positive(p.maxDiscount) ? (p.amount < p.maxDiscount ? p.amount : p.maxDiscount) : null;
+  return null;
+}
+
+async function approvedCampaign(tx: Prisma.TransactionClient, now: Date, env: NodeJS.ProcessEnv): Promise<CampaignResult> {
+  if (env.NEWSLETTER_WELCOME_COUPON_ENABLED !== 'true') return blocked('DISABLED');
+  // Issuance must not silently create rewards that customers cannot retrieve.
+  if (env.NEWSLETTER_WELCOME_CUSTOMER_DISPLAY_ENABLED !== 'true') return blocked('DISPLAY_NOT_APPROVED');
+  if (!newsletterSmsPolicy(env)) return blocked('SMS_NOT_READY');
   const promotionId = env.NEWSLETTER_WELCOME_PROMOTION_ID;
-  const approvedPromotionVersion = env.NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION;
-  if (env.NEWSLETTER_WELCOME_COUPON_ENABLED !== 'true' ||
-      env.NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION !== NEWSLETTER_CONSENT_VERSION ||
+  const approvedVersion = env.NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION;
+  if (env.NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION !== NEWSLETTER_CONSENT_VERSION ||
       !promotionId || !/^[A-Za-z0-9_-]{1,100}$/u.test(promotionId) ||
-      !approvedPromotionVersion || !/^[1-9][0-9]{0,9}$/u.test(approvedPromotionVersion) ||
-      Number(approvedPromotionVersion) > 2147483647 || !newsletterSmsPolicy(env)) return null;
+      !approvedVersion || !/^[1-9][0-9]{0,9}$/u.test(approvedVersion) || Number(approvedVersion) > 2147483647)
+    return blocked('APPROVAL_MISSING');
+  const p = await tx.promotion.findUnique({ where: { id: promotionId }, select: campaignSelect });
+  if (!p || !p.isActive || p.mode !== 'COUPON' || (p.startsAt !== null && p.startsAt > now) || !p.endsAt || p.endsAt <= now)
+    return blocked('PROMOTION_UNAVAILABLE');
+  if (String(p.version) !== approvedVersion) return blocked('PROMOTION_REVISION_CHANGED');
+  if (p.customerId !== null || p.tradeOnly || p.perCustomerLimit !== 1 || !p.maxRedemptions || p.maxRedemptions < 1 ||
+      p._count.targets !== 0 || p.shippingGeography !== null || p.shippingMethodCode !== null || p.shippingMinimumQuantity !== null || campaignCeiling(p) === null ||
+      (p.minOrder !== null && p.minOrder < 0n) || (p.maxOrder !== null && p.maxOrder <= 0n) ||
+      (p.minOrder !== null && p.maxOrder !== null && p.minOrder > p.maxOrder))
+    return blocked('UNSUPPORTED_TERMS');
+  if (p.usedCount >= p.maxRedemptions) return blocked('CAPACITY_EXHAUSTED');
+  return { campaign: p, readiness: { ready: true, blockingReason: null } };
+}
 
-  const customer = await tx.customer.findFirst({
-    where: { userId, status: 'ACTIVE' }, select: { id: true },
-  });
+export async function newsletterWelcomeReadiness(tx: Prisma.TransactionClient, now: Date, env = process.env): Promise<NewsletterWelcomeReadiness> {
+  return (await approvedCampaign(tx, now, env)).readiness;
+}
+
+async function eligibleCustomer(tx: Prisma.TransactionClient, p: Campaign, userId: string) {
+  const customer = await tx.customer.findFirst({ where: { userId, status: 'ACTIVE' }, select: { id: true } });
   if (!customer) return null;
-  const promotion = await tx.promotion.findUnique({
-    where: { id: promotionId },
-    select: { id: true, version: true, mode: true, kind: true, isActive: true, customerId: true,
-      startsAt: true, endsAt: true, maxRedemptions: true, usedCount: true,
-      perCustomerLimit: true, percentBp: true, amount: true, tradeOnly: true, firstPurchaseOnly: true },
-  });
-  // The admin editor increments version on rule or activation changes; a
-  // matching ID alone does not prove that the approved offer is unchanged.
-  if (!promotion || String(promotion.version) !== approvedPromotionVersion || !promotion.isActive || promotion.mode !== 'COUPON' ||
-      promotion.customerId !== null || promotion.tradeOnly ||
-      promotion.perCustomerLimit !== 1 || promotion.maxRedemptions === null ||
-      promotion.usedCount >= promotion.maxRedemptions ||
-      (promotion.startsAt !== null && promotion.startsAt > now) ||
-      !promotion.endsAt || promotion.endsAt <= now ||
-      !((promotion.kind === 'PERCENTAGE' && promotion.percentBp !== null &&
-          promotion.percentBp >= 1 && promotion.percentBp <= 10000) ||
-        (promotion.kind === 'FIXED_CART' && promotion.amount !== null && promotion.amount > 0n))) return null;
-
-  // Match the checkout engine's account-level eligibility before issuing.
-  // No cart-specific target, minimum spend or redemption capacity is promised
-  // here; the checkout engine rechecks those at use.
-  if (promotion.firstPurchaseOnly && await tx.order.count({
+  if (p.firstPurchaseOnly && await tx.order.count({
     where: { customerId: customer.id, status: { in: ['PENDING_PAYMENT', 'PAID', 'CREDIT_APPROVED'] } },
   })) return null;
   if (await tx.promotionRedemption.count({
-    where: { promotionId, customerId: customer.id, status: { in: ['RESERVED', 'CONFIRMED'] } },
-  }) >= promotion.perCustomerLimit) return null;
+    where: { promotionId: p.id, customerId: customer.id, status: { in: ['RESERVED', 'CONFIRMED'] } },
+  }) >= p.perCustomerLimit!) return null;
+  return customer;
+}
 
-  // Stable globally per customer, not per command/consent generation or campaign.
-  // Coupon uniqueness is the durable guard after idempotency records expire.
-  // This digest is not a bearer credential: checkout also requires customerId.
-  const code = 'NW' + createHash('sha256').update('newsletter-welcome:v1:')
-    .update(customer.id).digest('hex').slice(0, 38).toUpperCase();
+// Stable globally per customer, not per consent generation or campaign.
+// The existing checkout also requires customerId; the code itself is not authorization.
+function offerRevision(p: Campaign) {
+  return createHash('sha256').update('newsletter-welcome-offer:v1:').update(p.id).update(':').update(String(p.version)).digest('hex');
+}
+
+function welcomeCode(customerId: string) {
+  return 'NW' + createHash('sha256').update('newsletter-welcome:v1:').update(customerId).digest('hex').slice(0, 38).toUpperCase();
+}
+
+/** Run only inside the serializable consent command on newly granted verified SMS consent. */
+export async function issueNewsletterWelcomeCoupon(
+  tx: Prisma.TransactionClient, userId: string, now: Date, env: NodeJS.ProcessEnv = process.env,
+): Promise<Issuance | null> {
+  const { campaign: p } = await approvedCampaign(tx, now, env);
+  if (!p) return null;
+  const customer = await eligibleCustomer(tx, p, userId);
+  if (!customer) return null;
+  const code = welcomeCode(customer.id);
   const inserted = await tx.coupon.createMany({
-    data: { promotionId, code, customerId: customer.id, maxRedemptions: 1, isActive: true },
-    skipDuplicates: true,
+    data: { promotionId: p.id, code, customerId: customer.id, maxRedemptions: 1, isActive: true, welcomePromotionVersion: p.version }, skipDuplicates: true,
   });
-  // Never reactivate, reassign, replace, or expose a pre-existing coupon.
   if (inserted.count !== 1) return null;
-  const coupon = await tx.coupon.findUniqueOrThrow({
-    where: { code }, select: { id: true },
-  });
-  return { couponId: coupon.id, promotionId: promotion.id };
+  const coupon = await tx.coupon.findUniqueOrThrow({ where: { code }, select: { id: true } });
+  return { couponId: coupon.id, promotionId: p.id };
+}
+
+/** Read-only, verified-identity and current-consent snapshot from NewsletterService.me.
+ * No code in a URI, audit or idempotency record; never return it to a different customer. */
+export async function readNewsletterWelcomeOffer(
+  tx: Prisma.TransactionClient, userId: string, currentConsent: boolean, now: Date, env: NodeJS.ProcessEnv = process.env,
+): Promise<NewsletterWelcomeOffer | null> {
+  const { campaign: p } = await approvedCampaign(tx, now, env);
+  if (!p) return null;
+  const customer = await eligibleCustomer(tx, p, userId);
+  if (!customer) return null;
+  const code = welcomeCode(customer.id);
+  const coupon = await tx.coupon.findUnique({ where: { code }, select: {
+    promotionId: true, customerId: true, isActive: true, maxRedemptions: true, usedCount: true, welcomePromotionVersion: true,
+  } });
+  if (currentConsent) {
+    if (!coupon || coupon.customerId !== customer.id || coupon.promotionId !== p.id || coupon.welcomePromotionVersion !== p.version || !coupon.isActive ||
+        coupon.maxRedemptions !== 1 || coupon.usedCount !== 0) return null;
+  } else if (coupon) return null; // Withdrawal does not create a second offer; never expose a stale code.
+  const ceiling = campaignCeiling(p)!;
+  return {
+    status: currentConsent ? 'ISSUED' : 'AVAILABLE', offerRevision: offerRevision(p), code: currentConsent ? code : null,
+    kind: p.kind as NewsletterWelcomeOffer['kind'], amountIrr: p.kind === 'FIXED_CART' ? p.amount!.toString() : null,
+    percentBp: p.kind === 'PERCENTAGE' ? p.percentBp : null,
+    minOrderIrr: p.minOrder?.toString() ?? null, maxOrderIrr: p.maxOrder?.toString() ?? null,
+    maxDiscountIrr: ceiling.toString(), campaignMaxDiscountIrr: (ceiling * BigInt(p.maxRedemptions!)).toString(),
+    maxRedemptions: p.maxRedemptions!, expiresAt: p.endsAt!.toISOString(),
+    firstPurchaseOnly: p.firstPurchaseOnly, stackable: p.stackable,
+  };
 }

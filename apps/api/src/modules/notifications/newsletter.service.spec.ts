@@ -22,11 +22,12 @@ function harness() {
     promotion: { findUnique: vi.fn().mockResolvedValue({
       id: 'test-promotion', version: 1, mode: 'COUPON', kind: 'FIXED_CART', isActive: true,
       customerId: null, tradeOnly: false, startsAt: null, endsAt: new Date('2099-01-01T00:00:00Z'),
-      maxRedemptions: 5, usedCount: 0, perCustomerLimit: 1, percentBp: null, amount: 1000n, firstPurchaseOnly: false,
+      maxRedemptions: 5, usedCount: 0, perCustomerLimit: 1, percentBp: null, amount: 1000n, firstPurchaseOnly: false, minOrder: null, maxOrder: null, maxDiscount: null, stackable: false, _count: { targets: 0 }, shippingGeography: null, shippingMethodCode: null, shippingMinimumQuantity: null,
     }) },
     order: { count: vi.fn().mockResolvedValue(0) },
     promotionRedemption: { count: vi.fn().mockResolvedValue(0) },
     coupon: {
+      findUnique: vi.fn().mockResolvedValue(null),
       createMany: vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 }),
       findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 'coupon-fixture' }),
     },
@@ -42,7 +43,7 @@ function harness() {
   };
   const records = { run: async (req: { execute: (tx: typeof db) => Promise<unknown> }) => req.execute(db) };
   const audit = { record: vi.fn() };
-  const service = new NewsletterService(db as never, records as never, audit as never);
+  const service = new NewsletterService({ ...db, $transaction: async (fn: (tx: typeof db) => Promise<unknown>) => fn(db) } as never, records as never, audit as never);
   return { service, db, audit };
 }
 
@@ -91,6 +92,7 @@ describe('verified newsletter policy and consent', () => {
     const { service, db, audit } = harness();
     for (const [key, value] of Object.entries(policyEnv)) vi.stubEnv(key, value);
     vi.stubEnv('NEWSLETTER_WELCOME_COUPON_ENABLED', 'true');
+    vi.stubEnv('NEWSLETTER_WELCOME_CUSTOMER_DISPLAY_ENABLED', 'true');
     vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION', NEWSLETTER_CONSENT_VERSION);
     vi.stubEnv('NEWSLETTER_WELCOME_PROMOTION_ID', 'test-promotion');
     vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION', '1');
