@@ -179,10 +179,34 @@ describe('CartService', () => {
       expect(tx.cartItem.upsert).not.toHaveBeenCalled();
       expect(tx.cartMutation.create).not.toHaveBeenCalled();
 
+      tx.productVariant.findMany.mockResolvedValueOnce([variant]);
+      await expect(service.previewPublicBundleForUser('user-1', 'bundle', 2))
+        .rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+      tx.productVariant.findMany.mockResolvedValueOnce([variant, { ...other, inventory: [{ available: -1 }] }]);
+      await expect(service.previewPublicBundleForUser('user-1', 'bundle', 2))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      tx.productVariant.findMany.mockResolvedValueOnce([variant, { ...other, inventory: [{ available: 0 }] }]);
+      await expect(service.previewPublicBundleForUser('user-1', 'bundle', 2))
+        .rejects.toMatchObject({ response: { code: 'INSUFFICIENT_STOCK' } });
+      tx.productVariant.findMany.mockResolvedValueOnce([variant, { ...other, inventory: [{ available: 0 }] }]);
+      await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, review.previewKey, 'bundle-no-stock'))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      tx.cart.findUnique.mockResolvedValueOnce({ ...persistedCart, items: Array.from({ length: 100 }, (_, index) => ({
+        ...persistedCart.items[0], variantId: `extra-${index}`, quantity: 1,
+      })) });
+      await expect(service.previewPublicBundleForUser('user-1', 'bundle', 2))
+        .rejects.toMatchObject({ response: { code: 'CART_LINE_LIMIT_EXCEEDED' } });
+      expect(tx.cartMutation.create).not.toHaveBeenCalled();
+
       const result = await service.addPublicBundleForUser('user-1', 'bundle', 2, review.previewKey, 'bundle-add');
       expect(result.data.cart.promotion?.itemDiscount.amount).toBe('100');
       expect(tx.cartItem.upsert).toHaveBeenCalledTimes(2);
       expect(tx.cart.update).toHaveBeenCalledTimes(1);
+      expect(tx.cartMutation.create).toHaveBeenCalledOnce();
+
+      tx.cart.findUniqueOrThrow.mockResolvedValueOnce(persistedCart);
+      await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, review.previewKey, 'bundle-mismatch'))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
       expect(tx.cartMutation.create).toHaveBeenCalledOnce();
     } finally {
       pricing.mockRestore();
