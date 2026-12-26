@@ -27,6 +27,22 @@ describe('homepage highlights admin',()=>{
   await screen.findByText(/تنظیمات ذخیره شد/);
   expect(saveHomepageHighlights).toHaveBeenCalledWith({expectedVersion:0,groups:[expect.objectContaining({title:'آموزش',enabled:false,coverMediaId:'ready-image',slides:[expect.objectContaining({mediaId:'ready-image',alt:'نصب ریل'})]})]},expect.stringMatching(/^homepage-highlights-/),expect.any(AbortSignal));
  });
+ it('requires deliberate educational opt-in and clears review after changing media or text',async()=>{
+  const group={id:'g',title:'آموزش',coverMediaId:'ready-image',enabled:false,publishAt:null,unpublishAt:null,slides:[1,2,3].map(i=>({id:'s'+i,kind:'IMAGE' as const,mediaId:i===1?'ready-image':'img-'+i,alt:'عکس '+i,caption:'نکته '+i,href:null,ctaLabel:null}))};
+  vi.mocked(readHomepageHighlights).mockResolvedValue({version:0,groups:[group]});
+  render(<HomepageHighlightsPage/>);
+  fireEvent.mouseDown(await screen.findByRole('combobox',{name:'انتخاب هایلایت'}));fireEvent.click(await screen.findByRole('option',{name:'آموزش'}));
+  const opt=screen.getByRole('switch',{name:'انتخاب برای انتشار Web Story'}), save=screen.getByRole('button',{name:'ذخیره تنظیمات'});
+  expect(opt).not.toBeChecked();expect(save).toBeEnabled();
+  fireEvent.click(opt);expect(save).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('خلاصه آموزشی Web Story'),{target:{value:'سه نکته آموزش'}});
+  const rights=screen.getByRole('switch',{name:'حق انتشار تمام تصاویر و ویدیوها را تأیید می‌کنم'}), editorial=screen.getByRole('switch',{name:'کامل بودن روایت آموزشی، صحت متن و غیرتبلیغاتی بودن را تأیید می‌کنم'});
+  fireEvent.click(rights);expect(save).toBeDisabled();fireEvent.click(editorial);expect(save).toBeEnabled();
+  fireEvent.change(screen.getByLabelText('عنوان'),{target:{value:'آموزش جدید'}});expect(rights).not.toBeChecked();expect(editorial).not.toBeChecked();expect(save).toBeDisabled();
+  fireEvent.click(rights);fireEvent.click(editorial);fireEvent.click(save);await screen.findByText(/تنظیمات ذخیره شد/);
+  expect(saveHomepageHighlights).toHaveBeenCalledWith(expect.objectContaining({groups:[expect.objectContaining({enabled:false,webStory:{description:'سه نکته آموزش',rightsConfirmed:true,editorialConfirmed:true}})]}),expect.any(String),expect.any(AbortSignal));
+  fireEvent.click(opt);expect(save).toBeEnabled();
+ });
  it('denies users without settings.manage',()=>{
   auth.user.permissions=[];render(<HomepageHighlightsPage/>);
   expect(screen.getByRole('alert')).toHaveTextContent('مجوز مدیریت تنظیمات لازم است.');

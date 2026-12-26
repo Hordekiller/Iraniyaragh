@@ -58,6 +58,18 @@ describe("canonical RBAC baseline registry", () => {
     );
   });
 
+  it("registers tariff evidence read/draft permission without approval capability", () => {
+    assert.ok(CANONICAL_PERMISSION_KEYS.includes("shipping.tariffs.read"));
+    assert.ok(CANONICAL_PERMISSION_KEYS.includes("shipping.tariffs.manage"));
+    assert.ok(!CANONICAL_PERMISSION_KEYS.includes("shipping.tariffs.approve"));
+  });
+
+  it("registers independent documentary review without a financial-adjustment permission", () => {
+    assert.ok(CANONICAL_PERMISSION_KEYS.includes("shipping.costs.attest"));
+    assert.ok(!CANONICAL_PERMISSION_KEYS.includes("shipping.costs.adjust"));
+    assert.ok(!CANONICAL_PERMISSION_KEYS.includes("shipping.reconciliation.observe"));
+  });
+
   it("defines every permission completely", () => {
     for (const permission of CANONICAL_PERMISSIONS) {
       assert.ok(permission.key, "key present");

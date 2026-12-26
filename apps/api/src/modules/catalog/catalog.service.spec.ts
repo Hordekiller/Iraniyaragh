@@ -64,7 +64,8 @@ function buildService() {
   const tx = createFakeClient();
   const prisma = {
     $queryRaw: vi.fn().mockResolvedValue([]),
-    product: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    product: { findFirst: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    productVariant: { count: vi.fn(), fields: { logisticsMeasuredAt: 'field-reference' } },
     brand: {
       create: vi.fn(),
       update: vi.fn(),
@@ -131,7 +132,7 @@ describe('CatalogService', () => {
 
   describe('public product detail', () => {
     it('returns a published product with public variant shape that omits costPrice but keeps salePrice', async () => {
-      (ctx.prisma.product.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue({ ...productRow, media: [readyPrimaryMedia] });
+      (ctx.prisma.product.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue({ ...productRow, variants: [{ ...variant, inventoryUnit: 'PIECE' }], media: [readyPrimaryMedia] });
       const detail = await ctx.service.getPublicProduct('product-one');
       expect(ctx.prisma.product.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -149,6 +150,7 @@ describe('CatalogService', () => {
       });
       expect(detail.data.product.variants[0]).not.toHaveProperty('costPrice');
       expect(detail.data.product.variants[0]).not.toHaveProperty('barcode');
+      expect(detail.data.product.variants[0]).not.toHaveProperty('inventoryUnit');
       expect(detail.data.product.media).toEqual([
         expect.objectContaining({
           id: 'media-1', kind: 'IMAGE', role: 'PRIMARY', alt: 'نمای روبه‌روی محصول',
@@ -164,6 +166,16 @@ describe('CatalogService', () => {
       (ctx.prisma.product.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
       await expect(ctx.service.getPublicProduct('unknown')).rejects.toBeInstanceOf(NotFoundException);
     });
+  });
+
+  it('projects persisted inventory units exclusively from staff product detail without guessing missing units', async () => {
+    (ctx.prisma.product.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({ ...productRow, variants: [
+      { ...variant, inventoryUnit: 'PIECE' }, { ...variant, id: 'variant-2', inventoryUnit: 'MM' }, { ...variant, id: 'legacy' },
+    ] });
+    const detail = await ctx.service.getAdminProduct(productRow.id);
+    expect(detail.data.product.variants[0]?.inventoryUnit).toBe('PIECE');
+    expect(detail.data.product.variants[1]?.inventoryUnit).toBe('MM');
+    expect(detail.data.product.variants[2]).not.toHaveProperty('inventoryUnit');
   });
 
   describe('product list projections', () => {
@@ -205,6 +217,26 @@ describe('CatalogService', () => {
       expect(ctx.prisma.product.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: expect.objectContaining({ status: { in: [ProductStatus.DRAFT, ProductStatus.INACTIVE] } }) }),
       );
+    });
+
+    it('retains existing admin filters and pages while counting matching active SKUs across all results', async () => {
+      (ctx.prisma.product.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([productRow]);
+      (ctx.prisma.product.count as ReturnType<typeof vi.fn>).mockResolvedValue(2);
+      (ctx.prisma.productVariant.count as ReturnType<typeof vi.fn>).mockResolvedValue(5);
+      const result = await ctx.service.listAdminProducts({ page: 2, perPage: 1, search: 'Product', status: 'DRAFT', categoryId: 'cat-1', brandId: 'brand-1', sortBy: 'name', sortDir: 'asc', logisticsCompleteness: 'MISSING_PACKING' });
+      const base = { status: { in: [ProductStatus.DRAFT, ProductStatus.INACTIVE] }, brandId: 'brand-1', categoryId: 'cat-1', OR: [{ name: { contains: 'Product', mode: 'insensitive' } }, { slug: { contains: 'Product', mode: 'insensitive' } }] };
+      const variant = { isActive: true, status: 'ACTIVE', AND: [expect.objectContaining({ inventoryUnit: 'PIECE', OR: expect.arrayContaining([{ packingMeasuredAt: null }, { packingMeasuredAt: { lt: 'field-reference' } }]) })] };
+      expect(ctx.prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { ...base, variants: { some: variant } }, skip: 1, take: 1, orderBy: [{ name: 'asc' }, { id: 'asc' }] }));
+      expect(ctx.prisma.product.count).toHaveBeenCalledWith({ where: { ...base, variants: { some: variant } } });
+      expect(ctx.prisma.productVariant.count).toHaveBeenCalledWith({ where: { ...variant, product: { is: base } } });
+      expect(result.data).toMatchObject({ meta: { total: 2, page: 2, perPage: 1, pages: 2 }, logisticsSummary: { filter: 'MISSING_PACKING', matchingVariantCount: 5 } });
+    });
+    it('does not expose completeness counts or apply staff filters to public or ordinary admin lists', async () => {
+      (ctx.prisma.product.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+      (ctx.prisma.product.count as ReturnType<typeof vi.fn>).mockResolvedValue(0);
+      expect((await ctx.service.listPublicProducts({ logisticsCompleteness: 'MISSING_EITHER' } as never)).data).not.toHaveProperty('logisticsSummary');
+      expect((await ctx.service.listAdminProducts({})).data).not.toHaveProperty('logisticsSummary');
+      expect(ctx.prisma.productVariant.count).not.toHaveBeenCalled();
     });
 
     it('falls back safely for inherited-property sort values at the service boundary', async () => {

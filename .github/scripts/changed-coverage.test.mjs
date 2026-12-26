@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readCoverage, changedLines, assess } from './changed-coverage.mjs';
+import { readCoverage, changedLines, assess, readShippingRehearsalCoverage, shippingRehearsalReports } from './changed-coverage.mjs';
 
 const file = 'apps/api/src/modules/auth/example.ts';
 const record = (data) => 'TN:\nSF:src/modules/auth/example.ts\n' + data + '\nend_of_record\n';
@@ -69,4 +69,25 @@ test('JSX branches without a separate statement still block when a path is untes
   assert.equal(evaluate().taken, 2);
   assert.equal(evaluate().pass, true);
   assert.throws(() => readCoverage(record('DA:1,1\nBRDA:2,0,1,invalid')));
+});
+
+test('requires every committed probe and credits measured execution without reducing minima', () => {
+  const paths = [];
+  const hits = readCoverage(record('DA:1,0\nBRDA:1,0,0,0'));
+  const branches = new Map();
+  readShippingRehearsalCoverage('fixture/', hits, branches, path => {
+    paths.push(path);
+    return record('DA:1,2\nBRDA:1,0,0,1\nBRDA:1,0,1,0');
+  });
+  assert.deepEqual(paths, shippingRehearsalReports.map(name => 'fixture/rehearsal/' + name + '/lcov.info'));
+  const result = assess(file, '', new Set([1]), [...hits.values()][0], [...branches.values()][0]);
+  assert.equal(result.covered, 1);
+  assert.equal(result.taken, 1);
+  assert.equal(result.minimum, 90);
+  assert.equal(result.pass, false);
+  assert.throws(() => readShippingRehearsalCoverage('fixture/', new Map(), new Map(), () => record('DA:1,0')), /no measured execution/);
+  assert.throws(() => readShippingRehearsalCoverage('fixture/', new Map(), new Map(), path => {
+    if (path.includes('dynamic-consumption')) throw Error('missing report');
+    return record('DA:1,1');
+  }), /missing report/);
 });

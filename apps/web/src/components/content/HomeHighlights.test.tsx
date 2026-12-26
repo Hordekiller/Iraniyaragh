@@ -45,6 +45,13 @@ describe('HomeHighlights', () => {
     expect(screen.getAllByRole('link')).toHaveLength(1)
     expect(screen.getByRole('link',{name:'آموزش: مشاهده محصول'})).toHaveAttribute('href','/products/hinge')
   })
+  it('discovers only eligible editorial story IDs with ordinary links and no video prefetch',()=>{
+    const g={...groups[0],webStory:{description:'راهنما',poster:{url:'/poster.jpg',width:750,height:1000},pages:[]}}
+    const {container}=render(<HomeHighlights highlights={[g,{...groups[1],id:'../unsafe',webStory:g.webStory}]}/>)
+    expect(screen.getByRole('link',{name:'داستان آموزشی: آموزش'})).toHaveAttribute('href','/stories/a')
+    expect(container.querySelector('a[href*="unsafe"]')).toBeNull()
+    expect(container.querySelector('video')).toBeNull()
+  })
   it('pauses images and restores focus and scrolling on close', () => {
     vi.useFakeTimers()
     render(<HomeHighlights highlights={groups}/>)

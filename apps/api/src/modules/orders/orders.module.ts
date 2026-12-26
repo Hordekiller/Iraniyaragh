@@ -33,6 +33,10 @@ import { ShipmentDeliveryController } from './shipment-delivery.controller';
 import { ShipmentDeliveryService } from './shipment-delivery.service';
 import { ShipmentReadController } from './shipment-read.controller';
 import { ShipmentReadService } from './shipment-read.service';
+import { ShippingCostEvidenceController } from './shipping-cost-evidence.controller';
+import { ShippingCostEvidenceService } from './shipping-cost-evidence.service';
+import { ShippingCostDocumentReviewController } from './shipping-cost-document-review.controller';
+import { ShippingCostDocumentReviewService } from './shipping-cost-document-review.service';
 import { StaffOrderController } from './staff-order.controller';
 import { StaffOrderService } from './staff-order.service';
 import { ShippingSettingsController } from './shipping-settings.controller';
@@ -41,6 +45,10 @@ import { CommerceEstimateService } from './commerce-estimate.service';
 import { DeliveryGeographyController } from './delivery-geography.controller';
 import { DeliveryGeographyService } from './delivery-geography.service';
 import { ShippingSettingsService } from './shipping-settings.service';
+import { ShippingPackageCatalogController } from './shipping-package-catalog.controller';
+import { ShippingPackageCatalogService } from './shipping-package-catalog.service';
+import { ShippingTariffDraftController } from './shipping-tariff-draft.controller';
+import { ShippingTariffDraftService } from './shipping-tariff-draft.service';
 
 @Module({
   imports: [AuditModule, AuthModule, InventoryModule, PromotionsModule],
@@ -56,6 +64,8 @@ import { ShippingSettingsService } from './shipping-settings.service';
     ShipmentDispatchController,
     ShipmentDeliveryController,
     ShipmentReadController,
+    ShippingCostEvidenceController,
+    ShippingCostDocumentReviewController,
     CartController,
     CustomerProjectsController,
     CartCouponController,
@@ -63,6 +73,8 @@ import { ShippingSettingsService } from './shipping-settings.service';
     GuestCartController,
     CheckoutController,
     ShippingSettingsController,
+    ShippingPackageCatalogController,
+    ShippingTariffDraftController,
     DeliveryGeographyController,
     CommerceEstimateController,
   ],
@@ -85,8 +97,12 @@ import { ShippingSettingsService } from './shipping-settings.service';
     ShipmentDispatchService,
     ShipmentDeliveryService,
     ShipmentReadService,
+    ShippingCostEvidenceService,
+    ShippingCostDocumentReviewService,
     ConfiguredShippingQuoteAdapter,
     ShippingSettingsService,
+    ShippingPackageCatalogService,
+    ShippingTariffDraftService,
     {
       provide: SHIPPING_QUOTE_PORT,
       useExisting: ConfiguredShippingQuoteAdapter,

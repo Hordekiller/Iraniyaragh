@@ -67,3 +67,5 @@ export * from './commerce-estimate';
 export * from './sku-quantity-list';
 
 export * from './homepage-highlights';
+
+export * from './shipping-packages';
