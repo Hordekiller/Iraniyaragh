@@ -7,6 +7,7 @@ import {
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { CartService } from './cart.service';
+import { promotionsService } from '../promotions/promotions.service';
 
 const variant = {
   id: 'variant-drill-18v',
@@ -83,6 +84,47 @@ describe('CartService', () => {
     const { service, prisma } = setup();
     await expect(service.addPublicBundleForUser('user-1', 'bundle', 0, 'attempt')).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('adds the whole approved bundle in the existing transaction and returns the server promotion price', async () => {
+    const { service, tx } = setup();
+    const other = { ...variant, id: 'other', inventory: [{ available: 10 }] };
+    Object.assign(tx, {
+      customer: { findFirst: vi.fn().mockResolvedValue({ id: 'customer-1' }) },
+      promotion: { findFirst: vi.fn().mockResolvedValue({
+        bundleComponents: [{ variantId: variant.id, quantity: 1 }, { variantId: other.id, quantity: 1 }],
+      }) },
+    });
+    tx.cart.findUnique.mockResolvedValue(null);
+    tx.cart.upsert.mockResolvedValue({ id: persistedCart.id, items: [] });
+    tx.productVariant.findMany.mockResolvedValue([variant, other]);
+    tx.cart.findUniqueOrThrow.mockResolvedValue({ ...persistedCart, items: [
+      { cartId: persistedCart.id, variantId: variant.id, quantity: 1, variant },
+      { cartId: persistedCart.id, variantId: other.id, quantity: 1, variant: other },
+    ] });
+    vi.stubEnv('PUBLIC_BUNDLE_PROMOTION_IDS', 'bundle');
+    const pricing = vi.spyOn(promotionsService, 'price').mockResolvedValue({
+      subtotal: variant.salePrice * 2n, couponCode: null, couponError: null,
+      result: { itemDiscount: 100n, totalDiscount: 100n, shippingDiscount: 0n, applied: [{
+        promotionId: 'bundle', name: 'Bundle', kind: 'FIXED_BUNDLE_PRICE',
+        itemDiscount: 100n, shippingDiscount: 0n, allocations: [],
+      }] },
+    } as never);
+    try {
+      const result = await service.addPublicBundleForUser('user-1', 'bundle', 2, 'bundle-add');
+      expect(result.data.cart.promotion?.itemDiscount.amount).toBe('100');
+      expect(tx.cartItem.upsert).toHaveBeenCalledTimes(2);
+      expect(tx.cart.update).toHaveBeenCalledTimes(1);
+      expect(tx.cartMutation.create).toHaveBeenCalledOnce();
+
+      pricing.mockResolvedValueOnce({ subtotal: 0n, couponCode: null, couponError: null,
+        result: { itemDiscount: 0n, shippingDiscount: 0n, totalDiscount: 0n, applied: [] } } as never);
+      await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, 'bundle-reprice')).rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      expect(tx.cartMutation.create).toHaveBeenCalledOnce();
+    } finally {
+      pricing.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('replays the exact bundle mutation response without repeating writes', async () => {
