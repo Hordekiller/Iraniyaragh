@@ -15,3 +15,7 @@ export function canTransferInventory(user: AuthUser | null): boolean {
 export function canApproveInventory(user: AuthUser | null): boolean {
   return Boolean(user?.permissions.includes('inventory.approve'));
 }
+
+export function canReadReceiptEvidence(user: AuthUser | null): boolean {
+  return Boolean(user?.authenticationLevel === 'STAFF_MFA' && ['reports.read', 'inventory.read', 'pricing.read'].every(permission => user.permissions.includes(permission)));
+}

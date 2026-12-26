@@ -1,0 +1,250 @@
+# Loyalty redemption foundations (inactive)
+
+The account balance subtracts reserved and consumed points once from the sum of append-only LoyaltyEntry points
+(PURCHASE, PURCHASE_REVERSAL, REFERRAL, REFERRAL_REVERSAL). These rows are
+backed by live payment outbox events; paid/refunded order evidence remains
+unchanged. The new pure quote module is intentionally not registered as an
+API or integrated into checkout: it neither reserves nor spends points.
+
+A future authoritative checkout transaction may use the pure module only
+with current server-side ledger balance, separately persisted outstanding
+point holds, requested points, and eligible goods subtotal after the
+approved promotion stacking rule. All inputs and arithmetic are bounded
+integer points/IRR. Requests below the minimum threshold or above available points,
+approved percentage cap (rounded down), absolute cap, or eligible subtotal
+are rejected rather than silently altered. Negative ledger debt and
+inconsistent holds fail closed.
+
+Explicit configuration is required; omission disables the planner:
+
+- LOYALTY_REDEMPTION_ENABLED must equal true.
+- LOYALTY_REDEMPTION_POLICY_REVISION and LOYALTY_REDEMPTION_APPROVED_REVISION
+  must be equal explicit revisions.
+- LOYALTY_REDEMPTION_APPROVED_TERMS_SHA256 must equal the SHA-256 digest of
+  the canonical JSON array [\"loyalty-redemption-v1\", revision, IRR per point,
+  minimum points, maximum discount IRR, maximum discount bps], with each
+  numeric field encoded as a decimal string. No value is provided by default.
+- LOYALTY_REDEMPTION_IRR_PER_POINT: whole positive IRR per point.
+- LOYALTY_REDEMPTION_MINIMUM_POINTS: whole positive minimum redemption.
+- LOYALTY_REDEMPTION_MAX_DISCOUNT_IRR: whole positive per-order cap.
+- LOYALTY_REDEMPTION_MAX_DISCOUNT_BPS: positive per-order percentage cap in
+  basis points, at most 10000.
+
+There are no commercial defaults. Even if these environment values were
+set, this code alone cannot influence checkout, billing, invoice, or payment.
+Equal revision strings alone are insufficient. The planner additionally
+requires an exact digest of the approved numeric terms, which binds all four
+numeric fields and the revision. This is a consistency guard, not an owner
+signature: a privileged operator can replace both values. Every change to rate,
+minimum, caps or stacking rules needs a new revision; before activation,
+persist the complete approved terms (including business policy below)
+immutably and compare their canonical fingerprint in the checkout transaction. Reject stale quotes rather than accepting
+a quote produced under previously approved terms.
+
+## Before implementing persistence
+
+The owner must approve conversion, minimum, caps, promo stacking, points
+earning on discounted orders, expiry, whether existing points are
+grandfathered, and refund/debt handling. Tier thresholds must specify
+whether they use current balance, lifetime awarded points or net eligible
+paid purchases (with refund effects); no thresholds or durations are assumed.
+
+A reservation model needs immutable policy revision/rate snapshots and
+unique order/command evidence, with server-side ownership, aggregate balance
+minus all active holds, an order snapshot and explicit reservation lifecycle.
+
+The current `LoyaltyProjector` runs inside the asynchronous
+`OutboxConsumerService` transaction: it locks the buyer Customer row and
+recalculates purchase points from the verified payment's amount minus
+refunds, then may write a referral credit/reversal to a different (inviter)
+customer. That buyer-only lock is insufficient for future redemption.
+All ledger writes and holds must serialize on their actual affected customer
+rows, including both buyer and inviter in deterministic lock order.
+An asynchronous projector may lag committed refunds or dead-letter events;
+a balance check under a customer lock alone cannot make that stale balance
+authoritative. Coordinate refund recording with reservation, and either
+project reversals synchronously in the same transaction or fail closed until
+all relevant authoritative reversal evidence, including referral effects,
+has been reconciled. Pending/dead-lettered reversals cannot be ignored.
+Design a consistent lock order across order, payment, customer and outbox
+transactions, with bounded retry for serialization/deadlock conflicts.
+
+Reserve in the same transaction that binds quote/cart/order financial totals;
+confirm only recorded payment; release once on verified cancellation/expiry;
+handle late settlement and partial/full refunds without duplication. An
+explicit financial snapshot must separate merchandise, other discounts,
+loyalty discount, shipping, actual payment and refund amounts. The existing
+purchase earning formula uses verified net payment (not eligible goods
+subtotal); a revised goods-based formula or earning on redeemed amounts
+requires policy and evidence changes. Decide whether a zero-payable order
+is permitted; it must not be sent through a gateway path requiring a positive
+payment, and needs separate verified settlement evidence if supported.
+No paid-order amount, invoice or existing loyalty history may be rewritten.
+Linked earning lots (including source reversal and prior spending) are
+necessary before expiration can be applied fairly; zero historical backfill
+without a deliberate owner decision. Preview alone is not a reservation.
+
+## Transactional persistence contract
+
+The reservation module now provides an executable state machine for
+RESERVED → CONSUMED or RELEASED, bound to customer, order, checkout
+fingerprint, policy revision/digest, exact points, conversion rate, discount
+and expected payment. It produces hold and ledger deltas, not writes.
+CONSUME decreases holds and ledger by the same points; RELEASE decreases
+holds only; evidence-matching replays are no-ops. A verified late payment
+after an already released cancellation returns reconciliation only, never a
+second debit or re-acquisition of points. Zero-payable orders currently fail
+closed. A conflicting state must be escalated without hiding verified money.
+
+The additive migration `20261226110000_loyalty_reservation_persistence`
+and the internal `loyalty-redemption-persistence.ts` implement a first
+durable reservation boundary. Nothing registers those functions with an
+endpoint, checkout or payment workers.
+
+- `LoyaltyRedemptionPolicySnapshot`: immutable revision, canonical digest,
+  exact numeric terms and creation timestamp. SQL independently verifies
+  the digest and bounds; updates and deletes are refused. The caller must
+  still obtain owner-approved environment terms, not merely a matching hash.
+- `LoyaltyRedemptionReservation`: one row per order, composite FK to
+  Order(id, customerId), approved revision/digest FK, immutable checkout
+  fingerprint, points/rate/eligible goods/discount/pre- and post-loyalty
+  payable. Positive Int64 values and exact arithmetic/state combinations
+  are checked; terminal payment ID is unique. Row deletion and changes
+  other than the one RESERVED → CONSUMED/RELEASED transition are forbidden.
+  A consumed row is the permanent debit evidence for this boundary;
+  an active row is only a hold. No duplicate ledger row is needed for
+  consumption. Existing award history is untouched.
+- The adapter and trigger check order ownership, unpaid reservation status,
+  order totals, exact policy cap, absence of unprojected live payment/refund
+  evidence for buyer or referred customers (including dead letters), and
+  balance net of all reserved/consumed rows. It requires a Serializable
+  transaction, existing order advisory lock and customer row lock. State
+  transition requires exact live payment, existing verified outbox event,
+  or persisted order cancellation/expiry transition. Exact replays do not
+  add charges; state compare-and-set and evidence uniqueness provide the
+  final guard.
+- Future expiry and refund restoration need a separate append-only movement
+  table and attributable earning lots. Current authoritative balance for the
+  persistence boundary is existing award entries minus CONSUMED rows; available
+  subtracts RESERVED rows too. Until account projection is updated to use
+  that balance and synchronized with every award/refund writer, activation
+  remains prohibited. The existing customer account API and paid order
+  flows are unchanged.
+- The SQL lock does not make the existing asynchronous refund projector
+  synchronous. Refund recording and inviter/buyer locking must still be
+  coordinated before checkout can call this adapter. Do not interpret
+  passing isolated concurrency tests as full checkout/payment acceptance.
+
+### Exact wiring against current source
+
+1. `CheckoutService.createForUser` already claims an idempotency record,
+   validates shippingQuoteId/cartId/cartVersion/address and recalculates
+   item/shipping promotions inside a Serializable transaction. Add explicit
+   requestedPoints, quoted discount and approved policy digest to the
+   authoritative server quote and checkout fingerprint; bind cart version
+   and quote ID, reject stale quote, do not trust browser values. If owner
+   allows stacking, eligible goods = subtotal − priced.result.itemDiscount
+   (shipping is not eligible); payable before loyalty = subtotal + shipping
+   − priced.result.totalDiscount. If approved stacking excludes a promotion
+   or product, compute actual eligible line allocations, not a guessed cap.
+   Under customer lock, reconcile all affected refund/award evidence, read
+   balance and active holds, run the planner, and write the reservation
+   with the DRAFT order, promo holds and inventory holds in that transaction.
+   Include loyalty in financial evidence, order totals, invoice allocations,
+   checkout response, Android contract and payment-initiation amount. Update
+   dynamic and fixed quote validation together or keep unsupported path off.
+2. `PaymentVerificationService.applyVerified` already takes the order
+   advisory lock, validates amount == order.grandTotal and records verified
+   payment/order transitions before confirming promotions and inventory.
+   Consume the loyalty reservation at that same atomic boundary, after the
+   verified outbox event is inserted and under acquired customer locks,
+   with the exact verified payment evidence. Replayed PAID
+   settlement must return the recorded result, not debit again. Its
+   `settleAfterCancellation` branch records money for operations without
+   fulfillment; do not re-consume a released hold, and retain reconciliation.
+   Payment verification truth must remain durable even in a data inconsistency;
+   define and test a dedicated reconciliation path before commissioning.
+3. `OrderCommandService.cancel` and `expireOrder` already use the same
+   advisory order lock and release inventory/promotions in a Serializable
+   transaction. Release the loyalty hold adjacent to those calls. Expiry
+   already excludes any order with a payment attempt; never free a hold
+   solely because a wall clock elapsed while the payment remains ambiguous.
+4. `AdminPaymentRefundService.record` replays idempotency first, locks the
+   order, then records a refund row, updates refundedAmount, applies promo
+   refund policy and emits PAYMENT_REFUNDED. Coordinate affected customer
+   lock(s) and either synchronous award/reversal calculation or explicit
+   authoritative reconciliation before any other reservation. Add exact
+   per-refund redemption restoration only after owner chooses line-level
+   allocation and full/partial restoration policy. A refund cannot return
+   more actual money than was paid; points are not cash. No historical
+   discount, invoice or settled amount can be rewritten.
+
+### Expiry and tier commissioning
+
+Expiry requires attributable earning lots with earnedAt and approved
+expiryAt, allocation rows for consumption and restoration, and per-lot
+unspent balance net of all reversals. A signed policy must select lifetime
+or fixed duration, calendar/time basis, referral inclusion, whether historical
+points are grandfathered, and an allocation strategy. A worker must lock the
+customer and avoid expiring held units; expiry is a permanent deduplicated
+movement, not a deletion. No current-lot age or retroactive expiry is inferred.
+
+Tier evaluation needs immutable approved ordered thresholds, exact metric
+(current available points / lifetime gross points / net verified spending),
+evaluation period, downgrade and refund behavior, and effective times.
+Persist metric evidence and versioned tier transitions only after choosing
+these terms. Expose expiry and tier state only when the real persistence
+and projection are verified, never a guessed badge or expiry date.
+
+Neither redemption, expiry nor tiers is registered as a live endpoint or
+active feature by this PR. The persistence adapter and migration have been
+rehearsed independently, but actual checkout wire-up, coordinated refund/award writers and approved commercial terms
+remain commissioning requirements.
+
+### Isolated migration and rollback acceptance
+
+The migration is additive: two new tables, two enums, indexes, foreign keys,
+checks and guards. No existing row or payment/invoice amount is updated.
+The exact prior 138 migrations applied in a newly initialized PostgreSQL
+16.16 database; Prisma CLI 6.19.3 reported no baseline drift. The 139th
+migration applied to that same baseline and the resulting schema matched
+the revised Prisma data model with no drift.
+
+Hosted integration CI creates a dedicated database and passes LOYALTY_REHEARSAL_URL. The account checks verify a held amount stays debited on consumption and becomes available on release.
+
+Opt-in `loyalty-redemption-persistence.integration-spec.ts` requires
+NODE_ENV=test, LOYALTY_RESERVATION_DB_REHEARSAL=true and a dedicated
+localhost database named loyalty_test. It uses synthetic data only, and
+is not run against the shared integration database or production.
+Five acceptance cases passed on real PostgreSQL 16.16 via an independent
+Node harness executing the exact source/spec test bodies with a cached
+Prisma 6.19.3 client (raw queries against the new schema). Verified:
+concurrent holds cannot overspend, disabled/stale policy rejected, exact
+reserve/consume replay, forged settlement blocked, evidence-backed
+cancellation and expiry, late settlement reconciliation, foreign ownership,
+unprojected and dead-lettered inviter/referral refund blocking, terminal
+row immutability and checkout-transaction rollback. Prisma generation and
+the repo's hosted Vitest pipeline remain separate acceptance gates.
+
+Rollback before activation means leave the additive schema installed and
+disable/unregister the feature; old code does not reference the new tables.
+The test proves a failed checkout transaction cannot retain a new hold.
+Do not drop these tables or triggers after any reservation exists: a
+consumed row is financial evidence. If an empty-schema rollback is truly
+required in a disposable environment, first verify both tables are empty,
+then remove the newly introduced tables/guards/types in reverse dependency
+order and compare against the exact previous schema. No destructive rollback
+is automated. The dedicated fixture DB contains synthetic immutable rows
+and is discarded as an entire database, never by deleting individual
+financial records.
+
+Remaining end-to-end acceptance tests: concurrent actual checkout orders against
+one balance; changed pricing/policy and expired quote; order expiry and payment
+attempt; duplicate and late payment; partial/full refund and award reversal
+after spending; simultaneous redemption versus committed but unprojected or
+failed refund; inviter redemption versus referred-customer reversal; policy
+revision reuse with changed terms; zero-payable handling; tenant/customer
+ownership; integer/cap/stacking acceptance;
+order↔payment↔invoice parity and migration rollback evidence. Tier and
+expiry behavior require additional deterministic time-bound and historical
+ledger tests. All uncommissioned controls remain inactive.

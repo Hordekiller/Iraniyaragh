@@ -14427,6 +14427,270 @@
         ]
       }
     },
+    "/inventory/receipt-cost-evidence": {
+      "get": {
+        "description": "Requires an authenticated staff session with multifactor authentication and all three report, inventory and pricing read privileges. Page counts are not total coverage; no money, supplier, customer or order information is disclosed.",
+        "operationId": "ReceiptCostEvidenceReportController_read",
+        "parameters": [
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 50000,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "toExclusive",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Exclusive canonical UTC ISO timestamp; at most 31 days after from"
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Inclusive canonical UTC ISO timestamp with milliseconds"
+          },
+          {
+            "name": "locationId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "variantId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "valuationEnabled",
+                        "source",
+                        "scope",
+                        "offset",
+                        "limit",
+                        "hasMore",
+                        "recordedPageCount",
+                        "evidenceRequiredPageCount",
+                        "items"
+                      ],
+                      "properties": {
+                        "valuationEnabled": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "INVENTORY_MOVEMENT_RECEIPT_EVIDENCE"
+                          ]
+                        },
+                        "scope": {
+                          "type": "object",
+                          "required": [
+                            "warehouseId",
+                            "variantId",
+                            "locationId",
+                            "from",
+                            "toExclusive"
+                          ],
+                          "properties": {
+                            "warehouseId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "variantId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "locationId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128,
+                              "nullable": true
+                            },
+                            "from": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "toExclusive": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          }
+                        },
+                        "offset": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 50000
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "recordedPageCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "evidenceRequiredPageCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "items": {
+                          "type": "array",
+                          "maxItems": 100,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "movementId",
+                              "movementType",
+                              "createdAt",
+                              "status",
+                              "reason"
+                            ],
+                            "properties": {
+                              "movementId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "movementType": {
+                                "type": "string",
+                                "enum": [
+                                  "RECEIPT",
+                                  "SALE",
+                                  "RETURN_IN",
+                                  "RETURN_OUT",
+                                  "TRANSFER_IN",
+                                  "TRANSFER_OUT",
+                                  "ADJUSTMENT_IN",
+                                  "ADJUSTMENT_OUT",
+                                  "STOCKTAKE",
+                                  "RESERVATION",
+                                  "RELEASE"
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "PURCHASE_RECEIPT_COST_RECORDED",
+                                  "EVIDENCE_REQUIRED"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                  "NON_PURCHASE_RECEIPT",
+                                  "MISSING_RECEIPT_LINE",
+                                  "INCONSISTENT_RECEIPT",
+                                  "INVALID_COST",
+                                  null
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unbounded scope"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current staff authentication and required read privileges are required"
+          },
+          "503": {
+            "description": "Evidence temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Read a bounded page of purchase receipt provenance; valuation remains disabled",
+        "tags": [
+          "inventory-receipt-evidence"
+        ]
+      }
+    },
     "/orders/admin/options": {
       "get": {
         "operationId": "StaffOrderController_options",
@@ -23056,6 +23320,1561 @@
           }
         ],
         "summary": "Read the authenticated customer cart",
+        "tags": [
+          "cart"
+        ]
+      }
+    },
+    "/cart/public-bundles": {
+      "get": {
+        "operationId": "CartController_publicBundles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "maxItems": 12,
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "promotionId": {
+                                "type": "string"
+                              },
+                              "promotionVersion": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2147483647
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "components": {
+                                "type": "array",
+                                "minItems": 2,
+                                "maxItems": 12,
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "variantId": {
+                                      "type": "string"
+                                    },
+                                    "sku": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "quantity": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 999999
+                                    }
+                                  },
+                                  "required": [
+                                    "variantId",
+                                    "sku",
+                                    "title",
+                                    "quantity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "promotionId",
+                              "promotionVersion",
+                              "name",
+                              "components"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "AUTH_SESSION_INVALID"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        401
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "FORBIDDEN"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        403
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "NOT_FOUND",
+                        "SKU_NOT_FOUND"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        404
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "QUOTE_CHANGED",
+                        "CART_LINE_LIMIT_EXCEEDED",
+                        "IDEMPOTENCY_CONFLICT",
+                        "CONFLICT",
+                        "CUSTOMER_ACCOUNT_REQUIRED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        409
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "List explicitly approved bundle offers currently applicable to this customer cart",
+        "tags": [
+          "cart"
+        ]
+      }
+    },
+    "/cart/public-bundle/preview": {
+      "post": {
+        "operationId": "CartController_previewPublicBundle",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "promotionId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "promotionId",
+                  "expectedVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "promotionId": {
+                          "type": "string"
+                        },
+                        "promotionVersion": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647
+                        },
+                        "cartVersion": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "lines": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 100,
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variantId": {
+                                "type": "string"
+                              },
+                              "sku": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 999999
+                              },
+                              "addQuantity": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 999999
+                              },
+                              "available": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "unitPrice": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "lineTotal": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "IRR"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "variantId",
+                              "sku",
+                              "title",
+                              "quantity",
+                              "addQuantity",
+                              "available",
+                              "unitPrice",
+                              "lineTotal"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "itemSubtotal": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "IRR"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "amount",
+                            "currency"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "promotion": {
+                          "type": "object",
+                          "required": [
+                            "couponCode",
+                            "couponError",
+                            "applied",
+                            "itemDiscount",
+                            "payable"
+                          ],
+                          "properties": {
+                            "couponCode": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "couponError": {
+                              "type": "object",
+                              "nullable": true,
+                              "required": [
+                                "code",
+                                "message"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "itemDiscount": {
+                              "type": "object",
+                              "required": [
+                                "amount",
+                                "currency"
+                              ],
+                              "properties": {
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]+$"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "IRR"
+                                  ]
+                                }
+                              }
+                            },
+                            "payable": {
+                              "type": "object",
+                              "required": [
+                                "amount",
+                                "currency"
+                              ],
+                              "properties": {
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]+$"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "IRR"
+                                  ]
+                                }
+                              }
+                            },
+                            "applied": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "promotionId",
+                                  "name",
+                                  "kind",
+                                  "discount",
+                                  "shippingDiscount"
+                                ],
+                                "properties": {
+                                  "promotionId": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "PERCENTAGE",
+                                      "FIXED_CART",
+                                      "FIXED_ITEM",
+                                      "FREE_SHIPPING",
+                                      "TIERED_UNIT_PRICE",
+                                      "FIXED_BUNDLE_PRICE"
+                                    ]
+                                  },
+                                  "discount": {
+                                    "type": "object",
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ],
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "shippingDiscount": {
+                                    "type": "object",
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ],
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "tradeOnly": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  },
+                                  "allocations": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "variantId",
+                                        "discount"
+                                      ],
+                                      "properties": {
+                                        "variantId": {
+                                          "type": "string"
+                                        },
+                                        "discount": {
+                                          "type": "object",
+                                          "required": [
+                                            "amount",
+                                            "currency"
+                                          ],
+                                          "properties": {
+                                            "amount": {
+                                              "type": "string",
+                                              "pattern": "^[0-9]+$"
+                                            },
+                                            "currency": {
+                                              "type": "string",
+                                              "enum": [
+                                                "IRR"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "previousPayable": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "IRR"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "amount",
+                            "currency"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "addedBundleDiscount": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "IRR"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "amount",
+                            "currency"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "previewKey": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "required": [
+                        "promotionId",
+                        "promotionVersion",
+                        "cartVersion",
+                        "lines",
+                        "itemSubtotal",
+                        "promotion",
+                        "previousPayable",
+                        "addedBundleDiscount",
+                        "previewKey"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST",
+                        "VALIDATION_ERROR"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        400
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "AUTH_SESSION_INVALID"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        401
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "FORBIDDEN"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        403
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "NOT_FOUND",
+                        "SKU_NOT_FOUND"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        404
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "QUOTE_CHANGED",
+                        "CART_LINE_LIMIT_EXCEEDED",
+                        "IDEMPOTENCY_CONFLICT",
+                        "CONFLICT",
+                        "CUSTOMER_ACCOUNT_REQUIRED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        409
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_STOCK",
+                        "CART_QUANTITY_INVALID"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        422
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Review current cart pricing and stock for one approved complete bundle",
+        "tags": [
+          "cart"
+        ]
+      }
+    },
+    "/cart/public-bundle": {
+      "post": {
+        "operationId": "CartController_commitPublicBundle",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Opaque operation-scoped retry key, maximum 128 characters.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "promotionId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "previewKey": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "promotionId",
+                  "expectedVersion",
+                  "previewKey"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "cart"
+                      ],
+                      "properties": {
+                        "cart": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "version",
+                            "lines",
+                            "quote",
+                            "updatedAt"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "lines": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "variantId",
+                                  "quantity",
+                                  "title",
+                                  "sku",
+                                  "unitPrice",
+                                  "lineTotal",
+                                  "available"
+                                ],
+                                "properties": {
+                                  "variantId": {
+                                    "type": "string"
+                                  },
+                                  "quantity": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 999999
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "sku": {
+                                    "type": "string"
+                                  },
+                                  "unitPrice": {
+                                    "type": "object",
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ],
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "lineTotal": {
+                                    "type": "object",
+                                    "required": [
+                                      "amount",
+                                      "currency"
+                                    ],
+                                    "properties": {
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]+$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "enum": [
+                                          "IRR"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "available": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
+                              }
+                            },
+                            "promotion": {
+                              "type": "object",
+                              "required": [
+                                "couponCode",
+                                "couponError",
+                                "applied",
+                                "itemDiscount",
+                                "payable"
+                              ],
+                              "properties": {
+                                "couponCode": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "couponError": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "itemDiscount": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "payable": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "applied": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "promotionId",
+                                      "name",
+                                      "kind",
+                                      "discount",
+                                      "shippingDiscount"
+                                    ],
+                                    "properties": {
+                                      "promotionId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "PERCENTAGE",
+                                          "FIXED_CART",
+                                          "FIXED_ITEM",
+                                          "FREE_SHIPPING",
+                                          "TIERED_UNIT_PRICE",
+                                          "FIXED_BUNDLE_PRICE"
+                                        ]
+                                      },
+                                      "discount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "shippingDiscount": {
+                                        "type": "object",
+                                        "required": [
+                                          "amount",
+                                          "currency"
+                                        ],
+                                        "properties": {
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^[0-9]+$"
+                                          },
+                                          "currency": {
+                                            "type": "string",
+                                            "enum": [
+                                              "IRR"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "tradeOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      },
+                                      "allocations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "variantId",
+                                            "discount"
+                                          ],
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "string"
+                                            },
+                                            "discount": {
+                                              "type": "object",
+                                              "required": [
+                                                "amount",
+                                                "currency"
+                                              ],
+                                              "properties": {
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9]+$"
+                                                },
+                                                "currency": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "IRR"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "quote": {
+                              "type": "object",
+                              "required": [
+                                "subtotal",
+                                "shipping",
+                                "total",
+                                "currency",
+                                "pricePolicyRevision",
+                                "quotedAt"
+                              ],
+                              "properties": {
+                                "subtotal": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "shipping": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "total": {
+                                  "type": "object",
+                                  "required": [
+                                    "amount",
+                                    "currency"
+                                  ],
+                                  "properties": {
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]+$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "enum": [
+                                        "IRR"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "IRR"
+                                  ]
+                                },
+                                "pricePolicyRevision": {
+                                  "type": "string"
+                                },
+                                "quotedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              }
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST",
+                        "VALIDATION_ERROR"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        400
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "AUTH_SESSION_INVALID"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        401
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "FORBIDDEN"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        403
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "NOT_FOUND",
+                        "SKU_NOT_FOUND"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        404
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "QUOTE_CHANGED",
+                        "CART_LINE_LIMIT_EXCEEDED",
+                        "IDEMPOTENCY_CONFLICT",
+                        "CONFLICT",
+                        "CUSTOMER_ACCOUNT_REQUIRED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        409
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_STOCK",
+                        "CART_QUANTITY_INVALID"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        422
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Atomically add one approved complete bundle from this customer’s current preview",
         "tags": [
           "cart"
         ]
@@ -66712,6 +68531,94 @@
                               }
                             }
                           }
+                        },
+                        "welcomeCoupon": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "status",
+                            "offerRevision",
+                            "code",
+                            "kind",
+                            "amountIrr",
+                            "percentBp",
+                            "minOrderIrr",
+                            "maxOrderIrr",
+                            "maxDiscountIrr",
+                            "campaignMaxDiscountIrr",
+                            "maxRedemptions",
+                            "expiresAt",
+                            "firstPurchaseOnly",
+                            "stackable"
+                          ],
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "AVAILABLE",
+                                "ISSUED"
+                              ]
+                            },
+                            "offerRevision": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            },
+                            "code": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^NW[0-9A-F]{38}$"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "PERCENTAGE",
+                                "FIXED_CART"
+                              ]
+                            },
+                            "amountIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "percentBp": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 10000,
+                              "nullable": true
+                            },
+                            "minOrderIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "maxOrderIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "maxDiscountIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "campaignMaxDiscountIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "maxRedemptions": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "firstPurchaseOnly": {
+                              "type": "boolean"
+                            },
+                            "stackable": {
+                              "type": "boolean"
+                            }
+                          }
                         }
                       }
                     }
@@ -66742,6 +68649,48 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "channel",
+                  "enabled",
+                  "consentVersion"
+                ],
+                "properties": {
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "SMS",
+                      "EMAIL"
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "consentVersion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "expectedGeneration": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "expectedWelcomeOfferRevision": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -66817,6 +68766,94 @@
                                   "minimum": 0
                                 }
                               }
+                            }
+                          }
+                        },
+                        "welcomeCoupon": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "status",
+                            "offerRevision",
+                            "code",
+                            "kind",
+                            "amountIrr",
+                            "percentBp",
+                            "minOrderIrr",
+                            "maxOrderIrr",
+                            "maxDiscountIrr",
+                            "campaignMaxDiscountIrr",
+                            "maxRedemptions",
+                            "expiresAt",
+                            "firstPurchaseOnly",
+                            "stackable"
+                          ],
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "AVAILABLE",
+                                "ISSUED"
+                              ]
+                            },
+                            "offerRevision": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            },
+                            "code": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^NW[0-9A-F]{38}$"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "PERCENTAGE",
+                                "FIXED_CART"
+                              ]
+                            },
+                            "amountIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "percentBp": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 10000,
+                              "nullable": true
+                            },
+                            "minOrderIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "maxOrderIrr": {
+                              "type": "string",
+                              "nullable": true,
+                              "pattern": "^(0|[1-9][0-9]*)$"
+                            },
+                            "maxDiscountIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "campaignMaxDiscountIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]*$"
+                            },
+                            "maxRedemptions": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "firstPurchaseOnly": {
+                              "type": "boolean"
+                            },
+                            "stackable": {
+                              "type": "boolean"
                             }
                           }
                         }
@@ -66982,6 +69019,32 @@
                                   "type": "integer"
                                 }
                               }
+                            }
+                          }
+                        },
+                        "welcomeCoupon": {
+                          "type": "object",
+                          "required": [
+                            "ready",
+                            "blockingReason"
+                          ],
+                          "properties": {
+                            "ready": {
+                              "type": "boolean"
+                            },
+                            "blockingReason": {
+                              "type": "string",
+                              "nullable": true,
+                              "enum": [
+                                "DISABLED",
+                                "DISPLAY_NOT_APPROVED",
+                                "SMS_NOT_READY",
+                                "APPROVAL_MISSING",
+                                "PROMOTION_UNAVAILABLE",
+                                "PROMOTION_REVISION_CHANGED",
+                                "UNSUPPORTED_TERMS",
+                                "CAPACITY_EXHAUSTED"
+                              ]
                             }
                           }
                         }

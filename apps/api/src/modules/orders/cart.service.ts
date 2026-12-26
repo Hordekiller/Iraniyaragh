@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { CartResponse, TradeQuickOrderCommit, TradeQuickOrderInput, TradeQuickOrderPreviewResponse } from '@iranyaragh/contracts';
+import type { CartResponse, PublicBundleOffersResponse, PublicBundlePreviewResponse, TradeQuickOrderCommit, TradeQuickOrderInput, TradeQuickOrderPreviewResponse } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
 import {
   CART_REPLAY_TTL_MS,
@@ -18,6 +18,8 @@ import {
 } from './cart-runtime';
 import { buildCartView, buildEmptyCartView, cartInclude, pricingLines } from './cart-view';
 import { normalizeTradeQuickOrder, priceTradeQuickOrder, requireTradeCustomer } from './trade-quick-order';
+import { bundleQuoteChanged, listPublicBundleOffers, normalizePublicBundleReference, pricePublicBundle, requirePublicBundleCustomer } from './public-bundle-preview';
+import { publicBundleApprovalIds } from './public-bundle';
 import { promotionsService } from '../promotions/promotions.service';
 
 type CartMutationResult = {
@@ -171,6 +173,64 @@ export class CartService {
         }
         return this.addSavedItems(tx, customer.id, items, now);
       });
+  }
+
+  async listPublicBundlesForUser(userId: string): Promise<PublicBundleOffersResponse> {
+    const approved = publicBundleApprovalIds();
+    if (!approved.length) return { data: { items: [] } };
+    const customer = await this.customer(userId);
+    return this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      await requirePublicBundleCustomer(tx, customer.id, userId);
+      return { data: { items: await listPublicBundleOffers(tx, customer.id, approved, new Date()) } };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  /** Private, read-only current-cart quote. */
+  async previewPublicBundleForUser(userId: string, promotionId: string, expectedVersion: number): Promise<PublicBundlePreviewResponse> {
+    const request = normalizePublicBundleReference(promotionId, expectedVersion);
+    const customer = await this.customer(userId);
+    return this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      await requirePublicBundleCustomer(tx, customer.id, userId);
+      return { data: (await pricePublicBundle(tx, customer.id, request.promotionId, request.expectedVersion, new Date())).preview };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  /** A complete set can only be committed from a current server-priced preview. */
+  async addPublicBundleForUser(userId: string, promotionId: string, expectedVersion: number, previewKey: string, key: string): Promise<CartResponse> {
+    const request = normalizePublicBundleReference(promotionId, expectedVersion);
+    if (typeof previewKey !== 'string' || !/^[a-f0-9]{64}$/u.test(previewKey) || typeof key !== 'string') {
+      throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'A current bundle preview and idempotency key are required.' });
+    }
+    const idempotencyKey = normalizeCartMutationKey(key);
+    const customer = await this.customer(userId);
+    return this.runMutation(customer.id, CUSTOMER_CART_SCOPES.addPublicBundle, idempotencyKey,
+      { ...request, previewKey }, async (tx, now) => {
+        const { preview, items } = await pricePublicBundle(tx, customer.id, request.promotionId, request.expectedVersion, now)
+          .catch(error => {
+            if (error instanceof UnprocessableEntityException) throw bundleQuoteChanged();
+            throw error;
+          });
+        if (preview.previewKey !== previewKey) throw bundleQuoteChanged();
+        const added = await this.addSavedItems(tx, customer.id, items, now);
+        const actual = added.response.data.cart;
+        const byVariant = new Map(actual.lines.map(line => [line.variantId, line]));
+        if (!added.cartId || actual.lines.length !== preview.lines.length ||
+          actual.quote.subtotal.amount !== preview.itemSubtotal.amount ||
+          preview.lines.some(line => {
+            const stored = byVariant.get(line.variantId);
+            return !stored || stored.quantity !== line.quantity || stored.available !== line.available ||
+              stored.unitPrice.amount !== line.unitPrice.amount || stored.lineTotal.amount !== line.lineTotal.amount ||
+              stored.sku !== line.sku || stored.title !== line.title;
+          })) throw bundleQuoteChanged();
+        // The final cart exactly matches the preview's projected lines within the
+        // same serializable snapshot. Payment/stock reservations remain checkout-only.
+        return {
+          cartId: added.cartId,
+          response: { data: { cart: { ...actual, promotion: preview.promotion } } },
+        };
+      }, tx => requirePublicBundleCustomer(tx, customer.id, userId));
   }
 
   private async addSavedItems(
@@ -368,6 +428,7 @@ export class CartService {
       tx: Prisma.TransactionClient,
       now: Date,
     ) => Promise<CartMutationResult>,
+    authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<CartResponse> {
     const keyHash = hashCartValue(idempotencyKey);
     const fingerprint = hashCartValue(JSON.stringify({ scope, payload }));
@@ -376,6 +437,7 @@ export class CartService {
       this.prisma.$transaction(
         async (tx) => {
           const now = new Date();
+          if (authorize) await authorize(tx);
           await cleanupCustomerCartMutations(tx, customerId, now);
           const prior = await this.findReplay(
             tx,
