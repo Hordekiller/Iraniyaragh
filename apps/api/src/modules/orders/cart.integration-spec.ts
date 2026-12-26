@@ -363,13 +363,13 @@ describe.sequential('CartService database integration', () => {
       expect(first.data.cart.lines.map(line => line.quantity)).toEqual([1, 1]);
       await expect(prisma.cartMutation.count({ where: { customerId } })).resolves.toBe(1);
 
-      await prisma.customer.update({ where: { id: customerId }, data: { status: 'INACTIVE' } });
+      await prisma.customer.update({ where: { id: customerId }, data: { status: 'INACTIVE', deactivatedAt: new Date() } });
       try {
         await expect(cart.addPublicBundleForUser(userId, bundleId, 2, key))
           .rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
         await expect(prisma.cartMutation.count({ where: { customerId } })).resolves.toBe(1);
       } finally {
-        await prisma.customer.update({ where: { id: customerId }, data: { status: 'ACTIVE' } });
+        await prisma.customer.update({ where: { id: customerId }, data: { status: 'ACTIVE', deactivatedAt: null } });
       }
       expect(await cart.addPublicBundleForUser(userId, bundleId, 2, key)).toEqual(first);
 
