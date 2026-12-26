@@ -320,10 +320,11 @@ describe.sequential('CartService database integration', () => {
     }
   });
 
-  it('rolls back unpriced bundles and commits complete sets once under competing cart additions', async () => {
+  it('prices complete sets read-only, rejects stale evidence and commits once under competing additions', async () => {
     const bundleId = `cart_bundle_${runId}`;
     const variantA = variantIds[0]!;
     const variantB = variantIds[1]!;
+    const forgedPreview = 'a'.repeat(64);
     await prisma.warehouse.upsert({ where: { id: warehouseId },
       create: { id: warehouseId, code: warehouseId, name: 'Bundle test warehouse' }, update: {} });
     await prisma.warehouseLocation.upsert({ where: { id: locationId },
@@ -338,23 +339,51 @@ describe.sequential('CartService database integration', () => {
     } });
     try {
       vi.stubEnv('PUBLIC_BUNDLE_PROMOTION_IDS', '');
-      await expect(cart.addPublicBundleForUser(userId, bundleId, 1, `bundle-off-${runId}`))
+      await expect(cart.previewPublicBundleForUser(userId, bundleId, 1)).rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+      await expect(cart.addPublicBundleForUser(userId, bundleId, 1, forgedPreview, `bundle-off-${runId}`))
         .rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
       vi.stubEnv('PUBLIC_BUNDLE_PROMOTION_IDS', bundleId);
-      // Both lines are affordable and in stock, but this set has no discount.
-      // The service must undo even the newly created cart, not just its lines.
-      await expect(cart.addPublicBundleForUser(userId, bundleId, 1, `bundle-no-discount-${runId}`))
+      await expect(cart.previewPublicBundleForUser(userId, bundleId, 1)).rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      await expect(cart.addPublicBundleForUser(userId, bundleId, 1, forgedPreview, `bundle-no-discount-${runId}`))
         .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
       await expect(prisma.cart.count({ where: { customerId } })).resolves.toBe(0);
       await expect(prisma.cartMutation.count({ where: { customerId } })).resolves.toBe(0);
 
       await prisma.promotion.update({ where: { id: bundleId }, data: { amount: 15_000_000n, version: { increment: 1 } } });
-      await expect(cart.addPublicBundleForUser(userId, bundleId, 1, `bundle-old-version-${runId}`))
-        .rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+      await expect(cart.previewPublicBundleForUser(userId, bundleId, 1)).rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+      const { data: initial } = await cart.previewPublicBundleForUser(userId, bundleId, 2);
+      expect(initial).toMatchObject({ cartVersion: 0, itemSubtotal: { amount: '20000001' }, addedBundleDiscount: { amount: '5000001' },
+        promotion: { payable: { amount: '15000000' } } });
+      expect(await cart.previewPublicBundleForUser(userId, bundleId, 2)).toEqual({ data: initial });
+      const another = (await cart.previewPublicBundleForUser(otherUserId, bundleId, 2)).data;
+      expect(another.previewKey).not.toEqual(initial.previewKey);
+      await expect(cart.addPublicBundleForUser(otherUserId, bundleId, 2, initial.previewKey, `foreign-preview-${runId}`))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      await expect(prisma.cart.count({ where: { customerId: otherCustomerId } })).resolves.toBe(0);
+
+      await prisma.productVariant.update({ where: { id: variantA }, data: { salePrice: 10_000_001n } });
+      await expect(cart.addPublicBundleForUser(userId, bundleId, 2, initial.previewKey, `stale-price-${runId}`))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      await prisma.productVariant.update({ where: { id: variantA }, data: { salePrice: 10_000_000n } });
+      const locationKey = { warehouseId_locationId_variantId: { warehouseId, locationId, variantId: variantB } };
+      await prisma.inventoryBalance.update({ where: locationKey, data: { onHand: 3, available: 3 } });
+      await expect(cart.addPublicBundleForUser(userId, bundleId, 2, initial.previewKey, `stale-stock-${runId}`))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      await prisma.inventoryBalance.update({ where: locationKey, data: { onHand: 2, available: 2 } });
+      await expect(prisma.cart.count({ where: { customerId } })).resolves.toBe(0);
+      await expect(prisma.cartMutation.count({ where: { customerId } })).resolves.toBe(0);
+
+      await cart.addForUser(userId, { variantId: variantA, quantity: 1 }, `existing-cart-${runId}`);
+      await expect(cart.addPublicBundleForUser(userId, bundleId, 2, initial.previewKey, `stale-cart-${runId}`))
+        .rejects.toMatchObject({ response: { code: 'QUOTE_CHANGED' } });
+      expect((await cart.getForUser(userId)).data.cart.lines).toMatchObject([{ variantId: variantA, quantity: 1 }]);
+      await resetCartState();
+
+      const review = (await cart.previewPublicBundleForUser(userId, bundleId, 2)).data;
       const key = `bundle-same-${runId}`;
       const [first, duplicate] = await Promise.all([
-        cart.addPublicBundleForUser(userId, bundleId, 2, key),
-        cart.addPublicBundleForUser(userId, bundleId, 2, key),
+        cart.addPublicBundleForUser(userId, bundleId, 2, review.previewKey, key),
+        cart.addPublicBundleForUser(userId, bundleId, 2, review.previewKey, key),
       ]);
       expect(duplicate).toEqual(first);
       expect(first.data.cart.promotion?.applied).toContainEqual(expect.objectContaining({
@@ -365,21 +394,25 @@ describe.sequential('CartService database integration', () => {
 
       await prisma.customer.update({ where: { id: customerId }, data: { status: 'INACTIVE', deactivatedAt: new Date() } });
       try {
-        await expect(cart.addPublicBundleForUser(userId, bundleId, 2, key))
+        await expect(cart.previewPublicBundleForUser(userId, bundleId, 2)).rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+        await expect(cart.addPublicBundleForUser(userId, bundleId, 2, review.previewKey, key))
           .rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
         await expect(prisma.cartMutation.count({ where: { customerId } })).resolves.toBe(1);
       } finally {
         await prisma.customer.update({ where: { id: customerId }, data: { status: 'ACTIVE', deactivatedAt: null } });
       }
-      expect(await cart.addPublicBundleForUser(userId, bundleId, 2, key)).toEqual(first);
-
+      expect(await cart.addPublicBundleForUser(userId, bundleId, 2, review.previewKey, key)).toEqual(first);
+      const next = (await cart.previewPublicBundleForUser(userId, bundleId, 2)).data;
+      expect(next.previewKey).not.toEqual(review.previewKey);
+      await expect(cart.addPublicBundleForUser(userId, bundleId, 2, next.previewKey, key))
+        .rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_CONFLICT' } });
       const results = await Promise.allSettled([
-        cart.addPublicBundleForUser(userId, bundleId, 2, `bundle-stock-a-${runId}`),
-        cart.addPublicBundleForUser(userId, bundleId, 2, `bundle-stock-b-${runId}`),
+        cart.addPublicBundleForUser(userId, bundleId, 2, next.previewKey, `bundle-stock-a-${runId}`),
+        cart.addPublicBundleForUser(userId, bundleId, 2, next.previewKey, `bundle-stock-b-${runId}`),
       ]);
       expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
       expect(results.filter(result => result.status === 'rejected')).toMatchObject([
-        { reason: { response: { code: 'INSUFFICIENT_STOCK' } } },
+        { reason: { response: { code: 'QUOTE_CHANGED' } } },
       ]);
       const stored = await prisma.cart.findUniqueOrThrow({ where: { customerId }, include: { items: true, mutations: true } });
       expect(stored.items.map(item => item.quantity)).toEqual([2, 2]);
@@ -389,6 +422,7 @@ describe.sequential('CartService database integration', () => {
         .resolves.toEqual({ usedCount: 0 });
     } finally {
       vi.unstubAllEnvs();
+      await prisma.productVariant.update({ where: { id: variantA }, data: { salePrice: 10_000_000n } });
       await prisma.promotion.delete({ where: { id: bundleId } });
     }
   });
