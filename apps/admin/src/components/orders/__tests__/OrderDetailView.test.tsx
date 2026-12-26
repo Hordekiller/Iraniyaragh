@@ -4,7 +4,9 @@ import { ORDERS_MANAGE, ORDERS_READ } from '@/lib/orders/orders-permissions';
 import { OrderDetailView } from '../OrderDetailView';
 
 const mocks = vi.hoisted(() => ({
-  user: null as { permissions: string[] } | null,
+  user: null as { permissions: string[]; userId?: string; sessionId?: string } | null,
+  measurementList: vi.fn(),
+  documentCurrent: vi.fn(),
   getOrder: vi.fn(),
   getPicks: vi.fn(),
   startFulfillment: vi.fn(),
@@ -13,6 +15,10 @@ const mocks = vi.hoisted(() => ({
   dispatchShipment: vi.fn(),
   confirmDelivery: vi.fn(),
 }));
+
+vi.mock('@/lib/shipments/shipping-document-review-api', async imported => ({ ...await imported<typeof import('@/lib/shipments/shipping-document-review-api')>(), shippingDocumentReviewApi: { current: mocks.documentCurrent } }));
+
+vi.mock('@/lib/shipments/shipping-measurements-api', () => ({ shippingMeasurementsApi: { list: mocks.measurementList } }));
 
 vi.mock('@/lib/orders/orders-api', () => ({
   ordersApi: { listOrders: vi.fn(), getOrder: mocks.getOrder, getPicks: mocks.getPicks,
@@ -103,6 +109,7 @@ describe('OrderDetailView', () => {
   beforeEach(() => {
     mocks.user = { permissions: [ORDERS_READ] };
     mocks.getOrder.mockResolvedValue(detail);
+    mocks.measurementList.mockResolvedValue({ items: [], nextBeforeRevision: null });
     mocks.getPicks.mockResolvedValue({
       fulfillment: { id: 'fulfillment-1', status: 'PROCESSING' },
       items: [{ orderItemId: 'item-1', sku: 'SKU-001', productTitle: 'یراق‌آلات کابینت', variantTitle: 'استیل', quantity: 2, pick: null }],
@@ -129,6 +136,30 @@ describe('OrderDetailView', () => {
     expect(screen.getByRole('table', { name: 'تلاش‌های پرداخت' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'خط زمانی وضعیت‌های سفارش' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'رویدادهای ممیزی سفارش' })).toBeInTheDocument();
+  });
+
+  it('only loads the weight history with shipments.read permission', async () => {
+    const view = render(<OrderDetailView orderId="order-1042" />);
+    await screen.findByRole('heading', { name: 'سفارش IR-2026-1042' });
+    expect(mocks.measurementList).not.toHaveBeenCalled();
+    mocks.user = { permissions: [ORDERS_READ, 'shipments.read'] };
+    view.rerender(<OrderDetailView orderId="order-1042" />);
+    expect(await screen.findByText('آخرین نسخه: بدون ثبت')).toBeInTheDocument();
+    expect(mocks.measurementList).toHaveBeenCalledWith('order-1042', null, expect.any(AbortSignal));
+  });
+
+  it('permits independent document reviewer without shipments.read/manage, hides from ordinary staff', async () => {
+    const view = render(<OrderDetailView orderId="order-1042" />);
+    await screen.findByRole('heading', { name: 'سفارش IR-2026-1042' });
+    expect(screen.queryByText('بازبینی مستقل مستندات هزینه حمل')).not.toBeInTheDocument();
+    mocks.user = { permissions: [ORDERS_READ, 'shipping.costs.attest'], userId: 'reviewer', sessionId: 'session' };
+    view.rerender(<OrderDetailView orderId="order-1042" />);
+    expect(screen.getByText('بازبینی مستقل مستندات هزینه حمل')).toBeInTheDocument();
+    expect(mocks.measurementList).not.toHaveBeenCalled();
+    expect(mocks.documentCurrent).not.toHaveBeenCalled();
+    mocks.user = { permissions: [ORDERS_READ, 'shipments.manage'], userId: 'reviewer', sessionId: 'session' };
+    view.rerender(<OrderDetailView orderId="order-1042" />);
+    expect(screen.queryByText('بازبینی مستقل مستندات هزینه حمل')).not.toBeInTheDocument();
   });
 
   it('labels an initial fulfillment event without a prior status', async () => {

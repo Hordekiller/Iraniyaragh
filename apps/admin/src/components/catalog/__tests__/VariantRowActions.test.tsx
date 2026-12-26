@@ -113,6 +113,15 @@ describe('VariantRowActions', () => {
     expect(await screen.findByRole('dialog', { name: 'ویرایش تنوع' })).toBeInTheDocument();
   });
 
+  it('opens only the separate packing dialog when the API exposes packing evidence', async () => {
+    renderActions({ variant: { ...variant, inventoryUnit: 'PIECE', packing: { factoryPack: null, carton: null, handling: null, measurementStatus: 'UNVERIFIED', measuredAt: null } } });
+    openMenu(); fireEvent.click(screen.getByText('بسته‌بندی و چیدمان'));
+    expect(await screen.findByRole('dialog', { name: 'بسته‌بندی کارخانه‌ای و چیدمان' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'ویرایش تنوع' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'انصراف' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'بسته‌بندی کارخانه‌ای و چیدمان' })).not.toBeInTheDocument());
+  });
+
   it('opens the price and history dialog', async () => {
     renderActions();
     openMenu();

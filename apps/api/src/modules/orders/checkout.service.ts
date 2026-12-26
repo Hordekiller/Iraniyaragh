@@ -34,10 +34,37 @@ import {
 } from "./shipping-quote.port";
 
 const CHECKOUT_SCOPE = "checkout.create:/api/v1/checkout";
+const DYNAMIC_REHEARSAL_SCOPE = "checkout.create:dynamic-shipping-estimate-rehearsal";
 const CHECKOUT_RECORD_TTL_MS = 24 * 60 * 60 * 1000;
 const RESERVATION_TTL_MS = 15 * 60 * 1000;
 
 class CheckoutContentionError extends Error {}
+
+const rehearsalUnavailable = () => new ConflictException({
+  code: "SHIPPING_QUOTE_CHANGED", message: "The dynamic shipping estimate is not available through this checkout.",
+});
+
+/** Explicit DB-isolated rehearsal, not a deployable feature flag. Never accept
+ * a request-supplied mode or production notice policy at this seam. */
+function assertRehearsalEnvironment() {
+  const raw = process.env.DATABASE_URL;
+  if (process.env.NODE_ENV !== "test" || process.env.SHIPPING_DYNAMIC_CONSUMPTION_TEST !== "1" || !raw) {
+    throw rehearsalUnavailable();
+  }
+  let url: URL;
+  try { url = new URL(raw); } catch { throw rehearsalUnavailable(); }
+  if (url.hostname !== "127.0.0.1" || !url.port || url.pathname !== "/shipping_dynamic_consumption_test" ||
+      (url.searchParams.get("schema") ?? "public") !== "public") throw rehearsalUnavailable();
+}
+
+async function assertRehearsalDatabase(tx: Prisma.TransactionClient) {
+  assertRehearsalEnvironment();
+  const [row] = await tx.$queryRaw<{ db: string; address: string | null }[]>`
+    SELECT current_database() AS db, host(inet_server_addr()) AS address
+  `;
+  if (row?.db !== "shipping_dynamic_consumption_test" || row.address !== "127.0.0.1") throw rehearsalUnavailable();
+}
+
 
 @Injectable()
 export class CheckoutService {
@@ -58,6 +85,15 @@ export class CheckoutService {
     idempotencyKey: string,
     requestId: string,
   ): Promise<CheckoutResponse> {
+    const dynamic = this.shippingQuotes.dynamicCheckoutRehearsal;
+    if (dynamic) {
+      assertRehearsalEnvironment();
+      if (!/^[a-f0-9]{64}$/u.test(dynamic.acknowledgementFingerprint)) throw rehearsalUnavailable();
+      // Verify the actual connection before even loading a customer; a
+      // synthetic URL in process.env must not mislabel another Prisma client.
+      await this.prisma.$transaction(tx => assertRehearsalDatabase(tx));
+    }
+    const scope = dynamic ? DYNAMIC_REHEARSAL_SCOPE : CHECKOUT_SCOPE;
     const address = normalizeCheckoutAddress(input.address);
     const customer = await this.prisma.customer.findUnique({
       where: { userId },
@@ -71,7 +107,7 @@ export class CheckoutService {
 
     const keyHash = hash(idempotencyKey);
     const fingerprint = hash(
-      JSON.stringify({ address, shippingQuoteId: input.shippingQuoteId, ...(input.salesSource && { salesSource: input.salesSource }) }),
+      JSON.stringify({ address, shippingQuoteId: input.shippingQuoteId, ...(input.salesSource && { salesSource: input.salesSource }), ...(dynamic && { acknowledgementFingerprint: dynamic.acknowledgementFingerprint }) }),
     );
 
     return withSerializableRetry({
@@ -84,10 +120,11 @@ export class CheckoutService {
         this.prisma.$transaction(
           async (tx) => {
             const now = new Date();
+            if (dynamic) await assertRehearsalDatabase(tx);
             await tx.checkoutIdempotencyRecord.deleteMany({
               where: {
                 customerId: customer.id,
-                scope: CHECKOUT_SCOPE,
+                scope,
                 keyHash,
                 expiresAt: { lte: now },
               },
@@ -97,7 +134,7 @@ export class CheckoutService {
               where: {
                 customerId_scope_keyHash: {
                   customerId: customer.id,
-                  scope: CHECKOUT_SCOPE,
+                  scope,
                   keyHash,
                 },
               },
@@ -120,7 +157,7 @@ export class CheckoutService {
             const claim = await tx.checkoutIdempotencyRecord.create({
               data: {
                 customerId: customer.id,
-                scope: CHECKOUT_SCOPE,
+                scope,
                 keyHash,
                 fingerprint,
                 expiresAt: new Date(now.getTime() + CHECKOUT_RECORD_TTL_MS),
@@ -162,6 +199,11 @@ export class CheckoutService {
                 now,
               },
             );
+
+            // v1 uses the existing fixed port, which never supplies the
+            // rehearsal acknowledgement. Do not allow either path to cross
+            // its pricing mode or silently consume an unacknowledged estimate.
+            if ((shippingQuote.mode === "DYNAMIC") !== !!dynamic) throw rehearsalUnavailable();
 
             const orderLines: CheckoutOrderLineSnapshot[] = cart.items.map(
               ({ variant, quantity }) => {
@@ -383,6 +425,19 @@ export class CheckoutService {
               throw new CheckoutContentionError(
                 "Shipping quote was consumed concurrently.",
               );
+            }
+
+            if (dynamic) {
+              const linked = await tx.shippingQuoteEvidence.updateMany({
+                where: { quoteId: shippingQuote.id, orderId: null },
+                data: { orderId: order.id },
+              });
+              if (linked.count !== 1) throw rehearsalUnavailable();
+              // Both links and the immutable acknowledgment are inside the
+              // existing order transaction; any failure rolls everything back.
+              await dynamic.recordAcknowledgement(tx, {
+                quoteId: shippingQuote.id, orderId: order.id, customerId: customer.id, userId, requestId, now,
+              });
             }
 
             await tx.outboxEvent.create({

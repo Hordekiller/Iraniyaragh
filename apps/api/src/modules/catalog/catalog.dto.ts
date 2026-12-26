@@ -1,9 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { CONTENT_HTML_LIMIT_UTF16 } from '../content/content-sanitizer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsDefined, IsEnum, IsIn, IsInt, IsNotIn, IsObject, IsOptional, IsString, Matches, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsDefined, IsEnum, IsIn, IsInt, IsNotIn, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 
-import type { ProductSlugUpdateRequest } from '@iranyaragh/contracts';
+import type { ProductSlugUpdateRequest, ShippingClass, SkuPackingOrientation, SkuPackingStacking, SkuPackingMixing } from '@iranyaragh/contracts';
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const AMOUNT = /^\d{1,15}$/u;
@@ -151,6 +151,10 @@ export class ProductListQueryDto {
   @IsOptional() @IsEnum(['asc', 'desc']) sortDir: 'asc' | 'desc' = 'desc';
 }
 
+export class AdminProductListQueryDto extends ProductListQueryDto {
+  @IsOptional() @IsIn(['MISSING_LOGISTICS', 'MISSING_PACKING', 'MISSING_EITHER']) logisticsCompleteness?: 'MISSING_LOGISTICS' | 'MISSING_PACKING' | 'MISSING_EITHER';
+}
+
 export class ProductStatusDto {
   @IsEnum(['publish', 'unpublish', 'archive']) action!: 'publish' | 'unpublish' | 'archive';
 }
@@ -182,6 +186,42 @@ export class AttributeOptionUpdateDto {
   @IsInt() @Min(0) expectedVersion!: number;
 }
 
+export class FactoryPackageMeasurementDto {
+  @IsInt() @Min(1) @Max(2147483647) grossGrams!: number;
+  @IsInt() @Min(1) @Max(2147483647) lengthMm!: number;
+  @IsInt() @Min(1) @Max(2147483647) widthMm!: number;
+  @IsInt() @Min(1) @Max(2147483647) heightMm!: number;
+}
+
+export class FactoryPackEvidenceDto {
+  @IsInt() @Min(1) @Max(2147483647) units!: number;
+  @ValidateIf((_object, value) => value !== null) @IsDefined() @ValidateNested() @Type(() => FactoryPackageMeasurementDto)
+  measurement!: FactoryPackageMeasurementDto | null;
+}
+
+export class FactoryCartonEvidenceDto extends FactoryPackEvidenceDto {
+  @ValidateIf((_object, value) => value !== null) @IsDefined() @IsBoolean()
+  containsFactoryPacks!: boolean | null;
+}
+
+export class SkuPackingHandlingDto {
+  @IsIn(['FIXED', 'UPRIGHT_90', 'ALL_ORTHOGONAL']) orientation!: SkuPackingOrientation;
+  @IsIn(['SINGLE_LAYER_ONLY', 'STACKING_ALLOWED']) stacking!: SkuPackingStacking;
+  @IsIn(['DEDICATED', 'SAME_GROUP']) mixing!: SkuPackingMixing;
+  @ValidateIf((_object, value) => value !== null) @IsDefined() @IsString() @Matches(/^[A-Za-z0-9._:-]{1,128}$/u)
+  compatibilityGroup!: string | null;
+}
+
+export class VariantPackingUpdateDto {
+  @ValidateIf((_object, value) => value !== null) @IsDefined() @ValidateNested() @Type(() => FactoryPackEvidenceDto)
+  factoryPack!: FactoryPackEvidenceDto | null;
+  @ValidateIf((_object, value) => value !== null) @IsDefined() @ValidateNested() @Type(() => FactoryCartonEvidenceDto)
+  carton!: FactoryCartonEvidenceDto | null;
+  @ValidateIf((_object, value) => value !== null) @IsDefined() @ValidateNested() @Type(() => SkuPackingHandlingDto)
+  handling!: SkuPackingHandlingDto | null;
+  @IsBoolean() verify!: boolean;
+}
+
 export class ProductVariantUpdateDto {
   @IsOptional() @IsString() sku?: string;
   @IsOptional() @IsString() barcode?: string | null;
@@ -190,6 +230,12 @@ export class ProductVariantUpdateDto {
   @IsOptional() @IsInt() @Min(0) lengthCm?: number | null;
   @IsOptional() @IsInt() @Min(0) widthCm?: number | null;
   @IsOptional() @IsInt() @Min(0) heightCm?: number | null;
+  @IsOptional() @IsInt() @Min(1) @Max(2147483647) lengthMm?: number | null;
+  @IsOptional() @IsInt() @Min(1) @Max(2147483647) widthMm?: number | null;
+  @IsOptional() @IsInt() @Min(1) @Max(2147483647) heightMm?: number | null;
+  @IsOptional() @IsIn(['STANDARD', 'HEAVY', 'LONG', 'BULKY', 'FRAGILE', 'RESTRICTED', 'FREIGHT_ONLY']) shippingClass?: ShippingClass | null;
+  @IsOptional() @ValidateNested() @Type(() => VariantPackingUpdateDto) packing?: VariantPackingUpdateDto;
+  @IsOptional() @IsBoolean() verifyLogistics?: boolean;
   @IsInt() @Min(0) expectedVersion!: number;
 }
 

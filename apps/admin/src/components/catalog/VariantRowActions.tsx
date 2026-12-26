@@ -18,6 +18,7 @@ import { variantStatusLabel } from '@/lib/catalog/catalog-labels';
 import { VariantAttributesDialog } from './VariantAttributesDialog';
 import { VariantEditDialog } from './VariantEditDialog';
 import { VariantPriceDialog } from './VariantPriceDialog';
+import { VariantPackingDialog } from './VariantPackingDialog';
 
 type Props = {
   variant: ProductVariant;
@@ -36,7 +37,7 @@ export function VariantRowActions({ variant, attributes = [], definitions = [], 
   const feedback = useFeedback();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [busy, setBusy] = useState<false | VariantStatus>(false);
-  const [mode, setMode] = useState<'edit' | 'price' | 'attributes' | null>(null);
+  const [mode, setMode] = useState<'edit' | 'price' | 'attributes' | 'packing' | null>(null);
   const idempotencyKeys = useRef<Partial<Record<VariantStatus, string>>>({});
   const open = Boolean(anchor);
 
@@ -105,6 +106,9 @@ export function VariantRowActions({ variant, attributes = [], definitions = [], 
         {attributes.length ? <MenuItem dense onClick={() => { setAnchor(null); setMode('attributes'); }}>
           <ListItemIcon><Pencil size={18} /></ListItemIcon><ListItemText>مقادیر ویژگی‌ها</ListItemText>
         </MenuItem> : null}
+        {variant.packing !== undefined ? <MenuItem dense onClick={() => { setAnchor(null); setMode('packing'); }}>
+          <ListItemIcon><Pencil size={18} /></ListItemIcon><ListItemText>بسته‌بندی و چیدمان</ListItemText>
+        </MenuItem> : null}
         {STATUS_TARGETS.filter((target) => target.status !== status).map((target) => (
           <MenuItem key={target.status} dense onClick={() => void run(target.status)}>
             <ListItemIcon>{target.icon}</ListItemIcon>
@@ -116,6 +120,7 @@ export function VariantRowActions({ variant, attributes = [], definitions = [], 
         <VariantEditDialog variant={variant} onSaved={onChanged} onClose={() => setMode(null)} />
       ) : null}
       {mode === 'attributes' ? <VariantAttributesDialog variant={variant} configurations={attributes} definitions={definitions} onSaved={onChanged} onClose={() => setMode(null)} /> : null}
+      {mode === 'packing' ? <VariantPackingDialog variant={variant} onSaved={onChanged} onClose={() => setMode(null)} /> : null}
       {mode === 'price' ? (
         <VariantPriceDialog variant={variant} onSaved={onChanged} onClose={() => setMode(null)} />
       ) : null}

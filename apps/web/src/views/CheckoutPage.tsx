@@ -23,7 +23,7 @@ import {
   normalizeIranPostalCode,
 } from '../lib/iran'
 import { PrintableProforma } from '../components/checkout/PrintableProforma'
-import { checkoutPreviewTotal, checkoutQuoteBreakdown } from '../lib/checkout-preview-total'
+import { checkoutPreviewTotal, checkoutQuoteBreakdown, isCurrentCheckoutQuote } from '../lib/checkout-preview-total'
 import { SessionRestoring } from '../components/account/AccountNavigation'
 import { getCustomerAccount } from '../services/customer-account'
 import { AuthApiError } from '../lib/auth/errors'
@@ -50,6 +50,11 @@ const INITIAL_FORM: FormState = {
 const inputClass =
   'h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-950 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 disabled:bg-slate-100'
 
+// Read the live clock only from browser effects and event handlers.
+function observeQuoteTime() {
+  return Date.now()
+}
+
 export function CheckoutPage() {
   const auth = useAuth()
   if (auth.state.phase !== 'authenticated' && (!auth.restored || auth.state.restoring)) return <SessionRestoring />
@@ -62,7 +67,8 @@ function CheckoutContents() {
   const navigate = useNavigate()
   const [form, setForm] = useState(INITIAL_FORM)
   const [errors, setErrors] = useState<FormErrors>({})
-  const [preview, setPreview] = useState<CheckoutPreview | null>(null)
+  const [previewSnapshot, setPreview] = useState<(CheckoutPreview & { address: CheckoutAddress; generation: number }) | null>(null)
+  const [quoteClock, setQuoteClock] = useState(() => Date.now())
   const [selectedQuoteId, setSelectedQuoteId] = useState('')
   const [busy, setBusy] = useState<'preview' | 'create' | null>(null)
   const [error, setError] = useState<unknown | null>(null)
@@ -73,8 +79,10 @@ function CheckoutContents() {
   const [geographyReload, setGeographyReload] = useState(0)
   const [addressReload, setAddressReload] = useState(0)
   const [addressesLoading, setAddressesLoading] = useState(true)
-  const checkoutKey = useRef<{ key: string; salesSource?: SalesSource } | null>(null)
+  const checkoutKey = useRef<{ key: string; address: CheckoutAddress; quoteId: string; salesSource?: SalesSource } | null>(null)
   const submitting = useRef(false)
+  const previewGeneration = useRef(0)
+  const previewInFlight = useRef(false)
   const [unconfirmed, setUnconfirmed] = useState(false)
   const active = useRef(true)
   useEffect(() => {
@@ -98,11 +106,14 @@ function CheckoutContents() {
     const abort = new AbortController()
     void api.getDeliveryGeography().then(result => {
       if (abort.signal.aborted) return
+      // A late reference response can change the normalized destination of a pending preview.
+      previewGeneration.current += 1
       setGeography(result)
       setGeographyFailed(false)
-      setPreview(null)
-      setSelectedQuoteId('')
-      checkoutKey.current = null
+      if (!checkoutKey.current) {
+        setPreview(null)
+        setSelectedQuoteId('')
+      }
       const remembered = readDeliveryDestination()
       if (remembered?.version !== result.version) return
       const province = result.provinces.find(row => row.id === remembered.provinceId)
@@ -117,12 +128,29 @@ function CheckoutContents() {
     item.code === IRAN_PROVINCE_CODES[form.province as keyof typeof IRAN_PROVINCE_CODES])
   const matchingCity = matchingProvince?.cities.find(item => item.id === form.cityId)
 
+  const candidateQuote = previewSnapshot?.shipping.find((item) => item.quoteId === selectedQuoteId) ?? null
+  const quoteCurrent = !!previewSnapshot && !!candidateQuote &&
+    isCurrentCheckoutQuote(previewSnapshot.cart, candidateQuote, state.cart, quoteClock)
+  // An unknown submission outcome must remain recoverable using its original request.
+  const preview = quoteCurrent || unconfirmed || busy === 'create' ? previewSnapshot : null
+  const quote = preview ? candidateQuote : null
   const lines = preview?.cart.lines ?? state.cart.lines
-  const quote =
-    preview?.shipping.find((item) => item.quoteId === selectedQuoteId) ??
-    preview?.shipping[0] ??
-    null
   const quoteBreakdown = quote ? checkoutQuoteBreakdown(quote) : null
+
+  useEffect(() => {
+    if (!candidateQuote || unconfirmed) return
+    const expiry = Date.parse(candidateQuote.expiresAt)
+    if (!Number.isFinite(expiry) || expiry <= quoteClock) return
+    const observeClock = () => setQuoteClock(observeQuoteTime())
+    const timer = window.setTimeout(observeClock, Math.min(2_147_483_647, Math.max(0, expiry - observeQuoteTime())))
+    window.addEventListener('focus', observeClock)
+    document.addEventListener('visibilitychange', observeClock)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', observeClock)
+      document.removeEventListener('visibilitychange', observeClock)
+    }
+  }, [candidateQuote, quoteClock, unconfirmed])
 
   if (auth.state.phase !== 'authenticated') {
     return (
@@ -198,6 +226,8 @@ function CheckoutContents() {
     )
 
   function setField<K extends keyof FormState>(key: K, value: string) {
+    if (checkoutKey.current) return
+    previewGeneration.current += 1
     setForm((current) => ({ ...current, [key]: value, ...(key === 'province' ? { city: '', cityId: undefined } : {}) }))
     setErrors((current) => ({ ...current, [key]: undefined }))
     setPreview(null)
@@ -222,7 +252,8 @@ function CheckoutContents() {
 
   function selectSavedAddress(id: string) {
     const saved = savedAddresses.find((item) => item.id === id)
-    if (!saved) return
+    if (!saved || checkoutKey.current) return
+    previewGeneration.current += 1
     const province = IRAN_PROVINCES.find((name) => IRAN_PROVINCE_CODES[name] === saved.provinceCode) ?? ''
     setForm({
       recipient: saved.receiverName,
@@ -240,43 +271,67 @@ function CheckoutContents() {
 
   async function handlePreview(event: React.FormEvent) {
     event.preventDefault()
-    if (submitting.current || busy || unconfirmed) return
+    if (submitting.current || previewInFlight.current || busy || unconfirmed) return
     const next = validate(matchingCity ? { ...form, city: matchingCity.name } : form)
     if (matchingProvince && !matchingCity) next.city = 'شهر مقصد را از فهرست تأیید کنید.'
     setErrors(next)
     if (Object.values(next).some(Boolean)) return
+    const generation = ++previewGeneration.current
+    const requestedAddress = address()
+    const stillCurrent = () => active.current && previewGeneration.current === generation
+    previewInFlight.current = true
     setBusy('preview')
     setError(null)
+    setPreview(null)
+    setSelectedQuoteId('')
+    checkoutKey.current = null
     try {
-      const result = await api.previewCheckout(address())
-      if (!active.current) return
-      rememberDeliveryDestination(address().destination)
-      setPreview(result)
+      const result = await api.previewCheckout(requestedAddress)
+      if (!stillCurrent()) return
+      if (result.cart.id !== state.cart.id || result.cart.version !== state.cart.version) {
+        await reload().catch(() => undefined)
+        if (!stillCurrent()) return
+      }
+      rememberDeliveryDestination(requestedAddress.destination)
+      setQuoteClock(observeQuoteTime())
+      setPreview({ ...result, address: requestedAddress, generation })
       setSelectedQuoteId(result.shipping[0]?.quoteId ?? '')
       checkoutKey.current = null
     } catch (cause) {
+      if (!stillCurrent()) return
       if (cause instanceof AuthApiError && cause.code === 'SHIPPING_QUOTE_CHANGED' && form.cityId) {
+        previewGeneration.current += 1
         setForm(current => ({ ...current, cityId: undefined }))
         setGeographyReload(value => value + 1)
       }
       setError(cause)
     } finally {
-      setBusy(null)
+      previewInFlight.current = false
+      if (active.current) setBusy(null)
     }
   }
 
   async function handleCreate() {
-    if (!preview || !quote || busy || submitting.current) return
+    if (busy || submitting.current) return
+    if (!unconfirmed) {
+      if (!preview || !quote || preview.generation !== previewGeneration.current) return
+      if (!isCurrentCheckoutQuote(preview.cart, quote, state.cart, observeQuoteTime()) || state.pendingVariantIds.length > 0) {
+        setQuoteClock(observeQuoteTime())
+        return
+      }
+      checkoutKey.current ??= { key: createCheckoutIdempotencyKey(), address: preview.address, quoteId: quote.quoteId, salesSource: readSalesSource() }
+    }
+    const request = checkoutKey.current
+    if (!request) return
     submitting.current = true
     setBusy('create')
     setError(null)
     try {
-      checkoutKey.current ??= { key: createCheckoutIdempotencyKey(), salesSource: readSalesSource() }
       const order = await api.createCheckout(
-        address(),
-        quote.quoteId,
-        checkoutKey.current.key,
-        ...(checkoutKey.current.salesSource ? [checkoutKey.current.salesSource] as const : []),
+        request.address,
+        request.quoteId,
+        request.key,
+        ...(request.salesSource ? [request.salesSource] as const : []),
       )
       if (active.current) void reportFunnelOrderSignal(auth.request, order.id, 'begin_checkout')
       setUnconfirmed(false)
@@ -490,11 +545,14 @@ function CheckoutContents() {
             />
             {busy === 'preview'
               ? 'در حال بررسی…'
-              : preview
+              : previewSnapshot
                 ? 'محاسبه دوباره'
                 : 'محاسبه هزینه ارسال'}
           </button>
 
+          {previewSnapshot && !preview && !unconfirmed && (
+            <p role="alert" className="mt-3 text-sm font-bold text-amber-800">اعتبار پیش‌نمایش پایان یافته یا سبد تغییر کرده است. هزینه ارسال را دوباره محاسبه کنید.</p>
+          )}
           {preview && (
             <fieldset disabled={busy !== null || unconfirmed} className="mt-7 border-t border-slate-200 pt-6" data-help="checkout-shipping">
               <legend className="text-base font-black text-slate-950">
@@ -508,6 +566,7 @@ function CheckoutContents() {
                     checked={item.quoteId === quote?.quoteId}
                     onChange={() => {
                       setSelectedQuoteId(item.quoteId)
+                      setQuoteClock(observeQuoteTime())
                       checkoutKey.current = null
                     }}
                   />
@@ -603,7 +662,7 @@ function CheckoutContents() {
               type="button"
               data-help="checkout-place-order"
               onClick={() => void handleCreate()}
-              disabled={!preview || !quote || busy !== null}
+              disabled={busy !== null || (!unconfirmed && (!quoteCurrent || state.pendingVariantIds.length > 0))}
               className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-700 font-black text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Check size={18} />

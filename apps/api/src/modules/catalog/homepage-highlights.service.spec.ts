@@ -25,7 +25,7 @@ describe('highlight settings validation',()=>{
     expect(highlightIsLive({...g,enabled:false},new Date(g.publishAt!))).toBe(false);
   });
 });
-function setup(stored:HighlightGroupInput[]|null=null, missing:string[]=[], videoEnabled=false){
+function setup(stored:HighlightGroupInput[]|null=null, missing:string[]=[], videoEnabled=false,storyEnabled=false,highQuality=false,audio=false,external=false){
   const row=stored?{version:1,groups:stored}:null;
   const tx={
     $executeRaw:vi.fn(),
@@ -35,11 +35,11 @@ function setup(stored:HighlightGroupInput[]|null=null, missing:string[]=[], vide
     product:{findMany:vi.fn(async()=>[{slug:'hinge'}])},
     category:{findMany:vi.fn(async()=>[])},
     blogPost:{findMany:vi.fn(async()=>[])},
-    productMedia:{findMany:vi.fn(async({where}:{where:{id:{in:string[]};kind?:string}})=>where.id.in.filter(id=>!missing.includes(id)).map(id=>({id,renditions:where.kind==='VIDEO'?[{purpose:'VIDEO_PLAYBACK',format:'mp4',objectKey:'r/'+id+'.mp4',width:320,height:480},{purpose:'THUMBNAIL',format:'jpeg',objectKey:'r/'+id+'.jpg',width:320,height:480}]:[{purpose:'THUMBNAIL',format:'webp',objectKey:'r/'+id+'-cover.webp',width:160,height:120},{purpose:'DETAIL_MD',format:'webp',objectKey:'r/'+id+'.webp',width:1200,height:900}]})))},
+    productMedia:{findMany:vi.fn(async({where}:{where:{id:{in:string[]};kind?:string}})=>where.id.in.filter(id=>!missing.includes(id)).map(id=>({id,hasAudio:audio,renditions:highQuality?(where.kind==='VIDEO'?[{purpose:'VIDEO_PLAYBACK',format:'mp4',objectKey:'r/'+id+'.mp4',width:750,height:1000},{purpose:'THUMBNAIL',format:'jpeg',objectKey:'r/'+id+'.jpg',width:160,height:213}]:[{purpose:'THUMBNAIL',format:'webp',objectKey:'r/'+id+'-cover.webp',width:120,height:160},{purpose:'DETAIL_MD',format:'jpeg',objectKey:'r/'+id+'.jpg',width:750,height:1000}]):where.kind==='VIDEO'?[{purpose:'VIDEO_PLAYBACK',format:'mp4',objectKey:'r/'+id+'.mp4',width:320,height:480},{purpose:'THUMBNAIL',format:'jpeg',objectKey:'r/'+id+'.jpg',width:320,height:480}]:[{purpose:'THUMBNAIL',format:'webp',objectKey:'r/'+id+'-cover.webp',width:160,height:120},{purpose:'DETAIL_MD',format:'webp',objectKey:'r/'+id+'.webp',width:1200,height:900}]})))},
   };
   const prisma={...tx,$transaction:vi.fn(async(fn:(tx:unknown)=>Promise<unknown>)=>fn(tx))};
   const audit={record:vi.fn()};
-  return {tx,audit,service:new HomepageHighlightsService(prisma as never,audit as never,{get:(key:string)=>key==='HIGHLIGHT_VIDEO_ENABLED'?videoEnabled:'/media'} as never)};
+  return {tx,audit,service:new HomepageHighlightsService(prisma as never,audit as never,{get:(key:string)=>key==='HIGHLIGHT_VIDEO_ENABLED'?videoEnabled:key==='WEB_STORIES_ENABLED'?storyEnabled:key==='PUBLIC_WEB_ORIGIN'?'https://shop.example':highQuality?(external?'https://external.example/media/products':'https://shop.example/media/products'):'/media'} as never)};
 }
 describe('homepage highlights persistence and projection',()=>{
   it('starts empty without loading media',async()=>{
@@ -101,5 +101,62 @@ describe('homepage highlights persistence and projection',()=>{
     await expect(service.update('u','r',input(),'k')).resolves.toEqual(command.response);
     await expect(service.update('u','r',input([group({title:'جدید'})]),'k')).rejects.toMatchObject({status:409});
     expect(tx.homepageHighlightConfig.upsert).toHaveBeenCalledTimes(1);
+  });
+});
+
+const storyGroup=():HighlightGroupInput=>group({webStory:{description:'سه نکته آموزشی',rightsConfirmed:true,editorialConfirmed:true},slides:[
+  {id:'s1',mediaId:'c',kind:'IMAGE',alt:'لولا',caption:'نکته یک',href:null,ctaLabel:null},
+  {id:'s2',mediaId:'m',kind:'IMAGE',alt:'اندازه',caption:'نکته دو',href:null,ctaLabel:null},
+  {id:'s3',mediaId:'n',kind:'IMAGE',alt:'نصب',caption:'نکته سه',href:'/products/hinge',ctaLabel:'ادامه'},
+]});
+describe('editorial Web Story opt-in',()=>{
+  it('retains normal highlights and independently fails closed when feature is off',async()=>{
+    const g=storyGroup();
+    expect((await setup([g],[],true,false,true).service.readPublic()).highlights[0]).not.toHaveProperty('webStory');
+    const projection=(await setup([g],[],true,true,true).service.readPublic()).highlights[0]!;
+    expect(projection.webStory).toMatchObject({description:'سه نکته آموزشی',poster:{url:'https://shop.example/media/products/r/c.jpg',width:750,height:1000},pages:[{kind:'IMAGE',caption:'نکته یک'},{kind:'IMAGE',caption:'نکته دو'},{kind:'IMAGE',href:'/products/hinge',ctaLabel:'ادامه'}]});
+    expect(projection.webStory).not.toHaveProperty('rightsConfirmed');
+    expect(projection.slides[0]).not.toHaveProperty('story');
+  });
+  it('refuses missing, non-portrait, audio-bearing, external or unpublished assets without changing ordinary highlights',async()=>{
+    for(const [quality,audio,external] of [[false,false,false],[true,true,false],[true,false,true]]){
+      const g=storyGroup();g.slides[1]!.kind='VIDEO';
+      const {highlights}=await setup([g],[],true,true,quality,audio,external).service.readPublic();
+      expect(highlights[0]).not.toHaveProperty('webStory');
+      expect(highlights[0]?.slides[1]?.kind).toBe('VIDEO');
+    }
+    const g=storyGroup();g.slides[1]!.kind='VIDEO';
+    expect((await setup([g],[],true,true,true).service.readPublic()).highlights[0]?.webStory?.pages[1]).toMatchObject({kind:'VIDEO',posterUrl:expect.stringContaining('.jpg')});
+    expect((await setup([g],['m'],true,true,true).service.readPublic()).highlights).toEqual([]);
+  });
+  it('never serves an inactive, future or expired group',async()=>{
+    const g=storyGroup();g.publishAt='2026-12-24T12:00:00Z';g.unpublishAt='2026-12-25T12:00:00Z';
+    const {service}=setup([g],[],true,true,true);
+    expect((await service.readPublic(new Date('2026-12-24T11:59:59Z'))).highlights).toEqual([]);
+    expect((await service.readPublic(new Date(g.publishAt))).highlights[0]?.webStory).toBeDefined();
+    expect((await service.readPublic(new Date(g.unpublishAt))).highlights).toEqual([]);
+    expect((await setup([{...g,enabled:false}],[],true,true,true).service.readPublic(new Date(g.publishAt))).highlights).toEqual([]);
+  });
+  it('enforces deliberate rights and editorial review, narrative constraints and one CTA',()=>{
+    const changes:Array<(g:HighlightGroupInput)=>void>=[
+      g=>{g.webStory!.rightsConfirmed=false;},g=>{g.webStory!.editorialConfirmed=false;},g=>{g.webStory!.description=' ';},
+      g=>{g.slides.pop();},g=>{g.slides[0]!.kind='VIDEO';},g=>{g.slides[0]!.mediaId='not-cover';},
+      g=>{g.slides[0]!.caption=null;},g=>{g.slides[1]!.caption='x'.repeat(181);},g=>{g.slides[1]!.caption=g.slides[0]!.caption;},
+      g=>{g.slides[0]!.caption='x'.repeat(180);},g=>{g.slides[1]!.href='/products/hinge';g.slides[1]!.ctaLabel='پیوند';},
+    ];
+    for(const change of changes){const g=storyGroup();change(g);expect(()=>validateHighlightGroups(input([g]))).toThrow();}
+    expect(validateHighlightGroups(input([storyGroup()]))[0]?.webStory).toMatchObject({rightsConfirmed:true,editorialConfirmed:true});
+  });
+  it('rejects inadequate poster on save; audited references remain on the same atomic update',async()=>{
+    const g=storyGroup();
+    await expect(setup(null,[],true,true,false).service.update('staff','r',input([g]),'key')).rejects.toMatchObject({status:400});
+    await expect(setup(null,[],true,true,true,false,true).service.update('staff','r',input([g]),'key')).rejects.toMatchObject({status:400});
+    const video=storyGroup();video.slides[1]!.kind='VIDEO';
+    await expect(setup(null,[],true,true,true,true).service.update('staff','r',input([video]),'key')).rejects.toMatchObject({status:400});
+    expect((await setup(null,[],true,true,true).service.update('staff','r',input([video]),'key')).groups[0]?.webStory).toBeDefined();
+    const {service,tx,audit}=setup(null,[],true,true,true);
+    expect((await service.update('staff','r',input([g]),'key')).groups[0]?.webStory).toEqual(g.webStory);
+    expect(tx.homepageHighlightMediaReference.createMany).toHaveBeenCalledWith({data:[{configId:'storefront',mediaId:'c'},{configId:'storefront',mediaId:'m'},{configId:'storefront',mediaId:'n'}]});
+    expect(audit.record).toHaveBeenCalled();
   });
 });
