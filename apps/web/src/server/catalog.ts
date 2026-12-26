@@ -97,7 +97,7 @@ export const shopConfig = cache(async (): Promise<ShopPublicConfig> => {
 
 type CategoryFacets = {
   attributes: Array<{code: string; name: string; options: Array<{code: string; label: string}>}>
-  brandCounts: Array<{brandId: string; count: number}>
+  brandCounts?: Array<{brandId: string; count: number}>
 }
 export async function categoryFilters(categoryId: string, filters: CatalogQuery = {}): Promise<CategoryFacets> {
   if (isolatedFixture()) {
