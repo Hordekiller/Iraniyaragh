@@ -1,0 +1,48 @@
+# Newsletter welcome coupon foundation
+
+This release adds the internal issuance transaction, **not a live customer offer**. Do not enable the feature until the owner approves the campaign terms and a customer-facing delivery/read path is independently reviewed and accepted.
+
+The default configuration is disabled (the following variables absent). All three
+must be explicitly configured for issuance:
+
+- `NEWSLETTER_WELCOME_COUPON_ENABLED=true`
+- `NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION` equal to the current approved SMS newsletter consent version
+- `NEWSLETTER_WELCOME_PROMOTION_ID` equal to the ID of an existing manually approved coupon promotion
+
+The normal newsletter SMS policy must also be ready. A fresh SMS opt-in with a
+verified active account and correct consent generation can create a single
+customer-bound, one-use coupon in the same serializable consent transaction.
+Existing membership is not backfilled, withdrawal is not blocked, and rejoining
+or changing campaigns does not create another gift for the same customer.
+The configured promotion itself must be active, non-trade, customer-unrestricted,
+coupon mode, fixed-cart or percentage, explicitly finite in time and aggregate
+redemption budget, and limited to one redemption per customer. Its pricing
+terms, targets, purchase floor and first-purchase policy are configured in the
+existing promotion editor, without guessed monetary or duration defaults.
+
+The coupon's deterministic code is internal, bound to the customer by
+the existing coupon engine. Audit records contain only coupon/promotion IDs,
+not code, phone, or message. Coupon creation does not consume a promotion
+redemption or modify balances/orders. The existing checkout/payment/refund
+redemption lifecycle remains authoritative. This change does not send an SMS
+and does not expose a claimed coupon in the customer interface.
+
+Before activation: approve the actual promotion amount, eligibility, minimum
+spend, ceiling, expiry and budget; add verified-account coupon visibility and an
+approved consent-compliant delivery path (with separate SMS delivery evidence);
+run live acceptance only with owner authorization. Disable the welcome promotion
+in the existing admin flow to stop already issued coupons; disabling issuance
+alone stops new coupons, not redemption of previously issued ones.
+
+## Loyalty next boundary
+
+Earning and reversal are currently projected from verified payment/refund outbox
+events. The existing LoyaltyEntry ledger is append-only and deduplicated on
+event/kind; it does not represent reserved/spent points or lot-based expiry.
+Adding redemption requires approved point-to-IRR conversion, cap/stacking,
+reservation on checkout and release on expiry/cancel, payment confirmation,
+refund semantics (including refunds of already-spent awarded points),
+serialization against concurrent orders and the existing immutable accounting
+invariants. Expiry and tiers require the owner to select lifetime/net or current
+balance semantics, actual durations and thresholds, and define treatment of
+existing balances. No monetary conversion or tier/expiry default is assumed.
