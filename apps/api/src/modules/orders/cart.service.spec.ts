@@ -79,6 +79,25 @@ function fingerprint(scope: string, payload: Record<string, unknown>): string {
 }
 
 describe('CartService', () => {
+  it('rejects invalid bundle reference before touching persistence', async () => {
+    const { service, prisma } = setup();
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 0, 'attempt')).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('replays the exact bundle mutation response without repeating writes', async () => {
+    const { service, tx } = setup();
+    const payload = { promotionId: 'bundle', expectedVersion: 2 };
+    const response = { data: { cart: { id: persistedCart.id } } };
+    tx.cartMutation.findUnique.mockResolvedValueOnce({
+      fingerprint: fingerprint('cart.public-bundle:/api/v1/cart/public-bundle', payload),
+      responseJson: response, expiresAt: future,
+    });
+    await expect(service.addPublicBundleForUser('user-1', 'bundle', 2, 'bundle-replay')).resolves.toEqual(response);
+    expect(tx.cartItem.upsert).not.toHaveBeenCalled();
+    expect(tx.cartMutation.create).not.toHaveBeenCalled();
+  });
+
   it('reads only owned regular orders and rejects a missing or unfinished source', async () => {
     const { service, tx } = setup();
     tx.order.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
