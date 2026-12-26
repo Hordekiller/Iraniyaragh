@@ -1,3 +1,4 @@
+import * as holds from '../loyalty/loyalty-redemption-persistence';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BadRequestException,
@@ -434,4 +435,14 @@ describe('PaymentVerificationService', () => {
       ctx.service.verify({ authority: 'AUTHORITY-1', status: 'MAYBE', requestId: 'req-1' }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+});
+
+it.each(['CONSUME', 'REVIEW_REQUIRED'])('preserves verified money while auditing hold resolution %s', async effect => {
+  const settled = { ...paymentRow, order: { ...paymentRow.order, customerId: 'owner', loyaltyRedemptionReservation: { state: 'RESERVED' } } };
+  const ctx = setup({ settled });
+  const resolve = vi.spyOn(holds, 'settleLoyaltyForOrderIn').mockResolvedValue(effect === 'CONSUME' ? { effect } as never : null);
+  const result = await ctx.service.verify({ authority: 'AUTHORITY-1', status: 'OK', requestId: 'req-1' });
+  expect(resolve).toHaveBeenCalledWith(ctx.tx, { kind: 'VERIFIED_PAYMENT', customerId: 'owner', orderId: 'order-1', paymentId: 'payment-1' });
+  expect(result.data.verification.status).toBe('PAID');
+  expect(ctx.auditLog.record.mock.calls[0][0].after.loyaltySettlement).toBe(effect === 'CONSUME' ? 'CONSUMED' : effect);
 });
