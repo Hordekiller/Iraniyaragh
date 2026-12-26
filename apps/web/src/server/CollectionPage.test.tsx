@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { CollectionPage } from './CollectionPage'
-import { eligibility, products } from './catalog'
+import * as catalog from './catalog'
 
 const categories = ['concealed-cabinet-hinges', 'drawer-slides', 'cabinet-handles', 'cabinet-legs', 'adhesives', 'cabinet-magnets', 'cabinet-gas-springs', 'cabinet-drawer-locks'].map(slug => ({ id: slug, slug, name: slug, parentId: null }))
 const brand = { id: 'brand', slug: 'brand', name: 'Brand' }
@@ -12,7 +12,7 @@ vi.mock('./catalog', () => ({
   categoryEditorial: async () => ({ seoBodyHtml: '<p>Category editorial</p>', seoFaq: [{ question: 'Question', answer: 'Answer' }] }),
   categoryFilters: async () => [],
   brands: async () => [brand],
-  products: vi.fn(async () => ({ items: [{}], meta: { total: 30, pages: 2 } })),
+  products: async () => ({ items: [{}], meta: { total: 30, pages: 2 } }),
   eligibility: vi.fn(async () => true),
 }))
 vi.mock('./seo-pages', () => ({ pageSeo: vi.fn() }))
@@ -49,12 +49,13 @@ describe('category guide links', () => {
     for (const html of [await render(slug, { brand: 'brand' }), await render(slug, { page: '2' }), await render('cabinet-handles'), await render('brand', {}, 'brands')]) {
       expect(html).not.toContain('category-guides-title')
     }
-    vi.mocked(eligibility).mockResolvedValueOnce(false)
+    vi.mocked(catalog.eligibility).mockResolvedValueOnce(false)
     expect(await render(slug)).not.toContain('category-guides-title')
   })
 })
 
 it('submits toman as IRR and keeps bookmarked rial bounds unchanged', async () => {
+  const products = vi.spyOn(catalog, 'products')
   const html = await render('drawer-slides', { minPriceToman: '۲۸۰۰۰۰' })
   expect(html).toContain('name="minPriceToman"')
   expect(products).toHaveBeenLastCalledWith(expect.objectContaining({ minPrice: '2800000' }))
@@ -63,7 +64,7 @@ it('submits toman as IRR and keeps bookmarked rial bounds unchanged', async () =
 })
 
 it('offers an accessible correction without querying products or showing an empty result', async () => {
-  vi.mocked(products).mockClear()
+  const products = vi.spyOn(catalog, 'products').mockClear()
   const html = await render('drawer-slides', { minPriceToman: '۱.۵', page: '2' })
   expect(products).not.toHaveBeenCalled()
   expect(html).toContain('aria-describedby="catalog-price-error"')
