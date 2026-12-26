@@ -18,6 +18,7 @@ import {
 } from './cart-runtime';
 import { buildCartView, buildEmptyCartView, cartInclude, pricingLines } from './cart-view';
 import { normalizeTradeQuickOrder, priceTradeQuickOrder, requireTradeCustomer } from './trade-quick-order';
+import { loadPublicBundle } from './public-bundle';
 import { promotionsService } from '../promotions/promotions.service';
 
 type CartMutationResult = {
@@ -170,6 +171,47 @@ export class CartService {
           throw new ConflictException({ code: 'QUOTE_CHANGED', message: 'Trade basket prices or availability changed. Review the preview again.' });
         }
         return this.addSavedItems(tx, customer.id, items, now);
+      });
+  }
+
+  /** Server-only foundation: callers supply the approved promotion's ID/version, not line prices. */
+  async addPublicBundleForUser(userId: string, promotionId: string, expectedVersion: number, key: string): Promise<CartResponse> {
+    if (typeof promotionId !== 'string' || !promotionId || promotionId.length > 64 || promotionId.trim() !== promotionId ||
+      !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'A current bundle offer is required.' });
+    }
+    const customer = await this.customer(userId);
+    return this.runMutation(customer.id, CUSTOMER_CART_SCOPES.addPublicBundle, normalizeCartMutationKey(key),
+      { promotionId, expectedVersion }, async (tx, now) => {
+        const active = await tx.customer.findFirst({ where: { id: customer.id, status: 'ACTIVE' }, select: { id: true } });
+        if (!active) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Bundle offer not found.' });
+        const items = await loadPublicBundle(tx, promotionId, expectedVersion, now);
+        const before = await tx.cart.findUnique({
+          where: { customerId: customer.id },
+          include: { ...cartInclude(), couponIntent: true },
+        });
+        const price = (cart: NonNullable<typeof before>) => promotionsService.price(tx, {
+          customerId: customer.id,
+          lines: pricingLines(cart),
+          shipping: 0n, shippingKnown: false, couponCode: cart.couponIntent?.code ?? null, now,
+        });
+        const previous = before ? await price(before) : null;
+        const added = await this.addSavedItems(tx, customer.id, items, now);
+        if (!added.cartId) throw new ConflictException({ code: 'QUOTE_CHANGED', message: 'Bundle offer changed.' });
+        const after = await tx.cart.findUniqueOrThrow({
+          where: { id: added.cartId }, include: { ...cartInclude(), couponIntent: true },
+        });
+        const outcome = await price(after);
+        const selected = outcome.result.applied.find(rule => rule.promotionId === promotionId);
+        const previousDiscount = previous?.result.applied.find(rule => rule.promotionId === promotionId)?.itemDiscount ?? 0n;
+        if (!selected || selected.itemDiscount <= previousDiscount) {
+          // This throw rolls back all line writes and the cart version together.
+          throw new ConflictException({ code: 'QUOTE_CHANGED', message: 'Bundle offer no longer adds a discount. Review current prices.' });
+        }
+        return {
+          cartId: added.cartId,
+          response: { data: { cart: { ...buildCartView(after, now), promotion: promotionsService.cartView(outcome) } } },
+        };
       });
   }
 
