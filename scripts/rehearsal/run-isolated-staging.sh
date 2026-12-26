@@ -6,9 +6,9 @@ fail(){ echo "REHEARSAL_BLOCKED: $*" >&2; exit 1; }
 [[ $# == 2 && $1 == --execute-isolated && $2 =~ ^[0-9a-f]{40}$ ]] || fail 'explicit exact SHA required'
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]] || fail 'GitHub-hosted disposable runner only'
 [[ ${GITHUB_EVENT_NAME:-} == pull_request || ${GITHUB_EVENT_NAME:-} == workflow_dispatch ]] || fail 'unsupported event'
-branch=release/commerce-isolation
+branch=release/commerce-readiness
 if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
-  [[ ${GITHUB_HEAD_REF:-} == "$branch" && -n ${GITHUB_REPOSITORY:-} && ${REHEARSAL_PR_REPO:-} == "$GITHUB_REPOSITORY" && ${REHEARSAL_PR_BASE:-} == main && ${REHEARSAL_PR_NUMBER:-} == 719 ]] || fail 'same-repository integration draft PR only'
+  [[ ${GITHUB_HEAD_REF:-} == "$branch" && -n ${GITHUB_REPOSITORY:-} && ${REHEARSAL_PR_REPO:-} == "$GITHUB_REPOSITORY" && ${REHEARSAL_PR_BASE:-} == release/commerce-isolation && ${REHEARSAL_PR_NUMBER:-} == 720 ]] || fail 'same-repository integration draft PR only'
 else
   [[ ${GITHUB_REF:-} == "refs/heads/$branch" ]] || fail 'integration branch manual dispatch only'
 fi
