@@ -54,3 +54,15 @@ describe('PublicBundleOffers', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 })
+
+it('requires another explicit review after an unavailable quote', async () => {
+  const { request, reload } = setup()
+  request.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce({ data: quote })
+  const review = await screen.findByRole('button', { name: /بررسی قیمت و موجودی بستهٔ بستهٔ آزمون/ })
+  fireEvent.click(review)
+  expect(await screen.findByText(/شرایط این بسته تغییر کرده است/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: /افزودن همه/ })).toBeNull()
+  fireEvent.click(review)
+  expect(await screen.findByRole('button', { name: /افزودن همه/ })).toBeVisible()
+  expect(reload).not.toHaveBeenCalled()
+})

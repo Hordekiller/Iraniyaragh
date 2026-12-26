@@ -70,9 +70,9 @@ export function ReceiptEvidencePanel({ initialScope }: { initialScope: Scope }) 
     </Alert>
     <Box component="form" aria-label="فیلتر شواهد بهای خرید" onSubmit={submit}>
       <Stack direction={{ xs: 'column', lg: 'row' }} spacing={1.5}>
-        <TextField required size="small" label="شناسه انبار" value={scope.warehouseId} onChange={event => setScope({ ...scope, warehouseId: event.target.value })} inputProps={{ dir: 'ltr', maxLength: 128 }} />
-        <TextField required size="small" label="شناسه SKU" value={scope.variantId} onChange={event => setScope({ ...scope, variantId: event.target.value })} inputProps={{ dir: 'ltr', maxLength: 128 }} />
-        <TextField size="small" label="شناسه مکان (اختیاری)" value={scope.locationId} onChange={event => setScope({ ...scope, locationId: event.target.value })} inputProps={{ dir: 'ltr', maxLength: 128 }} />
+        <TextField required size="small" label="کد انبار گزارش" value={scope.warehouseId} onChange={event => setScope({ ...scope, warehouseId: event.target.value })} inputProps={{ dir: 'ltr', maxLength: 128 }} />
+        <TextField required size="small" label="کد SKU گزارش" value={scope.variantId} onChange={event => setScope({ ...scope, variantId: event.target.value })} inputProps={{ dir: 'ltr', maxLength: 128 }} />
+        <TextField size="small" label="کد مکان گزارش (اختیاری)" value={scope.locationId} onChange={event => setScope({ ...scope, locationId: event.target.value })} inputProps={{ dir: 'ltr', maxLength: 128 }} />
         <TextField required size="small" label="شروع (UTC)" type="date" value={from} onChange={event => setFrom(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
         <TextField required size="small" label="پایان، بدون احتساب این روز (UTC)" type="date" value={toExclusive} onChange={event => setToExclusive(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
         <Button type="submit" variant="outlined" disabled={loading}>بررسی شواهد</Button>

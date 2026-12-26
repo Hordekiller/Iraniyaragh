@@ -39,9 +39,9 @@ describe('ReceiptEvidencePanel', () => {
     vi.mocked(listReceiptEvidence).mockResolvedValueOnce(capped).mockResolvedValueOnce({ ...response, offset: 49_950,
       items: [], hasMore: false, recordedPageCount: 0, evidenceRequiredPageCount: 0 });
     render(<ReceiptEvidencePanel initialScope={{ warehouseId: '', variantId: '', locationId: 'old' }} />);
-    fireEvent.change(screen.getByLabelText(/شناسه انبار/), { target: { value: 'warehouse-1' } });
-    fireEvent.change(screen.getByLabelText(/شناسه SKU/), { target: { value: 'variant-1' } });
-    fireEvent.change(screen.getByLabelText(/شناسه مکان/), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(/کد انبار گزارش/), { target: { value: 'warehouse-1' } });
+    fireEvent.change(screen.getByLabelText(/کد SKU گزارش/), { target: { value: 'variant-1' } });
+    fireEvent.change(screen.getByLabelText(/کد مکان گزارش/), { target: { value: '' } });
     dates('2026-01-02');
     expect(await screen.findByText('سند بهای خرید ثبت شده')).toBeVisible();
     expect(screen.getByText('نیازمند شواهد')).toBeVisible();
