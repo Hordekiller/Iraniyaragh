@@ -39,7 +39,7 @@ export class CatalogController {
 
   @Get('categories/:id/filters')
   @PublicCatalogCache()
-  async categoryFilters(@Param('id') id: string) { return this.catalog.categoryFilters(id); }
+  async categoryFilters(@Param('id') id: string, @Query() query: ProductListQueryDto) { return this.catalog.categoryFilters(id, query); }
 
   @Get('products/:idOrSlug')
   @PublicCatalogCache()

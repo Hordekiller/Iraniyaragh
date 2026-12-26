@@ -1,3 +1,5 @@
+import { CatalogController } from './catalog.controller';
+import { ProductListQueryDto } from './catalog.dto';
 import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma, ProductStatus } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -94,6 +96,25 @@ describe('CatalogService', () => {
 
   beforeEach(() => {
     ctx = buildService();
+  });
+
+  it('counts brands across descendants without applying the selected brand or page', async () => {
+    const raw = ctx.prisma.$queryRaw as ReturnType<typeof vi.fn>;
+    const brandCounts = [{ brandId: 'brand1', count: 2 }];
+    const option = { code: 'size', name: 'Size', optionCode: 'small', label: 'Small' };
+    raw.mockResolvedValueOnce([{ id: 'root' }, { id: 'child' }]).mockResolvedValueOnce(brandCounts).mockResolvedValueOnce([option]);
+    const controller = new CatalogController(ctx.service, {} as never);
+    const query = Object.assign(new ProductListQueryDto(), { brandId: 'unrelated', minPrice: '700', page: 2 });
+    const response = await controller.categoryFilters('root', query);
+    expect(response.data.brandCounts).toEqual(brandCounts);
+    expect(response.data.attributes).toEqual([{ code: 'size', name: 'Size', options: [{ code: 'small', label: 'Small' }] }]);
+    expect(raw.mock.calls[1]![0].values).toEqual(expect.arrayContaining(['root', 'child', 700n]));
+    expect(raw.mock.calls[1]![0].values).not.toContain('unrelated');
+    expect((await ctx.service.categoryFilters('missing')).data).toEqual({ attributes: [], brandCounts: [] });
+    for (const filters of [{}, { maxPrice: '100' }, { discounted: 'true' }] as const) {
+      raw.mockResolvedValueOnce([{ id: 'root' }]).mockResolvedValueOnce(brandCounts).mockResolvedValueOnce(Array(201).fill(option));
+      expect((await ctx.service.categoryFilters('root', filters)).data).toEqual({ attributes: [], brandCounts });
+    }
   });
 
   it('orders public bestseller results by committed sales minus recorded returns, with stable ties', async () => {

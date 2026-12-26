@@ -139,13 +139,7 @@ export class CatalogHttpClient implements CatalogApi {
       params.set('sortBy', 'popular')
     }
     if (query.sortBy === 'price_asc' || query.sortBy === 'price_desc') { params.set('sortBy', 'price'); params.set('sortDir', query.sortBy === 'price_asc' ? 'asc' : 'desc') }
-    if (query.minPrice) params.set('minPrice', query.minPrice)
-    if (query.maxPrice) params.set('maxPrice', query.maxPrice)
-    if (query.available) params.set('available', 'true')
-    if (query.discounted) params.set('discounted', 'true')
-    if (query.slugs?.length) params.set('slugs', query.slugs.join(','))
-    if (query.ids?.length) params.set('ids', query.ids.join(','))
-    if (query.attributes && Object.keys(query.attributes).length) params.set('attributes', JSON.stringify(query.attributes))
+    appendProductFilters(params, query)
     const response = await this.request<ProductListResponse>(
       `/api/v1/${query.search?.trim() ? 'search/products' : 'catalog/products'}?${params}`, query.signal,
     )
@@ -349,4 +343,14 @@ export class CatalogHttpClient implements CatalogApi {
       })
     return body
   }
+}
+
+export function appendProductFilters(params: URLSearchParams, query: CatalogQuery) {
+  if (query.minPrice) params.set('minPrice', query.minPrice)
+  if (query.maxPrice) params.set('maxPrice', query.maxPrice)
+  if (query.available) params.set('available', 'true')
+  if (query.discounted) params.set('discounted', 'true')
+  if (query.slugs?.length) params.set('slugs', query.slugs.join(','))
+  if (query.ids?.length) params.set('ids', query.ids.join(','))
+  if (query.attributes && Object.keys(query.attributes).length) params.set('attributes', JSON.stringify(query.attributes))
 }
