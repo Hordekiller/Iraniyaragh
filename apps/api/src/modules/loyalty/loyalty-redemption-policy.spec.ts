@@ -48,6 +48,18 @@ describe('loyalty redemption planning', () => {
     expect(quoteLoyaltyRedemption(policy, { ...input, eligibleGoodsIrr: 0n })).toBeNull();
     expect(quoteLoyaltyRedemption(policy, { ...input, eligibleGoodsIrr: -1n })).toBeNull();
   });
+  it('rejects malformed policy identifiers and non-bigint inputs', () => {
+    for (const revision of ['', 'bad value', 'a'.repeat(65), 'valid\n', 'فارسی']) {
+      expect(loyaltyRedemptionPolicy({ ...env, LOYALTY_REDEMPTION_POLICY_REVISION: revision,
+        LOYALTY_REDEMPTION_APPROVED_REVISION: revision })).toBeNull();
+      expect(quoteLoyaltyRedemption({ ...policy, revision }, input)).toBeNull();
+    }
+    for (const value of [10, '10', 1.5, null]) {
+      expect(quoteLoyaltyRedemption(policy, { ...input, requestedPoints: value as unknown as bigint })).toBeNull();
+    }
+    expect(quoteLoyaltyRedemption(policy, { ...input, ledgerPoints: 10n, heldPoints: 0n }))
+      .toMatchObject({ availablePointsAfterReservation: 0n });
+  });
   it('fails closed for integer overflow and direct malformed policy', () => {
     const max = 9223372036854775807n;
     const huge = { ...policy, irrPerPoint: max, minimumPoints: 1n, maximumDiscountIrr: max, maximumDiscountBps: 10000n };
