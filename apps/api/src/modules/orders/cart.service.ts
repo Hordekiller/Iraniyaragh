@@ -18,7 +18,7 @@ import {
 } from './cart-runtime';
 import { buildCartView, buildEmptyCartView, cartInclude, pricingLines } from './cart-view';
 import { normalizeTradeQuickOrder, priceTradeQuickOrder, requireTradeCustomer } from './trade-quick-order';
-import { loadPublicBundle } from './public-bundle';
+import { bundleQuoteChanged, normalizePublicBundleReference, pricePublicBundle, requirePublicBundleCustomer } from './public-bundle-preview';
 import { promotionsService } from '../promotions/promotions.service';
 
 type CartMutationResult = {
@@ -174,55 +174,51 @@ export class CartService {
       });
   }
 
-  /** Server-only foundation: callers supply the approved promotion's ID/version, not line prices. */
-  async addPublicBundleForUser(userId: string, promotionId: string, expectedVersion: number, key: string): Promise<CartResponse> {
-    if (typeof promotionId !== 'string' || !promotionId || promotionId.length > 64 || promotionId.trim() !== promotionId ||
-      /\p{Cc}/u.test(promotionId) || !Number.isSafeInteger(expectedVersion) ||
-      expectedVersion < 1 || expectedVersion > 2_147_483_647 || typeof key !== 'string') {
-      throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'A current bundle offer is required.' });
+  /** Private, read-only current-cart quote. No route is registered yet. */
+  async previewPublicBundleForUser(userId: string, promotionId: string, expectedVersion: number) {
+    const request = normalizePublicBundleReference(promotionId, expectedVersion);
+    const customer = await this.customer(userId);
+    return this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      await requirePublicBundleCustomer(tx, customer.id, userId);
+      return { data: (await pricePublicBundle(tx, customer.id, request.promotionId, request.expectedVersion, new Date())).preview };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  /** A complete set can only be committed from a current server-priced preview. */
+  async addPublicBundleForUser(userId: string, promotionId: string, expectedVersion: number, previewKey: string, key: string): Promise<CartResponse> {
+    const request = normalizePublicBundleReference(promotionId, expectedVersion);
+    if (typeof previewKey !== 'string' || !/^[a-f0-9]{64}$/u.test(previewKey) || typeof key !== 'string') {
+      throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'A current bundle preview and idempotency key are required.' });
     }
     const idempotencyKey = normalizeCartMutationKey(key);
     const customer = await this.customer(userId);
     return this.runMutation(customer.id, CUSTOMER_CART_SCOPES.addPublicBundle, idempotencyKey,
-      { promotionId, expectedVersion }, async (tx, now) => {
-        const items = await loadPublicBundle(tx, promotionId, expectedVersion, now);
-        const before = await tx.cart.findUnique({
-          where: { customerId: customer.id },
-          include: { ...cartInclude(), couponIntent: true },
-        });
-        if (before?.items.some(({ variant }) => !variant.isActive || variant.status !== 'ACTIVE' || variant.product.status !== 'ACTIVE')) {
-          throw new ConflictException({
-            code: 'QUOTE_CHANGED',
-            message: 'Remove unavailable cart items before adding a bundle.',
+      { ...request, previewKey }, async (tx, now) => {
+        const { preview, items } = await pricePublicBundle(tx, customer.id, request.promotionId, request.expectedVersion, now)
+          .catch(error => {
+            if (error instanceof UnprocessableEntityException) throw bundleQuoteChanged();
+            throw error;
           });
-        }
-        const price = (cart: NonNullable<typeof before>) => promotionsService.price(tx, {
-          customerId: customer.id,
-          lines: pricingLines(cart),
-          shipping: 0n, shippingKnown: false, couponCode: cart.couponIntent?.code ?? null, now,
-        });
-        const previous = before ? await price(before) : null;
+        if (preview.previewKey !== previewKey) throw bundleQuoteChanged();
         const added = await this.addSavedItems(tx, customer.id, items, now);
-        if (!added.cartId) throw new ConflictException({ code: 'QUOTE_CHANGED', message: 'Bundle offer changed.' });
-        const after = await tx.cart.findUniqueOrThrow({
-          where: { id: added.cartId }, include: { ...cartInclude(), couponIntent: true },
-        });
-        const outcome = await price(after);
-        const selected = outcome.result.applied.find(rule => rule.promotionId === promotionId);
-        const previousDiscount = previous?.result.applied.find(rule => rule.promotionId === promotionId)?.itemDiscount ?? 0n;
-        if (!selected || selected.itemDiscount <= previousDiscount) {
-          // This throw rolls back all line writes and the cart version together.
-          throw new ConflictException({ code: 'QUOTE_CHANGED', message: 'Bundle offer no longer adds a discount. Review current prices.' });
-        }
+        const actual = added.response.data.cart;
+        const byVariant = new Map(actual.lines.map(line => [line.variantId, line]));
+        if (!added.cartId || actual.lines.length !== preview.lines.length ||
+          actual.quote.subtotal.amount !== preview.itemSubtotal.amount ||
+          preview.lines.some(line => {
+            const stored = byVariant.get(line.variantId);
+            return !stored || stored.quantity !== line.quantity || stored.available !== line.available ||
+              stored.unitPrice.amount !== line.unitPrice.amount || stored.lineTotal.amount !== line.lineTotal.amount ||
+              stored.sku !== line.sku || stored.title !== line.title;
+          })) throw bundleQuoteChanged();
+        // The final cart exactly matches the preview's projected lines within the
+        // same serializable snapshot. Payment/stock reservations remain checkout-only.
         return {
           cartId: added.cartId,
-          response: { data: { cart: { ...buildCartView(after, now), promotion: promotionsService.cartView(outcome) } } },
+          response: { data: { cart: { ...actual, promotion: preview.promotion } } },
         };
-      }, async tx => {
-        // Entitlement and ownership are mandatory even for an idempotent replay.
-        const active = await tx.customer.findFirst({ where: { id: customer.id, userId, status: 'ACTIVE' }, select: { id: true } });
-        if (!active) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Bundle offer not found.' });
-      });
+      }, tx => requirePublicBundleCustomer(tx, customer.id, userId));
   }
 
   private async addSavedItems(
