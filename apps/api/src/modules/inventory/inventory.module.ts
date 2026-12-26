@@ -6,10 +6,13 @@ import { PublicInventoryController } from './public-inventory.controller';
 import { InventoryCostPolicyService } from './inventory-cost-policy.service';
 import { InventoryCostPolicyController } from './inventory-cost-policy.controller';
 
+import { ReceiptCostEvidenceReportService } from './receipt-cost-evidence-report.service';
+import { ReceiptCostEvidenceReportController } from './receipt-cost-evidence-report.controller';
+
 @Module({
   imports: [AuditModule],
-  providers: [InventoryService, InventoryCostPolicyService],
-  controllers: [InventoryController, PublicInventoryController, InventoryCostPolicyController],
+  providers: [InventoryService, InventoryCostPolicyService, ReceiptCostEvidenceReportService],
+  controllers: [InventoryController, PublicInventoryController, InventoryCostPolicyController, ReceiptCostEvidenceReportController],
   exports: [InventoryService],
 })
 export class InventoryModule {}
