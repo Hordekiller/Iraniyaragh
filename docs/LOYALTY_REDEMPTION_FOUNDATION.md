@@ -1,6 +1,6 @@
 # Loyalty redemption foundations (inactive)
 
-The existing loyalty balance is the sum of append-only LoyaltyEntry points
+The account balance subtracts reserved and consumed points once from the sum of append-only LoyaltyEntry points
 (PURCHASE, PURCHASE_REVERSAL, REFERRAL, REFERRAL_REVERSAL). These rows are
 backed by live payment outbox events; paid/refunded order evidence remains
 unchanged. The new pure quote module is intentionally not registered as an
@@ -198,8 +198,7 @@ and projection are verified, never a guessed badge or expiry date.
 
 Neither redemption, expiry nor tiers is registered as a live endpoint or
 active feature by this PR. The persistence adapter and migration have been
-rehearsed independently, but actual checkout wire-up, account balance
-projection, coordinated refund/award writers and approved commercial terms
+rehearsed independently, but actual checkout wire-up, coordinated refund/award writers and approved commercial terms
 remain commissioning requirements.
 
 ### Isolated migration and rollback acceptance
@@ -210,6 +209,8 @@ The exact prior 138 migrations applied in a newly initialized PostgreSQL
 16.16 database; Prisma CLI 6.19.3 reported no baseline drift. The 139th
 migration applied to that same baseline and the resulting schema matched
 the revised Prisma data model with no drift.
+
+Hosted integration CI creates a dedicated database and passes LOYALTY_REHEARSAL_URL. The account checks verify a held amount stays debited on consumption and becomes available on release.
 
 Opt-in `loyalty-redemption-persistence.integration-spec.ts` requires
 NODE_ENV=test, LOYALTY_RESERVATION_DB_REHEARSAL=true and a dedicated

@@ -209,8 +209,14 @@ jobs:
         run: >-
           pnpm --filter @iranyaragh/api exec
           node --test prisma/rbac-baseline.integration.test.mjs
+      - name: Prepare dedicated database for immutable loyalty evidence
+        run: |
+          set -euo pipefail
+          psql "$PSQL_DATABASE_URL" --set ON_ERROR_STOP=1 --command 'CREATE DATABASE "loyalty_test"'
+          DATABASE_URL="${DATABASE_URL/iraniyaragh_ci_test/loyalty_test}" pnpm --filter @iranyaragh/api exec prisma migrate deploy
       - name: Run database integration tests
-        run: pnpm test:integration
+        run: |
+          LOYALTY_RESERVATION_DB_REHEARSAL=true LOYALTY_REHEARSAL_URL="${DATABASE_URL/iraniyaragh_ci_test/loyalty_test}" pnpm test:integration
 
       - name: Run committed shipping evidence probes on dedicated disposable PostgreSQL databases
         # Never commit immutable rehearsal rows to the shared integration database.

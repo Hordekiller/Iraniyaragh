@@ -70,7 +70,11 @@ export class LoyaltyService {
         this.latest(tx),
         tx.loyaltyInvite.findUnique({ where: { customerId }, select: { code: true } }),
         tx.loyaltyReferral.findUnique({ where: { customerId }, select: { customerId: true } }),
-        tx.$queryRaw<{ points: string }[]>`SELECT COALESCE(SUM(points), 0)::text AS points FROM "LoyaltyEntry" WHERE "customerId" = ${customerId}`,
+        tx.$queryRaw<{ points: string }[]>`SELECT (
+          COALESCE((SELECT SUM(points) FROM "LoyaltyEntry" WHERE "customerId" = ${customerId}), 0)
+          - COALESCE((SELECT SUM(points) FROM "LoyaltyRedemptionReservation"
+              WHERE "customerId" = ${customerId} AND state IN ('RESERVED', 'CONSUMED')), 0)
+        )::text AS points`,
         tx.loyaltyEntry.findMany({ where: { customerId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 30 }),
       ]);
       const { purchaseUnitIrr, referralBonus, referralFloorIrr } = view(policy);

@@ -1,3 +1,4 @@
+import { LoyaltyService } from './loyalty.service';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaService } from '../../database/prisma.service';
@@ -7,7 +8,9 @@ import { reserveLoyaltyForOrderIn, settleLoyaltyForOrderIn } from './loyalty-red
 const enabled = process.env.LOYALTY_RESERVATION_DB_REHEARSAL === 'true';
 
 describe.skipIf(!enabled)('loyalty reservation persistence on disposable PostgreSQL', () => {
-  const db = new PrismaService();
+  const databaseUrl = process.env.LOYALTY_REHEARSAL_URL ?? process.env.DATABASE_URL;
+  const db = new PrismaService({ datasourceUrl: databaseUrl });
+  const account = new LoyaltyService(db, {} as never, {} as never);
   const id = randomUUID().slice(0, 8);
   const env = {
     LOYALTY_REDEMPTION_ENABLED: 'true',
@@ -24,7 +27,7 @@ describe.skipIf(!enabled)('loyalty reservation persistence on disposable Postgre
   let connected = false;
 
   beforeAll(async () => {
-    const checked = assertIsolatedTestDatabase({ databaseUrl: process.env.DATABASE_URL, nodeEnvironment: process.env.NODE_ENV });
+    const checked = assertIsolatedTestDatabase({ databaseUrl, nodeEnvironment: process.env.NODE_ENV });
     const parsed = new URL(checked.databaseUrl);
     if (checked.databaseName !== 'loyalty_test' || !['127.0.0.1', 'localhost'].includes(parsed.hostname)) {
       throw new Error('Loyalty rehearsal requires a dedicated localhost loyalty_test database.');
@@ -100,6 +103,7 @@ describe.skipIf(!enabled)('loyalty reservation persistence on disposable Postgre
     const target = await order(c.customerId,'consume');
     const first = await reserve(target.id,c.customerId);
     expect(first).toMatchObject({ state: 'RESERVED', points: 10n, paymentIrr: 4500n });
+    expect((await account.account(c.customerId)).balance).toBe("5");
     expect(await reserve(target.id,c.customerId)).toEqual(first);
     const newEnv = { ...env, LOYALTY_REDEMPTION_MAX_DISCOUNT_BPS: '2001',
       LOYALTY_REDEMPTION_APPROVED_TERMS_SHA256: createHash('sha256').update(JSON.stringify([
@@ -115,6 +119,7 @@ describe.skipIf(!enabled)('loyalty reservation persistence on disposable Postgre
     const command = { orderId: target.id, customerId: c.customerId, kind: 'VERIFIED_PAYMENT' as const, paymentId: p.id };
     const consumed = await settle(command);
     expect(consumed).toMatchObject({ effect: 'CONSUME', heldDelta: -10n, ledgerDelta: -10n });
+    expect((await account.account(c.customerId)).balance).toBe("5");
     expect(await settle(command)).toMatchObject({ effect: 'NOOP', heldDelta: 0n, ledgerDelta: 0n });
     await expect(db.$executeRaw`DELETE FROM "LoyaltyRedemptionReservation" WHERE "orderId" = ${target.id}`).rejects.toThrow();
   });
@@ -129,6 +134,7 @@ describe.skipIf(!enabled)('loyalty reservation persistence on disposable Postgre
     expect(await settle(cmd)).toBeNull();
     await db.orderTransition.create({ data: { orderId: target.id, from: 'PENDING_PAYMENT', to: 'CANCELLED', reason: 'CUSTOMER_CANCELLED' } });
     expect(await settle(cmd)).toMatchObject({ effect: 'RELEASE', heldDelta: -10n, ledgerDelta: 0n });
+    expect((await account.account(c.customerId)).balance).toBe('15');
     expect(await settle(cmd)).toMatchObject({ effect: 'NOOP', heldDelta: 0n, ledgerDelta: 0n });
     const p = await payment(target.id,'release');
     await verified(p.id,false,true);
