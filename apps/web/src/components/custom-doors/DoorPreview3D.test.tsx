@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { DoorPreview3D } from "./DoorPreview3D";
 import { emptyManufacturing, type ManufacturingEntry } from "./manufacturing-entry";
 
@@ -81,6 +81,69 @@ describe("visual-only door preview", () => {
     expect(container.querySelector('[data-preview-face="back"] [data-preview-handle="TOP"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: "باز کردن درب" })).toBeEnabled();
     expect(screen.getByRole("img")).toHaveClass("touch-pan-y");
+  });
+
+  it.each([
+    [1200, 150, "LEFT", "RIGHT"],
+    [150, 2400, "TOP", "BOTTOM"],
+  ] as const)("keeps fittings and handle inside the %s × %s mm leaf", (widthMm, heightMm, hingeSide, handleSide) => {
+    const manufacturing = { ...emptyManufacturing(), hingeSide, handleSide };
+    const { container } = render(<DoorPreview3D {...props} widthMm={widthMm} heightMm={heightMm} type="FORMLEX" manufacturing={manufacturing} />);
+    for (const face of container.querySelectorAll<HTMLElement>("[data-preview-face]")) {
+      const width = parseFloat(face.style.width);
+      const height = parseFloat(face.style.height);
+      for (const fitting of face.querySelectorAll<HTMLElement>("[data-preview-handle], [data-preview-fitting]")) {
+        const style = fitting.style;
+        const horizontalOffset = parseFloat(style.left || style.right || "0");
+        const verticalOffset = parseFloat(style.top || style.bottom || "0");
+        expect(horizontalOffset + parseFloat(style.width)).toBeLessThanOrEqual(width);
+        expect(verticalOffset + parseFloat(style.height)).toBeLessThanOrEqual(height);
+      }
+    }
+  });
+
+  it("provides a keyboard-operable rear viewpoint without requiring an opening or changing sides", () => {
+    const manufacturing = { ...emptyManufacturing(), hingeSide: "LEFT" as const, handleSide: "RIGHT" as const };
+    const { container } = render(<DoorPreview3D {...props} type="FORMLEX" manufacturing={manufacturing} />);
+    const view = container.querySelector<HTMLElement>("[data-preview-view]")!;
+    const rearButton = screen.getByRole("button", { name: "نمای پشت" });
+    expect(rearButton).toHaveAttribute("type", "button");
+    expect(view.style.transform).toContain("rotateY(-28deg)");
+    rearButton.focus();
+    expect(rearButton).toHaveFocus();
+    fireEvent.click(rearButton);
+    expect(rearButton).toHaveAttribute("aria-pressed", "true");
+    expect(view.style.transform).toContain("rotateY(152deg)");
+    expect(screen.getByRole("img")).toHaveAccessibleName(/نمای پشت/);
+    expect(screen.getByRole("button", { name: "باز کردن درب" })).toHaveAttribute("aria-pressed", "false");
+    expect(manufacturing.hingeSide).toBe("LEFT");
+    expect(manufacturing.handleSide).toBe("RIGHT");
+    fireEvent.click(rearButton);
+    expect(rearButton).toHaveAttribute("aria-pressed", "false");
+    expect(view.style.transform).toContain("rotateY(-28deg)");
+  });
+
+  it("scales a wide leaf for the measured narrow scene without changing its reported dimensions", () => {
+    let notify = () => {};
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) {
+        notify = () => callback([], this as unknown as ResizeObserver);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      const { container } = render(<DoorPreview3D {...props} widthMm={2000} heightMm={1000} type="FORMLEX" />);
+      const scene = screen.getByRole("img");
+      Object.defineProperty(scene, "clientWidth", { configurable: true, value: 180 });
+      act(() => notify());
+      const front = container.querySelector<HTMLElement>('[data-preview-face="front"]')!;
+      expect(parseFloat(front.style.width)).toBeCloseTo(120);
+      expect(parseFloat(front.style.height)).toBeCloseTo(60);
+      expect(scene).toHaveAccessibleName(/عرض 200 و ارتفاع 100/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("does not animate a conflicting selection", () => {
