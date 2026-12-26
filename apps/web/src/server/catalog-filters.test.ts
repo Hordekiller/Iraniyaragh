@@ -10,3 +10,24 @@ describe('URL catalog filters', () => {
     expect(catalogFilters({ minPrice: '', maxPrice: '', 'attr.color': '' })).toMatchObject({ attributes: {} })
   })
 })
+
+describe('explicit catalog price units', () => {
+  it.each(['280000', '۲۸۰۰۰۰', '٢٨٠٠٠٠', '۲8٠0۰0'])('converts %s toman exactly once across pages', value => {
+    const path = listingHref('/catalog', { minPriceToman: value }, 2)
+    const query = Object.fromEntries(new URL(path, 'https://example.test').searchParams)
+    expect(catalogFilters(query)?.minPrice).toBe('2800000')
+  })
+  it('preserves rial precision, zero and empty bounds', () => {
+    expect(catalogFilters({ minPrice: '۲۸۰۰۰۰', maxPrice: '280001' })).toMatchObject({ minPrice: '280000', maxPrice: '280001' })
+    expect(catalogFilters({ minPriceToman: '۰', maxPriceToman: '99999999999999' })).toMatchObject({ minPrice: '0', maxPrice: '999999999999990' })
+    expect(catalogFilters({ minPriceToman: '' })?.minPrice).toBeUndefined()
+  })
+  it.each(['+1', '-1', '1.1', '1e5', '1,000', '۱٬۰۰۰', '1 000', '100000000000000', '１', '۱\u200f'])('rejects %s', value => {
+    expect(catalogFilters({ minPriceToman: value })).toBeNull()
+  })
+  it('refuses mixed units, duplicate bounds and reversed ranges', () => {
+    expect(catalogFilters({ minPrice: '1', maxPriceToman: '2' })).toBeNull()
+    expect(catalogFilters({ minPriceToman: ['1', '1'] })).toBeNull()
+    expect(catalogFilters({ minPriceToman: '۳', maxPriceToman: '٢' })).toBeNull()
+  })
+})
