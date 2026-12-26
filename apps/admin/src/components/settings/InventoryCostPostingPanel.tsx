@@ -75,7 +75,11 @@ function Editor() {
         <Typography>بهای کالای فروش‌رفته در همین ثبت: {result.posted.cogsIrr} ریال</Typography>
         <Typography>زمان ثبت: <span dir="ltr">{result.posted.postedAt}</span></Typography>
       </Paper>}
-      {result.state === 'BLOCKED' && <Alert severity="warning">{blockers[result.reason ?? ''] ?? 'سند یا سیاست معتبر برای ثبت موجود نیست.'}</Alert>}
+      {result.state === 'BLOCKED' && <Alert severity="warning">{blockers[result.reason ?? ''] ?? 'سند یا سیاست معتبر برای ثبت موجود نیست.'}
+        {result.reason === 'OPENING_EVIDENCE_REQUIRED' && <Typography sx={{ mt: 1 }}>{result.posted
+          ? 'تغییر روش برای این دامنه فقط پس از تطبیق ثبت‌های روش قبلی و صفر شدن واقعی موجودی و رزروها ممکن است.'
+          : 'برای افتتاحیه موجودی قبلی، ثبت هزینه مستند و تطبیق شمارش و اسناد خرید لازم است؛ این مسیر هنوز آماده نیست. موجودی یا هزینه را برای عبور از کنترل تغییر ندهید. افتتاحیه فعلی فقط برای دامنه بدون حرکت فیزیکی قبلی و موجودی و رزرو صفر مجاز است.'}</Typography>}
+      </Alert>}
       {result.state === 'POSTED' && <Alert severity="success">ثبت قطعی با پاسخ سرور تأیید شد.</Alert>}
       {(result.state === 'READY' || result.state === 'DISABLED') && <Paper variant="outlined" sx={{ p: 2 }}>
         <Typography>پیش‌نمایش (ثبت نشده): {methodLabel(result.method!)}؛ نسخه: {result.version}</Typography>

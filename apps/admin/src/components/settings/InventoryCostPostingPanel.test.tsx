@@ -43,6 +43,13 @@ describe('Scoped inventory cost posting UI', () => {
     fireEvent.change(screen.getByRole('textbox',{name:'شناسه تنوع کالا'}),{target:{value:'different'}});
     expect(screen.queryByText(/ارزش مانده محاسبه‌شده/)).not.toBeInTheDocument();
   });
+  it('explains why a legacy nonzero opening is unavailable without suggesting a fabricated stock adjustment', async () => {
+    vi.mocked(costPosting).mockResolvedValue({state:'BLOCKED',reason:'OPENING_EVIDENCE_REQUIRED',posted:null});
+    render(<InventoryCostPostingPanel />); fill(); review();
+    await screen.findByText(/این مسیر هنوز آماده نیست/);
+    expect(screen.getByText(/موجودی یا هزینه را برای عبور از کنترل تغییر ندهید/)).toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:'ثبت قطعی همین پیش‌نمایش'})).not.toBeInTheDocument();
+  });
   it('requires fresh preview after ambiguous submission failure', async () => {
     vi.mocked(costPosting).mockResolvedValueOnce(ready).mockRejectedValueOnce(new Error('private details'));
     render(<InventoryCostPostingPanel />); fill(); review(); await screen.findByText(/ارزش مانده محاسبه‌شده/);
