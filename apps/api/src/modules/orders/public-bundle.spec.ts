@@ -33,7 +33,7 @@ describe('public bundle approval and composition', () => {
   });
   it.each([null, [], [items[0]], [items[0], items[0]], [items[0], { variantId: 'two', quantity: 0 }],
     [items[0], { variantId: 'two', quantity: 1_000_000 }], [items[0], { variantId: 'two', quantity: '1' }],
-    [items[0], { variantId: ' two', quantity: 1 }], [items[0], null]])('rejects malformed stored components %j', async bad => {
+    [items[0], { variantId: ' two', quantity: 1 }], [items[0], null]].map(value => [value]))('rejects malformed stored components %j', async bad => {
       const { tx } = setup(bad);
       await expect(loadPublicBundle(tx, 'bundle', 2, now, 'bundle')).rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
     });
