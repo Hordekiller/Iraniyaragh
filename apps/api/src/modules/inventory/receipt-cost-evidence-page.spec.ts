@@ -85,7 +85,7 @@ describe('read-only acquisition evidence page', () => {
     expect(findMany).not.toHaveBeenCalled();
   });
   const invalid: Partial<ReceiptEvidencePageQuery>[] = [
-    { warehouseId: '' }, { variantId: '*' }, { locationId: 'invalid value' },
+    { warehouseId: '' }, { warehouseId: undefined }, { variantId: '*' }, { variantId: undefined }, { locationId: 'invalid value' },
     { limit: 0 }, { limit: 101 }, { offset: -1 }, { offset: 50_001 },
     { from: new Date('invalid') }, { toExclusive: query.from }, { toExclusive: new Date('2026-03-01T00:00:00Z') },
   ];
