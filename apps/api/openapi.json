@@ -66903,6 +66903,54 @@
                                   "type": "integer",
                                   "nullable": true
                                 },
+                                "alertReport": {
+                                  "type": "object",
+                                  "properties": {
+                                    "reportEnabled": {
+                                      "type": "boolean"
+                                    },
+                                    "submitted": {
+                                      "type": "integer"
+                                    },
+                                    "dispatchUnknown": {
+                                      "type": "integer"
+                                    },
+                                    "dispatchFailed": {
+                                      "type": "integer"
+                                    },
+                                    "handsetDelivered": {
+                                      "type": "integer"
+                                    },
+                                    "handsetNotDelivered": {
+                                      "type": "integer"
+                                    },
+                                    "carrierPending": {
+                                      "type": "integer"
+                                    },
+                                    "reportUnknown": {
+                                      "type": "integer"
+                                    },
+                                    "providerCostCount": {
+                                      "type": "integer"
+                                    },
+                                    "providerCostTotal": {
+                                      "type": "string",
+                                      "nullable": true
+                                    }
+                                  },
+                                  "required": [
+                                    "reportEnabled",
+                                    "submitted",
+                                    "dispatchUnknown",
+                                    "dispatchFailed",
+                                    "handsetDelivered",
+                                    "handsetNotDelivered",
+                                    "carrierPending",
+                                    "reportUnknown",
+                                    "providerCostCount",
+                                    "providerCostTotal"
+                                  ]
+                                },
                                 "readiness": {
                                   "type": "object",
                                   "required": [
@@ -67101,6 +67149,28 @@
                           },
                           "suppressed": {
                             "type": "integer"
+                          },
+                          "reportEnabled": {
+                            "type": "boolean"
+                          },
+                          "handsetDelivered": {
+                            "type": "integer"
+                          },
+                          "handsetNotDelivered": {
+                            "type": "integer"
+                          },
+                          "carrierPending": {
+                            "type": "integer"
+                          },
+                          "reportUnknown": {
+                            "type": "integer"
+                          },
+                          "providerCostCount": {
+                            "type": "integer"
+                          },
+                          "providerCostTotal": {
+                            "type": "string",
+                            "nullable": true
                           }
                         }
                       }
@@ -67224,6 +67294,28 @@
                         },
                         "suppressed": {
                           "type": "integer"
+                        },
+                        "reportEnabled": {
+                          "type": "boolean"
+                        },
+                        "handsetDelivered": {
+                          "type": "integer"
+                        },
+                        "handsetNotDelivered": {
+                          "type": "integer"
+                        },
+                        "carrierPending": {
+                          "type": "integer"
+                        },
+                        "reportUnknown": {
+                          "type": "integer"
+                        },
+                        "providerCostCount": {
+                          "type": "integer"
+                        },
+                        "providerCostTotal": {
+                          "type": "string",
+                          "nullable": true
                         }
                       }
                     }
@@ -67348,6 +67440,28 @@
                         },
                         "suppressed": {
                           "type": "integer"
+                        },
+                        "reportEnabled": {
+                          "type": "boolean"
+                        },
+                        "handsetDelivered": {
+                          "type": "integer"
+                        },
+                        "handsetNotDelivered": {
+                          "type": "integer"
+                        },
+                        "carrierPending": {
+                          "type": "integer"
+                        },
+                        "reportUnknown": {
+                          "type": "integer"
+                        },
+                        "providerCostCount": {
+                          "type": "integer"
+                        },
+                        "providerCostTotal": {
+                          "type": "string",
+                          "nullable": true
                         }
                       }
                     }

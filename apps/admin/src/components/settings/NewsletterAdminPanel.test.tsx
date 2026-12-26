@@ -32,6 +32,15 @@ describe('SMS-only newsletter configuration status', () => {
     fireEvent.click(screen.getByRole('button', { name: /دریافت دوباره/ }));
     expect(refresh).toHaveBeenCalledOnce();
   });
+  it('reports automatic marketing alerts for the last 30 days without asserting a currency', () => {
+    render(<NewsletterAdminPanel status={{...status,channels:{...status.channels,sms:{...status.channels.sms,
+      alertReport:{reportEnabled:false,submitted:3,dispatchUnknown:1,dispatchFailed:0,handsetDelivered:1,
+        handsetNotDelivered:0,carrierPending:1,reportUnknown:1,providerCostCount:1,providerCostTotal:'10.12345678'}
+    }}}} error={false} refresh={vi.fn()} />);
+    expect(screen.getByText(/گزارش پیامک‌های خودکار/)).toBeVisible();
+    expect(screen.getByText(/10\.12345678/)).toBeVisible();
+    expect(screen.getByText(/واحد و تسویه نهایی تأیید نشده/)).toBeVisible();
+  });
   it('labels older server readiness as unconfirmed and never shows email', () => {
     render(<NewsletterAdminPanel status={{ ...status, channels: { ...status.channels, sms: { ...status.channels.sms, readiness: undefined } } }} error={false} refresh={vi.fn()} />);
     expect(screen.getByText(/جزئیات آمادگی از این نسخهٔ سرور/)).toBeVisible();

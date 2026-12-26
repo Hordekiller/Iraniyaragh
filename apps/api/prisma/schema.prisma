@@ -3695,6 +3695,12 @@ model NewsletterDelivery {
   estimatedMaxCostIrr Int?
   providerMessageId String? @db.VarChar(32)
   providerPackId String? @db.VarChar(36)
+  reportState String? @db.VarChar(32)
+  reportLineNumber BigInt?
+  reportCheckedAt DateTime?
+  reportNextCheckAt DateTime?
+  reportCheckCount Int @default(0)
+  providerReportedCost Decimal? @db.Decimal(30, 8)
   resultReason String? @db.VarChar(40)
   unsubscribeTokenHash String? @unique @db.Char(64)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -3704,6 +3710,7 @@ model NewsletterDelivery {
   @@index([status, expiresAt, createdAt])
   @@index([channel, claimedAt, userId])
   @@index([campaignId, status])
+  @@index([reportNextCheckAt, reportCheckCount])
 }
 
 enum InboxCampaignChannel {

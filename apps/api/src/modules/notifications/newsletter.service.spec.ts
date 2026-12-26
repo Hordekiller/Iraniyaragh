@@ -74,7 +74,8 @@ describe('verified newsletter policy and consent', () => {
     expect((await service.me('account')).channels.sms).toMatchObject({ generation: 2, enabled: false });
     expect(audit.record).toHaveBeenCalledTimes(2);
     vi.stubEnv('NEWSLETTER_SMS_ENABLED', 'false');
-    expect(await service.admin()).toMatchObject({ channels: { sms: { subscribed: 1, available: false }, email: { subscribed: 0 } } });
+    db.$queryRaw.mockResolvedValueOnce([{channel:'SMS',count:1n}]).mockResolvedValueOnce([{submitted:0,dispatchUnknown:0,dispatchFailed:0,handsetDelivered:0,handsetNotDelivered:0,carrierPending:0,reportUnknown:0,providerCostCount:0,providerCostTotal:null}]);
+    expect(await service.admin()).toMatchObject({ channels: { sms: { subscribed: 1, available: false, alertReport:{reportEnabled:false,providerCostTotal:null} }, email: { subscribed: 0 } } });
   });
   it('writes a withdrawal tombstone even before any opt-in, preventing a delayed first grant', async () => {
     const { service } = harness();

@@ -1,3 +1,4 @@
+import { aggregateMarketingReports, marketingReportEnabled } from './newsletter-sms-report';
 import { NewsletterDeliveryService, newsletterSmsText } from './newsletter-delivery.service';
 import { newsletterSmsPolicy } from './newsletter-policy';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
@@ -57,10 +58,18 @@ export class InboxCampaignsService {
     const grouped = smsRows.length ? await this.prisma.newsletterDelivery.groupBy({
       by: ['campaignId', 'status'], where: { campaignId: { in: smsRows.map(row => row.id) } }, _count: { _all: true },
     }) : [];
+    const reportRows = await aggregateMarketingReports(this.prisma, smsRows.map(row => row.id));
     return rows.map(row => {
       const count = (status: 'SUBMITTED' | 'FAILED' | 'UNKNOWN' | 'SUPPRESSED') =>
         grouped.find(entry => entry.campaignId === row.id && entry.status === status)?._count._all ?? 0;
-      return view(row, { submitted: count('SUBMITTED'), failed: count('FAILED'), unknown: count('UNKNOWN'), suppressed: count('SUPPRESSED') });
+      const result = view(row, { submitted: count('SUBMITTED'), failed: count('FAILED'), unknown: count('UNKNOWN'), suppressed: count('SUPPRESSED') });
+      if (row.channel !== 'SMS') return result;
+      const evidence = reportRows.find(report => report.campaignId === row.id);
+      return { ...result, reportEnabled: marketingReportEnabled() && Boolean(newsletterSmsPolicy()),
+        handsetDelivered: evidence?.handsetDelivered ?? 0, handsetNotDelivered: evidence?.handsetNotDelivered ?? 0,
+        carrierPending: evidence?.carrierPending ?? 0, reportUnknown: evidence?.reportUnknown ?? count('SUBMITTED'),
+        providerCostCount: evidence?.providerCostCount ?? 0, providerCostTotal: evidence?.providerCostTotal ?? null };
+
     });
   }
 

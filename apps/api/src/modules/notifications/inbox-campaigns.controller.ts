@@ -37,6 +37,9 @@ const campaign = {
     channel: { type: 'string', enum: ['IN_APP', 'SMS'] }, segment: { type: 'string', enum: ['ALL', 'WITH_PREVIOUS_PAID_ORDER', 'WITHOUT_PREVIOUS_PAID_ORDER'] },
     maxRecipients: { type: 'integer', nullable: true }, budgetIrr: { type: 'integer', nullable: true },
     submitted: { type: 'integer' }, failed: { type: 'integer' }, unknown: { type: 'integer' }, suppressed: { type: 'integer' },
+    reportEnabled: { type: 'boolean' }, handsetDelivered: { type: 'integer' }, handsetNotDelivered: { type: 'integer' },
+    carrierPending: { type: 'integer' }, reportUnknown: { type: 'integer' }, providerCostCount: { type: 'integer' },
+    providerCostTotal: { type: 'string', nullable: true },
   },
 };
 const campaignResponse = { type: 'object', required: ['data'], properties: { data: campaign } };
