@@ -190,6 +190,12 @@ export class CartService {
           where: { customerId: customer.id },
           include: { ...cartInclude(), couponIntent: true },
         });
+        if (before?.items.some(({ variant }) => !variant.isActive || variant.status !== 'ACTIVE' || variant.product.status !== 'ACTIVE')) {
+          throw new ConflictException({
+            code: 'QUOTE_CHANGED',
+            message: 'Remove unavailable cart items before adding a bundle.',
+          });
+        }
         const price = (cart: NonNullable<typeof before>) => promotionsService.price(tx, {
           customerId: customer.id,
           lines: pricingLines(cart),
