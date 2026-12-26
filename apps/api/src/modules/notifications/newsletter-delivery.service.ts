@@ -7,7 +7,7 @@ import { isPrismaTransactionConflict, withSerializableRetry } from '../../common
 import { NEWSLETTER_CONSENT_VERSION, NEWSLETTER_SMS_FOOTER, NEWSLETTER_SMS_MAX_LENGTH, NEWSLETTER_SMS_MAX_BODY_LENGTH, NEWSLETTER_UNSUBSCRIBE_TOKEN_LENGTH, newsletterSmsPolicy, type NewsletterSmsPolicy } from './newsletter-policy';
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
 
-type SmsCandidate = { userId: string; sourceKey: string; text: string };
+type SmsCandidate = { userId: string; sourceKey: string; text: string; cartUpdatedAt?: Date };
 type Eligible = { userId: string; version: number; mobile: string };
 const expiredClaimMs = 2 * 60_000;
 
@@ -36,9 +36,13 @@ export class NewsletterDeliveryService {
     const byUser = new Map(eligible.map(row => [row.userId, row]));
     const data = candidates.flatMap(candidate => {
       const consent = byUser.get(candidate.userId);
-      return consent ? [{ userId: candidate.userId, channel: 'SMS' as const, sourceKey: candidate.sourceKey,
+      if (!consent) return [];
+      // A delayed projection must not turn pre-consent cart activity into a new SMS.
+      if (candidate.sourceKey.startsWith('commerce-cart:') &&
+          !(candidate.cartUpdatedAt && candidate.cartUpdatedAt > consent.optedInAt)) return [];
+      return [{ userId: candidate.userId, channel: 'SMS' as const, sourceKey: candidate.sourceKey,
         consentGeneration: consent.version, content: newsletterSmsText(candidate.text),
-        expiresAt: new Date(now.getTime() + 60 * 60_000) }] : [];
+        expiresAt: new Date(now.getTime() + 60 * 60_000) }];
     });
     if (data.length) await tx.newsletterDelivery.createMany({ data, skipDuplicates: true });
   }
@@ -97,8 +101,8 @@ export class NewsletterDeliveryService {
 
   private eligible(tx: Prisma.TransactionClient, ids: string[]) {
     if (!ids.length) return Promise.resolve([]);
-    return tx.$queryRaw<Eligible[]>`
-      SELECT n."userId", n.version, u.mobile
+    return tx.$queryRaw<(Eligible & { optedInAt: Date })[]>`
+      SELECT n."userId", n.version, n."optedInAt", u.mobile
       FROM "NewsletterConsent" n
       JOIN "User" u ON u.id = n."userId" AND u.status::text = 'ACTIVE' AND u."deletedAt" IS NULL
       JOIN "Customer" c ON c."userId" = u.id AND c.status::text = 'ACTIVE'

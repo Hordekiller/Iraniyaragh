@@ -36,6 +36,17 @@ function harness() {
 
 describe('CRM SMS delivery guards', () => {
   beforeEach(() => vi.mocked(newsletterSmsPolicy).mockReturnValue(policy));
+  it('requires cart activity strictly after the current SMS opt-in', async () => {
+    const { db, service } = harness();
+    db.$queryRaw.mockResolvedValueOnce([{ ...eligible, optedInAt: new Date(2000) }]);
+    await service.queueAlerts(db as never, [undefined, 1999, 2000, 2001].map(time => ({
+      userId: eligible.userId, sourceKey: `commerce-cart:cart:${time}`, text: 'خبر',
+      cartUpdatedAt: time === undefined ? undefined : new Date(time),
+    })), now);
+    expect(db.newsletterDelivery.createMany).toHaveBeenCalledWith({
+      skipDuplicates: true, data: [expect.objectContaining({ sourceKey: 'commerce-cart:cart:2001' })],
+    });
+  });
   it('queues only eligible current consent and suppresses a withdrawn watch', async () => {
     const { db, service, send } = harness();
     const candidate = { userId: 'user', sourceKey: row.sourceKey, text: 'خبر' };

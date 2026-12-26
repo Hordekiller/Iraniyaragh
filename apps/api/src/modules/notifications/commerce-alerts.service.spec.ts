@@ -73,7 +73,7 @@ describe('private commerce alert policy', () => {
     db.commerceAlertSettings.findUnique.mockResolvedValueOnce(null);
     await expect(service.dispatch()).resolves.toBe(0);
     db.$queryRaw.mockResolvedValueOnce([{ id: 'price', userId: 'u1', variantId: 'v1', kind: 'PRICE', slug: 'hinge' },
-      { id: 'stock', userId: 'u2', variantId: 'v2', kind: 'STOCK', slug: 'ی'.repeat(100) }]).mockResolvedValueOnce([{ id: 'cart', userId: 'u3', version: 6 }]);
+      { id: 'stock', userId: 'u2', variantId: 'v2', kind: 'STOCK', slug: 'ی'.repeat(100) }]).mockResolvedValueOnce([{ id: 'cart', userId: 'u3', version: 6, updatedAt: new Date(1234) }]);
     await expect(service.dispatch()).resolves.toBe(3);
     expect(db.inAppNotification.createMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ skipDuplicates: true, data: [
       expect.objectContaining({ dedupKey: 'commerce-watch:price', href: '/products/hinge' }),
@@ -87,7 +87,7 @@ describe('private commerce alert policy', () => {
       { userId: 'u2', sourceKey: 'commerce-watch:STOCK:v2:stock', text: 'اعلان موجودی کالای انتخابی را در حساب کاربری ببینید.' },
     ], expect.any(Date));
     expect(newsletter.queueAlerts).toHaveBeenNthCalledWith(2, db, [
-      expect.objectContaining({ userId: 'u3', sourceKey: 'commerce-cart:cart:6' }),
+      expect.objectContaining({ userId: 'u3', cartUpdatedAt: new Date(1234), sourceKey: 'commerce-cart:cart:6' }),
     ], expect.any(Date));
     expect(db.commerceWatch.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['price', 'stock'] } } });
     await expect(service.dispatch()).resolves.toBe(0);

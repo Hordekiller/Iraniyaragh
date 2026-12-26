@@ -67,9 +67,11 @@ describe.sequential('newsletter real database consent/outbox', () => {
     await newsletter.update(uncertain, opt(true), 'fixture-unknown-opt');
     const now = new Date();
     await db.$transaction(tx => queue.queueAlerts(tx, [
+      { userId: subscriber, sourceKey: 'commerce-cart:legacy:1', cartUpdatedAt: new Date(0), text: 'خبر' },
       { userId: revoked, sourceKey: 'commerce-watch:fixture-revoked', text: 'خبر' },
       { userId: never, sourceKey: 'commerce-watch:fixture-never', text: 'خبر' },
     ], now));
+    expect(await db.newsletterDelivery.count({ where: { userId: subscriber, sourceKey: 'commerce-cart:legacy:1' } })).toBe(0);
     await newsletter.update(revoked, opt(false), 'fixture-withdraw');
     // Simulate retired generic idempotency records: a replay cannot resurrect consent.
     await db.catalogIdempotencyRecord.deleteMany({ where: { actorId: revoked, scope: 'newsletter.consent' } });

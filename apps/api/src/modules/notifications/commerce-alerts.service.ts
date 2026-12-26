@@ -166,8 +166,8 @@ export class CommerceAlertsService {
 
         if (settings.cartDelayMinutes === null) return watches.length;
         const cutoff = new Date(now.getTime() - settings.cartDelayMinutes * 60_000);
-        const carts = await tx.$queryRaw<{ id: string; userId: string; version: number }[]>`
-          SELECT c.id, c.version, u.id AS "userId"
+        const carts = await tx.$queryRaw<{ id: string; userId: string; version: number; updatedAt: Date }[]>`
+          SELECT c.id, c.version, c."updatedAt", u.id AS "userId"
           FROM "Cart" c
           JOIN "Customer" a ON a.id = c."customerId" AND a.status::text = 'ACTIVE'
           JOIN "User" u ON u.id = a."userId" AND u.status::text = 'ACTIVE' AND u."deletedAt" IS NULL
@@ -186,7 +186,7 @@ export class CommerceAlertsService {
           })),
         });
         if (carts.length) await this.newsletter?.queueAlerts(tx, carts.map(cart => ({
-          userId: cart.userId, sourceKey: `commerce-cart:${cart.id}:${cart.version}`,
+          userId: cart.userId, cartUpdatedAt: cart.updatedAt, sourceKey: `commerce-cart:${cart.id}:${cart.version}`,
           text: 'اقلامی برای بررسی در سبد خرید شما باقی مانده است.',
         })), now);
         return watches.length + carts.length;
