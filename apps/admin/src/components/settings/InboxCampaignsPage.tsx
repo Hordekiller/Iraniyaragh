@@ -216,6 +216,10 @@ function CampaignEditor() {
       <Typography variant="body2">{status(row, now)} · {row.channel === 'SMS' ? 'پیامک' : 'صندوق اعلان'} · {segments[row.segment ?? 'ALL']}</Typography>
       {row.channel === 'SMS' ? <Typography variant="body2">
         ارجاع به ارائه‌دهنده: {count.format(row.submitted ?? 0)} · ناموفق: {count.format(row.failed ?? 0)} · نامشخص: {count.format(row.unknown ?? 0)} · ارسال‌نشده طبق قواعد: {count.format(row.suppressed ?? 0)} (تحویل قطعی نیست)
+        {row.reportEnabled !== undefined && <>
+          <br />گزارش تحویل: {row.reportEnabled ? 'فعال' : 'غیرفعال'} · رسیده به گوشی: {count.format(row.handsetDelivered ?? 0)} · نرسیده: {count.format(row.handsetNotDelivered ?? 0)} · در انتظار: {count.format(row.carrierPending ?? 0)} · نامشخص: {count.format(row.reportUnknown ?? 0)}
+          <br />{row.providerCostTotal == null ? 'هزینه گزارش‌شده: نامشخص' : `هزینه گزارش‌شده ارائه‌دهنده: ${row.providerCostTotal} (برای ${count.format(row.providerCostCount ?? 0)} پیام؛ واحد و تسویه نهایی تأیید نشده)`}
+        </>}
       </Typography> : <Typography variant="body2">{count.format(row.delivered)} اعلان ثبت شده</Typography>}
       {!row.cancelledAt && !row.completedAt && Date.parse(row.endsAt) > now && (confirm === row.id ?
         <Stack spacing={1} direction="row">

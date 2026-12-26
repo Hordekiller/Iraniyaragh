@@ -21,7 +21,11 @@ const caps = { type: 'integer', nullable: true };
 const pref = { type: 'object', required: ['available', 'verified', 'enabled', 'generation'], properties: { available: bool, verified: bool, enabled: bool, generation: { type: 'integer', minimum: 0 } } };
 const admin = { type: 'object', required: ['available', 'subscribed'], properties: { available: bool, subscribed: { type: 'integer' } } };
 const smsAdmin = { ...admin, required: [...admin.required, 'maxRecipients', 'maxCostPerSendIrr', 'dailyMaxSends', 'minIntervalHours'],
-  properties: { ...admin.properties, maxRecipients: caps, maxCostPerSendIrr: caps, dailyMaxSends: caps, minIntervalHours: caps, readiness: { type: 'object', required: ['enabled','production','providerModeAllowed','approvedPolicy','keyConfigured','lineConfigured','missingFields','blockingReasons'],
+  properties: { ...admin.properties, maxRecipients: caps, maxCostPerSendIrr: caps, dailyMaxSends: caps, minIntervalHours: caps, alertReport: { type:'object', properties:{
+    reportEnabled: bool, submitted:{type:'integer'}, dispatchUnknown:{type:'integer'},dispatchFailed:{type:'integer'},
+    handsetDelivered:{type:'integer'},handsetNotDelivered:{type:'integer'},carrierPending:{type:'integer'},reportUnknown:{type:'integer'},
+    providerCostCount:{type:'integer'},providerCostTotal:{type:'string',nullable:true},
+  },required:['reportEnabled','submitted','dispatchUnknown','dispatchFailed','handsetDelivered','handsetNotDelivered','carrierPending','reportUnknown','providerCostCount','providerCostTotal'] }, readiness: { type: 'object', required: ['enabled','production','providerModeAllowed','approvedPolicy','keyConfigured','lineConfigured','missingFields','blockingReasons'],
     properties: { enabled: bool, production: bool, providerModeAllowed: bool, approvedPolicy: bool, keyConfigured: bool, lineConfigured: bool,
       missingFields: { type: 'array', items: { type: 'string', enum: ['NEWSLETTER_SMS_ENABLED','NEWSLETTER_SMS_APPROVED_POLICY_VERSION','NEWSLETTER_SMS_API_KEY','NEWSLETTER_SMS_LINE_NUMBER','NEWSLETTER_SMS_TIMEOUT_MS','NEWSLETTER_SMS_MAX_RECIPIENTS','NEWSLETTER_SMS_MAX_COST_PER_SEND_IRR','NEWSLETTER_SMS_DAILY_MAX_SENDS','NEWSLETTER_SMS_MIN_INTERVAL_HOURS'] } },
       blockingReasons: { type: 'array', items: { type: 'string', enum: ['NOT_PRODUCTION','SMS_PROVIDER_DISABLED','DISABLED','INVALID_CONFIGURATION','POLICY_NOT_APPROVED'] } },

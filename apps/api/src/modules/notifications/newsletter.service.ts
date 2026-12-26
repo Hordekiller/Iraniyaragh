@@ -1,3 +1,4 @@
+import { aggregateAlertReports, marketingReportEnabled } from './newsletter-sms-report';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import type { NewsletterAdminStatus, NewsletterChannel, NewsletterConsentInput, NewsletterPreferences, NewsletterStatus } from '@iranyaragh/contracts';
 import type { NewsletterConsent, Prisma } from '@prisma/client';
@@ -148,7 +149,7 @@ export class NewsletterService {
     const count = (channel: NewsletterChannel) => Number(counts.find(row => row.channel === channel)?.count ?? 0n);
     const policy = newsletterSmsPolicy();
     return { consentVersion: NEWSLETTER_CONSENT_VERSION, welcomeCoupon: await newsletterWelcomeReadiness(this.prisma, new Date()), channels: {
-      sms: { available: policy !== null, subscribed: count('SMS'), ...newsletterSmsReadiness() },
+      sms: { available: policy !== null, subscribed: count('SMS'), ...newsletterSmsReadiness(), alertReport: await aggregateAlertReports(this.prisma, new Date(), policy !== null && marketingReportEnabled()) },
       email: { available: false, subscribed: count('EMAIL') },
     } };
   }

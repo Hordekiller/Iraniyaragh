@@ -73,7 +73,13 @@ export function NewsletterAdminPanel({ status, error, refresh }: {
             status.welcomeCoupon?.blockingReason ? (welcomeReasons.get(status.welcomeCoupon.blockingReason) ?? 'آمادگی هدیه نیازمند بررسی است.') :
               'آمادگی هدیه عضویت از سرور تأیید نشده است.'}
         </Alert>
-        <Alert severity="info">اطلاعات خط و کلید API در سرور تنظیم می‌شوند. آمادگی تنظیمات به معنی تأیید خط یا اعتبار حساب توسط ارائه‌دهنده و تضمین تحویل پیام نیست . هدیه عضویت فقط با شرایط تأییدشده و نمایش در حساب مشتری ارائه می‌شود؛ این وضعیت به معنی ارسال پیامک هدیه نیست.</Alert>
+        <Alert severity="info">اطلاعات خط و کلید API در سرور تنظیم می‌شوند. آمادگی تنظیمات به معنی تأیید خط یا اعتبار حساب توسط ارائه‌دهنده و تضمین تحویل پیام نیست. هدیه عضویت فقط با شرایط تأییدشده و نمایش در حساب مشتری ارائه می‌شود؛ این وضعیت به معنی ارسال پیامک هدیه نیست.</Alert>
+        {status.channels.sms.alertReport && <Paper variant="outlined" sx={{p:2}}>
+          <Typography component="h3" fontWeight={700}>گزارش پیامک‌های خودکار (۳۰ روز اخیر)</Typography>
+          <Typography variant="body2">گزارش تحویل: {status.channels.sms.alertReport.reportEnabled?'فعال':'غیرفعال'} · ارجاع به ارائه‌دهنده: {count.format(status.channels.sms.alertReport.submitted)} · ارسال ناموفق: {count.format(status.channels.sms.alertReport.dispatchFailed)} · نتیجه ارسال نامشخص: {count.format(status.channels.sms.alertReport.dispatchUnknown)}</Typography>
+          <Typography variant="body2">رسیده به گوشی: {count.format(status.channels.sms.alertReport.handsetDelivered)} · نرسیده: {count.format(status.channels.sms.alertReport.handsetNotDelivered)} · در انتظار: {count.format(status.channels.sms.alertReport.carrierPending)} · تحویل نامشخص: {count.format(status.channels.sms.alertReport.reportUnknown)}</Typography>
+          <Typography variant="body2">{status.channels.sms.alertReport.providerCostTotal===null?'هزینه گزارش‌شده: نامشخص':`هزینه گزارش‌شده ارائه‌دهنده: ${status.channels.sms.alertReport.providerCostTotal} (برای ${count.format(status.channels.sms.alertReport.providerCostCount)} پیام؛ واحد و تسویه نهایی تأیید نشده)`}</Typography>
+        </Paper>}
       </>}
       <Button onClick={refresh} sx={{ alignSelf: 'flex-start' }}>دریافت دوبارهٔ وضعیت خبرنامه</Button>
     </Stack>

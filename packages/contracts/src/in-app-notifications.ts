@@ -46,6 +46,14 @@ export type InboxCampaignView = {
   failed?: number;
   unknown?: number;
   suppressed?: number;
+  reportEnabled?: boolean;
+  handsetDelivered?: number;
+  handsetNotDelivered?: number;
+  carrierPending?: number;
+  reportUnknown?: number;
+  providerCostCount?: number;
+  /** Exact provider decimal, unit and final settlement not independently verified. */
+  providerCostTotal?: string | null;
 };
 
 export type InboxCampaignInput = Pick<InboxCampaignView, 'title' | 'body' | 'startsAt' | 'endsAt' | 'channel' | 'segment' | 'maxRecipients' | 'budgetIrr'>;
@@ -94,7 +102,10 @@ export type NewsletterAdminStatus = {
   consentVersion: string;
   welcomeCoupon?: NewsletterWelcomeReadiness;
   channels: {
-    sms: { available: boolean; subscribed: number; maxRecipients: number | null; maxCostPerSendIrr: number | null; dailyMaxSends: number | null; minIntervalHours: number | null; readiness?: NewsletterSmsReadiness };
+    sms: { available: boolean; subscribed: number; maxRecipients: number | null; maxCostPerSendIrr: number | null; dailyMaxSends: number | null; minIntervalHours: number | null; readiness?: NewsletterSmsReadiness;
+      alertReport?: { reportEnabled: boolean; submitted: number; dispatchUnknown: number; dispatchFailed: number;
+        handsetDelivered: number; handsetNotDelivered: number; carrierPending: number; reportUnknown: number;
+        providerCostCount: number; providerCostTotal: string|null } };
     email: { available: boolean; subscribed: number };
   };
 };
