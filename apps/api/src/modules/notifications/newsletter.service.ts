@@ -7,6 +7,8 @@ import { AuditLogService } from '../audit/audit-log.service';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
 import { NEWSLETTER_CONSENT_VERSION, newsletterSmsPolicy, newsletterSmsReadiness } from './newsletter-policy';
 
+import { issueNewsletterWelcomeCoupon } from './newsletter-welcome-coupon';
+
 const canonicalMobile = /^\+989\d{9}$/u;
 const canonicalEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
 const channels = ['SMS', 'EMAIL'] as const;
@@ -102,6 +104,15 @@ export class NewsletterService {
           before: { channel: input.channel, version: current?.version ?? 0, enabled: Boolean(current?.optedInAt) },
           after: { channel: input.channel, version: row.version, enabled: input.enabled, consentVersion, optedInAt: optedInAt?.toISOString() ?? null },
         }, tx);
+        // Only a fresh, verified SMS opt-in can issue the welcome coupon.
+        // The production gate stays off until terms and customer delivery are accepted.
+        if (input.channel === 'SMS' && input.enabled && !currentEnabled && optedInAt) {
+          const issued = await issueNewsletterWelcomeCoupon(tx, userId, optedInAt);
+          if (issued) await this.audit.record({ actorId: userId, requestId: getRequestId(),
+            action: 'newsletter.welcome.issued', entityType: 'Coupon', entityId: issued.couponId,
+            after: { promotionId: issued.promotionId },
+          }, tx);
+        }
       }
       return { response: { recorded: true } };
     } });
