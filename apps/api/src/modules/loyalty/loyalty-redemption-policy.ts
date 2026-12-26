@@ -4,6 +4,8 @@
  * must pass an authoritative ledger balance, outstanding holds and eligible
  * goods subtotal after applicable promotions, not client input.
  */
+import { createHash } from 'node:crypto';
+
 const MAX_I64 = 9_223_372_036_854_775_807n;
 const BASIS_POINTS = 10_000n;
 
@@ -32,6 +34,16 @@ function validPolicy(policy: LoyaltyRedemptionPolicy) {
     policy.minimumPoints * policy.irrPerPoint <= policy.maximumDiscountIrr;
 }
 
+/** Canonical v1 approval payload, with decimal strings to preserve exact values. */
+export function loyaltyRedemptionTermsDigest(policy: LoyaltyRedemptionPolicy): string | null {
+  if (!validPolicy(policy)) return null;
+  return createHash('sha256').update(JSON.stringify([
+    'loyalty-redemption-v1', policy.revision, policy.irrPerPoint.toString(),
+    policy.minimumPoints.toString(), policy.maximumDiscountIrr.toString(),
+    policy.maximumDiscountBps.toString(),
+  ])).digest('hex');
+}
+
 /** Explicit owner-provided terms only; malformed or incomplete policy is unavailable. */
 export function loyaltyRedemptionPolicy(env: NodeJS.ProcessEnv = process.env): LoyaltyRedemptionPolicy | null {
   const revision = env.LOYALTY_REDEMPTION_POLICY_REVISION;
@@ -43,7 +55,8 @@ export function loyaltyRedemptionPolicy(env: NodeJS.ProcessEnv = process.env): L
   const maximumDiscountBps = positive(env.LOYALTY_REDEMPTION_MAX_DISCOUNT_BPS, BASIS_POINTS);
   if (irrPerPoint === null || minimumPoints === null || maximumDiscountIrr === null || maximumDiscountBps === null) return null;
   const policy = { revision, irrPerPoint, minimumPoints, maximumDiscountIrr, maximumDiscountBps };
-  return validPolicy(policy) ? policy : null;
+  const digest = loyaltyRedemptionTermsDigest(policy);
+  return digest !== null && env.LOYALTY_REDEMPTION_APPROVED_TERMS_SHA256 === digest ? policy : null;
 }
 
 export type LoyaltyRedemptionQuote = Readonly<{

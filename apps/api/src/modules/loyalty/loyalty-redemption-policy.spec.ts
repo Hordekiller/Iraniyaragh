@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { loyaltyRedemptionPolicy, quoteLoyaltyRedemption } from './loyalty-redemption-policy';
+import { loyaltyRedemptionPolicy, loyaltyRedemptionTermsDigest, quoteLoyaltyRedemption } from './loyalty-redemption-policy';
 
 const env = {
   LOYALTY_REDEMPTION_ENABLED: 'true',
@@ -9,6 +10,9 @@ const env = {
   LOYALTY_REDEMPTION_MINIMUM_POINTS: '2',
   LOYALTY_REDEMPTION_MAX_DISCOUNT_IRR: '1000',
   LOYALTY_REDEMPTION_MAX_DISCOUNT_BPS: '2000',
+  LOYALTY_REDEMPTION_APPROVED_TERMS_SHA256: createHash('sha256').update(JSON.stringify([
+    'loyalty-redemption-v1', 'fixture-revision', '100', '2', '1000', '2000',
+  ])).digest('hex'),
 };
 const policy = loyaltyRedemptionPolicy(env)!;
 const input = { ledgerPoints: 20n, heldPoints: 5n, requestedPoints: 10n, eligibleGoodsIrr: 5000n };
@@ -22,6 +26,15 @@ describe('loyalty redemption planning', () => {
     }
     expect(loyaltyRedemptionPolicy({ ...env, LOYALTY_REDEMPTION_APPROVED_REVISION: 'old' })).toBeNull();
     expect(loyaltyRedemptionPolicy({ ...env, LOYALTY_REDEMPTION_POLICY_REVISION: 'bad value' })).toBeNull();
+  });
+  it('requires an exact approval digest when any previously approved term changes', () => {
+    expect(loyaltyRedemptionTermsDigest(policy)).toBe(env.LOYALTY_REDEMPTION_APPROVED_TERMS_SHA256);
+    expect(loyaltyRedemptionPolicy({ ...env, LOYALTY_REDEMPTION_IRR_PER_POINT: '101' })).toBeNull();
+    expect(loyaltyRedemptionPolicy({ ...env, LOYALTY_REDEMPTION_MAX_DISCOUNT_BPS: '2001' })).toBeNull();
+    expect(loyaltyRedemptionPolicy({ ...env, LOYALTY_REDEMPTION_MINIMUM_POINTS: '3' })).toBeNull();
+    expect(loyaltyRedemptionPolicy({ ...env, LOYALTY_REDEMPTION_MAX_DISCOUNT_IRR: '1001' })).toBeNull();
+    expect(loyaltyRedemptionPolicy({ ...env, LOYALTY_REDEMPTION_POLICY_REVISION: 'v2',
+      LOYALTY_REDEMPTION_APPROVED_REVISION: 'v2' })).toBeNull();
   });
   it('rejects invalid and inconsistent financial input without defaults', () => {
     for (const value of ['', '0', '-1', '1.5', '1e3', '+1', ' 100', '9223372036854775808']) {
