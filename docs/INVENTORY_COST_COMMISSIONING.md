@@ -17,10 +17,10 @@ The scoped posting panel requires current `STAFF_MFA`, fresh authentication,
 warehouse ID, warehouse location ID, and product-variant ID. Preview is bounded
 and does not post; review the exact IRR strings and the returned revision.
 
-An initial opening is permitted **only** for a genuinely clean scope: an existing
-inventory balance with zero on-hand, zero available, zero reserved, and no
-historical physical movements. A pre-existing scope with movements, even if
-currently depleted, remains blocked until an opening evidence workflow exists.
+A clean-scope opening is permitted for an existing inventory balance with zero
+on-hand, zero available, zero reserved, and no historical physical movements.
+Alternatively a pre-existing scope may be opened only through the narrowly
+evidenced historical opening described below.
 An existing stocked scope may not be made eligible by deleting data, creating
 compensating fake movements, changing SKU/location identifiers, or setting stock
 or costs to zero. Do not book duplicate receipts to manufacture an opening.
@@ -36,14 +36,60 @@ new data or forcing a duplicate. The immutable ledger preserves prior amounts.
 Changing the selected method does not rewrite existing postings; already opened
 scopes must finish the old revision at an actual reconciled empty cutoff.
 
-## Commissioning existing stock: explicit blocker
+## Commissioning existing stock: supported receipt-and-sale history
 
-Current code does **not** implement a non-zero opening workflow. The existing
-purchase receipt evidence proves a historical acquisition price/quantity, not
-which exact units remain on hand. Stocktake records prove a count, not the
-purchase price or remaining acquisition lots. Catalog costPrice, sale price,
-unverified spreadsheets, the earliest retained movement, and aggregate receipt
-amounts alone do not prove an opening amount. Do not infer the opening from them.
+The candidate supports a narrow first non-zero opening from verifiable history,
+not from a manually entered opening price. It also permits depleted legacy
+scopes if their complete history is verified the same way. All of these
+conditions must hold:
+
+- The accounting operator has independently verified the source documents and
+  attests that the retained history is complete from zero.
+- The scope has no active reserved quantity. Every retained physical movement
+  is an actual receipt or an actual attributed sale consumption, ordered without
+  ambiguity and reconciled exactly from zero to the current on-hand.
+- Every receipt has an immutable purchase receipt line, reference, recorded PO
+  cost and matching receipt audit; every sale has a unique matching consumed
+  order reservation and consumption audit. No arbitrary amount or allocation
+  is accepted from a staff request.
+- A real completed stocktake item in that exact scope has zero discrepancy,
+  no stock adjustment movement, counted and approved actors, and a matching
+  approval audit. Its count equals actual on-hand and covers all historic
+  movements: no physical movement may follow the count before the opening.
+- The selected method is applied only to the **carry-forward** cost of stock
+  still present. Opening acquired amount equals the remaining asset basis and
+  historic COGS is zero. No historical sales or receipt financial entries are
+  rewritten or posted retrospectively. Future supported movements consume
+  the resulting FIFO lots or weighted pool, retaining exact rounding remainder.
+
+### Operator steps
+
+1. Review the method and all original acquisition and sales records. If the
+   history is incomplete or ambiguous, do not approve.
+2. Run an authorized stocktake in the actual scope. Resolve real discrepancies
+   operationally; a discrepancy adjustment is not an acquisition cost source.
+   Keep the scope stable until the review and opening approval are finished.
+3. On the completed, discrepancy-free count detail, financial operators with
+   the required permissions can copy the warehouse, location, variant and
+   stocktake-item identifiers from the cost evidence column.
+4. Open Settings → Inventory cost method. Choose the approved method. Provide
+   the scope and stocktake item identifier in the scoped review panel, and
+   affirm the actual complete history. Review the exact server preview.
+5. The default-off gate prevents posting. Once separately authorized, fresh
+   MFA approval of the exact reviewed fingerprint can create one opening.
+   A changed balance, receipt or count source invalidates the preview; repeat
+   the authorized count/review as necessary. A successful response shows the
+   stored opening. Leave the stocktake identifier empty for subsequent postings.
+
+## Existing stock with missing evidence: explicit blocker
+
+A historical receipt is not itself proof that its items remain today.
+Stocktake records prove a count, not acquisition cost. Catalog costPrice, sale
+price, unverified spreadsheets, the earliest retained movement, and aggregate
+receipt amounts alone do not prove an opening amount. Legacy stock with manual
+opening balances, unsupported adjustments/transfers/returns, missing receipt
+or consumption audits, or unexplained quantities remains blocked. Never infer
+or manufacture that basis.
 
 Before a future non-zero opening is approved, operations/accounting must:
 
@@ -64,21 +110,18 @@ Before a future non-zero opening is approved, operations/accounting must:
    paid orders, invoices and physical inventory history.
 4. Obtain an authorized accounting review of the initial cutoff, evidence and method;
    do not retrospectively change any previously issued financial records.
-5. A subsequent development phase must add a versioned immutable opening evidence
-   record (scope, cutoff, physical count/stocktake and source references, FIFO lots or
-   moving weighted pool, exact amount, auditor/approval), enforce double-use,
-   permission, MFA, audit, idempotency, ledger concurrency and quantity reconciliation
-   in PostgreSQL, and associate post-cutoff movements only. Any change in source
-   evidence or balance before commit must invalidate the review. Migrations,
-   forward-only recovery, actual PG and user-facing contract tests, and an isolated
-   staging rehearsal are required before enabling the gate.
-6. Only after that feature is implemented and actual evidence accepted may the
-   operator post a non-zero opening and use its cost as the basis for future COGS.
-   A non-zero opening must never be treated as new receipts or prior sales COGS.
+5. Where complete existing receipt/sale history cannot be independently
+   verified, a subsequent evidence-import feature is required: immutable source
+   invoices/lots actually attributed to remaining stock (not arbitrary prices),
+   an independently approved reconciled opening cutoff, nonduplicated evidence,
+   precise FIFO lots or weighted pool, and ledger/MFA/audit/concurrency controls.
+   No such arbitrary historical evidence import is available in this candidate.
+6. Only after one of the supported evidence paths and real accounting review
+   succeeds may the operator post a non-zero opening as carry-forward basis.
 
-Until these prerequisites are met, existing stocked scopes **cannot** be
-financially commissioned by the current UI. Their normal operational inventory,
-orders, invoices and paid sales continue unchanged with valuation off.
+Scopes without complete historical source evidence **cannot** be financially
+commissioned by the current UI. Normal operational inventory, orders, invoices
+and paid sales continue unchanged with valuation off.
 
 ## Gate and release discipline
 

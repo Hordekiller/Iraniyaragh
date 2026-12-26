@@ -96,7 +96,7 @@ export const movementFields = {
         select: {
           id: true, receiptId: true, purchaseOrderItemId: true, locationId: true, quantity: true, movementId: true,
           location: { select: { warehouseId: true } },
-          receipt: { select: { id: true, purchaseOrderId: true, warehouseId: true } },
+          receipt: { select: { id: true, purchaseOrderId: true, warehouseId: true, externalReference: true, receivedAt: true } },
           purchaseOrderItem: {
             select: {
               id: true, purchaseOrderId: true, variantId: true, orderedQty: true, receivedQty: true, unitCost: true,

@@ -46,9 +46,19 @@ describe('Scoped inventory cost posting UI', () => {
   it('explains why a legacy nonzero opening is unavailable without suggesting a fabricated stock adjustment', async () => {
     vi.mocked(costPosting).mockResolvedValue({state:'BLOCKED',reason:'OPENING_EVIDENCE_REQUIRED',posted:null});
     render(<InventoryCostPostingPanel />); fill(); review();
-    await screen.findByText(/این مسیر هنوز آماده نیست/);
+    await screen.findByText(/این مسیر قابل استفاده نیست/);
     expect(screen.getByText(/موجودی یا هزینه را برای عبور از کنترل تغییر ندهید/)).toBeInTheDocument();
     expect(screen.queryByRole('button',{name:'ثبت قطعی همین پیش‌نمایش'})).not.toBeInTheDocument();
+  });
+  it('requires a stocktake reference and explicit completeness attestation for a historical opening', async () => {
+    vi.mocked(costPosting).mockResolvedValue({...ready,opening:true,evidencedOpening:true});
+    render(<InventoryCostPostingPanel />); fill();
+    fireEvent.change(screen.getByRole('textbox',{name:/شناسه ردیف شمارش/}),{target:{value:'verified-row'}});
+    expect(screen.getByRole('button',{name:'بررسی آخرین ثبت و مانده'})).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox',{name:/تمام تاریخچه/})); review();
+    await screen.findByText(/نه بهای فروش گذشته/);
+    expect(costPosting).toHaveBeenLastCalledWith(scope,expect.any(AbortSignal),undefined,{openingStocktakeItemId:'verified-row',historyVerified:true});
+    expect(screen.getByRole('button',{name:'ثبت قطعی همین پیش‌نمایش'})).toBeDisabled();
   });
   it('requires fresh preview after ambiguous submission failure', async () => {
     vi.mocked(costPosting).mockResolvedValueOnce(ready).mockRejectedValueOnce(new Error('private details'));

@@ -5,33 +5,36 @@ import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import type { AuditLogService } from '../audit/audit-log.service';
 import { hasReceiptEvidencePermissions, movementFields } from './receipt-cost-evidence-page';
 import { calculateReceiptOnlyCostCandidate } from './receipt-only-cost-candidate';
+import { evidencedOpening } from './inventory-opening-evidence';
 
 type Scope = { warehouseId: string; locationId: string; variantId: string };
-type Input = Scope & { approval?: string };
+type Input = Scope & { approval?: string; openingStocktakeItemId?: string; historyVerified?: true };
 type Entry = { movementId: string; source: string; acquisitionIrr: string; cogsIrr: string; remainingIrr: string };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function snapshot(row: InventoryCostPosting) {
   return { sequence: row.sequence, method: row.method, version: row.policyVersion, quantity: row.quantity,
     remainingIrr: String(row.remainingIrr), acquiredIrr: String(row.acquiredIrr), cogsIrr: String(row.consumedIrr),
-    postedAt: row.createdAt.toISOString() };
+    postedAt: row.createdAt.toISOString(), opening: row.opening, evidencedOpening: row.openingStocktakeItemId !== null };
 }
 const stale = () => new ConflictException({ code: 'STALE_VERSION', message: 'Review current stock and source evidence.' });
 
 export function postingScope(principal: AuthPrincipalContext, input: Input): Scope {
   if (!hasReceiptEvidencePermissions(principal) || !principal.permissions.has('settings.manage')) throw new ForbiddenException();
-  if (!input || Object.keys(input).some(key => !['warehouseId','locationId','variantId','approval'].includes(key)) ||
+  if (!input || Object.keys(input).some(key => !['warehouseId','locationId','variantId','approval','openingStocktakeItemId','historyVerified'].includes(key)) ||
       [input.warehouseId,input.locationId,input.variantId].some(s => typeof s !== 'string' || !/^[a-zA-Z0-9_-]{1,128}(?![\s\S])/u.test(s)) ||
-      (input.approval !== undefined && (typeof input.approval !== 'string' || !/^[a-f0-9]{64}(?![\s\S])/u.test(input.approval)))) {
+      (input.approval !== undefined && (typeof input.approval !== 'string' || !/^[a-f0-9]{64}(?![\s\S])/u.test(input.approval))) ||
+      (input.openingStocktakeItemId !== undefined && (typeof input.openingStocktakeItemId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}(?![\s\S])/u.test(input.openingStocktakeItemId) || input.historyVerified !== true)) ||
+      (input.openingStocktakeItemId === undefined && input.historyVerified !== undefined)) {
     throw new BadRequestException('Invalid posting scope or approval.');
   }
   return { warehouseId: input.warehouseId, locationId: input.locationId, variantId: input.variantId };
 }
 
 export async function costPosting(tx: Prisma.TransactionClient, scope: Scope, actorId: string, requestId: string,
-  audit: AuditLogService, approval?: string) {
+  audit: AuditLogService, approval?: string, openingStocktakeItemId?: string) {
   const enabled = process.env.INVENTORY_COST_POSTING_ENABLED === 'true';
   if (approval && !enabled) throw new ForbiddenException();
-  const commandKey = hash([actorId, scope, approval]);
+  const commandKey = hash(openingStocktakeItemId ? [actorId, scope, approval, openingStocktakeItemId] : [actorId, scope, approval]);
   if (approval) {
     const replay = await tx.inventoryCostPosting.findUnique({ where: { commandKey } });
     if (replay) return { state: 'POSTED', posted: snapshot(replay) };
@@ -72,21 +75,37 @@ export async function costPosting(tx: Prisma.TransactionClient, scope: Scope, ac
     consumed.find(c => evidence.get(c.id) === r.id)?.id]));
   if (prior && hash(sources.slice(0,prior.movementCount)) !== prior.sourceDigest) return blocked('SOURCE_CHANGED');
   const opening = !prior || (prior.movementCount === rows.length && prior.policyVersion !== policy.version);
-  if (opening && (balance.onHand !== 0 || balance.reserved !== 0 || (!prior && rows.length > 0))) return blocked('OPENING_EVIDENCE_REQUIRED');
+  if (prior && openingStocktakeItemId) return blocked('OPENING_ALREADY_POSTED');
+  const historicalOpening = !prior && openingStocktakeItemId !== undefined;
+  if (opening && (balance.reserved !== 0 || (!historicalOpening && (balance.onHand !== 0 || (!prior && rows.length > 0))))) return blocked('OPENING_EVIDENCE_REQUIRED');
+  if (opening && await tx.stockReservation.count({where:{...scope,status:'ACTIVE'}})>0) return blocked('OPENING_RESERVATION_REQUIRED');
+  const historicalProof = historicalOpening
+    ? await evidencedOpening(tx,scope,openingStocktakeItemId!,balance.onHand,rows,consumed)
+    : null;
+  if (historicalOpening && !historicalProof) return blocked('OPENING_SOURCE_EVIDENCE_REQUIRED');
+  // Verify a carried opening even on a no-op review or method switch.
+  const previousAnchor = prior ? await tx.inventoryCostPosting.findFirstOrThrow({
+    where: { balanceId: balance.id, opening: true }, orderBy: { sequence: 'desc' },
+  }) : null;
+  if (previousAnchor?.openingStocktakeItemId) {
+    const proof = await evidencedOpening(tx,scope,previousAnchor.openingStocktakeItemId,previousAnchor.quantity,
+      rows.slice(0,previousAnchor.movementCount),consumed);
+    if (!proof || proof.digest !== previousAnchor.openingEvidenceDigest) return blocked('OPENING_SOURCE_CHANGED');
+  }
   if (!opening && prior.movementCount === rows.length) {
     return blocked(prior.quantity === balance.onHand ? 'CURRENT' : 'QUANTITY_MISMATCH');
   }
   // Existing scopes finish their current revision before switching at a reconciled empty cutoff.
-  const anchor = opening ? null : await tx.inventoryCostPosting.findFirstOrThrow({
-    where: { balanceId: balance.id, opening: true }, orderBy: { sequence: 'desc' },
-  });
+  const anchor = opening ? null : previousAnchor;
   const method = anchor?.method ?? policy.method;
   const policyVersion = anchor?.policyVersion ?? policy.version;
-  const start = anchor?.movementCount ?? rows.length;
-  const offset = prior?.movementCount ?? 0;
+  // An evidenced first opening keeps the same historical receipt lots as carry-forward basis.
+  // Never emit historical acquisition/sale entries; a later method switch starts at its empty cutoff.
+  const start = historicalOpening || anchor?.openingStocktakeItemId ? 0 : anchor?.movementCount ?? rows.length;
+  const offset = prior?.movementCount ?? (historicalOpening ? rows.length : 0);
   const entries: Entry[] = [];
   let acquired = 0n, consumedCost = 0n, previous = 0n, index = start;
-  if (anchor && rows.slice(start).some(row => row.createdAt <= anchor.createdAt)) return blocked('PRE_CUTOFF_SOURCE');
+  if (anchor && rows.slice(anchor.movementCount).some(row => row.createdAt <= anchor.createdAt)) return blocked('PRE_CUTOFF_SOURCE');
   const candidate = calculateReceiptOnlyCostCandidate({
     scope, selectedMethod: method, policyRevision: policyVersion, history: 'VERIFIED_COMPLETE_FROM_ZERO',
     asOf: new Date(), expectedOnHand: balance.onHand,
@@ -101,18 +120,20 @@ export async function costPosting(tx: Prisma.TransactionClient, scope: Scope, ac
   if (candidate.status === 'BLOCKED') return blocked(candidate.reason);
   if (prior && previous !== prior.remainingIrr) return blocked('POSTED_COST_MISMATCH');
   const sum = (field: 'acquisitionIrr' | 'cogsIrr') => entries.reduce((s,e) => s + BigInt(e[field]), 0n);
-  const acquiredIrr = sum('acquisitionIrr'), consumedIrr = sum('cogsIrr');
+  const acquiredIrr = historicalOpening ? BigInt(candidate.remainingCostIrr) : sum('acquisitionIrr'), consumedIrr = sum('cogsIrr');
   if (acquiredIrr > 9223372036854775807n || consumedIrr > 9223372036854775807n) return blocked('COST_OVERFLOW');
   const data = { balanceId: balance.id, sequence: (prior?.sequence ?? 0) + 1, policyVersion, method, opening,
+    openingStocktakeItemId: historicalOpening ? openingStocktakeItemId : null, openingEvidenceDigest: historicalProof?.digest ?? null,
     movementCount: rows.length, sourceDigest: hash(sources), quantity: balance.onHand, entries, actorId };
   const fingerprint = hash([scope, data, balance.version]);
-  if (!approval) return { state: enabled ? 'READY' : 'DISABLED', posted, method, version: policyVersion, opening,
+  if (!approval) return { state: enabled ? 'READY' : 'DISABLED', posted, method, version: policyVersion, opening, evidencedOpening: historicalOpening,
     remainingIrr: candidate.remainingCostIrr, acquiredIrr: String(acquiredIrr), cogsIrr: String(consumedIrr),
     approval: enabled ? fingerprint : null };
   if (fingerprint !== approval) throw stale();
   const row = await tx.inventoryCostPosting.create({ data: { ...data, acquiredIrr, consumedIrr, commandKey, fingerprint,
     remainingIrr: BigInt(candidate.remainingCostIrr) } });
   await audit.record({ actorId, requestId, entityType: 'InventoryCostPosting', entityId: row.id,
-    action: opening ? 'inventory.cost.opened' : 'inventory.cost.posted', after: { policyVersion, method, sequence: row.sequence } }, tx);
+    action: opening ? 'inventory.cost.opened' : 'inventory.cost.posted', after: { policyVersion, method, sequence: row.sequence, evidencedOpening: historicalOpening },
+    ...(historicalOpening ? { metadata: { stocktakeItemId: openingStocktakeItemId!, openingEvidenceDigest: historicalProof!.digest, historicalCogsPosted: false } } : {}) }, tx);
   return { state: 'POSTED', posted: snapshot(row) };
 }
