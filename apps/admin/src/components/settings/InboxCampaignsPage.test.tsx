@@ -73,6 +73,22 @@ describe('SMS campaign confirmation and readiness', () => {
       route === '/notifications/newsletter/admin' ? newsletterApi(route, options) : campaignApi(route, options));
   });
 
+  it('shows handset and exact provider cost evidence separately from dispatch and IRR budget', async () => {
+    campaignApi.mockResolvedValueOnce({data:[{...campaign,channel:'SMS',submitted:4,reportEnabled:true,
+       handsetDelivered:1,handsetNotDelivered:1,carrierPending:1,reportUnknown:1,
+       providerCostCount:2,providerCostTotal:'10.12345678'}]});
+    render(<InboxCampaignsPage />);
+    expect(await screen.findByText(/رسیده به گوشی/)).toBeVisible();
+    expect(screen.getByText(/واحد و تسویه نهایی تأیید نشده/)).toBeVisible();
+    expect(screen.getByText(/10\.12345678/)).toBeVisible();
+  });
+
+  it('shows provider cost as unknown when not reported', async () => {
+    campaignApi.mockResolvedValueOnce({data:[{...campaign,channel:'SMS',reportEnabled:false,providerCostTotal:null}]});
+    render(<InboxCampaignsPage />);
+    expect(await screen.findByText(/هزینه گزارش‌شده: نامشخص/)).toBeVisible();
+  });
+
   it('keeps SMS unavailable without configured provider caps', async () => {
     newsletterApi.mockResolvedValueOnce({ data: unavailable });
     render(<InboxCampaignsPage />);

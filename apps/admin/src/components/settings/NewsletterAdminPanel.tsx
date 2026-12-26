@@ -57,6 +57,12 @@ export function NewsletterAdminPanel({ status, error, refresh }: {
         <Typography variant="body2">سقف هزینهٔ هر پیامک (ریال): {status.channels.sms.maxCostPerSendIrr == null ? 'تعیین نشده' : count.format(status.channels.sms.maxCostPerSendIrr)}</Typography>
         <Typography variant="body2">سقف ارسال روزانه: {status.channels.sms.dailyMaxSends == null ? 'تعیین نشده' : count.format(status.channels.sms.dailyMaxSends)}</Typography>
         <Typography variant="body2">فاصلهٔ حداقل پیام‌ها به هر مشترک (ساعت): {status.channels.sms.minIntervalHours == null ? 'تعیین نشده' : count.format(status.channels.sms.minIntervalHours)}</Typography>
+        {status.channels.sms.alertReport && <Paper variant="outlined" sx={{p:2}}>
+          <Typography component="h3" fontWeight={700}>گزارش پیامک‌های خودکار (۳۰ روز اخیر)</Typography>
+          <Typography variant="body2">گزارش تحویل: {status.channels.sms.alertReport.reportEnabled?'فعال':'غیرفعال'} · ارجاع به ارائه‌دهنده: {count.format(status.channels.sms.alertReport.submitted)} · ارسال ناموفق: {count.format(status.channels.sms.alertReport.dispatchFailed)} · نتیجه ارسال نامشخص: {count.format(status.channels.sms.alertReport.dispatchUnknown)}</Typography>
+          <Typography variant="body2">رسیده به گوشی: {count.format(status.channels.sms.alertReport.handsetDelivered)} · نرسیده: {count.format(status.channels.sms.alertReport.handsetNotDelivered)} · در انتظار: {count.format(status.channels.sms.alertReport.carrierPending)} · تحویل نامشخص: {count.format(status.channels.sms.alertReport.reportUnknown)}</Typography>
+          <Typography variant="body2">{status.channels.sms.alertReport.providerCostTotal===null?'هزینه گزارش‌شده: نامشخص':`هزینه گزارش‌شده ارائه‌دهنده: ${status.channels.sms.alertReport.providerCostTotal} (برای ${count.format(status.channels.sms.alertReport.providerCostCount)} پیام؛ واحد و تسویه نهایی تأیید نشده)`}</Typography>
+        </Paper>}
         <Alert severity="info">اطلاعات خط و کلید API در سرور تنظیم می‌شوند. آمادگی تنظیمات به معنی تأیید خط یا اعتبار حساب توسط ارائه‌دهنده و تضمین تحویل پیام نیست و هدیهٔ عضویت خودکار تعریف نشده است.</Alert>
       </>}
       <Button onClick={refresh} sx={{ alignSelf: 'flex-start' }}>دریافت دوبارهٔ وضعیت خبرنامه</Button>

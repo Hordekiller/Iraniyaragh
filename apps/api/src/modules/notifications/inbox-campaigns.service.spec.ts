@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InboxCampaignsService } from './inbox-campaigns.service';
+import { NEWSLETTER_CONSENT_VERSION } from './newsletter-policy';
 
 const now = new Date();
 const start = new Date(now.getTime() + 10_000);
@@ -15,6 +16,7 @@ function harness() {
       create: vi.fn().mockResolvedValue(row), findUniqueOrThrow: vi.fn().mockResolvedValue({ ...row, version: 2, cancelledAt: now }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }), update: vi.fn(),
     },
+    newsletterDelivery: { groupBy: vi.fn().mockResolvedValue([]) },
     inboxCampaignConsent: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn() },
     inAppNotification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
     $queryRaw: vi.fn().mockResolvedValue([]),
@@ -26,6 +28,32 @@ function harness() {
 }
 
 describe('inbox campaigns', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('distinguishes provider evidence from missing and legacy receipts under the independent reporting gate', async () => {
+    const {db,service}=harness();
+    const sms={...row,channel:'SMS' as const};
+    const legacy={...sms,id:'legacy'};
+    db.inboxCampaign.findMany.mockResolvedValue([sms,legacy,{...row,id:'in-app'}]);
+    db.newsletterDelivery.groupBy.mockResolvedValue([
+      {campaignId:'legacy',status:'SUBMITTED',_count:{_all:3}},
+      {campaignId:row.id,status:'FAILED',_count:{_all:1}},
+      {campaignId:row.id,status:'SUBMITTED',_count:{_all:5}},
+    ]);
+    const evidence={campaignId:row.id,handsetDelivered:2,handsetNotDelivered:1,carrierPending:1,reportUnknown:1,
+      providerCostCount:2,providerCostTotal:'10.12345678'};
+    db.$queryRaw.mockResolvedValue([evidence]);
+    vi.stubEnv('NEWSLETTER_SMS_REPORT_ENABLED','true');
+    vi.stubEnv('NODE_ENV','test');
+    const disabled=await service.list();
+    expect(disabled[0]).toMatchObject({submitted:5,failed:1,reportEnabled:false,handsetDelivered:2,handsetNotDelivered:1,carrierPending:1,reportUnknown:1,providerCostCount:2,providerCostTotal:'10.12345678'});
+    expect(disabled[1]).toMatchObject({submitted:3,reportEnabled:false,handsetDelivered:0,handsetNotDelivered:0,carrierPending:0,reportUnknown:3,providerCostCount:0,providerCostTotal:null});
+    expect(disabled[2]).not.toHaveProperty('reportEnabled');
+    for (const [k,v] of Object.entries({NODE_ENV:'production',SMS_PROVIDER_MODE:'sms-ir',NEWSLETTER_SMS_ENABLED:'true',NEWSLETTER_SMS_APPROVED_POLICY_VERSION:NEWSLETTER_CONSENT_VERSION,NEWSLETTER_SMS_API_KEY:'fixture-key',NEWSLETTER_SMS_LINE_NUMBER:'12345',NEWSLETTER_SMS_MAX_RECIPIENTS:'10',NEWSLETTER_SMS_MAX_COST_PER_SEND_IRR:'1000',NEWSLETTER_SMS_DAILY_MAX_SENDS:'10',NEWSLETTER_SMS_MIN_INTERVAL_HOURS:'24'})) vi.stubEnv(k,v);
+    expect((await service.list())[0]).toMatchObject({reportEnabled:true});
+    vi.stubEnv('NEWSLETTER_SMS_REPORT_ENABLED','false');
+    expect((await service.list())[0]).toMatchObject({reportEnabled:false});
+  });
   it('starts opted out and audits a changed choice without resetting an existing opt-in', async () => {
     const { db, audit, service } = harness();
     await expect(service.consent('user')).resolves.toEqual({ enabled: false });
