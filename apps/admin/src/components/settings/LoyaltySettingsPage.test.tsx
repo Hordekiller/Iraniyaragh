@@ -55,4 +55,12 @@ describe('loyalty policy form', () => {
     expect(screen.getByRole('alert')).toBeVisible();
     expect(call).not.toHaveBeenCalled();
   });
+
+  it('explains commissioning blockers without displaying unknown server diagnostics', async () => {
+    call.mockResolvedValueOnce({ data: { policy: off, blockers: ['REFUND_POLICY_REQUIRED', 'constructor'] } });
+    render(<LoyaltySettingsPage />);
+    expect(await screen.findByText(/قاعده بازگرداندن امتیاز/)).toBeVisible();
+    expect(screen.getByText(/شرایط سرور بررسی شود/)).toBeVisible();
+    expect(screen.queryByText(/constructor/)).toBeNull();
+  });
 });

@@ -14530,6 +14530,25 @@
                         "items"
                       ],
                       "properties": {
+                        "currentCostBlockers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "LOCATION_REQUIRED",
+                              "METHOD_REQUIRED",
+                              "BALANCE_REQUIRED",
+                              "HISTORY_LIMIT",
+                              "OPENING_REQUIRED",
+                              "ORDER_AMBIGUOUS",
+                              "QUANTITY_MISMATCH",
+                              "RECEIPT_REQUIRED",
+                              "SALE_COST_REQUIRED",
+                              "ATTRIBUTION_REQUIRED",
+                              "POSTING_CONTROLS_REQUIRED"
+                            ]
+                          }
+                        },
                         "valuationEnabled": {
                           "type": "boolean",
                           "enum": [
@@ -83351,10 +83370,26 @@
                             "referralFloorIrr"
                           ],
                           "additionalProperties": false
+                        },
+                        "blockers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "CHECKOUT_ALLOCATION_REQUIRED",
+                              "REFUND_POLICY_REQUIRED",
+                              "EXPIRY_LOTS_REQUIRED",
+                              "REDEMPTION_TERMS_REQUIRED",
+                              "REDEMPTION_DISABLED",
+                              "TIER_TERMS_REQUIRED",
+                              "TIERS_DISABLED"
+                            ]
+                          }
                         }
                       },
                       "required": [
-                        "policy"
+                        "policy",
+                        "blockers"
                       ],
                       "additionalProperties": false
                     }
@@ -83510,6 +83545,23 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "displayTier": {
+                          "type": "object",
+                          "properties": {
+                            "label": {
+                              "type": "string"
+                            },
+                            "revision": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "label",
+                            "revision"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
                         "rules": {
                           "type": "object",
                           "properties": {
@@ -83585,6 +83637,7 @@
                         }
                       },
                       "required": [
+                        "displayTier",
                         "rules",
                         "balance",
                         "inviteCode",

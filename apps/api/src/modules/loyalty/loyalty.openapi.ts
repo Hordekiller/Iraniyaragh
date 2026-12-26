@@ -1,3 +1,4 @@
+import { LOYALTY_BLOCKERS } from '@iranyaragh/contracts';
 import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
 
 const money = { type: 'string', pattern: '^[1-9][0-9]{0,18}$', nullable: true } as const;
@@ -14,9 +15,11 @@ const success = (properties: Record<string, SchemaObject>): SchemaObject => obje
 const code: SchemaObject = { type: 'string', pattern: '^[a-f0-9]{32}$' };
 
 export const loyaltyOpenApi = {
+  readiness: success({ policy: object({ version: { type: 'integer', minimum: 0 }, ...rules }), blockers: { type: 'array', items: { type: 'string', enum: [...LOYALTY_BLOCKERS] } } }),
   policy: success({ policy: object({ version: { type: 'integer', minimum: 0 }, ...rules }) }),
   update: object({ expectedVersion: { type: 'integer', minimum: 0 }, ...rules }),
   account: success({
+    displayTier: { ...object({ label: { type: 'string' }, revision: { type: 'string' } }), nullable: true },
     rules: object(rules), balance: { type: 'string', pattern: '^-?[0-9]+$' }, inviteCode: { ...code, nullable: true },
     referralRegistered: { type: 'boolean' },
     recent: { type: 'array', items: object({
