@@ -96,30 +96,44 @@ after an already released cancellation returns reconciliation only, never a
 second debit or re-acquisition of points. Zero-payable orders currently fail
 closed. A conflicting state must be escalated without hiding verified money.
 
-Required persisted model (not a migration in this PR):
+The additive migration `20261226110000_loyalty_reservation_persistence`
+and the internal `loyalty-redemption-persistence.ts` implement a first
+durable reservation boundary. Nothing registers those functions with an
+endpoint, checkout or payment workers.
 
-- Immutable policy version: revision PK, full canonical approved terms,
-  digest UNIQUE, actor/time/audit evidence, explicit activation state.
-- One reservation per order: order FK/PK, matching customer FK, checkout
-  fingerprint, immutable policy FK/digest, rate, positive points, discount
-  and positive payable BigInt IRR, explicit state, payment ID UNIQUE only
-  for consumed state, release reason only for released state. Enforce
-  discount = rate × points, discount + payable ≤ signed Int64 (avoid SQL
-  multiplication overflow with numeric operands), valid state/nullable
-  combinations and no changes to immutable fields after insertion.
-- Append-only movement table (separate from existing LoyaltyEntry, whose
-  non-null eventId FK and four existing enum kinds cannot represent
-  arbitrary expiration): consume, explicit approved refund restoration,
-  expiry, and linked source lot allocation. Positive/negative sign and
-  kind constraints; unique order/settlement evidence for consumption,
-  unique refund+allocation and expiry+lot evidence for subsequent movements.
-  Existing award history remains untouched. Balance = sum of existing
-  award entries + new point movements; active holds = sum of RESERVED
-  rows for the customer. Derived balances are not writable API fields.
-- Persist transition + signed ledger movement in the same transaction with
-  a state compare-and-set and evidence uniqueness; a zero-row update
-  requires a re-read/replay or conflict, never a second append. Do not
-  reuse expiring HTTP idempotency records as permanent financial keys.
+- `LoyaltyRedemptionPolicySnapshot`: immutable revision, canonical digest,
+  exact numeric terms and creation timestamp. SQL independently verifies
+  the digest and bounds; updates and deletes are refused. The caller must
+  still obtain owner-approved environment terms, not merely a matching hash.
+- `LoyaltyRedemptionReservation`: one row per order, composite FK to
+  Order(id, customerId), approved revision/digest FK, immutable checkout
+  fingerprint, points/rate/eligible goods/discount/pre- and post-loyalty
+  payable. Positive Int64 values and exact arithmetic/state combinations
+  are checked; terminal payment ID is unique. Row deletion and changes
+  other than the one RESERVED → CONSUMED/RELEASED transition are forbidden.
+  A consumed row is the permanent debit evidence for this boundary;
+  an active row is only a hold. No duplicate ledger row is needed for
+  consumption. Existing award history is untouched.
+- The adapter and trigger check order ownership, unpaid reservation status,
+  order totals, exact policy cap, absence of unprojected live payment/refund
+  evidence for buyer or referred customers (including dead letters), and
+  balance net of all reserved/consumed rows. It requires a Serializable
+  transaction, existing order advisory lock and customer row lock. State
+  transition requires exact live payment, existing verified outbox event,
+  or persisted order cancellation/expiry transition. Exact replays do not
+  add charges; state compare-and-set and evidence uniqueness provide the
+  final guard.
+- Future expiry and refund restoration need a separate append-only movement
+  table and attributable earning lots. Current authoritative balance for the
+  persistence boundary is existing award entries minus CONSUMED rows; available
+  subtracts RESERVED rows too. Until account projection is updated to use
+  that balance and synchronized with every award/refund writer, activation
+  remains prohibited. The existing customer account API and paid order
+  flows are unchanged.
+- The SQL lock does not make the existing asynchronous refund projector
+  synchronous. Refund recording and inviter/buyer locking must still be
+  coordinated before checkout can call this adapter. Do not interpret
+  passing isolated concurrency tests as full checkout/payment acceptance.
 
 ### Exact wiring against current source
 
@@ -142,8 +156,9 @@ Required persisted model (not a migration in this PR):
 2. `PaymentVerificationService.applyVerified` already takes the order
    advisory lock, validates amount == order.grandTotal and records verified
    payment/order transitions before confirming promotions and inventory.
-   Consume the loyalty reservation at that same atomic boundary, under
-   acquired customer locks, with verified payment evidence. Replayed PAID
+   Consume the loyalty reservation at that same atomic boundary, after the
+   verified outbox event is inserted and under acquired customer locks,
+   with the exact verified payment evidence. Replayed PAID
    settlement must return the recorded result, not debit again. Its
    `settleAfterCancellation` branch records money for operations without
    fulfillment; do not re-consume a released hold, and retain reconciliation.
@@ -182,12 +197,48 @@ these terms. Expose expiry and tier state only when the real persistence
 and projection are verified, never a guessed badge or expiry date.
 
 Neither redemption, expiry nor tiers is registered as a live endpoint or
-active feature by this PR. The reservation state machine is testable in
-isolation, but atomic persistence, migrations and actual checkout wire-up
+active feature by this PR. The persistence adapter and migration have been
+rehearsed independently, but actual checkout wire-up, account balance
+projection, coordinated refund/award writers and approved commercial terms
 remain commissioning requirements.
 
-Required independent integration tests: concurrent orders against one
-balance; changed pricing/policy and expired quote; order expiry and payment
+### Isolated migration and rollback acceptance
+
+The migration is additive: two new tables, two enums, indexes, foreign keys,
+checks and guards. No existing row or payment/invoice amount is updated.
+The exact prior 138 migrations applied in a newly initialized PostgreSQL
+16.16 database; Prisma CLI 6.19.3 reported no baseline drift. The 139th
+migration applied to that same baseline and the resulting schema matched
+the revised Prisma data model with no drift.
+
+Opt-in `loyalty-redemption-persistence.integration-spec.ts` requires
+NODE_ENV=test, LOYALTY_RESERVATION_DB_REHEARSAL=true and a dedicated
+localhost database named loyalty_test. It uses synthetic data only, and
+is not run against the shared integration database or production.
+Five acceptance cases passed on real PostgreSQL 16.16 via an independent
+Node harness executing the exact source/spec test bodies with a cached
+Prisma 6.19.3 client (raw queries against the new schema). Verified:
+concurrent holds cannot overspend, disabled/stale policy rejected, exact
+reserve/consume replay, forged settlement blocked, evidence-backed
+cancellation and expiry, late settlement reconciliation, foreign ownership,
+unprojected and dead-lettered inviter/referral refund blocking, terminal
+row immutability and checkout-transaction rollback. Prisma generation and
+the repo's hosted Vitest pipeline remain separate acceptance gates.
+
+Rollback before activation means leave the additive schema installed and
+disable/unregister the feature; old code does not reference the new tables.
+The test proves a failed checkout transaction cannot retain a new hold.
+Do not drop these tables or triggers after any reservation exists: a
+consumed row is financial evidence. If an empty-schema rollback is truly
+required in a disposable environment, first verify both tables are empty,
+then remove the newly introduced tables/guards/types in reverse dependency
+order and compare against the exact previous schema. No destructive rollback
+is automated. The dedicated fixture DB contains synthetic immutable rows
+and is discarded as an entire database, never by deleting individual
+financial records.
+
+Remaining end-to-end acceptance tests: concurrent actual checkout orders against
+one balance; changed pricing/policy and expired quote; order expiry and payment
 attempt; duplicate and late payment; partial/full refund and award reversal
 after spending; simultaneous redemption versus committed but unprojected or
 failed refund; inviter redemption versus referred-customer reversal; policy
