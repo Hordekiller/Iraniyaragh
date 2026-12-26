@@ -177,14 +177,14 @@ export class CartService {
   /** Server-only foundation: callers supply the approved promotion's ID/version, not line prices. */
   async addPublicBundleForUser(userId: string, promotionId: string, expectedVersion: number, key: string): Promise<CartResponse> {
     if (typeof promotionId !== 'string' || !promotionId || promotionId.length > 64 || promotionId.trim() !== promotionId ||
-      !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      /\p{Cc}/u.test(promotionId) || !Number.isSafeInteger(expectedVersion) ||
+      expectedVersion < 1 || expectedVersion > 2_147_483_647 || typeof key !== 'string') {
       throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'A current bundle offer is required.' });
     }
+    const idempotencyKey = normalizeCartMutationKey(key);
     const customer = await this.customer(userId);
-    return this.runMutation(customer.id, CUSTOMER_CART_SCOPES.addPublicBundle, normalizeCartMutationKey(key),
+    return this.runMutation(customer.id, CUSTOMER_CART_SCOPES.addPublicBundle, idempotencyKey,
       { promotionId, expectedVersion }, async (tx, now) => {
-        const active = await tx.customer.findFirst({ where: { id: customer.id, status: 'ACTIVE' }, select: { id: true } });
-        if (!active) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Bundle offer not found.' });
         const items = await loadPublicBundle(tx, promotionId, expectedVersion, now);
         const before = await tx.cart.findUnique({
           where: { customerId: customer.id },
@@ -218,6 +218,10 @@ export class CartService {
           cartId: added.cartId,
           response: { data: { cart: { ...buildCartView(after, now), promotion: promotionsService.cartView(outcome) } } },
         };
+      }, async tx => {
+        // Entitlement and ownership are mandatory even for an idempotent replay.
+        const active = await tx.customer.findFirst({ where: { id: customer.id, userId, status: 'ACTIVE' }, select: { id: true } });
+        if (!active) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Bundle offer not found.' });
       });
   }
 
@@ -416,6 +420,7 @@ export class CartService {
       tx: Prisma.TransactionClient,
       now: Date,
     ) => Promise<CartMutationResult>,
+    authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<CartResponse> {
     const keyHash = hashCartValue(idempotencyKey);
     const fingerprint = hashCartValue(JSON.stringify({ scope, payload }));
@@ -424,6 +429,7 @@ export class CartService {
       this.prisma.$transaction(
         async (tx) => {
           const now = new Date();
+          if (authorize) await authorize(tx);
           await cleanupCustomerCartMutations(tx, customerId, now);
           const prior = await this.findReplay(
             tx,
