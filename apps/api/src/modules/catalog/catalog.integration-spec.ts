@@ -157,6 +157,87 @@ describe.sequential('CatalogService database integration', () => {
     expect(persisted.salePrice).toBe(125000n);
   });
 
+  it('records measured SKU logistics privately, preserves legacy compatibility, and invalidates stale evidence', async () => {
+    const current = await prisma.productVariant.findUniqueOrThrow({ where: { sku: `CAT-SKU-${runId}` } });
+    const updated = await catalog.updateVariant(actorId, current.id, {
+      expectedVersion: current.version,
+      weightGrams: 250,
+      lengthMm: 207,
+      widthMm: 80,
+      heightMm: 40,
+      shippingClass: 'LONG',
+      verifyLogistics: true,
+    });
+    expect(updated.data.variant.logistics).toMatchObject({
+      lengthMm: 207, widthMm: 80, heightMm: 40, shippingClass: 'LONG', measurementStatus: 'VERIFIED',
+    });
+    expect(updated.data.variant.dimensions).toEqual({ lengthCm: undefined, widthCm: 8, heightCm: 4 });
+    await expect(catalog.updateVariant(actorId, current.id, {
+      expectedVersion: current.version, lengthMm: 210,
+    })).rejects.toBeInstanceOf(ConflictException);
+    const unrelated = await prisma.productVariant.update({ where: { id: current.id }, data: { title: 'Unrelated legacy edit' } });
+    expect(unrelated.logisticsMeasuredAt).not.toBeNull();
+    await expect(prisma.productVariant.update({
+      where: { id: current.id }, data: { lengthCm: 25, lengthMm: 251 },
+    })).rejects.toThrow();
+    const legacy = await prisma.productVariant.update({
+      where: { id: current.id }, data: { lengthCm: 25 },
+    });
+    expect(legacy).toMatchObject({ lengthMm: 250, lengthCm: 25, logisticsMeasuredAt: null });
+    await expect(prisma.productVariant.update({
+      where: { id: current.id }, data: { weightGrams: 0, logisticsMeasuredAt: new Date() },
+    })).rejects.toThrow();
+    const detail = await catalog.getAdminProduct(current.productId);
+    expect(detail.data.product.variants[0]?.logistics).toMatchObject({
+      lengthMm: 250, measurementStatus: 'UNVERIFIED', measuredAt: null,
+    });
+  });
+
+  it('attests complete factory packaging with staff version checks and invalidates on legacy unit/measurement changes', async () => {
+    const existing = await prisma.productVariant.findUniqueOrThrow({ where: { sku: `CAT-SKU-${runId}` } });
+    const base = await catalog.updateVariant(actorId, existing.id, {
+      expectedVersion: existing.version, weightGrams: 250, lengthMm: 250, widthMm: 80, heightMm: 40,
+      shippingClass: 'LONG', verifyLogistics: true,
+    });
+    const packing = {
+      factoryPack: { units: 2, measurement: { grossGrams: 600, lengthMm: 260, widthMm: 170, heightMm: 50 } },
+      carton: { units: 5, containsFactoryPacks: false, measurement: { grossGrams: 1400, lengthMm: 500, widthMm: 100, heightMm: 100 } },
+      handling: { orientation: 'FIXED', stacking: 'SINGLE_LAYER_ONLY', mixing: 'SAME_GROUP', compatibilityGroup: 'hardware' },
+      verify: true,
+    } as const;
+    const attested = await catalog.updateVariant(actorId, existing.id, { expectedVersion: base.data.variant.version!, packing });
+    expect(attested.data.variant.packing).toMatchObject({
+      factoryPack: packing.factoryPack, carton: packing.carton, handling: packing.handling, measurementStatus: 'VERIFIED',
+    });
+    await expect(catalog.updateVariant(actorId, existing.id, { expectedVersion: base.data.variant.version!, packing }))
+      .rejects.toBeInstanceOf(ConflictException);
+    await expect(catalog.updateVariant(actorId, existing.id, { expectedVersion: attested.data.variant.version!,
+      packing: { ...packing, carton: { ...packing.carton, containsFactoryPacks: true } } })).rejects.toThrow();
+    const unaffected = await catalog.updateVariant(actorId, existing.id, {
+      expectedVersion: attested.data.variant.version!, title: 'Unrelated packing edit',
+    });
+    expect(unaffected.data.variant.packing?.measurementStatus).toBe('VERIFIED');
+    // Simulate older stockUnit writer: no variant version increment, evidence still invalidates.
+    const unitChanged = await prisma.productVariant.update({ where: { id: existing.id }, data: { inventoryUnit: 'MM' } });
+    expect(unitChanged.version).toBe(unaffected.data.variant.version);
+    expect(unitChanged.packingMeasuredAt).toBeNull();
+    expect(unitChanged.logisticsMeasuredAt).toBeNull();
+    expect(unitChanged.factoryPackUnits).toBe(2);
+    await expect(catalog.updateVariant(actorId, existing.id, { expectedVersion: unitChanged.version, packing })).rejects.toThrow();
+    const restored = await prisma.productVariant.update({ where: { id: existing.id }, data: { inventoryUnit: 'PIECE' } });
+    expect(restored.packingMeasuredAt).toBeNull();
+    await expect(prisma.productVariant.update({ where: { id: existing.id }, data: { packingMeasuredAt: new Date() } })).rejects.toThrow();
+    const again = await catalog.updateVariant(actorId, existing.id, { expectedVersion: restored.version, weightGrams: 250,
+      lengthMm: 250, widthMm: 80, heightMm: 40, shippingClass: 'LONG', verifyLogistics: true });
+    const reattested = await catalog.updateVariant(actorId, existing.id, { expectedVersion: again.data.variant.version!, packing });
+    expect(reattested.data.variant.packing?.measurementStatus).toBe('VERIFIED');
+    const changed = await prisma.productVariant.update({ where: { id: existing.id }, data: { weightGrams: 251 } });
+    expect(changed.packingMeasuredAt).toBeNull();
+    expect(changed.factoryPackUnits).toBe(2);
+    const detail = await catalog.getAdminProduct(existing.productId);
+    expect(detail.data.product.variants[0]?.packing?.measurementStatus).toBe('UNVERIFIED');
+  });
+
   it('keeps unknown purchase cost null while a valid sale-priced SKU can be published', async () => {
     const sku = `NO-COST-SKU-${runId}`;
     const created = await catalog.createProduct(actorId, key('create-no-cost-product'), {

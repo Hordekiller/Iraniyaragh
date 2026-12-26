@@ -5,6 +5,7 @@ import type {
 } from '@iranyaragh/contracts';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { dynamicMethodBlocksLegacy, readDynamicShippingConfig } from './manual-dynamic-shipping-rate';
 import { STAFF_PICKUP_POLICY } from './staff-pickup-policy';
 import { buildCartView, cartInclude, pricingLines } from './cart-view';
 import { promotionsService } from '../promotions/promotions.service';
@@ -29,6 +30,9 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
   async quoteForDraft(tx: Prisma.TransactionClient, code: string, inputAddress: CheckoutAddress) {
     normalizeCheckoutAddress(inputAddress);
     if (code === STAFF_PICKUP_POLICY.code) return { code, title: STAFF_PICKUP_POLICY.title, amount: STAFF_PICKUP_POLICY.amount, policyRevision: STAFF_PICKUP_POLICY.revision };
+    if (dynamicMethodBlocksLegacy(readDynamicShippingConfig(), code)) {
+      throw new ConflictException({ code: 'SHIPPING_UNAVAILABLE', message: 'No fixed tariff is available for this configured dynamic method.' });
+    }
     const method = await tx.shippingMethod.findUnique({ where: { code } });
     if (!method?.isActive) throw new ConflictException({ code: 'SHIPPING_UNAVAILABLE', message: 'An active approved shipping tariff is required.' });
     return { code: method.code, title: method.title, amount: method.amount, policyRevision: method.policyRevision };
@@ -75,10 +79,11 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
         });
       }
 
-      const methods = await tx.shippingMethod.findMany({
+      const configuration = readDynamicShippingConfig();
+      const methods = (await tx.shippingMethod.findMany({
         where: { isActive: true },
         orderBy: [{ code: 'asc' }, { id: 'asc' }],
-      });
+      })).filter(method => !dynamicMethodBlocksLegacy(configuration, method.code));
       if (methods.length === 0) {
         throw new ConflictException({
           code: 'SHIPPING_UNAVAILABLE',
@@ -162,6 +167,8 @@ export class ConfiguredShippingQuoteAdapter implements ShippingQuotePort {
     });
     const valid =
       quote &&
+      quote.mode !== 'DYNAMIC' &&
+      !dynamicMethodBlocksLegacy(readDynamicShippingConfig(), quote.methodCode) &&
       quote.customerId === input.customerId &&
       quote.cartId === input.cartId &&
       quote.cartVersion === input.cartVersion &&

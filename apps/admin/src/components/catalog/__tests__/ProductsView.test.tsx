@@ -77,6 +77,8 @@ describe('ProductsView', () => {
 
     expect(await screen.findByText('دسترسی ندارید')).toBeInTheDocument();
     expect(screen.queryByText('قفل دستگیره‌ای')).not.toBeInTheDocument();
+    expect(mocks.listProducts).not.toHaveBeenCalled();
+    expect(mocks.listCategories).not.toHaveBeenCalled();
   });
 
   it('hides status actions and creation when the user cannot write', async () => {
@@ -116,6 +118,25 @@ describe('ProductsView', () => {
     fireEvent.click(within(screen.getByRole('listbox')).getByText('پیش‌نویس'));
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/catalog?status=DRAFT', { scroll: false }));
+  });
+
+  it('requests server evidence filter, resets page, preserves search and distinguishes product and SKU totals', async () => {
+    mocks.listProducts.mockResolvedValueOnce({ items: [itemPublished], meta: { page: 2, perPage: 25, total: 26, pages: 2 } });
+    mocks.listProducts.mockResolvedValueOnce({ items: [itemPublished], meta: { page: 1, perPage: 25, total: 1, pages: 1 }, logisticsSummary: { filter: 'MISSING_PACKING', matchingVariantCount: 7 } });
+    renderView({ page: '2', search: 'قفل' });
+    await screen.findByText('قفل دستگیره‌ای');
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'فیلتر شواهد لجستیکی' }));
+    fireEvent.click(within(screen.getByRole('listbox')).getByText('شواهد بسته‌بندی تأیید نشده (کالای عددی)'));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/catalog?search=%D9%82%D9%81%D9%84&logisticsCompleteness=MISSING_PACKING', { scroll: false }));
+    expect(await screen.findByText('۷ تنوع فعالِ منطبق با فیلتر (تمام صفحات)')).toBeInTheDocument();
+    expect(mocks.listProducts).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, search: 'قفل', logisticsCompleteness: 'MISSING_PACKING' }), expect.any(AbortSignal));
+    expect(screen.getByText('۱ کالا')).toBeInTheDocument();
+  });
+  it.each(['MISSING_LOGISTICS', 'MISSING_EITHER'] as const)('restores valid evidence filter %s from URL and fails closed on unsupported API results', async filter => {
+    renderView({ logisticsCompleteness: filter });
+    expect(await screen.findByText(/پاسخ سرور فیلتر شواهد را تأیید نکرده است/)).toBeInTheDocument();
+    expect(mocks.listProducts).toHaveBeenCalledWith(expect.objectContaining({ logisticsCompleteness: filter }), expect.any(AbortSignal));
+    expect(screen.queryByText('قفل دستگیره‌ای')).not.toBeInTheDocument();
   });
 
   it('reflects the initial query values from the URL', async () => {

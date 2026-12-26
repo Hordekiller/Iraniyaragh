@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, FormControlLabel, MenuItem, Paper, Stack, Switch, TextField, Typography } from '@mui/material';
 import type { ReturnWindowKind, ShippingMethodSettings, ShippingMethodSettingsUpdate } from '@iranyaragh/contracts';
 import { DeliveryGeographyEditor } from './DeliveryGeographyEditor';
+import { PackageCatalogSection } from './PackageCatalogSection';
+import { ShippingTariffCatalogSection } from './ShippingTariffCatalogSection';
+import { TARIFF_MANAGE, TARIFF_READ } from '@/lib/settings/shipping-tariffs-api';
+import { PACKAGE_APPROVE, PACKAGE_MANAGE, PACKAGE_READ } from '@/lib/settings/shipping-packages-api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { canManageSettings } from '@/lib/settings/settings-permissions';
@@ -24,8 +28,12 @@ function message(error: unknown): string {
 export function ShippingSettingsPage() {
   const auth = useAuth();
   if (auth.isRestoring) return <Typography role="status">در حال بررسی نشست…</Typography>;
-  if (!canManageSettings(auth.user)) return <Alert severity="error">دسترسی مدیریت تنظیمات لازم است.</Alert>;
-  return <Stack key={auth.user?.userId}><ShippingEditor /><DeliveryGeographyEditor /></Stack>;
+  const settings = canManageSettings(auth.user);
+  const packages = Boolean(auth.user?.permissions.includes(PACKAGE_READ));
+  const tariffs = Boolean(auth.user?.permissions.includes(TARIFF_READ));
+  const manageTariffs = Boolean(auth.user?.permissions.includes(TARIFF_MANAGE));
+  if (!settings && !packages && !tariffs) return <Alert severity="error">دسترسی مدیریت تنظیمات لازم است.</Alert>;
+  return <Stack key={auth.user?.userId} spacing={3}>{settings && <><ShippingEditor /><DeliveryGeographyEditor /></>}{packages && <PackageCatalogSection canManage={Boolean(auth.user?.permissions.includes(PACKAGE_MANAGE))} canApprove={Boolean(auth.user?.permissions.includes(PACKAGE_APPROVE))} />}{tariffs && <ShippingTariffCatalogSection key={`${auth.user?.userId}:${auth.user?.sessionId}:${manageTariffs}`} canManage={manageTariffs} />}</Stack>;
 }
 
 function ShippingEditor() {

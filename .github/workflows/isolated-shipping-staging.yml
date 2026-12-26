@@ -1,0 +1,42 @@
+# Integration draft rehearsal only; this workflow must never be used for release or deployment.
+name: Isolated shipping staging rehearsal
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'infrastructure/**'
+      - 'scripts/rehearsal/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/isolated-shipping-staging.yml'
+permissions:
+  contents: read
+concurrency:
+  group: isolated-shipping-staging-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rehearsal:
+    if: >-
+      github.event.pull_request.number == 708 &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.ref == 'release/shipping-v2-stories' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Static isolation policy tests
+        run: node --test scripts/rehearsal/staging-topology.test.mjs
+      - name: Rehearse local images, TLS, migrations, auth and DB restore
+        env:
+          REHEARSAL_PR_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REHEARSAL_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          REHEARSAL_PR_BASE: ${{ github.event.pull_request.base.ref }}
+          REHEARSAL_PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: bash scripts/rehearsal/run-isolated-staging.sh --execute-isolated "$GITHUB_SHA"

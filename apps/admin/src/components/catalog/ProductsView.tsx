@@ -27,7 +27,10 @@ export type CatalogUrlQuery = {
   categoryId?: string;
   sortBy?: string;
   sortDir?: string;
+  logisticsCompleteness?: string;
 };
+
+const EVIDENCE_FILTER_LABELS = { MISSING_LOGISTICS: "اندازه‌گیری خالص تأیید نشده", MISSING_PACKING: "شواهد بسته‌بندی تأیید نشده (کالای عددی)", MISSING_EITHER: "هرکدام از شواهد تأیید نشده" } as const;
 
 const PER_PAGE_OPTIONS = [5, 10, 25, 50] as const;
 
@@ -53,6 +56,7 @@ function normalizeQuery(raw: CatalogUrlQuery): CatalogProductsQuery {
     categoryId: raw.categoryId || undefined,
     sortBy,
     sortDir,
+    logisticsCompleteness: raw.logisticsCompleteness === "MISSING_LOGISTICS" || raw.logisticsCompleteness === "MISSING_PACKING" || raw.logisticsCompleteness === "MISSING_EITHER" ? raw.logisticsCompleteness : undefined,
   };
 }
 
@@ -66,6 +70,7 @@ function toUrl(query: CatalogProductsQuery): string {
   if (query.categoryId) params.set("categoryId", query.categoryId);
   if (query.sortBy !== "createdAt") params.set("sortBy", query.sortBy);
   if (query.sortDir !== "desc") params.set("sortDir", query.sortDir);
+  if (query.logisticsCompleteness) params.set("logisticsCompleteness", query.logisticsCompleteness);
   const serialized = params.toString();
   return serialized ? `/catalog?${serialized}` : "/catalog";
 }
@@ -83,6 +88,7 @@ export function ProductsView({ initialQuery: raw }: { initialQuery: CatalogUrlQu
   const [referenceError, setReferenceError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!canRead) return;
     const controller = new AbortController();
     Promise.all([listBrands(controller.signal), listCategories(controller.signal)])
       .then(([brandItems, categoryItems]) => {
@@ -94,9 +100,11 @@ export function ProductsView({ initialQuery: raw }: { initialQuery: CatalogUrlQu
         setReferenceError("بارگیری برندها و دسته‌بندی‌ها ناموفق بود؛ فیلترها ممکن است ناقص باشند.");
       });
     return () => controller.abort();
-  }, []);
+  }, [canRead]);
 
-  const { items, meta, loading, error, refresh } = useCatalogProducts(query);
+  const { items, meta, logisticsSummary, loading, error, refresh } = useCatalogProducts(query, canRead);
+  const evidenceRequested = query.logisticsCompleteness !== undefined;
+  const evidenceConfirmed = evidenceRequested && logisticsSummary !== null && logisticsSummary.filter === query.logisticsCompleteness;
 
   const brandById = useMemo(() => new Map(brands.map((brand) => [brand.id, brand.name])), [brands]);
   const categoryById = useMemo(() => new Map(categories.map((category) => [category.id, category.name])), [categories]);
@@ -172,6 +180,8 @@ export function ProductsView({ initialQuery: raw }: { initialQuery: CatalogUrlQu
         </Alert>
       ) : null}
 
+      {evidenceRequested && <Alert severity="info" sx={{ mb: 2 }}>این فیلتر فقط تنوع‌های فعال را بررسی می‌کند. شواهد بسته‌بندی برای واحد عددی است؛ شمار کالا و شمار تنوع در تمام صفحات جداگانه محاسبه می‌شوند. اطلاعات نامشخص تأیید نمی‌شود.</Alert>}
+      {evidenceRequested && !loading && !error && !evidenceConfirmed && <Alert severity="warning" sx={{ mb: 2 }}>پاسخ سرور فیلتر شواهد را تأیید نکرده است؛ نتایج به‌عنوان فهرست ناقص نمایش داده نمی‌شوند.</Alert>}
       <DataTable<ProductListItem>
         caption="فهرست کالاهای کاتالوگ"
         columns={[
@@ -223,12 +233,12 @@ export function ProductsView({ initialQuery: raw }: { initialQuery: CatalogUrlQu
             ),
           },
         ]}
-        rows={items}
+        rows={evidenceRequested && !evidenceConfirmed ? [] : items}
         rowKey={(row) => row.id}
         loading={loading}
         error={error ?? referenceError ?? undefined}
         emptyTitle="کالایی یافت نشد"
-        emptyDescription={query.search || query.status || query.brandId ? "با فیلترهای فعلی کالایی وجود ندارد؛ فیلترها را تغییر دهید یا از «کالای جدید» شروع کنید." : "هنوز کالایی ثبت نشده است. اولین کالا را با دکمهٔ «کالای جدید» بسازید."}
+        emptyDescription={query.search || query.status || query.brandId || evidenceRequested ? "با فیلترهای فعلی کالایی وجود ندارد؛ فیلترها را تغییر دهید یا از «کالای جدید» شروع کنید." : "هنوز کالایی ثبت نشده است. اولین کالا را با دکمهٔ «کالای جدید» بسازید."}
         search={query.search ?? ""}
         onSearchChange={(search) => apply({ search })}
         searchPlaceholder="جستجوی نام یا شناسه…"
@@ -239,7 +249,7 @@ export function ProductsView({ initialQuery: raw }: { initialQuery: CatalogUrlQu
             sortDir: next.direction,
           })
         }
-        rowCount={meta?.total ?? 0}
+        rowCount={evidenceRequested && !evidenceConfirmed ? 0 : meta?.total ?? 0}
         page={query.page - 1}
         pageSize={query.perPage}
         onPageChange={(page, perPage) => apply({ page: page + 1, perPage })}
@@ -302,13 +312,18 @@ export function ProductsView({ initialQuery: raw }: { initialQuery: CatalogUrlQu
                 </MenuItem>
               ))}
             </Select>
+            <Select size="small" value={query.logisticsCompleteness ?? ""} displayEmpty inputProps={{ "aria-label": "فیلتر شواهد لجستیکی" }} sx={{ minWidth: 180 }} onChange={event => apply({ logisticsCompleteness: (event.target.value || undefined) as CatalogProductsQuery["logisticsCompleteness"] })}>
+              <MenuItem value="">همهٔ شواهد لجستیکی</MenuItem>
+              {Object.entries(EVIDENCE_FILTER_LABELS).map(([code, label]) => <MenuItem key={code} value={code}>{label}</MenuItem>)}
+            </Select>
             {loading ? (
               <Typography variant="caption" color="text.secondary">
                 در حال بارگیری…
               </Typography>
-            ) : meta ? (
-              <Stack direction="row" spacing={1} alignItems="center">
+            ) : meta && (!evidenceRequested || evidenceConfirmed) ? (
+              <Stack direction="row" spacing={1} flexWrap="wrap" alignItems="center">
                 <Chip size="small" color="info" variant="outlined" label={`${new Intl.NumberFormat("fa-IR").format(meta.total)} کالا`} />
+                {evidenceConfirmed && logisticsSummary && <Chip size="small" color="warning" variant="outlined" label={`${new Intl.NumberFormat("fa-IR").format(logisticsSummary.matchingVariantCount)} تنوع فعالِ منطبق با فیلتر (تمام صفحات)`} />}
               </Stack>
             ) : null}
           </>
