@@ -42,5 +42,5 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const { funnel, measurementId, loadTag } = analyticsRuntimeConfig(process.env)
   return <html lang="fa" dir="rtl"><head>
     {loadTag && <script dangerouslySetInnerHTML={{ __html: consentPreview }} />}
-  </head><body data-analytics-funnel={funnel ? 'enabled' : undefined} data-analytics-measurement-id={funnel ? measurementId : undefined}><Storefront hasBlog={await hasLiveBlog()}>{children}</Storefront><SalesSourceTracker />{loadTag && <AnalyticsTracker funnel={funnel} />}</body></html>
+  </head><body data-analytics-funnel={funnel ? 'enabled' : undefined} data-analytics-measurement-id={funnel ? measurementId : undefined}><Storefront hasBlog={await hasLiveBlog()} consentNotice={loadTag && <AnalyticsTracker funnel={funnel} />}>{children}</Storefront><SalesSourceTracker /></body></html>
 }

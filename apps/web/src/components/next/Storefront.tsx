@@ -14,7 +14,7 @@ import { WishlistSync } from '../shop/WishlistSync'
 import { BlogNavProvider } from '../../lib/blog-nav'
 
 /** Next owns navigation and server data; the existing customer islands keep their router contract. */
-export function Storefront({ children, hasBlog = false }: { children: ReactNode; hasBlog?: boolean }) {
+export function Storefront({ children, hasBlog = false, consentNotice }: { children: ReactNode; hasBlog?: boolean; consentNotice?: ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
   const search = useSearchParams().toString()
@@ -33,7 +33,7 @@ export function Storefront({ children, hasBlog = false }: { children: ReactNode;
   return <Router location={{ pathname, search: search ? `?${search}` : '', hash: '' }} navigator={navigator}>
     <NavigationScrollReset />
     <ToastProvider><AuthProvider><CatalogProvider><CartProvider>
-      <WishlistSync /><ShopTelemetry /><BlogNavProvider hasBlog={hasBlog}><AppLayout serverMetadata>{children}</AppLayout></BlogNavProvider>
+      <WishlistSync /><ShopTelemetry /><BlogNavProvider hasBlog={hasBlog}><AppLayout serverMetadata consentNotice={consentNotice}>{children}</AppLayout></BlogNavProvider>
     </CartProvider></CatalogProvider></AuthProvider></ToastProvider>
   </Router>
 }

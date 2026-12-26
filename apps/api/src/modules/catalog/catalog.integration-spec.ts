@@ -283,7 +283,7 @@ describe.sequential('CatalogService database integration', () => {
     const created = await catalog.createProduct(actorId, key('publish-product'), {
       name: 'Publishable Product',
       slug: `publishable-${runId}`,
-      categoryId,
+      categoryId: childCategoryId, brandId,
       variants: [
         {
           sku: `PUB-SKU-${runId}`,
@@ -317,6 +317,11 @@ describe.sequential('CatalogService database integration', () => {
     expect(viaSlug.data.product.variants[0]).not.toHaveProperty('costPrice');
     const bestsellerRead = await catalog.listPublicProducts({ categoryId, sortBy: 'popular', page: 1, perPage: 25 });
     expect(bestsellerRead.data.items.some(item => item.id === id)).toBe(true);
+    const counts = await catalog.categoryFilters(categoryId, { minPrice: '60000', brandId: 'unrelated', page: 2 });
+    expect(counts.data.brandCounts).toEqual([{ brandId, count: 1 }]);
+    expect((await catalog.listPublicProducts({ categoryId, brandId, minPrice: '60000' })).data.meta.total).toBe(1);
+    expect((await catalog.categoryFilters(categoryId, { minPrice: '60001' })).data.brandCounts).toEqual([]);
+    expect((await catalog.categoryFilters(categoryId, { available: 'true' })).data.brandCounts).toEqual([]);
 
     await prisma.auditLog.deleteMany({
       where: { requestId: { startsWith: requestIdPrefix } },

@@ -5,7 +5,7 @@ import RootLayout from './layout'
 
 vi.mock('../server/blog', () => ({ hasLiveBlog: async () => false }))
 vi.mock('../components/next/Storefront', () => ({
-  Storefront: ({ children }: { children: ReactNode }) => children,
+  Storefront: ({ children, consentNotice }: { children: ReactNode; consentNotice?: ReactNode }) => <>{consentNotice}{children}</>,
 }))
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }))
 

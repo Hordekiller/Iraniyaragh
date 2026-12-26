@@ -205,3 +205,27 @@ test('first paint shows only an inert preview and respects a saved rejection bef
   await expect(preview).toBeHidden()
   await expect(page.locator('#iraniyaragh-ga4')).toHaveCount(0)
 })
+
+test('consent stays in flow above the purchase controls and search keeps one main landmark', async ({ page }) => {
+  await page.goto('/products/ronix-2210-hammer-drill')
+  const choice = page.getByRole('dialog', { name: 'انتخاب آمار بازدید' })
+  const dock = page.locator('#product-purchase')
+  await expect(choice).toBeVisible()
+  await expect(dock).toBeVisible()
+  for (const width of [320, 360, 390, 414, 768]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect.poll(() => page.evaluate(() => {
+      const panel = document.querySelector('[role="dialog"][aria-label="انتخاب آمار بازدید"]')!
+      const controls = document.getElementById('product-purchase')!
+      return panel.getBoundingClientRect().bottom <= controls.getBoundingClientRect().top &&
+        document.documentElement.scrollWidth <= window.innerWidth
+    })).toBe(true)
+  }
+  await choice.locator('summary').press('Enter')
+  await expect(choice.locator('details')).toHaveAttribute('open', '')
+  await expect(page.locator('#iraniyaragh-ga4')).toHaveCount(0)
+  await choice.getByRole('button', { name: 'رد می‌کنم' }).click()
+  await page.goto('/search')
+  await expect(page.locator('#search-title')).toBeVisible()
+  await expect(page.getByRole('main')).toHaveCount(1)
+})

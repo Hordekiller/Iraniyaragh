@@ -101,7 +101,14 @@ export function assertIsolatedTopology(cfg,{project,sha,root}) {
           env.OBJECT_STORAGE_ENDPOINT !== 'http://object-store:9000' || env.PUBLIC_WEB_ORIGIN !== canonicalOrigin ||
           env.STOREFRONT_ORIGIN !== canonicalOrigin || env.CORS_ORIGINS !== canonicalOrigin ||
           env.OBJECT_STORAGE_UPLOAD_ENDPOINT !== canonicalOrigin) fail('provider/database/cache not isolated: '+name);
-      for (const key of ['SMS_IR_API_KEY','ZARINPAL_MERCHANT_ID','GA4_FUNNEL_API_SECRET','GA4_FUNNEL_MEASUREMENT_ID','BALE_BOT_TOKEN','SUPPORT_CHAT_BALE_BOT_TOKEN']) {
+      for (const key of [
+        'SMS_IR_API_KEY',
+        'ZARINPAL_MERCHANT_ID',
+        'GA4_FUNNEL_API_SECRET',
+        'GA4_FUNNEL_MEASUREMENT_ID',
+        'BALE_BOT_TOKEN',
+        'SUPPORT_CHAT_BALE_BOT_TOKEN',
+      ]) {
         if (env[key]) fail('unexpected external credential: '+name);
       }
     }

@@ -29,7 +29,7 @@ function installFetch(override?: (url: URL) => Response | undefined) {
     if (path.endsWith('/aliases/self')) return data({ slug: 'self' })
     if (path.endsWith('/categories/hardware/seo')) return data({ seoBodyHtml: '<p>راهنما</p>', seoFaq: [{ question: 'سوال', answer: 'جواب' }, null, { question: 'invalid', answer: 3 }] })
     if (path.endsWith('/categories/hinges/seo')) return data({ seoBodyHtml: null, seoFaq: null })
-    if (path.endsWith('/categories/cat-root/filters')) return data({ attributes: [{ code: 'size', name: 'سایز', options: [{ code: 'small', label: 'کوچک' }] }] })
+    if (path.endsWith('/categories/cat-root/filters')) return data({ brandCounts: [{ brandId: brand.id, count: 1 }], attributes: [{ code: 'size', name: 'سایز', options: [{ code: 'small', label: 'کوچک' }] }] })
     if (path === '/api/v1/catalog/brands') return data({ items: [brand] })
     if (path === '/api/v1/catalog/homepage-collections') return data({ config: { version: 1, sections: [{ categoryId: root.id, sortBy: 'BESTSELLING' }, { categoryId: child.id, sortBy: 'NEWEST' }, { categoryId: 'missing', sortBy: 'NEWEST' }] } })
     if (path === '/api/v1/catalog/products') return data({ items: [item], meta })
@@ -78,12 +78,20 @@ describe('server public catalog SEO boundary', () => {
     expect(fetcher).not.toHaveBeenCalledWith(expect.stringContaining('%2Fprivate'), expect.anything())
   })
 
+  it('sends listing constraints without the selected brand or pagination to category facets', async () => {
+    const fetcher = installFetch()
+    const facets = await categoryFilters(root.id, { minPrice: '2800000', available: true, brand: 'other', page: 3, attributes: { size: 'small' } })
+    expect(facets.brandCounts).toEqual([{ brandId: brand.id, count: 1 }])
+    const url = new URL(String(fetcher.mock.calls[0]![0]))
+    expect(Object.fromEntries(url.searchParams)).toEqual({ minPrice: '2800000', available: 'true', attributes: '{"size":"small"}' })
+  })
+
   it('keeps editorial and brand data tied to the catalog, discarding malformed FAQ rows', async () => {
     installFetch()
     expect(await brands()).toEqual([brand])
     expect(await categoryEditorial(root.slug)).toEqual({ seoBodyHtml: '<p>راهنما</p>', seoFaq: [{ question: 'سوال', answer: 'جواب' }] })
     expect(await categoryEditorial(child.slug)).toEqual({ seoBodyHtml: null, seoFaq: [] })
-    expect(await categoryFilters(root.id)).toEqual([{ code: 'size', name: 'سایز', options: [{ code: 'small', label: 'کوچک' }] }])
+    expect((await categoryFilters(root.id)).attributes).toEqual([{ code: 'size', name: 'سایز', options: [{ code: 'small', label: 'کوچک' }] }])
     expect(await shopConfig()).toEqual({ sections: [] })
   })
 
@@ -130,7 +138,9 @@ describe('server public catalog SEO boundary', () => {
     expect(await brands()).toEqual(expect.any(Array))
     expect(await eligibility('products', 'hinge')).toBe(false)
     expect(await categoryEditorial('hinges')).toEqual({ seoBodyHtml: null, seoFaq: [] })
-    expect(await categoryFilters('fixture')).toEqual([])
+    expect(await categoryFilters('fixture')).toEqual({ attributes: [], brandCounts: [] })
+    const power = await categoryFilters('cat-power', { brand: 'unrelated' })
+    expect(power.brandCounts).toContainEqual({ brandId: 'Ronix', count: expect.any(Number) })
     expect(await complementaryProducts('fixture')).toEqual([])
     expect((await shopConfig()).sections.length).toBeGreaterThan(0)
     expect(fetcher).not.toHaveBeenCalled()
