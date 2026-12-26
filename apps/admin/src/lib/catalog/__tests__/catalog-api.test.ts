@@ -60,6 +60,14 @@ describe('catalog-api', () => {
     );
   });
 
+  it('serializes only the selected staff completeness query', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ data: { items: [], meta: { page: 1, perPage: 25, total: 0, pages: 0 }, logisticsSummary: { filter: 'MISSING_EITHER', matchingVariantCount: 0 } } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const response = await listProducts({ page: 1, logisticsCompleteness: 'MISSING_EITHER' });
+    expect(response.logisticsSummary).toEqual({ filter: 'MISSING_EITHER', matchingVariantCount: 0 });
+    expect(callsOf(fetchMock)[0][0]).toContain('logisticsCompleteness=MISSING_EITHER');
+  });
+
   it('omits empty filters but keeps paging and sort from the products query', async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse({ data: { items: [], meta: { page: 1, perPage: 25, total: 0, pages: 0 } } }),

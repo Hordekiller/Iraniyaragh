@@ -3,15 +3,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CartView, ShippingQuote } from '@iranyaragh/contracts'
-import { checkoutPreviewTotal, checkoutQuoteBreakdown } from '../../lib/checkout-preview-total'
+import { checkoutPreviewTotal, checkoutQuoteBreakdown, isCurrentCheckoutQuote } from '../../lib/checkout-preview-total'
 import { formatTimestamp, formatToman, toPersianDigits } from '../../lib/format'
 
 const button = 'min-h-11 rounded-xl border border-slate-300 px-4 font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700'
-
-function isCurrentProforma(cart: CartView, quote: ShippingQuote, currentCart: CartView, now = Date.now()) {
-  return cart.id !== null && cart.id === currentCart.id && cart.version === currentCart.version &&
-    quote.cartVersion === cart.version && Date.parse(quote.expiresAt) > now
-}
 
 export function PrintableProforma({ cart, quote, currentCart }: Readonly<{ cart: CartView; quote: ShippingQuote; currentCart: CartView }>) {
   const [open, setOpen] = useState(false)
@@ -26,7 +21,7 @@ export function PrintableProforma({ cart, quote, currentCart }: Readonly<{ cart:
   }, [open])
 
   function withCurrentQuote(next: () => void) {
-    const current = isCurrentProforma(cart, quote, currentCart)
+    const current = isCurrentCheckoutQuote(cart, quote, currentCart, Date.now())
     setExpired(!current)
     if (current) next()
   }

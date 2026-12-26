@@ -131,6 +131,7 @@ export function HomeHighlights({ highlights }: { highlights: HomeHighlight[] }) 
     const path = internalHref(entry.href)
     return path && entry.ctaLabel?.trim() ? [[path, { path, label: entry.ctaLabel, title: item.title }] as const] : []
   }))).values()]
+  const editorialLinks=groups.filter(item=>item.webStory&&/^[A-Za-z0-9_-]{1,64}$/u.test(item.id))
   return (
     <section dir="rtl" className="mx-auto mt-5 max-w-[1280px] px-4 lg:px-6" aria-label="استوری و هایلایت">
       <h2 className="mb-3 text-lg font-black text-slate-900">هایلایت‌های ایرانی یراق</h2>
@@ -146,7 +147,8 @@ export function HomeHighlights({ highlights }: { highlights: HomeHighlight[] }) 
           </li>
         ))}
       </ul>
-      {links.length > 0 && <ul aria-label="پیوندهای مرتبط با هایلایت‌ها" className="mb-2 flex gap-2 overflow-x-auto pb-2">
+      {(links.length > 0 || editorialLinks.length > 0) && <ul aria-label="پیوندهای مرتبط با هایلایت‌ها" className="mb-2 flex gap-2 overflow-x-auto pb-2">
+        {editorialLinks.map(item=><li key={'story:'+item.id} className="shrink-0"><a href={'/stories/'+item.id} className="block rounded-lg border border-slate-200 px-3 py-2 text-xs text-[#0054B8] underline">{'داستان آموزشی: '+item.title}</a></li>)}
         {links.map(link => <li key={link.path} className="shrink-0"><a href={link.path} className="block rounded-lg border border-slate-200 px-3 py-2 text-xs text-[#0054B8] underline">{`${link.title}: ${link.label}`}</a></li>)}
       </ul>}
       <dialog ref={dialog} dir="rtl" aria-label={group?.title ?? 'هایلایت'} className="fixed inset-0 m-auto h-[100dvh] max-h-none w-screen max-w-none overflow-hidden bg-[#101827] text-white backdrop:bg-black/70 sm:h-[min(87dvh,760px)] sm:w-[min(100vw,430px)] sm:rounded-3xl" onCancel={event => { event.preventDefault(); close() }} onKeyDown={event => {

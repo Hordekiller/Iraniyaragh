@@ -112,3 +112,22 @@ describe('bounded blog sitemap ranges', () => {
     expect(findMany).not.toHaveBeenCalled();
   });
 });
+
+describe('published Web Story discovery',()=>{
+  it('includes only eligible stories from the current shared projection while enabled in production',async()=>{
+    const prisma={blogPost:{count:async()=>0}} as unknown as PrismaService;
+    const feed={readPublic:vi.fn(async()=>({highlights:[{id:'editorial-id',webStory:{description:'guide'}},{id:'ordinary-id'}]}))};
+    const config=(environment:string,enabled:boolean)=>new ConfigService({NODE_ENV:environment,PUBLIC_WEB_ORIGIN:'https://iraniyaragh.com',WEB_STORIES_ENABLED:enabled});
+    for(const [environment,enabled] of [['production',false],['staging',true]] as const){
+      const xml=gunzipSync((await new DiscoveryService(prisma,config(environment,enabled),feed as never).shard('pages-home.xml.gz')).body).toString('utf8');
+      expect(xml).not.toContain('/stories/');
+    }
+    expect(feed.readPublic).not.toHaveBeenCalled();
+    const service=new DiscoveryService(prisma,config('production',true),feed as never);
+    const xml=gunzipSync((await service.shard('pages-home.xml.gz')).body).toString('utf8');
+    expect(xml).toContain('/stories/editorial-id');expect(xml).not.toContain('/stories/ordinary-id');
+    feed.readPublic.mockResolvedValueOnce({highlights:[]} as never);
+    expect(gunzipSync((await service.shard('pages-home.xml.gz')).body).toString('utf8')).not.toContain('/stories/');
+    await expect(new DiscoveryService(prisma,config('production',true)).shard('pages-home.xml.gz')).rejects.toThrow();
+  });
+});
