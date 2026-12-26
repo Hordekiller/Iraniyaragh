@@ -32,11 +32,11 @@ export async function readReceiptEvidencePage(
     !['reports.read', 'inventory.read', 'pricing.read'].every(key => principal.permissions.has(key))) {
     throw new Error('Receipt cost evidence requires current staff report, inventory and pricing permissions.');
   }
-  const from = query.from.getTime();
-  const to = query.toExclusive.getTime();
-  if (!ID_PATTERN.test(query.warehouseId) ||
-    !ID_PATTERN.test(query.variantId) ||
-    (query.locationId !== undefined && !ID_PATTERN.test(query.locationId)) ||
+  const from = query.from instanceof Date ? query.from.getTime() : NaN;
+  const to = query.toExclusive instanceof Date ? query.toExclusive.getTime() : NaN;
+  if (typeof query.warehouseId !== 'string' || !ID_PATTERN.test(query.warehouseId) ||
+    typeof query.variantId !== 'string' || !ID_PATTERN.test(query.variantId) ||
+    (query.locationId !== undefined && (typeof query.locationId !== 'string' || !ID_PATTERN.test(query.locationId))) ||
     !Number.isFinite(from) || !Number.isFinite(to) || from >= to || to - from > MAX_RANGE_MS ||
     !Number.isSafeInteger(query.limit) || query.limit < 1 || query.limit > MAX_PAGE ||
     !Number.isSafeInteger(query.offset) || query.offset < 0 || query.offset > MAX_OFFSET) {
