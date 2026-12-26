@@ -4,7 +4,7 @@ import { notFound, permanentRedirect } from 'next/navigation'
 import { ProductGrid } from '../components/product/ProductGrid'
 import { CategoryGrid } from '../components/catalog/CategoryGrid'
 import { CategoryChips } from '../components/catalog/CategoryChips'
-import { catalogFilters, listingHref } from './catalog-filters'
+import { catalogFilters, catalogPrices, listingHref } from './catalog-filters'
 import { brands, categories, categoryEditorial, categoryFilters, eligibility, products, resolveCategory } from './catalog'
 import { decodedRouteSlug, entityPath, hasNonPageQuery, metadataFor, pageNumber, type SearchParams } from './policy'
 import { JsonLd, breadcrumb, collectionJsonLd, faqPageJsonLd } from './structured-data'
@@ -80,27 +80,29 @@ export async function collectionData(kind: Kind, slug: string, query: SearchPara
       permanentRedirect(entityPath('categories', resolved.item.slug))
     }
   }
-  const filters = catalogFilters(query)
-  if (!filters) notFound()
-  return collectionSnapshot(kind, decodedSlug, page, hasNonPageQuery(query), JSON.stringify(filters))
+  const prices = catalogPrices(query)
+  const filters = catalogFilters(query, prices)
+  if (!filters && !prices.error) notFound()
+  const snapshot = await collectionSnapshot(kind, decodedSlug, page, hasNonPageQuery(query), filters ? JSON.stringify(filters) : null)
+  return { ...snapshot, prices }
 }
 // Primitive request-local keys coalesce metadata and page reads without a cross-request cache.
-const collectionSnapshot = cache(async (kind: Kind, slug: string, page: number, filtered: boolean, filtersJson: string) => {
+const collectionSnapshot = cache(async (kind: Kind, slug: string, page: number, filtered: boolean, filtersJson: string | null) => {
   const allCategories = kind === 'categories' ? await categories() : []
   const category = kind === 'categories' ? allCategories.find(item => item.slug === slug) ?? null : null
   const entity = category ?? (kind === 'brands' ? (await brands()).find(item => item.slug === slug) : null)
   if (kind !== 'catalog' && !entity) notFound()
   const [result, indexable, editorial] = await Promise.all([
-    products({ ...JSON.parse(filtersJson), ...(kind === 'categories' ? { categoryId: entity!.id } : kind === 'brands' ? { brand: slug } : {}), page, perPage: 24 }),
+    filtersJson === null ? null : products({ ...JSON.parse(filtersJson), ...(kind === 'categories' ? { categoryId: entity!.id } : kind === 'brands' ? { brand: slug } : {}), page, perPage: 24 }),
     kind === 'catalog' ? Promise.resolve(true) : eligibility(kind, slug),
     // Editorial data is independently keyed by the already resolved category.
     kind === 'categories' && page === 1 && !filtered ? categoryEditorial(slug) : Promise.resolve(null),
   ])
-  if (page > 1 && result.items.length === 0) notFound()
+  if (result && page > 1 && result.items.length === 0) notFound()
   const basePath = kind === 'catalog' ? '/catalog' : entityPath(kind, slug)
   const title = entity?.name ?? 'همهٔ کالاها'
   const ancestors = kind === 'categories' && entity ? categoryAncestors(allCategories, entity.id) : []
-  return { category, entity, editorial, ancestors, title, basePath, path: `${basePath}${page > 1 ? `?page=${page}` : ''}`, page, result, indexable: indexable && !filtered && result.items.length > 0, children: entity ? allCategories.filter(item => item.parentId === entity.id) : [], siblings: category ? allCategories.filter(item => item.parentId === category.parentId) : [] }
+  return { category, entity, editorial, ancestors, title, basePath, path: `${basePath}${page > 1 ? `?page=${page}` : ''}`, page, result, indexable: indexable && !filtered && result !== null && result.items.length > 0, children: entity ? allCategories.filter(item => item.parentId === entity.id) : [], siblings: category ? allCategories.filter(item => item.parentId === category.parentId) : [] }
 })
 export async function collectionMetadata(kind: Kind, slug: string, query: SearchParams) {
   const data = await collectionData(kind, slug, query)
@@ -115,6 +117,7 @@ export async function collectionMetadata(kind: Kind, slug: string, query: Search
 }
 export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; slug?: string; query: SearchParams }) {
   const data = await collectionData(kind, slug, query)
+  const { prices } = data
   const guides = data.category && data.page === 1 && data.indexable ? categoryGuides.get(data.category.slug) : undefined
   const queryCategoryId = typeof query.categoryId === 'string' ? query.categoryId : undefined
   const categoryId = data.category?.id ?? queryCategoryId
@@ -135,18 +138,29 @@ export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; s
         {kind !== 'brands' && <label className="flex min-w-0 flex-col gap-1 text-sm">برند<select name="brand" defaultValue={typeof query.brand === 'string' ? query.brand : ''} className="min-h-11 max-w-60 rounded-lg border p-2"><option value="">همهٔ برندها</option>{brandOptions.map(item => <option key={item.id} value={item.slug}>{item.name}</option>)}</select></label>}
         {attributes.map(attribute => <label key={attribute.code} className="flex flex-col gap-1 text-sm">{attribute.name}<select name={`attr.${attribute.code}`} defaultValue={typeof query[`attr.${attribute.code}`] === 'string' ? query[`attr.${attribute.code}`] : ''} className="min-h-11 rounded-lg border p-2"><option value="">همه</option>{attribute.options.map(option => <option key={option.code} value={option.code}>{option.label}</option>)}</select></label>)}
         <label className="flex flex-col gap-1 text-sm">ترتیب<select name="sort" defaultValue={typeof query.sort === 'string' ? query.sort : 'newest'} className="min-h-11 rounded-lg border p-2"><option value="newest">جدیدترین</option><option value="popular">پرفروش‌ترین</option><option value="price_asc">ارزان‌ترین</option><option value="price_desc">گران‌ترین</option></select></label>
-        {['minPrice', 'maxPrice'].map((key, index) => <label key={key} className="flex min-w-0 flex-col gap-1 text-sm">{index ? 'بیشترین قیمت (ریال)' : 'کمترین قیمت (ریال)'}<input className="min-h-11 w-36 rounded-lg border p-2" name={key} inputMode="numeric" pattern="[0-9]{1,15}" defaultValue={typeof query[key] === 'string' ? query[key] : ''} /></label>)}
+        {prices.keys.map((key, index) => {
+          const value = query[key]
+          return <label key={key} className="flex min-w-0 flex-col gap-1 text-sm">
+            {index ? 'بیشترین قیمت' : 'کمترین قیمت'} ({prices.unit})
+            <input className="min-h-11 w-36 rounded-lg border p-2" name={key} inputMode="numeric"
+              aria-invalid={prices.error ? true : undefined} aria-describedby={prices.error ? 'catalog-price-error' : undefined}
+              defaultValue={typeof value === 'string' ? value : ''} />
+          </label>
+        })}
+        {prices.error && <p id="catalog-price-error" role="alert" className="basis-full text-sm text-red-800">{prices.error}</p>}
         <label className="flex min-h-11 items-center gap-2 text-sm"><input name="available" type="checkbox" value="true" defaultChecked={query.available === 'true'} />فقط موجود</label>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input name="discounted" type="checkbox" value="true" defaultChecked={query.discounted === 'true'} />کاهش قیمت واقعی</label>
         {Object.entries(query).filter(([key, value]) => typeof value === 'string' && key === 'ids').map(([key, value]) => <input key={key} type="hidden" name={key} value={String(value)} />)}
         <button type="submit" className="min-h-11 rounded-xl bg-brand-700 px-4 font-bold text-white">اعمال فیلتر</button><Link className="inline-flex min-h-11 items-center text-sm underline" href={data.basePath}>پاک کردن</Link>
       </form>
+      {data.result && <>
       <p className="text-sm text-slate-600">{data.result.meta.total.toLocaleString('fa-IR')} کالا</p>
       <section className="mt-5" aria-labelledby="collection-products-title"><h2 id="collection-products-title" className="sr-only">کالاهای {data.title}</h2>{data.result.items.length ? <ProductGrid products={data.result.items} /> : <p>کالایی با این شرایط یافت نشد.</p>}</section>
       <nav aria-label="صفحه‌بندی کالاها" className="mt-8 flex gap-6">
         {data.page > 1 && <Link rel="prev" href={listingHref(data.basePath, query, data.page - 1)}>صفحهٔ قبل</Link>}
         {data.page < data.result.meta.pages && <Link rel="next" href={listingHref(data.basePath, query, data.page + 1)}>صفحهٔ بعد</Link>}
       </nav>
+      </>}
       {guides && <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-5" aria-labelledby="category-guides-title">
         <h2 id="category-guides-title" className="mb-2 text-lg font-bold text-slate-900">راهنماهای {data.title}</h2>
         <ul className="grid gap-x-6 sm:grid-cols-2">
@@ -157,7 +171,7 @@ export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; s
       </section>}
       {data.editorial?.seoBodyHtml && <section className="prose prose-slate mt-10 max-w-none rounded-2xl border border-slate-200 bg-white p-5" aria-label={`راهنمای خرید ${data.title}`} dangerouslySetInnerHTML={{ __html: data.editorial.seoBodyHtml }} />}
       {data.editorial && data.editorial.seoFaq.length > 0 && <section className="mt-10" aria-label={`پرسش‌های رایج ${data.title}`}><h2 className="mb-4 text-lg font-bold">پرسش‌های رایج</h2><div className="space-y-3">{data.editorial.seoFaq.map((item, index) => <details key={`${index}:${item.question}`} className="rounded-xl border border-slate-200 bg-white p-4"><summary className="cursor-pointer font-semibold">{item.question}</summary><p className="mt-3 whitespace-pre-wrap leading-7 text-slate-700">{item.answer}</p></details>)}</div></section>}
-      {data.indexable && <JsonLd data={[collectionJsonLd({ name: data.title, path: data.path, products: data.result.items, offset: (data.page - 1) * 24 }), breadcrumb([{ name: 'خانه', path: '/' }, ...data.ancestors.map(ancestor => ({ name: ancestor.name, path: entityPath('categories', ancestor.slug) })), { name: data.title, path: data.path }]), ...(data.editorial?.seoFaq.length ? [faqPageJsonLd(data.path, data.editorial.seoFaq)] : [])]} />}
+      {data.indexable && data.result && <JsonLd data={[collectionJsonLd({ name: data.title, path: data.path, products: data.result.items, offset: (data.page - 1) * 24 }), breadcrumb([{ name: 'خانه', path: '/' }, ...data.ancestors.map(ancestor => ({ name: ancestor.name, path: entityPath('categories', ancestor.slug) })), { name: data.title, path: data.path }]), ...(data.editorial?.seoFaq.length ? [faqPageJsonLd(data.path, data.editorial.seoFaq)] : [])]} />}
     </div>
   </>
 }
