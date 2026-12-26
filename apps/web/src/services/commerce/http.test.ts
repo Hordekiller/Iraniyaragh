@@ -482,3 +482,11 @@ describe('CommerceHttpClient', () => {
     })
   })
 })
+
+it('sends the opaque redemption key without a client price', async () => {
+  const request = requestStub()
+  await new CommerceHttpClient(scopedStub(request)).createCheckout(ADDRESS, 'quote', 'key', undefined, 'a'.repeat(64))
+  expect(request).toHaveBeenCalledWith('/api/v1/checkout', expect.objectContaining({
+    json: { address: ADDRESS, shippingQuoteId: 'quote', redemptionKey: 'a'.repeat(64) },
+  }))
+})

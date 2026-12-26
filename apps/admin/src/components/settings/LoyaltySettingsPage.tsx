@@ -1,5 +1,6 @@
 'use client';
 
+import { RedemptionSettingsPanel } from './RedemptionSettingsPanel';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Paper, Stack, TextField, Typography } from '@mui/material';
 import type { LoyaltyBlocker, LoyaltyPolicyView, UpdateLoyaltyPolicy } from '@iranyaragh/contracts';
@@ -12,9 +13,9 @@ import { canManageSettings } from '@/lib/settings/settings-permissions';
 
 const reasons: Record<LoyaltyBlocker, string> = {
   REDEMPTION_DISABLED: 'خرج امتیاز غیرفعال است.',
-  REDEMPTION_TERMS_REQUIRED: 'شرایط تبدیل امتیاز تأیید نشده است.',
+  REDEMPTION_TERMS_REQUIRED: 'درگاه پرداخت برای تبدیل امتیاز آماده نیست.',
   CHECKOUT_ALLOCATION_REQUIRED: 'تخصیص تخفیف به ردیف‌های خرید و صورتحساب لازم است.',
-  REFUND_POLICY_REQUIRED: 'قاعده بازگرداندن امتیاز پس از بازپرداخت تعیین نشده است.',
+  REFUND_POLICY_REQUIRED: 'قاعده بازگرداندن امتیاز پس از بازپرداخت نیازمند بررسی دستی است.',
   EXPIRY_LOTS_REQUIRED: 'انقضا به سابقه مصرف هر نوبت کسب امتیاز و سیاست تأییدشده نیاز دارد.',
   TIERS_DISABLED: 'نمایش سطح امتیاز غیرفعال است.',
   TIER_TERMS_REQUIRED: 'مرزها و نام‌های سطح امتیاز تأیید نشده‌اند.',
@@ -115,6 +116,7 @@ function LoyaltyPolicyForm() {
       <Typography role="status">در حال دریافت قواعد…</Typography>)}
     {blockers.length > 0 && <Alert severity="info"><ul>{blockers.map(code =>
       <li key={code}>{Object.hasOwn(reasons, code) ? reasons[code] : 'شرایط سرور بررسی شود.'}</li>)}</ul></Alert>}
+    {policy && <RedemptionSettingsPanel />}
     {policy && <Paper variant="outlined" sx={{ p: 3 }}>
       <Stack spacing={2} component="form" onSubmit={event => {
         event.preventDefault();
