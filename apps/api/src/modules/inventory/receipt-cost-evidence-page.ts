@@ -1,3 +1,4 @@
+import type { ReceiptEvidencePage } from '@iranyaragh/contracts';
 import type { Prisma } from '@prisma/client';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { classifyReceiptCostEvidence } from './receipt-cost-evidence';
@@ -5,7 +6,7 @@ import { classifyReceiptCostEvidence } from './receipt-cost-evidence';
 const MAX_PAGE = 100;
 const MAX_OFFSET = 50_000;
 const MAX_RANGE_MS = 31 * 24 * 60 * 60 * 1_000;
-const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/u;
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}(?![\s\S])/u;
 
 export type ReceiptEvidencePageQuery = {
   warehouseId: string;
@@ -17,8 +18,22 @@ export type ReceiptEvidencePageQuery = {
   offset: number;
 };
 
-/** This projection is deliberately private to the server, not a registered
- * controller or valuation endpoint. The caller must use an authenticated
+export function hasReceiptEvidencePermissions(principal: Pick<AuthPrincipalContext, 'authenticationLevel' | 'permissions'>): boolean {
+  return principal.authenticationLevel === 'STAFF_MFA' &&
+    ['reports.read', 'inventory.read', 'pricing.read'].every(key => principal.permissions.has(key));
+}
+export function isValidReceiptEvidencePageQuery(query: ReceiptEvidencePageQuery): boolean {
+  const from = query.from instanceof Date ? query.from.getTime() : NaN;
+  const to = query.toExclusive instanceof Date ? query.toExclusive.getTime() : NaN;
+  return typeof query.warehouseId === 'string' && ID_PATTERN.test(query.warehouseId) &&
+    typeof query.variantId === 'string' && ID_PATTERN.test(query.variantId) &&
+    (query.locationId === undefined || (typeof query.locationId === 'string' && ID_PATTERN.test(query.locationId))) &&
+    Number.isFinite(from) && Number.isFinite(to) && from < to && to - from <= MAX_RANGE_MS &&
+    Number.isSafeInteger(query.limit) && query.limit >= 1 && query.limit <= MAX_PAGE &&
+    Number.isSafeInteger(query.offset) && query.offset >= 0 && query.offset <= MAX_OFFSET;
+}
+
+/** This is a provenance projection, not a valuation endpoint. The caller must use an authenticated
  * current staff principal and an isolated read snapshot. No monetary
  * amounts, customer data, comments or supplier details leave the projection.
  * A page covers movement provenance only, never remaining stock valuation.
@@ -27,19 +42,11 @@ export async function readReceiptEvidencePage(
   tx: Pick<Prisma.TransactionClient, 'inventoryMovement'>,
   principal: Pick<AuthPrincipalContext, 'authenticationLevel' | 'permissions'>,
   query: ReceiptEvidencePageQuery,
-) {
-  if (principal.authenticationLevel !== 'STAFF_MFA' ||
-    !['reports.read', 'inventory.read', 'pricing.read'].every(key => principal.permissions.has(key))) {
+): Promise<ReceiptEvidencePage> {
+  if (!hasReceiptEvidencePermissions(principal)) {
     throw new Error('Receipt cost evidence requires current staff report, inventory and pricing permissions.');
   }
-  const from = query.from instanceof Date ? query.from.getTime() : NaN;
-  const to = query.toExclusive instanceof Date ? query.toExclusive.getTime() : NaN;
-  if (typeof query.warehouseId !== 'string' || !ID_PATTERN.test(query.warehouseId) ||
-    typeof query.variantId !== 'string' || !ID_PATTERN.test(query.variantId) ||
-    (query.locationId !== undefined && (typeof query.locationId !== 'string' || !ID_PATTERN.test(query.locationId))) ||
-    !Number.isFinite(from) || !Number.isFinite(to) || from >= to || to - from > MAX_RANGE_MS ||
-    !Number.isSafeInteger(query.limit) || query.limit < 1 || query.limit > MAX_PAGE ||
-    !Number.isSafeInteger(query.offset) || query.offset < 0 || query.offset > MAX_OFFSET) {
+  if (!isValidReceiptEvidencePageQuery(query)) {
     throw new Error('A valid bounded receipt evidence scope is required.');
   }
   const rows = await tx.inventoryMovement.findMany({
@@ -70,7 +77,7 @@ export async function readReceiptEvidencePage(
     skip: query.offset,
     take: query.limit + 1,
   });
-  const items = rows.slice(0, query.limit).map(row => {
+  const items: ReceiptEvidencePage['items'] = rows.slice(0, query.limit).map(row => {
     const evidence = classifyReceiptCostEvidence(row);
     return {
       movementId: row.id,

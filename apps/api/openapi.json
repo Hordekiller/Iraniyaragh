@@ -14427,6 +14427,270 @@
         ]
       }
     },
+    "/inventory/receipt-cost-evidence": {
+      "get": {
+        "description": "Requires an authenticated staff session with multifactor authentication and all three report, inventory and pricing read privileges. Page counts are not total coverage; no money, supplier, customer or order information is disclosed.",
+        "operationId": "ReceiptCostEvidenceReportController_read",
+        "parameters": [
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 50000,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "toExclusive",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Exclusive canonical UTC ISO timestamp; at most 31 days after from"
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Inclusive canonical UTC ISO timestamp with milliseconds"
+          },
+          {
+            "name": "locationId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "variantId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "valuationEnabled",
+                        "source",
+                        "scope",
+                        "offset",
+                        "limit",
+                        "hasMore",
+                        "recordedPageCount",
+                        "evidenceRequiredPageCount",
+                        "items"
+                      ],
+                      "properties": {
+                        "valuationEnabled": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "INVENTORY_MOVEMENT_RECEIPT_EVIDENCE"
+                          ]
+                        },
+                        "scope": {
+                          "type": "object",
+                          "required": [
+                            "warehouseId",
+                            "variantId",
+                            "locationId",
+                            "from",
+                            "toExclusive"
+                          ],
+                          "properties": {
+                            "warehouseId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "variantId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "locationId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128,
+                              "nullable": true
+                            },
+                            "from": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "toExclusive": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          }
+                        },
+                        "offset": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 50000
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "recordedPageCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "evidenceRequiredPageCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "items": {
+                          "type": "array",
+                          "maxItems": 100,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "movementId",
+                              "movementType",
+                              "createdAt",
+                              "status",
+                              "reason"
+                            ],
+                            "properties": {
+                              "movementId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "movementType": {
+                                "type": "string",
+                                "enum": [
+                                  "RECEIPT",
+                                  "SALE",
+                                  "RETURN_IN",
+                                  "RETURN_OUT",
+                                  "TRANSFER_IN",
+                                  "TRANSFER_OUT",
+                                  "ADJUSTMENT_IN",
+                                  "ADJUSTMENT_OUT",
+                                  "STOCKTAKE",
+                                  "RESERVATION",
+                                  "RELEASE"
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "PURCHASE_RECEIPT_COST_RECORDED",
+                                  "EVIDENCE_REQUIRED"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                  "NON_PURCHASE_RECEIPT",
+                                  "MISSING_RECEIPT_LINE",
+                                  "INCONSISTENT_RECEIPT",
+                                  "INVALID_COST",
+                                  null
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unbounded scope"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current staff authentication and required read privileges are required"
+          },
+          "503": {
+            "description": "Evidence temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Read a bounded page of purchase receipt provenance; valuation remains disabled",
+        "tags": [
+          "inventory-receipt-evidence"
+        ]
+      }
+    },
     "/orders/admin/options": {
       "get": {
         "operationId": "StaffOrderController_options",

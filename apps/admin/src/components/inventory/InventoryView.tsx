@@ -12,8 +12,9 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { ApiAbortError } from '@/lib/api/client';
-import { canAdjustInventory, canReadInventory } from '@/lib/inventory/inventory-permissions';
+import { canAdjustInventory, canReadInventory, canReadReceiptEvidence } from '@/lib/inventory/inventory-permissions';
 import { listBalances, listMovements } from '@/lib/inventory/ledger-api';
+import { ReceiptEvidencePanel } from './ReceiptEvidencePanel';
 import { StockChangeDialog } from './StockChangeDialog';
 
 export type InventoryFilters = { warehouseId: string; locationId: string; variantId: string; type: InventoryMovementType | '' };
@@ -151,6 +152,9 @@ export function InventoryView({ initialFilters = EMPTY_FILTERS }: { initialFilte
     ]} rows={movements} rowKey={(row) => row.id} loading={movementLoading}
       rowCount={movementCount} page={movementPage} pageSize={movementPageSize} onPageChange={(page, size) => { setMovementPage(page); setMovementPageSize(size); }}
       emptyTitle="گردشی یافت نشد" emptyDescription="هنوز جنبشی برای فیلترهای انتخابی ثبت نشده است." />
+    {canReadReceiptEvidence(user) ? <ReceiptEvidencePanel
+      key={JSON.stringify([filters.warehouseId, filters.variantId, filters.locationId])}
+      initialScope={{ warehouseId: filters.warehouseId, variantId: filters.variantId, locationId: filters.locationId }} /> : null}
     {change.open ? <StockChangeDialog initial={change.initial} onClose={() => setChange({ open: false })} onSaved={() => setReload((value) => value + 1)} /> : null}
   </>;
 }
