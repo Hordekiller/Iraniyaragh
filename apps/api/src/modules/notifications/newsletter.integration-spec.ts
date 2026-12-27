@@ -28,7 +28,7 @@ describe.sequential('newsletter real database consent/outbox', () => {
   const queue = new NewsletterDeliveryService(db);
   const campaigns = new InboxCampaignsService(db, idempotency, audit, queue);
   const suffix = randomUUID().slice(0, 8);
-  const actors = ['subscriber', 'revoked', 'never', 'uncertain', 'welcome'].map(name => `newsletter-fixture-${suffix}-${name}`);
+  const actors = ['subscriber', 'revoked', 'never', 'uncertain', 'welcome', 'welcome-delivery', 'welcome-withdrawn', 'welcome-stale'].map(name => `newsletter-fixture-${suffix}-${name}`);
   const campaignIds: string[] = [];
   const welcomePromotionIds: string[] = [];
   let connected = false;
@@ -228,6 +228,62 @@ describe.sequential('newsletter real database consent/outbox', () => {
       expect((await newsletter.me(actors[2]!)).welcomeCoupon).toBeNull();
       // Consent issuance never uses the provider, even in the approved test fixture.
       expect(send).not.toHaveBeenCalled();
+    } finally {
+      send.mockRestore();
+      vi.unstubAllEnvs();
+      state.ready = false;
+    }
+  }, 30_000);
+  it('atomically queues welcome SMS once and checks current consent and promotion before provider dispatch', async () => {
+    const recipient = actors[5]!, withdrawn = actors[6]!, stale = actors[7]!;
+    const promo = await db.promotion.create({ data: {
+      name: 'Isolated SMS welcome fixture', mode: 'COUPON', kind: 'FIXED_CART', amount: 1000n,
+      maxRedemptions: 10, perCustomerLimit: 1, endsAt: new Date(Date.now() + 600_000),
+    } });
+    welcomePromotionIds.push(promo.id);
+    const send = vi.spyOn(NewsletterSmsProvider.prototype, 'send')
+      .mockResolvedValue({ status: 'SUBMITTED', providerMessageId: '10002', providerPackId: '00000000-0000-4000-8000-000000000002' });
+    send.mockClear();
+    state.ready = true;
+    for (const [k,v] of Object.entries({
+      NEWSLETTER_WELCOME_COUPON_ENABLED: 'true', NEWSLETTER_WELCOME_CUSTOMER_DISPLAY_ENABLED: 'true',
+      NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION: NEWSLETTER_CONSENT_VERSION,
+      NEWSLETTER_WELCOME_PROMOTION_ID: promo.id, NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION: String(promo.version),
+      NEWSLETTER_WELCOME_SMS_ENABLED: 'true', NEWSLETTER_WELCOME_SMS_APPROVED_CONSENT_VERSION: NEWSLETTER_CONSENT_VERSION,
+      NEWSLETTER_SMS_REPORT_ENABLED: 'false',
+    })) vi.stubEnv(k,v);
+    const opt = (enabled: boolean, expectedGeneration = 0) => ({ channel: 'SMS' as const, enabled,
+      consentVersion: NEWSLETTER_CONSENT_VERSION, expectedGeneration });
+    try {
+      const first = await newsletter.update(recipient!, opt(true), 'fixture-welcome-sms');
+      await newsletter.update(recipient!, opt(true), 'fixture-welcome-sms');
+      const code = first.welcomeCoupon!.code!;
+      const deliveries = await db.newsletterDelivery.findMany({ where: { userId: recipient } });
+      expect(deliveries).toHaveLength(1);
+      expect(deliveries[0]).toMatchObject({ status: 'PENDING', consentGeneration: 1, content: 'هدیه عضویت خبرنامه' });
+      expect(deliveries[0]!.sourceKey).toMatch(/^newsletter-welcome:/u);
+      expect(deliveries[0]!.content).not.toContain(code);
+      expect(send).not.toHaveBeenCalled();
+      await Promise.all([queue.dispatch(), queue.dispatch()]);
+      await queue.dispatch();
+      expect(send).toHaveBeenCalledTimes(1);
+      const mobile = (await db.user.findUniqueOrThrow({ where: { id: recipient } })).mobile;
+      expect(send.mock.calls[0]![0]).toBe(mobile);
+      expect(send.mock.calls[0]![1]).toContain(code);
+      expect(send.mock.calls[0]![1]).toMatch(/unsubscribe#[A-Za-z0-9_-]{43}$/u);
+      expect(await db.newsletterDelivery.findUnique({ where: { id: deliveries[0]!.id } })).toMatchObject({ status: 'SUBMITTED', content: 'هدیه عضویت خبرنامه' });
+      await newsletter.update(withdrawn!, opt(true), 'fixture-welcome-sms-withdrawn');
+      await newsletter.update(withdrawn!, opt(false), 'fixture-welcome-sms-withdraw');
+      await newsletter.update(withdrawn!, opt(true, 2), 'fixture-welcome-sms-rejoin');
+      expect(await db.newsletterDelivery.count({ where: { userId: withdrawn } })).toBe(1);
+      await newsletter.update(stale!, opt(true), 'fixture-welcome-sms-stale');
+      await db.promotion.update({ where: { id: promo.id }, data: { amount: 2000n, version: { increment: 1 } } });
+      await queue.dispatch();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(await db.newsletterDelivery.findFirst({ where: { userId: withdrawn } })).toMatchObject({ status: 'SUPPRESSED', resultReason: 'CONSENT_REVOKED' });
+      expect(await db.newsletterDelivery.findFirst({ where: { userId: stale } })).toMatchObject({ status: 'SUPPRESSED', resultReason: 'SOURCE_CHANGED' });
+      expect(await db.promotionRedemption.count({ where: { promotionId: promo.id } })).toBe(0);
+      expect(await db.promotion.findUnique({ where: { id: promo.id }, select: { usedCount: true } })).toEqual({ usedCount: 0 });
     } finally {
       send.mockRestore();
       vi.unstubAllEnvs();

@@ -8,7 +8,7 @@ import { AuditLogService } from '../audit/audit-log.service';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
 import { NEWSLETTER_CONSENT_VERSION, newsletterSmsPolicy, newsletterSmsReadiness } from './newsletter-policy';
 
-import { issueNewsletterWelcomeCoupon, newsletterWelcomeReadiness, readNewsletterWelcomeOffer } from './newsletter-welcome-coupon';
+import { issueNewsletterWelcomeCoupon, newsletterWelcomeReadiness, newsletterWelcomeSmsApproved, queueNewsletterWelcomeSms, readNewsletterWelcomeOffer } from './newsletter-welcome-coupon';
 
 const canonicalMobile = /^\+989\d{9}$/u;
 const canonicalEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
@@ -123,10 +123,13 @@ export class NewsletterService {
         // The production gate stays off until terms and customer delivery are accepted.
         if (input.channel === 'SMS' && input.enabled && !currentEnabled && optedInAt) {
           const issued = await issueNewsletterWelcomeCoupon(tx, userId, optedInAt);
-          if (issued) await this.audit.record({ actorId: userId, requestId: getRequestId(),
-            action: 'newsletter.welcome.issued', entityType: 'Coupon', entityId: issued.couponId,
-            after: { promotionId: issued.promotionId },
-          }, tx);
+          if (issued) {
+            await this.audit.record({ actorId: userId, requestId: getRequestId(),
+              action: 'newsletter.welcome.issued', entityType: 'Coupon', entityId: issued.couponId,
+              after: { promotionId: issued.promotionId },
+            }, tx);
+            await queueNewsletterWelcomeSms(tx, userId, row.version, issued, optedInAt);
+          }
         }
       }
       return { response: { recorded: true } };
@@ -148,7 +151,9 @@ export class NewsletterService {
       ) GROUP BY n.channel`;
     const count = (channel: NewsletterChannel) => Number(counts.find(row => row.channel === channel)?.count ?? 0n);
     const policy = newsletterSmsPolicy();
-    return { consentVersion: NEWSLETTER_CONSENT_VERSION, welcomeCoupon: await newsletterWelcomeReadiness(this.prisma, new Date()), channels: {
+    const welcomeCoupon = await newsletterWelcomeReadiness(this.prisma, new Date());
+    return { consentVersion: NEWSLETTER_CONSENT_VERSION, welcomeCoupon: { ...welcomeCoupon,
+      smsDeliveryReady: welcomeCoupon.ready && newsletterWelcomeSmsApproved() }, channels: {
       sms: { available: policy !== null, subscribed: count('SMS'), ...newsletterSmsReadiness(), alertReport: await aggregateAlertReports(this.prisma, new Date(), policy !== null && marketingReportEnabled()) },
       email: { available: false, subscribed: count('EMAIL') },
     } };

@@ -69364,6 +69364,9 @@
                             "ready": {
                               "type": "boolean"
                             },
+                            "smsDeliveryReady": {
+                              "type": "boolean"
+                            },
                             "blockingReason": {
                               "type": "string",
                               "nullable": true,

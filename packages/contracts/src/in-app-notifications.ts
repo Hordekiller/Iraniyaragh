@@ -85,7 +85,9 @@ export type NewsletterWelcomeOffer = {
 export type NewsletterWelcomeBlocker = 'DISABLED' | 'DISPLAY_NOT_APPROVED' | 'SMS_NOT_READY' |
   'APPROVAL_MISSING' | 'PROMOTION_UNAVAILABLE' | 'PROMOTION_REVISION_CHANGED' |
   'UNSUPPORTED_TERMS' | 'CAPACITY_EXHAUSTED';
-export type NewsletterWelcomeReadiness = { ready: boolean; blockingReason: NewsletterWelcomeBlocker | null };
+export type NewsletterWelcomeReadiness = { ready: boolean; blockingReason: NewsletterWelcomeBlocker | null;
+  /** Configuration approval, not confirmation that the provider accepted or delivered an SMS. */
+  smsDeliveryReady?: boolean };
 export type NewsletterPreferences = {
   consentVersion: string;
   channels: { sms: NewsletterPreference; email: NewsletterPreference };
