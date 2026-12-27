@@ -152,7 +152,16 @@ export function ProductDetailView({ productId }: { productId: string }) {
                     برند
                   </Typography>
                   <Typography variant="body2">{product.brand?.name ?? '—'}</Typography>
-                  <ProductBrandEditor key={product.id} product={product} canWrite={canWrite && product.status !== 'ARCHIVED'} onServerProduct={current => setProduct(previous => previous?.id === current.id && (previous.version ?? 0) > (current.version ?? 0) ? previous : current)} />
+                  <ProductBrandEditor
+                    key={product.id}
+                    product={product}
+                    canWrite={canWrite && product.status !== 'ARCHIVED'}
+                    onServerProduct={current => setProduct(previous => {
+                      // A late refresh must not replace a different product or a newer version.
+                      if (previous?.id !== current.id || current.version === undefined) return previous;
+                      return (previous.version ?? 0) > current.version ? previous : current;
+                    })}
+                  />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                   <Typography variant="caption" color="text.secondary">

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeedbackProvider } from '@/components/ui/FeedbackProvider';
 import { CATALOG_MEDIA_READ, CATALOG_READ, CATALOG_WRITE } from '@/lib/catalog/catalog-permissions';
@@ -8,6 +8,8 @@ import { ProductDetailView } from '../ProductDetailView';
 const mocks = vi.hoisted(() => ({
   user: { permissions: [] as string[] },
   getProduct: vi.fn(),
+  listBrands: vi.fn(),
+  updateProductBrand: vi.fn(),
   listAttributes: vi.fn(),
   configureProductAttributes: vi.fn(),
   changeProductStatus: vi.fn(),
@@ -38,8 +40,8 @@ vi.mock('@/lib/catalog/catalog-api', () => ({
   previewVariantGeneration: mocks.previewVariantGeneration,
   generateVariants: mocks.generateVariants,
   updateProductDescription: vi.fn(),
-  listBrands: vi.fn(),
-  updateProductBrand: vi.fn(),
+  listBrands: mocks.listBrands,
+  updateProductBrand: mocks.updateProductBrand,
   createIdempotencyKey: (prefix: string) => `${prefix}-key`,
 }));
 
@@ -105,6 +107,8 @@ describe('ProductDetailView', () => {
     vi.clearAllMocks();
     mocks.user = { permissions: [CATALOG_READ, CATALOG_WRITE] };
     mocks.getProduct.mockResolvedValue({ product });
+    mocks.listBrands.mockResolvedValue([product.brand, { id: 'verified', name: 'برند تأییدشده', slug: 'verified', productCount: 1 }]);
+    mocks.updateProductBrand.mockResolvedValue({});
     mocks.listAttributes.mockResolvedValue({ items: [colorAttribute] });
     mocks.configureProductAttributes.mockResolvedValue({ product });
     mocks.getVariantPriceHistory.mockResolvedValue({ items: [] });
@@ -157,6 +161,50 @@ describe('ProductDetailView', () => {
     expect(screen.queryByRole('button', { name: 'تولید تنوع از محورها' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'اصلاح برند کالا' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('اقدامات LOCK-RED-M')).not.toBeInTheDocument();
+  });
+
+
+  it('hides the brand correction action for archived products, even for writers', async () => {
+    mocks.getProduct.mockResolvedValue({ product: { ...product, status: 'ARCHIVED' } });
+    renderView();
+    expect(await screen.findByText('آبان لک')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'اصلاح برند کالا' })).not.toBeInTheDocument();
+  });
+
+  async function correctBrandWithResponse(response: ProductDetail) {
+    mocks.getProduct.mockResolvedValueOnce({ product }).mockResolvedValueOnce({ product: response });
+    renderView();
+    fireEvent.click(await screen.findByRole('button', { name: 'اصلاح برند کالا' }));
+    const field = await screen.findByLabelText('برند صحیح');
+    await waitFor(() => expect(field).toBeEnabled());
+    fireEvent.change(field, { target: { value: 'verified' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید و ذخیرهٔ برند' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'اصلاح برند کالا' })).not.toBeInTheDocument());
+    expect(mocks.updateProductBrand).toHaveBeenCalledExactlyOnceWith('p1', { brandId: 'verified', expectedVersion: 3 }, 'product-brand-key');
+  }
+
+  const corrected = {
+    ...product, brandId: 'verified',
+    brand: { id: 'verified', name: 'برند تأییدشده', slug: 'verified', productCount: 1 },
+    version: 4,
+  };
+
+  it('refreshes brand and version in the parent view after the saved correction', async () => {
+    await correctBrandWithResponse(corrected);
+    expect(screen.getByText('برند تأییدشده')).toBeVisible();
+    expect(screen.queryByText('آبان لک')).not.toBeInTheDocument();
+    expect(screen.getByText('LOCK-RED-M')).toBeVisible();
+  });
+
+  it.each([
+    ['older version', { ...corrected, version: 2 }],
+    ['missing version', { ...corrected, version: undefined }],
+    ['different identity', { ...corrected, id: 'p2' }],
+  ] as const)('preserves the current product when the post-save read returns %s', async (_label, response) => {
+    await correctBrandWithResponse(response);
+    expect(screen.getByText('آبان لک')).toBeVisible();
+    expect(screen.queryByText('برند تأییدشده')).not.toBeInTheDocument();
+    expect(screen.getByText('LOCK-RED-M')).toBeVisible();
   });
 
   it('opens the variant generation dialog for writers', async () => {
