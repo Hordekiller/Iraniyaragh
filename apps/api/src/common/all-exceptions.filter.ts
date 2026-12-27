@@ -72,13 +72,16 @@ export class AllExceptionsFilter implements OnModuleInit {
     const http = host.switchToHttp();
     const response: Response = http.getResponse();
     // Nest may turn a JSON SyntaxError into a BadRequestException with its
-    // literal message and no parser type. Keep panel failures content-free.
-    const panel = /^\/api\/v1\/bale\/operator(?:\/|$)/iu.test(
-      http.getRequest?.<{ originalUrl?: string }>()?.originalUrl ?? '',
-    );
+    // literal message and no parser type. Keep private panel and image
+    // failures content-free, including unexpected database error messages.
+    const path = (http.getRequest?.<{ originalUrl?: string }>()?.originalUrl ?? '').split('?', 1)[0];
+    const panel = /^\/api\/v1\/bale\/operator(?:\/|$)/iu.test(path);
+    const privateImage = /^\/api\/v1\/(?:customers\/me\/support-chat\/images(?:\/|$)|support-chat\/admin\/[^/]+\/images(?:\/|$))/iu.test(path);
+    const privateFailure = panel ? 'Panel request failed.' : privateImage ? 'Private image request failed.' : null;
     const requestId = getRequestId();
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Pragma', 'no-cache');
+    if (privateImage) response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
 
     // body-parser errors are plain Errors, not Nest HttpExceptions. Never log
     // their body or classify a definite transport rejection as an uncertain 500.
@@ -118,10 +121,10 @@ export class AllExceptionsFilter implements OnModuleInit {
       response.status(statusCode).json(
         buildErrorEnvelope({
           code,
-          message: panel ? 'Panel request failed.' : safeErrorMessage(message),
+          message: privateFailure ?? safeErrorMessage(message),
           requestId,
           statusCode,
-          details: !panel && details !== undefined ? redact(details) : undefined,
+          details: !privateFailure && details !== undefined ? redact(details) : undefined,
         }),
       );
       return;
@@ -149,10 +152,10 @@ export class AllExceptionsFilter implements OnModuleInit {
       errorCode: 'INTERNAL_ERROR',
       data: {
         requestId,
-        reason: panel ? 'Panel request failed.' : safeErrorMessage(
+        reason: privateFailure ?? safeErrorMessage(
           exception instanceof Error ? exception.message : String(exception),
         ),
-        name: panel ? 'Error' : exception instanceof Error ? exception.name : typeof exception,
+        name: privateFailure ? 'Error' : exception instanceof Error ? exception.name : typeof exception,
       },
     });
 
