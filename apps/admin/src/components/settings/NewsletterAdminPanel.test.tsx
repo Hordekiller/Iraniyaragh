@@ -95,3 +95,12 @@ it('distinguishes readiness from entitlement and suppresses unknown diagnostic v
   expect(screen.getByText(/آمادگی هدیه نیازمند بررسی است/)).toBeVisible();
   expect(screen.queryByText(/constructor/)).toBeNull();
 });
+
+
+it('distinguishes automatic welcome SMS approval from account-only and actual delivery', () => {
+  const props = { error: false, refresh: vi.fn() };
+  const { rerender } = render(<NewsletterAdminPanel {...props} status={{ ...status, welcomeCoupon: { ready: true, blockingReason: null, smsDeliveryReady: false } }} />);
+  expect(screen.getByText(/ارسال خودکار کد با پیامک: غیرفعال یا تأیید نشده/)).toBeVisible();
+  rerender(<NewsletterAdminPanel {...props} status={{ ...status, welcomeCoupon: { ready: true, blockingReason: null, smsDeliveryReady: true } }} />);
+  expect(screen.getByText(/آماده زمان‌بندی \(تحویل تضمین نمی‌شود\)/)).toBeVisible();
+});

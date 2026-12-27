@@ -65,7 +65,7 @@ export type AdminShipmentSummary = {
   orderNumber: string;
   status: FulfillmentStatus;
   carrier: string;
-  trackingCode: string;
+  trackingCode: string | null;
   itemCount: number;
   totalQuantity: number;
   city: string | null;

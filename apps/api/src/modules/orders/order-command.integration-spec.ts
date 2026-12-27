@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Queue, QueueEvents } from 'bullmq';
+import { ConfigService } from '@nestjs/config';
+import type { EnvironmentVariables } from '../../config/environment';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../database/prisma.service';
 import { assertIsolatedTestDatabase } from '../../test/database-url.guard';
@@ -51,7 +53,8 @@ describe.sequential('OrderCommandService database integration', () => {
   const commands = new OrderCommandService(prisma, audit, inventory);
   const fulfillmentCommands = new FulfillmentCommandService(prisma, audit);
   const fulfillmentPicks = new FulfillmentPickService(prisma, audit);
-  const shipments = new ShipmentDispatchService(prisma, audit);
+  const dispatchConfig = new ConfigService<EnvironmentVariables, true>({ DEFERRED_SHIPMENT_TRACKING_ENABLED: true });
+  const shipments = new ShipmentDispatchService(prisma, audit, dispatchConfig);
   const delivery = new ShipmentDeliveryService(prisma, audit);
   const orderReads = new OrderReadService(prisma);
   let connected = false;
@@ -792,11 +795,14 @@ describe.sequential('OrderCommandService database integration', () => {
     await expect(prisma.fulfillmentTransition.count({ where: { fulfillment: { orderId: order.id } } })).resolves.toBe(0);
   });
 
-  it('requires independent proof for every order line before ready-to-ship', async () => {
+  it.each(['with tracking', 'tracking before delivery', 'tracking after delivery'] as const)(
+    'requires proof for each dispatched line and preserves shipment state: %s', async scenario => {
+    const deferred = scenario !== 'with tracking';
+    const deliveredFirst = scenario === 'tracking after delivery';
     const order = await createPendingOrderWithLines(customerId, [
       { variantId: variantAId, locationId: locationAId, quantity: 1 },
       { variantId: variantBId, locationId: locationBId, quantity: 1 },
-    ]);
+    ], deferred ? 'post' : 'STANDARD');
     await prisma.$transaction(async (tx) => {
       await tx.order.update({ where: { id: order.id }, data: { status: 'PAID', subtotal: 200n, grandTotal: 250n } });
       await inventory.consumeReservationsForOrder(tx, order.id, { requestId: `${requestIdPrefix}-two-settle` });
@@ -843,23 +849,63 @@ describe.sequential('OrderCommandService database integration', () => {
     })).rejects.toMatchObject({ response: { code: 'SHIPMENT_STATE_CONFLICT' } });
 
     const dispatchContext = { actorId: staffUser, requestId: `${requestIdPrefix}-dispatch`, idempotencyKey: `dispatch-${runId}` };
-    const body = { carrier: 'post', trackingCode: `PKG-${runId}` };
+    const trackingCode = `PKG-${runId}`;
+    const body = deferred ? { carrier: 'post', trackingCode: null, handoffProofReference: `HANDOFF-${runId}` } : { carrier: 'post', trackingCode };
+    if (deferred) {
+      await expect(new ShipmentDispatchService(prisma, audit).dispatch(order.id, body, dispatchContext))
+        .rejects.toMatchObject({ response: { code: 'SHIPMENT_STATE_CONFLICT' } });
+      await expect(shipments.dispatch(order.id, { carrier: 'post' }, dispatchContext))
+        .rejects.toMatchObject({ response: { code: 'HANDOFF_PROOF_REQUIRED' } });
+      await expect(shipments.dispatch(order.id, { ...body, carrier: 'tipax' }, dispatchContext))
+        .rejects.toMatchObject({ response: { code: 'SHIPMENT_STATE_CONFLICT' } });
+    }
     const [dispatched, replay] = await Promise.all([
-      shipments.dispatch(order.id, body, dispatchContext),
-      shipments.dispatch(order.id, body, { ...dispatchContext, requestId: `${requestIdPrefix}-dispatch-replay` }),
+      (deferred ? shipments : new ShipmentDispatchService(prisma, audit)).dispatch(order.id, body, dispatchContext),
+      (deferred ? shipments : new ShipmentDispatchService(prisma, audit)).dispatch(order.id, body, { ...dispatchContext, requestId: `${requestIdPrefix}-dispatch-replay` }),
     ]);
     expect(replay).toEqual(dispatched);
     expect(dispatched.data.shipment.status).toBe('SHIPPED');
     const stored = await prisma.shipment.findUniqueOrThrow({ where: { orderId: order.id }, include: { lines: true } });
     expect(stored.lines).toHaveLength(2);
-    const source = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, select: { addressSnapshot: true } });
+    const source = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, select: { addressSnapshot: true, grandTotal: true } });
     expect(stored.addressSnapshot).toEqual(source.addressSnapshot);
+    const deliveryContext = { actorId: staffUser, requestId: `${requestIdPrefix}-delivery`, idempotencyKey: `delivery-${runId}` };
+    const proofReference = `PROOF-${runId}`;
+    if (deferred) {
+      expect(stored.trackingCode).toBeNull();
+      expect(stored.handoffProofReference).toBe(body.handoffProofReference);
+      await expect(orderReads.getCustomerOrder(customerUser, order.id)).resolves.toMatchObject({
+        data: { order: { shipment: null, pendingTrackingShipment: { carrier: 'post', status: 'SHIPPED' } } },
+      });
+      if (deliveredFirst) {
+        await delivery.confirm(order.id, { proofReference }, deliveryContext);
+        await expect(orderReads.getCustomerOrder(customerUser, order.id)).resolves.toMatchObject({
+          data: { order: { shipment: null, pendingTrackingShipment: { status: 'DELIVERED' } } },
+        });
+      }
+      const ctx = { ...dispatchContext, requestId: `${requestIdPrefix}-tracking`, idempotencyKey: `tracking-${runId}` };
+      const [registered, replayTracking] = await Promise.all([
+        new ShipmentDispatchService(prisma, audit).registerTracking(order.id, { trackingCode }, ctx),
+        shipments.registerTracking(order.id, { trackingCode }, ctx),
+      ]);
+      expect(registered).toEqual(replayTracking);
+      expect(registered.data.shipment.dispatchedAt).toBe(dispatched.data.shipment.dispatchedAt);
+      expect(registered.data.shipment.trackingCode).toBe(trackingCode);
+      expect(registered.data.shipment.status).toBe(deliveredFirst ? 'DELIVERED' : 'SHIPPED');
+      await expect(shipments.registerTracking(order.id, { trackingCode: 'CHANGED' }, ctx))
+        .rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_CONFLICT' } });
+      await expect(shipments.registerTracking(order.id, { trackingCode: 'CHANGED' }, { ...ctx, idempotencyKey: 'another-key' }))
+        .rejects.toMatchObject({ response: { code: 'SHIPMENT_STATE_CONFLICT' } });
+      await expect(prisma.outboxEvent.count({ where: { topic: 'SHIPMENT_TRACKING_REGISTERED', aggregateId: order.id } })).resolves.toBe(1);
+      await expect(prisma.auditLog.count({ where: { entityId: stored.id, action: 'shipment.tracking.register' } })).resolves.toBe(1);
+      await expect(prisma.order.findUniqueOrThrow({ where: { id: order.id } })).resolves.toMatchObject({ status: 'PAID', grandTotal: source.grandTotal });
+    }
     await expect(orderReads.getCustomerOrder(customerUser, order.id))
-      .resolves.toMatchObject({ data: { order: { shipment: { trackingCode: body.trackingCode } } } });
+      .resolves.toMatchObject({ data: { order: { shipment: { trackingCode } } } });
     await expect(orderReads.getCustomerOrder(otherUser, order.id))
       .rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
     await expect(prisma.fulfillment.findUniqueOrThrow({ where: { id: started.data.fulfillment.id } }))
-      .resolves.toMatchObject({ status: 'SHIPPED' });
+      .resolves.toMatchObject({ status: deliveredFirst ? 'DELIVERED' : 'SHIPPED' });
     await expect(shipments.dispatch(order.id, { ...body, trackingCode: 'CHANGED' }, dispatchContext))
       .rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_CONFLICT' } });
     await expect(shipments.dispatch(order.id, body, { ...dispatchContext, idempotencyKey: `dispatch-again-${runId}` }))
@@ -870,8 +916,6 @@ describe.sequential('OrderCommandService database integration', () => {
     await expect(prisma.auditLog.count({ where: { entityId: stored.id, action: 'shipment.dispatch' } })).resolves.toBe(1);
     await expect(prisma.outboxEvent.count({ where: { topic: 'SHIPMENT_DISPATCHED', aggregateId: order.id } })).resolves.toBe(1);
 
-    const deliveryContext = { actorId: staffUser, requestId: `${requestIdPrefix}-delivery`, idempotencyKey: `delivery-${runId}` };
-    const proofReference = `PROOF-${runId}`;
     const [confirmed, deliveryReplay] = await Promise.all([
       delivery.confirm(order.id, { proofReference }, deliveryContext),
       delivery.confirm(order.id, { proofReference }, { ...deliveryContext, requestId: `${requestIdPrefix}-delivery-replay` }),
@@ -937,6 +981,7 @@ describe.sequential('OrderCommandService database integration', () => {
   async function createPendingOrderWithLines(
     ownerCustomerId: string,
     lines: Array<{ variantId: string; locationId: string; quantity: number }>,
+    shippingMethod = 'STANDARD',
   ) {
     const suffix = ownerCustomerId === customerId ? 'a' : 'b';
     const orderId = `${requestIdPrefix}-order-${suffix}`;
@@ -953,7 +998,7 @@ describe.sequential('OrderCommandService database integration', () => {
         shipping: 50n,
         grandTotal: 150n,
         addressSnapshot: { test: true },
-        shippingMethod: 'STANDARD',
+        shippingMethod,
         shippingMethodTitle: 'Standard shipping',
         shippingPolicyRevision: 'shipping-standard-v1',
         pricePolicyRevision: 'catalog-sale-price-v1',

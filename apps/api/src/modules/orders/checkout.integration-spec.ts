@@ -351,6 +351,7 @@ describe.sequential('CheckoutService database integration', () => {
   });
 
   it('rejects stale and foreign-customer shipping quotes without side effects', async () => {
+    const existingOrderCount = await prisma.order.count();
     const cart = await seedCart(customerId, [
       { variantId: variantAId, quantity: 1 },
     ]);
@@ -370,6 +371,8 @@ describe.sequential('CheckoutService database integration', () => {
       ),
     ).rejects.toMatchObject({ response: { code: 'SHIPPING_QUOTE_CHANGED' } });
 
+    await expect(prisma.order.count()).resolves.toBe(existingOrderCount);
+
     await seedCart(otherCustomerId, [{ variantId: variantAId, quantity: 1 }]);
     await expect(
       checkout.createForUser(
@@ -379,7 +382,7 @@ describe.sequential('CheckoutService database integration', () => {
         `${requestIdPrefix}-foreign`,
       ),
     ).rejects.toMatchObject({ response: { code: 'SHIPPING_QUOTE_CHANGED' } });
-    await expect(prisma.order.count()).resolves.toBe(0);
+    await expect(prisma.order.count()).resolves.toBe(existingOrderCount);
   });
 
   it('rejects a catalog price change and keeps the cart and stock untouched', async () => {

@@ -41,6 +41,8 @@ import {
 } from '@/lib/reports/operational-report-api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SalesSourcesReport } from './SalesSourcesReport';
+import { SHIPPING_OBSERVATION_READ } from '@/lib/reports/shipping-observation-report-api';
+import { ShippingObservationReport } from './ShippingObservationReport';
 const metricLabels: Record<ReportMetric, string> = {
   createdOrderValue: 'ارزش سفارش‌های ایجادشده',
   providerSettlements: 'تسویه‌های تأییدشدهٔ درگاه (همهٔ محیط‌ها)',
@@ -212,6 +214,7 @@ export function OperationalReportsPage({
       </Alert>
     );
   return (
+    <Stack spacing={3}>
     <Reports
       key={`${user.userId}:${[...user.permissions].sort((left, right) => left.localeCompare(right)).join(',')}:${JSON.stringify(initialFilters)}`}
       initial={initial}
@@ -219,6 +222,8 @@ export function OperationalReportsPage({
       customers={user.permissions.includes('customers.read')}
       catalog={user.permissions.includes('catalog.read')}
     />
+    {user.permissions.includes(SHIPPING_OBSERVATION_READ) && <ShippingObservationReport key={`${user.userId}:${user.sessionId}`} now={now} />}
+    </Stack>
   );
 }
 function Reports({

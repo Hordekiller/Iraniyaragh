@@ -78,13 +78,16 @@ it('approves explicit IRR limits and reuses the exact tier command on uncertain 
   fireEvent.click(screen.getByLabelText(/بازپرداخت کامل/));
   fireEvent.click(saveTier);
   expect(call).toHaveBeenCalledTimes(2);
+  fill(/حداکثر مبلغ برای 10٪/, '۵۰۰۰');
+  fireEvent.click(saveTier);
+  expect(call).toHaveBeenCalledTimes(2);
   fill(/امتیاز برای 10٪/, '۱۲'); fill(/شناسه تنوع/, 'xyz,abc');
   fireEvent.click(screen.getByLabelText(/فعال‌سازی/));
   fireEvent.click(saveTier);
   const retry = await screen.findByText('تکرار همان درخواست');
   const command = call.mock.calls[2][1]!;
   expect(command.body).toMatchObject({ expectedVersion: 0, terms: { enabled: true, capIrr: '10000', minimumIrr: '0',
-    tiers: [{ percent: 10, points: '12' }], excludedVariantIds: ['xyz','abc'] } });
+    tiers: [{ percent: 10, points: '12', capIrr: '5000' }], excludedVariantIds: ['xyz','abc'] } });
   call.mockResolvedValueOnce({ data: { version: 1, terms: (command.body as { terms: unknown }).terms, operational: true } });
   fireEvent.click(retry);
   expect(await screen.findByText(/نسخه 1 • فعال/)).toBeVisible();

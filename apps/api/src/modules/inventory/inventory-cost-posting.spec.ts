@@ -32,6 +32,9 @@ function harness() {
     inventoryCostPolicyRevision:{findFirst:vi.fn(async()=>state.policy)},
     inventoryMovement:{findMany:vi.fn(async()=>state.rows),findFirst:vi.fn(async()=>null as {id:string}|null),fields:{afterOnHand:'afterOnHand'}},
     stockReservation:{findMany:vi.fn(async()=>state.consumed),count:vi.fn(async()=>0)},
+    purchaseReceiptLine:{groupBy:vi.fn(async()=>state.rows.flatMap(row=>row.purchaseReceiptLine?[{
+      purchaseOrderItemId:row.purchaseReceiptLine.purchaseOrderItem.id,_sum:{quantity:row.purchaseReceiptLine.quantity},
+    }]:[]))},
     inventoryCostPosting:{
       findUnique:vi.fn(async ({where}:{where:{commandKey:string}})=>state.posted.find(p=>p.commandKey===where.commandKey)??null),
       findFirst:vi.fn(async()=>state.posted.at(-1)??null),
@@ -123,6 +126,24 @@ describe('Cost posting review and exact mutation',()=>{
     expect(await h.confirm()).toMatchObject({posted:{method:'MOVING_WEIGHTED_AVERAGE',opening:true,remainingIrr:'0'}});
     h.move([receipt('replacement',10,0,2,5n),...h.state.rows.slice(1)],h.state.consumed);
     expect(await h.run()).toMatchObject({reason:'SOURCE_CHANGED'});
+  });
+  it('blocks malformed physical changes attributed to reservation or release without creating ledger entries',async()=>{
+    const h=harness();vi.stubEnv('INVENTORY_COST_POSTING_ENABLED','true');await h.confirm();
+    h.mock.inventoryMovement.findFirst.mockResolvedValueOnce({id:'malformed'});
+    expect(await h.run()).toMatchObject({state:'BLOCKED',reason:'NONPHYSICAL_MOVEMENT_MISMATCH'});
+    expect(h.mock.inventoryCostPosting.create).toHaveBeenCalledTimes(1);
+  });
+  it('blocks receipt totals that disagree with the PO and missing transaction audits after a zero opening',async()=>{
+    const h=harness();vi.stubEnv('INVENTORY_COST_POSTING_ENABLED','true');await h.confirm();
+    h.move([receipt('r',10,0,2,5n)]);
+    h.mock.purchaseReceiptLine.groupBy.mockResolvedValueOnce([{purchaseOrderItemId:'item-r',_sum:{quantity:3}}]);
+    expect(await h.run()).toMatchObject({reason:'RECEIPT_TOTAL_MISMATCH'});
+    h.mock.auditLog.findMany.mockResolvedValueOnce([]);
+    expect(await h.run()).toMatchObject({reason:'MOVEMENT_SOURCE_AUDIT_REQUIRED'});
+    expect(h.mock.inventoryCostPosting.create).toHaveBeenCalledTimes(1);
+    expect(await h.confirm()).toMatchObject({posted:{remainingIrr:'10'}});
+    h.mock.auditLog.findMany.mockResolvedValueOnce([]);
+    expect(await h.run()).toMatchObject({reason:'MOVEMENT_SOURCE_AUDIT_REQUIRED'});
   });
   it('never assigns unsupported adjustments or missing sale attribution',async()=>{
     const h=harness();vi.stubEnv('INVENTORY_COST_POSTING_ENABLED','true');await h.confirm();

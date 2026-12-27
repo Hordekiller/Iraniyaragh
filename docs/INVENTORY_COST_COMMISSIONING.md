@@ -27,12 +27,22 @@ or costs to zero. Do not book duplicate receipts to manufacture an opening.
 
 After a legitimate zero opening, only attributable purchase receipt and matching
 sale consumption movements may be posted. The exact current stock quantity must
-reconcile with the movement chain; unsupported returns, transfer, stocktake or
+reconcile with the movement chain. Reservations and releases must not change physical
+stock; receipt quantities for a purchase order item must reconcile across all
+locations. Receipt and sale-consumption audit evidence is required for ongoing
+postings as well as historical opening. Unsupported returns, transfer, stocktake or
 adjustment events block. The preview shows incremental acquisitions/COGS and
 remaining value for the single scope, not an enterprise financial report.
 Confirmation is optional, requires fresh MFA and the exact reviewed fingerprint.
 If a request's result is ambiguous, reload current evidence rather than posting
 new data or forcing a duplicate. The immutable ledger preserves prior amounts.
+
+Use the read-only **تاریخچه ثبت‌های قطعی هزینه** panel on the same page to view
+earlier postings by descending sequence (20 at a time), including the method
+revision and exact IRR. Current physical quantity is shown separately and never
+claimed to be a live or reconciled asset valuation. The history is readable
+under the same four permissions and fresh staff MFA, even while posting is off.
+This report does not create entries or approve a new posting.
 Changing the selected method does not rewrite existing postings; already opened
 scopes must finish the old revision at an actual reconciled empty cutoff.
 

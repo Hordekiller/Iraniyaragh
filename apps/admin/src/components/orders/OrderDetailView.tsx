@@ -15,6 +15,8 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
+  FormControlLabel,
   Divider,
   Stack,
   Table,
@@ -97,6 +99,9 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const [actionBusy, setActionBusy] = useState(false);
   const [carrier, setCarrier] = useState('');
   const [trackingCode, setTrackingCode] = useState('');
+  const [deferTracking, setDeferTracking] = useState(false);
+  const [handoffReference, setHandoffReference] = useState('');
+  const [lateTracking, setLateTracking] = useState('');
   const [proofReference, setProofReference] = useState('');
   const actionKeys = useRef<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -115,6 +120,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     setActionError(null);
     setActionSuccess(null);
     actionKeys.current = {};
+    setCarrier(''); setTrackingCode(''); setDeferTracking(false); setHandoffReference(''); setLateTracking('');
 
     ordersApi
       .getOrder(orderId, controller.signal)
@@ -168,8 +174,14 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     }
   }
 
+  const canDeferTracking = order?.deferredTrackingAllowed === true && ['post', 'tipax'].includes(order.shippingMethod.code.toLowerCase());
+  const carrierValid = /^[A-Za-z0-9][A-Za-z0-9 _.-]{1,79}$/.test(carrier.trim());
+  const codeValid = /^[A-Za-z0-9][A-Za-z0-9-]{3,119}$/.test(trackingCode.trim());
+  const deferredValid = canDeferTracking && deferTracking &&
+    carrier.trim().toLowerCase() === order?.shippingMethod.code.toLowerCase() &&
+    /^[A-Za-z0-9][A-Za-z0-9._-]{3,99}$/.test(handoffReference.trim());
   async function dispatch() {
-    if (!canDispatch || actionBusy || !carrier.trim() || !trackingCode.trim()) return;
+    if (!canDispatch || actionBusy || !carrierValid || (deferTracking ? !deferredValid : !codeValid)) return;
     const actionId = `${orderId}:dispatch`;
     const key = actionKeys.current[actionId] ?? crypto.randomUUID();
     actionKeys.current[actionId] = key;
@@ -177,15 +189,37 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     setActionError(null);
     setActionSuccess(null);
     try {
-      await ordersApi.dispatchShipment(orderId, carrier.trim(), trackingCode.trim(), key);
+      if (deferTracking) await ordersApi.dispatchShipment(orderId, carrier.trim(), null, key, handoffReference.trim());
+      else await ordersApi.dispatchShipment(orderId, carrier.trim(), trackingCode.trim(), key);
       setOrder(await ordersApi.getOrder(orderId));
-      setActionSuccess('ارسال و کد رهگیری ثبت شد.');
+      setActionSuccess(deferTracking ? 'تحویل به حامل ثبت شد؛ کد رهگیری هنوز ثبت نشده است.' : 'ارسال و کد رهگیری ثبت شد.');
       delete actionKeys.current[actionId];
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : 'ثبت ارسال ناموفق بود؛ همان عملیات را دوباره امتحان کنید.');
     } finally {
       setActionBusy(false);
     }
+  }
+
+  const canRegisterTracking = canDispatch && order?.shipment?.trackingCode === null &&
+    (order.shipment.status === 'SHIPPED' || order.shipment.status === 'DELIVERED' || order.shipment.status === 'RETURNED');
+
+  async function registerTracking() {
+    if (!canRegisterTracking || actionBusy || !/^[A-Za-z0-9][A-Za-z0-9-]{3,119}$/.test(lateTracking.trim())) return;
+    const actionId = `${orderId}:tracking`;
+    const key = actionKeys.current[actionId] ?? crypto.randomUUID();
+    actionKeys.current[actionId] = key;
+    setActionBusy(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      await ordersApi.registerTracking(orderId, lateTracking.trim(), key);
+      setOrder(await ordersApi.getOrder(orderId));
+      setActionSuccess('کد رهگیری ثبت شد؛ مبلغ و وضعیت ارسال تغییر نکرد.');
+      delete actionKeys.current[actionId];
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : 'ثبت کد رهگیری ناموفق بود.');
+    } finally { setActionBusy(false); }
   }
 
   async function confirmDelivery() {
@@ -340,10 +374,19 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
             {order.shipment ? (
               <Stack spacing={1}>
                 <Typography variant="body2">حامل: {order.shipment.carrier}</Typography>
-                <Typography variant="body2">کد رهگیری: <span dir="ltr">{order.shipment.trackingCode}</span></Typography>
+                <Typography variant="body2">کد رهگیری: <span dir="ltr">{order.shipment.trackingCode ?? 'در انتظار کد واقعی حامل'}</span></Typography>
                 <Typography variant="body2">ثبت ارسال: {formatDateTime(order.shipment.dispatchedAt)}</Typography>
                 {order.shipment.status === 'DELIVERED' ? (
                   <Typography variant="body2">تحویل تأیید شد{deliveryEvent ? ` · ${formatDateTime(deliveryEvent.createdAt)}` : ''}</Typography>
+                ) : null}
+                {canRegisterTracking ? (
+                  <Stack spacing={2} sx={{ maxWidth: 420, mt: 2 }}>
+                    <TextField label="کد رهگیری واقعی حامل" value={lateTracking} disabled={actionBusy}
+                      onChange={event => { delete actionKeys.current[`${orderId}:tracking`]; setLateTracking(event.target.value); }}
+                      inputProps={{ maxLength: 120, dir: 'ltr' }} />
+                    <Button variant="contained" disabled={actionBusy || !/^[A-Za-z0-9][A-Za-z0-9-]{3,119}$/.test(lateTracking.trim())}
+                      onClick={() => void registerTracking()}>ثبت کد رهگیری</Button>
+                  </Stack>
                 ) : null}
                 {order.shipment.status === 'SHIPPED' && canDispatch ? (
                   <Stack spacing={2} sx={{ maxWidth: 420, mt: 2 }}>
@@ -358,9 +401,16 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               </Stack>
             ) : canDispatch ? (
               <Stack spacing={2} sx={{ maxWidth: 420 }}>
-                <TextField label="حامل" value={carrier} onChange={(event) => { delete actionKeys.current[`${orderId}:dispatch`]; setCarrier(event.target.value); }} inputProps={{ maxLength: 80 }} />
-                <TextField label="کد رهگیری" value={trackingCode} onChange={(event) => { delete actionKeys.current[`${orderId}:dispatch`]; setTrackingCode(event.target.value); }} inputProps={{ maxLength: 120, dir: 'ltr' }} />
-                <Button variant="contained" disabled={actionBusy || carrier.trim().length < 2 || trackingCode.trim().length < 4} onClick={() => void dispatch()}>ثبت ارسال</Button>
+                <TextField label="حامل" disabled={actionBusy} value={carrier} onChange={(event) => { delete actionKeys.current[`${orderId}:dispatch`]; setCarrier(event.target.value); }} inputProps={{ maxLength: 80 }} />
+                <TextField label="کد رهگیری" disabled={deferTracking || actionBusy} value={trackingCode} onChange={(event) => { delete actionKeys.current[`${orderId}:dispatch`]; setTrackingCode(event.target.value); }} inputProps={{ maxLength: 120, dir: 'ltr' }} />
+                {canDeferTracking && <FormControlLabel control={<Checkbox checked={deferTracking} disabled={actionBusy}
+                  onChange={event => { delete actionKeys.current[`${orderId}:dispatch`]; setDeferTracking(event.target.checked); }} />}
+                  label="مرسوله واقعاً تحویل حامل شده ولی کد رهگیری هنوز دریافت نشده" />}
+                {deferTracking && <TextField label="مرجع واقعی تحویل به حامل" value={handoffReference} disabled={actionBusy}
+                  helperText="شماره رسید یا سند تحویل واقعی؛ در صورت فقدان، هنوز ارسال را ثبت نکنید."
+                  onChange={event => { delete actionKeys.current[`${orderId}:dispatch`]; setHandoffReference(event.target.value); }}
+                  inputProps={{ maxLength: 100, dir: 'ltr' }} />}
+                <Button variant="contained" disabled={actionBusy || !carrierValid || (deferTracking ? !deferredValid : !codeValid)} onClick={() => void dispatch()}>ثبت ارسال</Button>
               </Stack>
             ) : <Alert severity="info">برای ثبت ارسال به مجوز مدیریت مرسوله نیاز دارید.</Alert>}
           </CardContent></Card>

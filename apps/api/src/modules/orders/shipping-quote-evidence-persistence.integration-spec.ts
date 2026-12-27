@@ -51,6 +51,14 @@ async function dynamicQuote(tx: Prisma.TransactionClient, f: Fixture) {
   const evidence = await tx.shippingQuoteEvidence.create({ data: { ...f.evidenceData, quoteId: quote.id } });
   return { quote, evidence };
 }
+async function addSyntheticNotice(tx: Prisma.TransactionClient, evidenceId: string) {
+  return tx.shippingQuoteNoticeEvidence.create({ data: {
+    quoteEvidenceId: evidenceId, pricingMode: 'ESTIMATED', customerCommitment: 'STANDARD',
+    policyRevision: 'synthetic-fixture-policy', policySha256: 'a'.repeat(64),
+    locale: 'fa-IR', title: 'آزمایشی', body: 'نمونه داخلی و غیرقابل نمایش',
+    purpose: 'QUOTE_NOTICE_ONLY', ackRequired: true,
+  } });
+}
 async function matchingOrder(tx: Prisma.TransactionClient, f: Fixture, overrides: Partial<Prisma.OrderUncheckedCreateInput> = {}) {
   return tx.order.create({ data: {
     number: `EV-${f.suffix}`, customerId: f.customer.id, status: 'DRAFT',
@@ -221,13 +229,38 @@ describe.sequential('Dynamic shipping quote evidence persistence (inactive found
     expect(validatedByLegacyRules).toBe(true);
     expect(consumedByOldWriter).toBe(true);
   });
+  it('rejects dynamic consumption without notice or with an acknowledgement from another actor', async () => {
+    for (const unrelatedActor of [false, true]) {
+      await expect(prisma.$transaction(async tx => {
+        const f = await fixture(tx);
+        const { quote, evidence } = await dynamicQuote(tx, f);
+        if (unrelatedActor) await addSyntheticNotice(tx, evidence.id);
+        const order = await matchingOrder(tx, f);
+        const consumedAt = new Date();
+        await tx.shippingQuote.update({ where: { id: quote.id }, data: { consumedAt, orderId: order.id } });
+        await tx.shippingQuoteEvidence.update({ where: { id: evidence.id }, data: { orderId: order.id } });
+        if (unrelatedActor) {
+          const other = await tx.user.create({ data: { email: 'wrong-' + f.suffix + '@example.test', status: 'ACTIVE' } });
+          await tx.shippingQuoteNoticeEvidence.update({ where: { quoteEvidenceId: evidence.id }, data: {
+            acknowledgedAt: consumedAt, ackActorId: other.id, ackRequestId: 'wrong-actor',
+          } });
+        }
+        await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
+      })).rejects.toThrow(unrelatedActor ? /Notice acknowledgement owner mismatch/ : /Dynamic order evidence lacks the required notice acknowledgement/);
+    }
+  });
   it.each([false, true])('preserves consumed order evidence on cart cascade (constraints immediate=%s)', async immediate => {
     await prove(async tx => {
       const f = await fixture(tx);
       const { quote, evidence } = await dynamicQuote(tx, f);
+      await addSyntheticNotice(tx, evidence.id);
       const order = await matchingOrder(tx, f);
-      await tx.shippingQuote.update({ where: { id: quote.id }, data: { consumedAt: new Date(), orderId: order.id } });
+      const consumedAt = new Date();
+      await tx.shippingQuote.update({ where: { id: quote.id }, data: { consumedAt, orderId: order.id } });
       await tx.shippingQuoteEvidence.update({ where: { id: evidence.id }, data: { orderId: order.id } });
+      await tx.shippingQuoteNoticeEvidence.update({ where: { quoteEvidenceId: evidence.id }, data: {
+        acknowledgedAt: consumedAt, ackActorId: f.customer.userId, ackRequestId: 'synthetic-consumption',
+      } });
       if (immediate) await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
       await tx.cart.delete({ where: { id: f.cart.id } });
       expect(await tx.shippingQuote.findUnique({ where: { id: quote.id } })).toBeNull();
@@ -235,6 +268,8 @@ describe.sequential('Dynamic shipping quote evidence persistence (inactive found
       expect(archived).toMatchObject({ quoteId: null, orderId: order.id, fingerprint: evidence.fingerprint,
         expiresAt: evidence.expiresAt, costBreakdown: evidence.costBreakdown });
       expect((await tx.order.findUniqueOrThrow({ where: { id: order.id } })).shipping).toBe(1500n);
+      expect(await tx.shippingQuoteNoticeEvidence.findUniqueOrThrow({ where: { quoteEvidenceId: evidence.id } }))
+        .toMatchObject({ acknowledgedAt: consumedAt, ackActorId: f.customer.userId, ackRequestId: 'synthetic-consumption' });
     });
   });
   it.each([false, true])('prunes unconsumed evidence through expiry and cart cascade (constraints immediate=%s)', async immediate => {

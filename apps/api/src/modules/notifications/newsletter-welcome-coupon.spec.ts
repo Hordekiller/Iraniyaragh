@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NEWSLETTER_CONSENT_VERSION } from './newsletter-policy';
-import { issueNewsletterWelcomeCoupon, newsletterWelcomeReadiness, readNewsletterWelcomeOffer } from './newsletter-welcome-coupon';
+import { issueNewsletterWelcomeCoupon, newsletterWelcomeReadiness, newsletterWelcomeSmsApproved, queueNewsletterWelcomeSms, readNewsletterWelcomeOffer, readNewsletterWelcomeSmsText } from './newsletter-welcome-coupon';
 
 const now = new Date('2026-12-25T12:00:00Z');
 const env = {
@@ -151,5 +151,65 @@ describe('welcome code read-only presentation', () => {
     tx.promotion.findUnique.mockResolvedValueOnce({ ...promotion, kind: 'PERCENTAGE', percentBp: 250, maxDiscount: 123n });
     expect(await readNewsletterWelcomeOffer(tx as never, 'user-fixture', false, now, env))
       .toMatchObject({ code: null, percentBp: 250, amountIrr: null, maxDiscountIrr: '123', campaignMaxDiscountIrr: '2460' });
+  });
+});
+
+
+describe('welcome SMS outbox and private dispatch content', () => {
+  const approved = { ...env, NEWSLETTER_WELCOME_SMS_ENABLED: 'true',
+    NEWSLETTER_WELCOME_SMS_APPROVED_CONSENT_VERSION: NEWSLETTER_CONSENT_VERSION };
+  const issued = { couponId: 'coupon-fixture', promotionId: promotion.id };
+  const coupon = { customerId: 'customer-fixture', promotionId: promotion.id, isActive: true, usedCount: 0,
+    maxRedemptions: 1, welcomePromotionVersion: 1 };
+  async function fixture() {
+    const { tx, issue } = harness();
+    await issue();
+    const code = tx.coupon.createMany.mock.calls[0]![0].data.code;
+    const db = { ...tx, newsletterDelivery: { createMany: vi.fn() },
+      $queryRaw: vi.fn().mockResolvedValue([{ id: 'locked' }]) };
+    db.coupon.findUnique.mockResolvedValue({ ...coupon, code });
+    return { db, code };
+  }
+  it('requires independent current approval and stores a reference, not the code or destination', async () => {
+    const { db, code } = await fixture();
+    for (const patch of [{ NEWSLETTER_WELCOME_SMS_ENABLED: undefined },
+      { NEWSLETTER_WELCOME_SMS_APPROVED_CONSENT_VERSION: 'old' }, { NEWSLETTER_SMS_ENABLED: 'false' }]) {
+      expect(newsletterWelcomeSmsApproved({ ...approved, ...patch })).toBe(false);
+      await queueNewsletterWelcomeSms(db as never, 'user-fixture', 4, issued, now, { ...approved, ...patch });
+    }
+    expect(db.newsletterDelivery.createMany).not.toHaveBeenCalled();
+    await queueNewsletterWelcomeSms(db as never, 'user-fixture', 4, issued, now, approved);
+    expect(db.newsletterDelivery.createMany).toHaveBeenCalledWith({ skipDuplicates: true, data: [{
+      userId: 'user-fixture', channel: 'SMS', sourceKey: 'newsletter-welcome:coupon-fixture', consentGeneration: 4,
+      content: 'هدیه عضویت خبرنامه', expiresAt: new Date(now.getTime() + 3600000),
+    }] });
+    expect(JSON.stringify(db.newsletterDelivery.createMany.mock.calls)).not.toContain(code);
+    db.coupon.findUnique.mockResolvedValue(null);
+    await queueNewsletterWelcomeSms(db as never, 'user-fixture', 4, issued, now, approved);
+    expect(db.newsletterDelivery.createMany).toHaveBeenCalledOnce();
+  });
+  it('resolves only the exact active customer-bound coupon and fails closed on edits, malformed sources or deleted locks', async () => {
+    const { db, code } = await fixture();
+    const read = (source = 'newsletter-welcome:coupon-fixture', e: NodeJS.ProcessEnv = approved) =>
+      readNewsletterWelcomeSmsText(db as never, 'user-fixture', source, now, e);
+    expect(await read('wrong-prefix')).toBeNull();
+    expect(await read('newsletter-welcome:')).toBeNull();
+    expect(await read(undefined, env)).toBeNull();
+    expect(await read()).toContain(code);
+    expect((await read())!.length).toBeLessThanOrEqual(90);
+    db.$queryRaw.mockResolvedValueOnce([]);
+    expect(await read()).toBeNull();
+    db.$queryRaw.mockResolvedValueOnce([{ id: 'promotion' }]).mockResolvedValueOnce([]);
+    expect(await read()).toBeNull();
+    db.coupon.findUnique.mockResolvedValueOnce(null);
+    expect(await read()).toBeNull();
+    db.coupon.findUnique.mockResolvedValueOnce({ code, promotionId: 'other' });
+    expect(await read()).toBeNull();
+    db.promotion.findUnique.mockResolvedValueOnce({ ...promotion, version: 2 });
+    expect(await read()).toBeNull();
+    db.coupon.findUnique.mockResolvedValueOnce({ ...coupon, code: 'different' });
+    expect(await read()).toBeNull();
+    db.coupon.findUnique.mockResolvedValueOnce({ ...coupon, code }).mockResolvedValueOnce({ ...coupon, code, usedCount: 1 });
+    expect(await read()).toBeNull();
   });
 });

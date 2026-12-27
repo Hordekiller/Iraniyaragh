@@ -21,7 +21,7 @@ const resolver = { resolveBearerToken: vi.fn(async (authorization?: string) => {
   if (token in principals) return principals[token];
   throw new AuthSessionException('AUTH_SESSION_INVALID');
 }) };
-const service = { read: vi.fn(async () => ({ policy: null, valuationEnabled: false, activationGate: 'COST_LEDGER_ACCEPTANCE_REQUIRED', missingCostTreatment: 'REQUIRE_EVIDENCE' })), revise: vi.fn(async () => ({ policy: { id: 'revision-test', version: 1, method: null }, valuationEnabled: false })), posting: vi.fn(async () => ({state:'DISABLED',posted:null,approval:null})) };
+const service = { read: vi.fn(async () => ({ policy: null, valuationEnabled: false, activationGate: 'COST_LEDGER_ACCEPTANCE_REQUIRED', missingCostTreatment: 'REQUIRE_EVIDENCE' })), revise: vi.fn(async () => ({ policy: { id: 'revision-test', version: 1, method: null }, valuationEnabled: false })), posting: vi.fn(async () => ({state:'DISABLED',posted:null,approval:null})), history: vi.fn(async () => ({ items: [], latestSequence: null })) };
 @Module({ imports: [ApiFoundationModule], controllers: [InventoryCostPolicyController], providers: [
   { provide: InventoryCostPolicyService, useValue: service }, { provide: AuthPrincipalService, useValue: resolver },
   { provide: APP_GUARD, useValue: new AuthGuard(resolver as unknown as AuthPrincipalService, { record: vi.fn(async () => undefined) } as unknown as AuditLogService) },
@@ -66,6 +66,19 @@ describe('Inventory cost configuration authoritative HTTP guards', () => {
     expect(service.posting).not.toHaveBeenCalled();
     expect((await post('staff')).status).toBe(200);
     expect(service.posting).toHaveBeenCalledWith(principals.staff,body,expect.any(String));
+  });
+  it('protects the scoped history response with fresh staff MFA and no-store caching', async () => {
+    const query='warehouseId=wh&locationId=loc&variantId=v&beforeSequence=2';
+    const get=(token?:string)=>fetch(`${origin}/api/v1/settings/admin/inventory-cost-policy/posting-history?${query}`,{
+      headers:token?{authorization:`Bearer ${token}`}:{},
+    });
+    expect((await get()).status).toBe(401);
+    expect((await get('customer')).status).toBe(403);
+    expect((await get('unprivileged')).status).toBe(403);
+    expect((await get('stale')).status).toBe(401);
+    expect(service.history).not.toHaveBeenCalled();
+    const res=await get('staff'); expect(res.status).toBe(200); expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(service.history).toHaveBeenCalledWith(principals.staff,{warehouseId:'wh',locationId:'loc',variantId:'v',beforeSequence:'2'});
   });
   it('requires a bounded idempotency header', async () => {
     expect((await call('PUT', 'staff', input, '')).status).toBe(400);

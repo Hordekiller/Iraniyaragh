@@ -10,6 +10,7 @@ import { normalizeIdempotencyKey } from '../../common/idempotency-key';
 import { isPrismaTransactionConflict, withSerializableRetry } from '../../common/serializable-retry';
 import { RedactedLogger } from '../../common/redacted-logger';
 import { costPolicyInput } from './inventory-cost-policy.validation';
+import { postingHistoryQuery, readPostingHistory, type HistoryQuery } from './inventory-cost-history';
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 const project = (row: InventoryCostPolicyRevision): InventoryCostPolicy => ({ id: row.id, version: row.version, method: row.method, createdAt: row.createdAt.toISOString() });
@@ -31,6 +32,14 @@ export class InventoryCostPolicyService {
         return costPosting(tx, scope, principal.userId, requestId, this.audit, input.approval, input.openingStocktakeItemId);
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }),
     });
+  }
+
+  async history(principal: AuthPrincipalContext, input: HistoryQuery) {
+    const query = postingHistoryQuery(principal, input);
+    try {
+      return await this.database.$transaction(tx => readPostingHistory(tx, query),
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 2000, timeout: 5000 });
+    } catch (cause) { return this.unavailable(cause); }
   }
 
   async read(): Promise<InventoryCostPolicyState> {

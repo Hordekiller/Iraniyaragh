@@ -6,6 +6,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { isPrismaTransactionConflict, withSerializableRetry } from '../../common/serializable-retry';
 import { NEWSLETTER_CONSENT_VERSION, NEWSLETTER_SMS_FOOTER, NEWSLETTER_SMS_MAX_LENGTH, NEWSLETTER_SMS_MAX_BODY_LENGTH, NEWSLETTER_UNSUBSCRIBE_TOKEN_LENGTH, newsletterSmsPolicy, type NewsletterSmsPolicy } from './newsletter-policy';
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
+import { readNewsletterWelcomeSmsText } from './newsletter-welcome-coupon';
 import { marketingReportEnabled, reconcileMarketingReports } from './newsletter-sms-report';
 
 type SmsCandidate = { userId: string; sourceKey: string; text: string; cartUpdatedAt?: Date };
@@ -81,7 +82,7 @@ export class NewsletterDeliveryService {
           claimedAt: { gt: new Date(Date.now() - expiredClaimMs) } }, select: { id: true } });
         if (!activeClaim) continue;
         const provider = new NewsletterSmsProvider(policy);
-        const result = await provider.send(claim.mobile, composeNewsletterSms(claim.row.content, claim.unsubscribeToken));
+        const result = await provider.send(claim.mobile, composeNewsletterSms(claim.text, claim.unsubscribeToken));
         const completedAt = new Date();
         if (result.status === 'SUBMITTED' && marketingReportEnabled()) {
           await this.prisma.$executeRaw`UPDATE "NewsletterDelivery" SET status='SUBMITTED',
@@ -167,7 +168,7 @@ export class NewsletterDeliveryService {
    * A committed claim is the dispatch boundary: opt-outs after that instant cannot
    * recall a request in flight, but prevent all later claims.
    */
-  private claim(policy: NewsletterSmsPolicy, now: Date): Promise<{ row: NewsletterDelivery; mobile: string; unsubscribeToken: string } | 'suppressed' | null> {
+  private claim(policy: NewsletterSmsPolicy, now: Date): Promise<{ row: NewsletterDelivery; mobile: string; unsubscribeToken: string; text: string } | 'suppressed' | null> {
     return withSerializableRetry({
       isContention: isPrismaTransactionConflict,
       conflictMessage: 'Newsletter dispatch state changed.',
@@ -187,9 +188,23 @@ export class NewsletterDeliveryService {
         };
         // Serialize against authenticated consent upserts and campaign cancellation.
         await tx.$queryRaw`SELECT "userId" FROM "NewsletterConsent" WHERE "userId"=${row.userId} AND channel::text='SMS' FOR UPDATE`;
+        const isWelcome = row.sourceKey.startsWith('newsletter-welcome:');
+        if (isWelcome) {
+          // Keep the identity bound through the committed claim (not merely a stale snapshot).
+          await tx.$queryRaw`SELECT u.id FROM "User" u JOIN "Customer" c ON c."userId"=u.id
+            WHERE u.id=${row.userId} FOR SHARE OF u, c`;
+        }
         const [eligible] = await this.eligible(tx, [row.userId]);
         if (!eligible || eligible.version !== row.consentGeneration) return suppress('CONSENT_REVOKED');
-        if (row.campaignId) {
+        let text = row.content;
+        if (isWelcome) {
+          if (row.campaignId) return suppress('SOURCE_CHANGED');
+          const claimedNow = new Date();
+          if (row.expiresAt <= claimedNow) return suppress('EXPIRED_OR_CANCELLED');
+          const welcome = await readNewsletterWelcomeSmsText(tx, row.userId, row.sourceKey, claimedNow);
+          if (!welcome) return suppress('SOURCE_CHANGED');
+          text = newsletterSmsText(welcome);
+        } else if (row.campaignId) {
           const [campaign] = await tx.$queryRaw<InboxCampaign[]>`SELECT * FROM "InboxCampaign" WHERE id=${row.campaignId} FOR UPDATE`;
           if (!campaign || campaign.cancelledAt || campaign.completedAt || campaign.endsAt <= now) return suppress('CAMPAIGN_UNAVAILABLE');
           const used = await tx.newsletterDelivery.aggregate({ where: { campaignId: campaign.id, claimedAt: { not: null } },
@@ -219,7 +234,7 @@ export class NewsletterDeliveryService {
           status: 'DISPATCHING', claimedAt: now, estimatedMaxCostIrr: policy.maxCostPerSendIrr,
           unsubscribeTokenHash: newsletterUnsubscribeTokenHash(unsubscribeToken),
         } });
-        return { row: claimed, mobile: eligible.mobile, unsubscribeToken };
+        return { row: claimed, mobile: eligible.mobile, unsubscribeToken, text };
       }, { isolationLevel: 'ReadCommitted' }),
     });
   }

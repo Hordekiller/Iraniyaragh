@@ -13,12 +13,14 @@ and a simulated payment provider.
 ## Terms for explicit approval
 
 - Set points for each offered integer percentage from 1 through 10, a positive
-  whole-IRR cap and a minimum eligible goods amount in IRR (explicit zero allowed).
+  whole-IRR global cap and a minimum eligible goods amount in IRR (explicit zero allowed).
+  Each tier may optionally have its own lower positive whole-IRR cap; omitted
+  caps retain the global cap and do not change historical policy fingerprints.
   A capped discount still costs the tier's displayed points.
 - NONE rejects stacking with any promotion discount. AFTER_PROMOTIONS applies
   the percentage to goods after item discounts. Excluded variants disqualify
   the entire basket. Shipping never earns a redemption discount.
-- The amount is the lesser of the approved cap and eligible goods multiplied
+- The amount is the lesser of the approved effective tier/global cap and eligible goods multiplied
   by the percentage, divided by 100 and rounded down to whole IRR. No
   zero discount or nonpositive payable is accepted.
 - Only MANUAL_REVIEW for both partial and full refunds and
@@ -37,6 +39,17 @@ and a simulated payment provider.
   holds settle on this compatible release before considering application
   rollback. Older clients may omit redemption. Older servers cannot resolve
   percentage holds. Retain all accounting evidence.
+- Per-tier ceilings are optional for compatibility with existing approved
+  revisions. Migration `20261227130300_loyalty_percentage_tier_caps` must be
+  applied before the new settings API is used. Older application versions
+  reject revisions containing per-tier ceilings, so do not roll back to
+  one while such a revision is current. Disable new redemption, resolve
+  existing holds and use a forward fix; if an application rollback is
+  necessary, first append an explicitly approved disabled revision without
+  per-tier ceilings using the compatible version. Keep all prior revisions
+  and settlement evidence. No settings are seeded or enabled by migration.
+- The existing Android checkout remains compatible when no redemption key
+  is supplied; native selection/display is a separate parity task.
 
 ## Earlier fixed-rate planning notes
 

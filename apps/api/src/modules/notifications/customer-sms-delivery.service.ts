@@ -55,10 +55,16 @@ export class CustomerSmsDeliveryService {
       // Compatibility resolver / direct config must also never share a template.
       if (new Set(statusTemplates.values()).size !== statusTemplates.size) statusTemplates.clear();
     }
+    const trackingFrom = this.config.get('SMS_IR_SHIPMENT_TRACKING_ENABLED', { infer: true }) === true
+      ? this.config.get('SMS_IR_SHIPMENT_TRACKING_FROM', { infer: true }) : undefined;
+    const trackingCutoff = typeof trackingFrom === 'string' ? Date.parse(trackingFrom) : NaN;
+    const trackingTemplate = Number.isFinite(trackingCutoff) && trackingCutoff <= now.getTime()
+      ? await this.templateId(OutboxEffectKind.CUSTOMER_SHIPMENT_TRACKING_REGISTERED) : undefined;
     const candidates = await this.prisma.outboxEffect.findMany({
       where: { status: OutboxEffectStatus.PENDING, nextAttemptAt: { lte: now },
         OR: [{ kind: { in: [...KINDS] } },
-          ...(statusTemplates.size ? [{ kind: { in: [...statusTemplates.keys()] }, event: { createdAt: { gte: new Date(statusCutoff) } } }] : [])] },
+          ...(statusTemplates.size ? [{ kind: { in: [...statusTemplates.keys()] }, event: { createdAt: { gte: new Date(statusCutoff) } } }] : []),
+          ...(validTemplateId(trackingTemplate) ? [{ kind: OutboxEffectKind.CUSTOMER_SHIPMENT_TRACKING_REGISTERED, event: { createdAt: { gte: new Date(trackingCutoff) } } }] : [])] },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 25,
       select: { id: true, eventId: true, kind: true, subjectId: true, attemptCount: true },
@@ -69,6 +75,8 @@ export class CustomerSmsDeliveryService {
     let failed = 0;
     for (const effect of candidates) {
       const optionalStatus = OPTIONAL_STATUS_KINDS.some(kind => kind === effect.kind);
+      const laterTracking = effect.kind === OutboxEffectKind.CUSTOMER_SHIPMENT_TRACKING_REGISTERED;
+      if (laterTracking && (!validTemplateId(trackingTemplate) || await this.templateId(effect.kind) !== trackingTemplate)) continue;
       // A secondary guard prevents a missed configuration change / stale or
       // malformed event from ever dispatching a new optional message.
       if (optionalStatus && (!statusTemplates.has(effect.kind) ||
@@ -84,7 +92,7 @@ export class CustomerSmsDeliveryService {
       });
       if (claim.count !== 1) continue;
       claimed++;
-      let templateId = optionalStatus ? statusTemplates.get(effect.kind) : await this.templateId(effect.kind);
+      let templateId = laterTracking ? trackingTemplate : optionalStatus ? statusTemplates.get(effect.kind) : await this.templateId(effect.kind);
       let purpose: SmsPurpose = this.purpose(effect.kind);
       const order = await this.prisma.order.findUnique({
         where: { id: effect.subjectId },
@@ -106,21 +114,27 @@ export class CustomerSmsDeliveryService {
         continue;
       }
       const parameters: Record<string, string> = { Order: order.number };
-      const trackingFrom = effect.kind === OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED &&
-          this.config.get('SMS_IR_SHIPMENT_TRACKING_ENABLED', { infer: true }) === true
-        ? this.config.get('SMS_IR_SHIPMENT_TRACKING_FROM', { infer: true }) : undefined;
-      const trackingCutoff = typeof trackingFrom === 'string' ? Date.parse(trackingFrom) : NaN;
-      if (Number.isFinite(trackingCutoff) && trackingCutoff <= now.getTime()) {
-        const trackingTemplate = this.templates
-          ? await this.templates.resolve('shipment_tracking')
-          : this.config.get('SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID', { infer: true });
-        if (validTemplateId(trackingTemplate) && trackingTemplate !== templateId) {
-          const tracking = await this.shipmentTrackingCode(effect.eventId, effect.subjectId, trackingCutoff);
-          if (tracking !== null) {
-            templateId = trackingTemplate;
-            purpose = 'shipment_tracking';
-            parameters.Tracking = tracking;
-          }
+      if (laterTracking) {
+        const tracking = order.fulfillment?.status === 'SHIPPED'
+          ? await this.shipmentTrackingCode(effect.eventId, effect.subjectId, trackingCutoff, true) : null;
+        if (tracking === null || await this.templateId(effect.kind) !== trackingTemplate) {
+          // Never resend dispatch as a fallback for late, stale or unrepresentable tracking.
+          await this.prisma.outboxEffect.updateMany({
+            where: { id: effect.id, status: OutboxEffectStatus.FAILED, attemptCount },
+            data: { lastResultCode: 'suppressed_stale_or_invalid_tracking' },
+          });
+          failed++;
+          continue;
+        }
+        parameters.Tracking = tracking;
+      } else if (effect.kind === OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED &&
+        validTemplateId(trackingTemplate) && trackingTemplate !== templateId &&
+        await this.templateId(OutboxEffectKind.CUSTOMER_SHIPMENT_TRACKING_REGISTERED) === trackingTemplate) {
+        const tracking = await this.shipmentTrackingCode(effect.eventId, effect.subjectId, trackingCutoff);
+        if (tracking !== null) {
+          templateId = trackingTemplate;
+          purpose = 'shipment_tracking';
+          parameters.Tracking = tracking;
         }
       }
       if (optionalStatus && await this.currentOptionalTemplate(effect.kind) !== templateId) {
@@ -169,16 +183,16 @@ export class CustomerSmsDeliveryService {
 
   /** Only include the immutable shipment associated with this exact dispatch
    * event. Never send another order's code or truncate a carrier identifier. */
-  private async shipmentTrackingCode(eventId: string, orderId: string, trackingCutoff: number): Promise<string | null> {
+  private async shipmentTrackingCode(eventId: string, orderId: string, trackingCutoff: number, later = false): Promise<string | null> {
     const event = await this.prisma.outboxEvent.findUnique({
       where: { id: eventId },
       select: { topic: true, aggregateType: true, aggregateId: true, payload: true, createdAt: true },
     });
-    if (!event || event.topic !== 'SHIPMENT_DISPATCHED' || event.aggregateType !== 'order' ||
+    if (!event || event.topic !== (later ? 'SHIPMENT_TRACKING_REGISTERED' : 'SHIPMENT_DISPATCHED') || event.aggregateType !== 'order' ||
         event.aggregateId !== orderId || event.createdAt.getTime() < trackingCutoff || !event.payload || typeof event.payload !== 'object' ||
-        Array.isArray(event.payload) || typeof event.payload.shipmentId !== 'string') return null;
+        Array.isArray(event.payload) || typeof event.payload.shipmentId !== 'string' || (!later && event.payload.trackingDeferred === true)) return null;
     const shipment = await this.prisma.shipment.findUnique({
-      where: { id: event.payload.shipmentId, orderId },
+      where: { id: event.payload.shipmentId, orderId, ...(later ? { handoffProofReference: { not: null } } : {}) },
       select: { trackingCode: true },
     });
     const trackingCode = shipment?.trackingCode;
@@ -222,6 +236,7 @@ export class CustomerSmsDeliveryService {
     if (kind === OutboxEffectKind.CUSTOMER_ORDER_EXPIRED) return this.config.get('SMS_IR_ORDER_EXPIRED_TEMPLATE_ID', { infer: true });
     if (kind === OutboxEffectKind.CUSTOMER_ORDER_READY_TO_SHIP) return this.config.get('SMS_IR_ORDER_READY_TEMPLATE_ID', { infer: true });
     if (kind === OutboxEffectKind.CUSTOMER_ORDER_PAID) return this.config.get('SMS_IR_ORDER_PAID_TEMPLATE_ID', { infer: true });
+    if (kind === OutboxEffectKind.CUSTOMER_SHIPMENT_TRACKING_REGISTERED) return this.config.get('SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID', { infer: true });
     if (kind === OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED) return this.config.get('SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID', { infer: true });
     return this.config.get('SMS_IR_SHIPMENT_DELIVERED_TEMPLATE_ID', { infer: true });
   }
@@ -232,6 +247,7 @@ export class CustomerSmsDeliveryService {
     if (kind === OutboxEffectKind.CUSTOMER_ORDER_READY_TO_SHIP) return 'order_ready';
     if (kind === OutboxEffectKind.CUSTOMER_DOOR_QUOTE_APPROVED) return 'door_quote_approved';
     if (kind === OutboxEffectKind.CUSTOMER_ORDER_PAID) return 'order_paid';
+    if (kind === OutboxEffectKind.CUSTOMER_SHIPMENT_TRACKING_REGISTERED) return 'shipment_tracking';
     if (kind === OutboxEffectKind.CUSTOMER_SHIPMENT_DISPATCHED) return 'shipment_dispatched';
     return 'shipment_delivered';
   }

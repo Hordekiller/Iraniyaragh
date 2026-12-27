@@ -72,8 +72,9 @@ export function NewsletterAdminPanel({ status, error, refresh }: {
           {status.welcomeCoupon?.ready ? 'شرایط و نمایش پیشنهاد در سرور آماده است؛ تخصیص و تخفیف نهایی تضمین نمی‌شود.' :
             status.welcomeCoupon?.blockingReason ? (welcomeReasons.get(status.welcomeCoupon.blockingReason) ?? 'آمادگی هدیه نیازمند بررسی است.') :
               'آمادگی هدیه عضویت از سرور تأیید نشده است.'}
+          <Typography variant="body2">ارسال خودکار کد با پیامک: {status.welcomeCoupon?.smsDeliveryReady === true ? 'آماده زمان‌بندی (تحویل تضمین نمی‌شود)' : 'غیرفعال یا تأیید نشده'}</Typography>
         </Alert>
-        <Alert severity="info">اطلاعات خط و کلید API در سرور تنظیم می‌شوند. آمادگی تنظیمات به معنی تأیید خط یا اعتبار حساب توسط ارائه‌دهنده و تضمین تحویل پیام نیست. هدیه عضویت فقط با شرایط تأییدشده و نمایش در حساب مشتری ارائه می‌شود؛ این وضعیت به معنی ارسال پیامک هدیه نیست.</Alert>
+        <Alert severity="info">اطلاعات خط و کلید API در سرور تنظیم می‌شوند. آمادگی تنظیمات به معنی تأیید خط یا اعتبار حساب توسط ارائه‌دهنده و تضمین تحویل پیام نیست. کد هدیه در حساب مشتری قابل مشاهده است؛ پیامک خودکار فقط با مجوز جداگانه و رعایت سقف ارسال و رضایت مشتری زمان‌بندی می‌شود.</Alert>
         {status.channels.sms.alertReport && <Paper variant="outlined" sx={{p:2}}>
           <Typography component="h3" fontWeight={700}>گزارش پیامک‌های خودکار (۳۰ روز اخیر)</Typography>
           <Typography variant="body2">گزارش تحویل: {status.channels.sms.alertReport.reportEnabled?'فعال':'غیرفعال'} · ارجاع به ارائه‌دهنده: {count.format(status.channels.sms.alertReport.submitted)} · ارسال ناموفق: {count.format(status.channels.sms.alertReport.dispatchFailed)} · نتیجه ارسال نامشخص: {count.format(status.channels.sms.alertReport.dispatchUnknown)}</Typography>

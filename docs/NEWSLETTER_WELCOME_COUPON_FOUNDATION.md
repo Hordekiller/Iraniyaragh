@@ -2,7 +2,7 @@
 
 The verified SMS newsletter account path can preview an approved offer, issue
 one customer-bound coupon on a fresh opt-in, and read it back in the same
-private account page. No SMS is sent by this path, no public code is exposed,
+private account page. With separate approval a durable marketing outbox entry is also created; no provider is called by the consent path, no public code is exposed,
 and there is no guessed amount or expiry. Deployment alone cannot enable it.
 
 All five explicit environment settings are required:
@@ -65,9 +65,7 @@ policy.
 Before activation: owner approves promotion terms, cap/total count, expiry,
 eligibility and refund/withdrawal policy. Controlled browser acceptance with
 the production display flag/approved campaign under isolated fixtures is
-required; no real customer or SMS send without authorization. Actual SMS
-delivery of coupons is not implemented and is independent of this private
-read path. No email service.
+required; no real customer or SMS send without authorization. Automatic SMS is additionally default-off. Commission only after a real marketing line and message copy are approved: set `NEWSLETTER_WELCOME_SMS_ENABLED=true` and `NEWSLETTER_WELCOME_SMS_APPROVED_CONSENT_VERSION` to the approved consent version. The same fresh opt-in transaction creates one outbox entry for the newly issued coupon, with the coupon ID and consent generation, never the code or mobile in the queue. Existing memberships are not backfilled. At claim the worker rechecks active verified identity, exact consent generation, approved promotion revision and unused eligible coupon. The code is resolved for the marketing request only; the standard unsubscribe footer, global daily/frequency limits and delivery reporting apply. Queue entry expires within one hour or earlier promotion expiry. Suppressed, rejected and ambiguous sends are not retried or relabeled as success. The account code remains available independently while valid. Admin readiness indicates configuration approval, not line acceptance or handset delivery. No email service.
 
 ## Loyalty next boundary
 
