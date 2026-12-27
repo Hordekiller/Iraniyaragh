@@ -13,7 +13,7 @@ import { NotFoundPage } from './NotFoundPage'
 const noteStyle: Record<HelpNoteKind, { label: string; className: string }> = {
   tip: { label: 'نکته: ', className: 'border-emerald-200 bg-emerald-50 text-emerald-900' },
   warning: { label: 'توجه: ', className: 'border-red-200 bg-red-50 text-red-900' },
-  pending: { label: 'در انتظار اعلام فروشنده: ', className: 'border-amber-200 bg-amber-50 text-amber-900' },
+  pending: { label: 'پیش از خرید: ', className: 'border-amber-200 bg-amber-50 text-amber-900' },
 }
 
 function Section({ section, id }: { section: HelpSection; id: string }) {
@@ -55,7 +55,7 @@ export function HelpPage() {
       <h1 className="text-xl font-black text-slate-900 lg:text-2xl">مرکز راهنمای مشتری</h1>
       <p className="mt-3 text-sm leading-7 text-slate-600">
         راهنمای گام‌به‌گام همهٔ مراحل خرید در ایرانی یراق: ورود، سبد، تکمیل سفارش، پرداخت، پیگیری و سفارش ساخت درب.
-        این متن‌ها بر اساس رفتار واقعی همین فروشگاه نوشته شده‌اند؛ هرجا فروشنده هنوز شرطی را اعلام نکرده، همان صراحتاً ذکر می‌شود.
+        برای بررسی جزئیات سفارش یا دریافت راهنمایی بیشتر، از راه‌های پشتیبانی زیر استفاده کنید.
       </p>
     </header>
     <nav aria-labelledby="help-quick-actions" className="mt-8 rounded-3xl border border-slate-200 bg-white p-5 lg:p-6">
