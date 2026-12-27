@@ -34,6 +34,29 @@ it('validates the entire approved policy before saving', () => {
     expect(() => validateTerms({ ...terms, ...patch })).toThrow();
   }
 });
+it('preserves historical revisions and rejects invalid dedicated caps', () => {
+  expect(validateTerms(terms)).toEqual(terms);
+  expect(digest(validateTerms(terms))).toBe(digest(terms));
+  for (const value of [null, undefined, '', '0', '-1', '1.2', 2, '1000', '9223372036854775808']) {
+    expect(() => validateTerms({ ...terms, tiers: [{ percent: 1, points: '1', capIrr: value }] })).toThrow();
+  }
+  expect(() => validateTerms({ ...terms, tiers: [{ percent: 1, points: '1', extra: '10' }] })).toThrow();
+});
+it('uses independently configured ceilings and binds the changed cap to the quote', async () => {
+  const { client, last } = setup();
+  const [legacy] = await percentageOptions(client, context);
+  const revised = validateTerms({ ...terms, tiers: [
+    { percent: 1, points: '1', capIrr: '75' }, { percent: 10, points: '2', capIrr: '350' },
+  ] });
+  last.mockResolvedValue({ version: 2, terms: revised, digest: digest(revised) });
+  const [low, high] = await percentageOptions(client, context);
+  expect(low).toMatchObject({ percent: 1, points: '1', discountIrr: '75', payableIrr: '10829' });
+  expect(high).toMatchObject({ percent: 10, points: '2', discountIrr: '350', payableIrr: '10554' });
+  expect(low.key).not.toBe(legacy.key);
+  const fallback = validateTerms({ ...revised, tiers: [revised.tiers[0], { percent: 10, points: '2' }] });
+  last.mockResolvedValue({ version: 3, terms: fallback, digest: digest(fallback) });
+  expect((await percentageOptions(client, context))[1].discountIrr).toBe('999');
+});
 it('floors goods only, caps and binds buyer, cart, policy and exact quote', async () => {
   const { client, last, tx } = setup();
   const get = (patch: Partial<Context> = {}) => percentageOptions(client, { ...context, ...patch });

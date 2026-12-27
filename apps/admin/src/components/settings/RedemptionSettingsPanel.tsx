@@ -37,25 +37,36 @@ export function RedemptionSettingsPanel() {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
       const text = (key: string) => digits(String(data.get(key)));
-      const tiers = percentages.map(percent => ({ percent, points: text('level' + percent) })).filter(t => t.points);
+      const tiers = percentages.map(percent => {
+        const capIrr = text('levelCap' + percent);
+        return { percent, points: text('level' + percent), ...(capIrr && { capIrr }) };
+      });
+      // A cap without its points threshold is not a configured tier.
+      if (tiers.some(t => !t.points && t.capIrr)) { setError(true); return; }
+      const offered = tiers.filter(t => t.points);
       const stacking = text('stacking');
-      if (!tiers.length || (stacking !== 'NONE' && stacking !== 'AFTER_PROMOTIONS')) { setError(true); return; }
+      if (!offered.length || (stacking !== 'NONE' && stacking !== 'AFTER_PROMOTIONS')) { setError(true); return; }
       void send({ key: 'tier-' + randomUuid(), body: { expectedVersion: settings.version, terms: {
-        enabled: data.has('enabled'), tiers, minimumIrr: text('minimum'), capIrr: text('cap'), stacking,
+        enabled: data.has('enabled'), tiers: offered, minimumIrr: text('minimum'), capIrr: text('cap'), stacking,
         excludedVariantIds: String(data.get('excluded')).split(/[,،]/u).map(x => x.trim()).filter(Boolean),
         refund: 'MANUAL_REVIEW', earnedExpiry: 'NO_AUTOMATIC_EXPIRY',
       } } });
     }}>
       <fieldset disabled={busy || Boolean(retry)} style={{ display: 'grid', gap: 12 }}>
         <legend>نسخه {settings.version} • {settings.operational ? 'فعال' : 'غیرفعال'}</legend>
-        <p>برای هر درصد، امتیاز لازم را بنویسید. گزینه خالی ارائه نمی‌شود. مبلغ تخفیف رو به پایین گرد می‌شود و سقف مبلغ، هزینه امتیاز را کم نمی‌کند.</p>
+        <p>برای هر درصد، امتیاز لازم را بنویسید. گزینه خالی ارائه نمی‌شود. برای هر گزینه می‌توانید سقف اختصاصی تعیین کنید که نباید بیشتر از سقف عمومی باشد. اگر سقف اختصاصی خالی باشد، سقف عمومی اعمال می‌شود. مبلغ تخفیف رو به پایین گرد می‌شود و سقف مبلغ، هزینه امتیاز را کم نمی‌کند.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 8 }}>
-          {percentages.map(percent => <label key={percent}>امتیاز برای {percent}٪
-            <input style={{ width: '100%' }} name={'level' + percent} inputMode="numeric" maxLength={19}
-              defaultValue={terms?.tiers.find(t => t.percent === percent)?.points} /></label>)}
+          {percentages.map(percent => <div key={percent}>
+            <label>امتیاز برای {percent}٪
+              <input style={{ width: '100%' }} name={'level' + percent} inputMode="numeric" maxLength={19}
+                defaultValue={terms?.tiers.find(t => t.percent === percent)?.points} /></label>
+            <label>حداکثر مبلغ برای {percent}٪ (ریال)
+              <input style={{ width: '100%' }} name={'levelCap' + percent} inputMode="numeric" maxLength={19}
+                defaultValue={terms?.tiers.find(t => t.percent === percent)?.capIrr} /></label>
+          </div>)}
         </div>
         <label>حداقل مبلغ کالا به ریال <input name="minimum" required inputMode="numeric" defaultValue={terms?.minimumIrr} /></label>
-        <label>سقف تخفیف به ریال <input name="cap" required inputMode="numeric" defaultValue={terms?.capIrr} /></label>
+        <label>سقف تخفیف عمومی به ریال <input name="cap" required inputMode="numeric" defaultValue={terms?.capIrr} /></label>
         <label>ترکیب تخفیف‌ها <select name="stacking" required defaultValue={terms?.stacking ?? ''}>
           <option value="">انتخاب کنید</option><option value="NONE">بدون تخفیف دیگر</option>
           <option value="AFTER_PROMOTIONS">پس از تخفیف‌های دیگر، فقط روی کالا</option>

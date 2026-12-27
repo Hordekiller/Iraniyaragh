@@ -83968,6 +83968,11 @@
                                     "type": "string",
                                     "pattern": "^[1-9][0-9]{0,18}$",
                                     "nullable": false
+                                  },
+                                  "capIrr": {
+                                    "type": "string",
+                                    "pattern": "^[1-9][0-9]{0,18}$",
+                                    "nullable": false
                                   }
                                 },
                                 "required": [
@@ -84098,6 +84103,11 @@
                               "type": "string",
                               "pattern": "^[1-9][0-9]{0,18}$",
                               "nullable": false
+                            },
+                            "capIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]{0,18}$",
+                              "nullable": false
                             }
                           },
                           "required": [
@@ -84201,6 +84211,11 @@
                                     "maximum": 10
                                   },
                                   "points": {
+                                    "type": "string",
+                                    "pattern": "^[1-9][0-9]{0,18}$",
+                                    "nullable": false
+                                  },
+                                  "capIrr": {
                                     "type": "string",
                                     "pattern": "^[1-9][0-9]{0,18}$",
                                     "nullable": false
