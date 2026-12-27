@@ -3,7 +3,7 @@
 Image support is off by default. Existing text messages, OTP, contact intake,
 external Bale routing and paired operator replies are unchanged. The upload action
 appears only after verified customer contact registration, when the same private
-Bale panel is explicitly commissioned. Do not enable SUPPORT_CHAT_IMAGE_ENABLED
+Bale panel and public support launcher are explicitly commissioned. Do not enable SUPPORT_CHAT_IMAGE_ENABLED
 before owner approval of image retention/capacity, approved image disclosure, and
 successful acceptance with a real private malware scanner and both operator
 sessions. The flag is opt-in through the existing Bale panel API overlay; it does

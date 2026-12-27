@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Param, Post, Query } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { CurrentPrincipal, RequireAuthentication, RequireLiveSession, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
@@ -16,13 +16,15 @@ export class SupportChatImageCustomerController {
   @Post()
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
-  async append(@CurrentPrincipal() principal: AuthPrincipalContext, @Body() body: unknown) {
+  async append(@CurrentPrincipal() principal: AuthPrincipalContext, @Body() body: unknown, @Query() query: Record<string, unknown> = {}) {
+    if (Object.keys(query).length) throw new BadRequestException();
     return { data: { message: await this.images.append(principal.userId, body) } };
   }
 
   @Get(':id')
   @Header('Cache-Control', 'private, no-store')
-  async read(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('id') id: string) {
+  async read(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('id') id: string, @Query() query: Record<string, unknown> = {}) {
+    if (Object.keys(query).length) throw new BadRequestException();
     return { data: await this.images.ownerImage(principal.userId, id) };
   }
 }
@@ -38,8 +40,9 @@ export class SupportChatImageStaffController {
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
   @RequirePermission('customers.read')
-  async read(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('threadId') threadId: string, @Param('id') id: string) {
+  async read(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('threadId') threadId: string, @Param('id') id: string, @Query() query: Record<string, unknown> = {}) {
     requireSupportOperator(principal);
+    if (Object.keys(query).length) throw new BadRequestException();
     return { data: await this.images.staffImage(principal.userId, threadId, id) };
   }
 }
