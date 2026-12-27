@@ -4,6 +4,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { assertIsolatedTestDatabase } from '../../test/database-url.guard';
 import { AuditLogService } from '../audit/audit-log.service';
 import { PurchasingService } from '../purchasing/purchasing.service';
+import { InventoryService } from './inventory.service';
 import { EMPTY_AXIS_SIGNATURE, canonicalizeSku } from '../catalog/variant-identifiers';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { InventoryCostPolicyService } from './inventory-cost-policy.service';
@@ -13,7 +14,7 @@ describe.sequential('Scoped cost posting on isolated PostgreSQL', () => {
   const scope = { warehouseId: 'wh-'+id, locationId: 'loc-'+id, variantId: 'variant-'+id };
   const actorId = 'actor-'+id, supplierId = 'supplier-'+id, productId = 'product-'+id, customerId = 'customer-'+id;
   const db = new PrismaService(), audit = new AuditLogService(db);
-  const policy = new InventoryCostPolicyService(db,audit), purchasing = new PurchasingService(db,audit);
+  const policy = new InventoryCostPolicyService(db,audit), purchasing = new PurchasingService(db,audit), inventory = new InventoryService(db,audit);
   const principal: AuthPrincipalContext = { userId: actorId, sessionId: 'fixture', tokenId: 'fixture', authenticationLevel:'STAFF_MFA',
     authenticatedAt: new Date(), accessExpiresAt:new Date(Date.now()+60_000),
     permissions:new Set(['settings.manage','reports.read','inventory.read','pricing.read']) };
@@ -76,12 +77,8 @@ describe.sequential('Scoped cost posting on isolated PostgreSQL', () => {
     await pause();
     const order=await db.order.create({data:{ number:key+'-'+id,customerId,status:'PAID',subtotal:1000n,grandTotal:1000n,addressSnapshot:{fixture:true},
       shippingMethod:'STANDARD',shippingMethodTitle:'Fixture',shippingPolicyRevision:'fixture',pricePolicyRevision:'fixture',reservationExpiresAt:new Date(Date.now()+60_000) }});
-    await db.$transaction(async tx => {
-      const balance=await tx.inventoryBalance.findUniqueOrThrow({where:{warehouseId_locationId_variantId:scope}});
-      await tx.stockReservation.create({data:{...scope,orderId:order.id,quantity:qty,status:'CONSUMED',expiresAt:new Date(Date.now()+60_000)}});
-      await tx.inventoryMovement.create({data:{...scope,type:'SALE',quantity:-qty,beforeOnHand:balance.onHand,afterOnHand:balance.onHand-qty,referenceType:'order',referenceId:order.id}});
-      await tx.inventoryBalance.update({where:{id:balance.id},data:{onHand:{decrement:qty},available:{decrement:qty},version:{increment:1}}});
-    });
+    await inventory.reserve({...scope,orderId:order.id,quantity:qty,expiresAt:new Date(Date.now()+60_000),...context('reserve-'+key)});
+    await db.$transaction(tx=>inventory.consumeReservationsForOrder(tx,order.id,{actorId,requestId:'cost-'+id}));
   }
   it('keeps gate off, rejects missing permission and commits one concurrent zero opening', async () => {
     await policy.revise(actorId,'cost-'+id,{method:'FIFO',expectedVersion:null,reason:'Approved fixture policy'},'fifo-'+id);
@@ -116,6 +113,13 @@ describe.sequential('Scoped cost posting on isolated PostgreSQL', () => {
     expect(first.remainingIrr).toBe(20n);
     await expect(db.inventoryCostPosting.update({where:{id:first.id},data:{remainingIrr:0n}})).rejects.toThrow();
     expect((await db.inventoryCostPosting.findUniqueOrThrow({where:{id:first.id}})).remainingIrr).toBe(20n);
+    const history=await policy.history(principal,scope);
+    expect(history.latestSequence).toBe(6);
+    expect(history.items.map(row=>row.sequence)).toEqual([6,5,4,3,2,1]);
+    expect(history.items.find(row=>row.sequence===2)).toMatchObject({remainingIrr:'20',acquiredIrr:'40',cogsIrr:'20'});
+    expect((await policy.history(principal,{...scope,beforeSequence:'3'})).items.map(row=>row.sequence)).toEqual([2,1]);
+    expect((await policy.history(principal,{...scope,locationId:'wrong'})).balance).toBeNull();
+    await expect(policy.history({...principal,permissions:new Set(['settings.manage'])},scope)).rejects.toThrow();
   });
   it('fails closed on unsupported movement and does not create financial entries', async () => {
     await pause();

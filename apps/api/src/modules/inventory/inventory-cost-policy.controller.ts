@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Header, Headers, Inject, Post, HttpCode, Put, ValidationPipe } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiHeader, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, Header, Headers, Inject, Post, HttpCode, Put, Query, ValidationPipe } from '@nestjs/common';
+import { ApiBearerAuth, ApiBody, ApiHeader, ApiOkResponse, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { InventoryCostPolicyResponse } from '@iranyaragh/contracts';
 import { CurrentPrincipal, RequireAuthentication, RequireFreshAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
@@ -19,6 +19,15 @@ export class InventoryCostPolicyController {
   @Get() @Header('Cache-Control', 'no-store') @ApiOperation({ summary: 'Read selected inventory cost method; valuation remains disabled pending cost ledger acceptance' })
   @ApiOkResponse({ schema: costPolicySchemas.response })
   async read(): Promise<InventoryCostPolicyResponse> { return { data: await this.policy.read() }; }
+
+  @Get('posting-history') @Header('Cache-Control', 'no-store') @RequireFreshAuthentication('STAFF_MFA')
+  @ApiOperation({ summary: 'Read immutable scoped inventory cost posting history; current physical stock is not a valuation' })
+  @ApiQuery({ name: 'warehouseId', type: String, required: true }) @ApiQuery({ name: 'locationId', type: String, required: true })
+  @ApiQuery({ name: 'variantId', type: String, required: true }) @ApiQuery({ name: 'beforeSequence', type: String, required: false })
+  @ApiOkResponse({ schema: costPolicySchemas.history }) @ApiResponse({ status: 400, schema: costPolicySchemas.invalid })
+  async history(@CurrentPrincipal() principal: AuthPrincipalContext, @Query() input: Parameters<InventoryCostPolicyService['history']>[1]) {
+    return { data: await this.policy.history(principal, input) };
+  }
 
   @Post('posting') @HttpCode(200) @Header('Cache-Control', 'no-store') @RequireFreshAuthentication('STAFF_MFA')
   @ApiOperation({ summary: 'Review current scoped IRR and COGS or confirm an exact reviewed cutoff once' })
