@@ -12,7 +12,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { ContentTooLargeError, rewriteDescriptionImages, sanitizeDescriptionFragment, type ResolvedContentImage } from '../content/content-sanitizer';
 import { widestRenditionProjection } from '../media/media-url';
 import { AuditLogService } from '../audit/audit-log.service';
-import type { AdminProductListQueryDto, AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import type { AdminProductListQueryDto, AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductBrandUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { SearchEngine } from '../search/search-engine.service';
 import { filteredCatalogSql } from './public-catalog-query';
 import { publicBrandWhere, publicCategoryWhere, publicCatalogProductSql, publicProductWhere } from './public-catalog-policy';
@@ -421,6 +421,46 @@ export class CatalogService {
             actorId, action: 'catalog.product.slug_updated', entityType: 'Product', entityId: id, requestId: getRequestId(),
             before: { slug: current.slug, version: current.version },
             after: { slug: input.slug, version: current.version + 1 },
+          }, tx);
+        }
+        const updated = await tx.product.findUniqueOrThrow({ where: { id }, include: this.adminProductInclude() });
+        return { response: { data: { product: this.productDetail(updated) } }, resourceType: 'Product', resourceId: id };
+      },
+    });
+  }
+
+  /** Change only the product's brand relationship, never recreate catalog rows. */
+  async updateProductBrand(actorId: string, key: string, id: string, input: ProductBrandUpdateDto): Promise<ProductDetailResponse> {
+    return this.idempotency.run({
+      actorId, scope: `catalog.product.brand:${id}`, key, payload: input,
+      execute: async tx => {
+        await this.lockProduct(tx, id);
+        // Do not accidentally publish an isolated payment or demo fixture.
+        const current = await tx.product.findFirst({ where: { id, ...publicProductWhere }, select: { brandId: true, status: true, version: true } });
+        if (!current) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Product not found.' });
+        if (current.version !== input.expectedVersion) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict', details: { expected: input.expectedVersion, actual: current.version } });
+        if (current.status === ProductStatus.ARCHIVED) throw new UnprocessableEntityException({ code: 'UNPROCESSABLE', message: 'An archived product cannot change its brand.' });
+        if (current.brandId !== input.brandId) {
+          if (input.brandId !== null && !await tx.brand.findFirst({ where: { id: input.brandId, ...publicBrandWhere }, select: { id: true } })) {
+            throw new UnprocessableEntityException({ code: 'INVALID_REFERENCE', message: 'Select an existing public brand.' });
+          }
+          // Brand includes/excludes affect pricing and free-shipping promotions.
+          // A content correction must not silently change campaign eligibility.
+          const affectedBrandIds = [current.brandId, input.brandId].filter((brandId): brandId is string => brandId !== null);
+          const campaign = await tx.promotionTarget.findFirst({
+            where: { type: 'BRAND', targetId: { in: affectedBrandIds }, promotion: { isActive: true, OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] } },
+            select: { id: true },
+          });
+          if (campaign) throw new UnprocessableEntityException({ code: 'UNPROCESSABLE', message: 'An active or scheduled brand-targeted promotion requires review before changing this association.' });
+          const changed = await tx.product.updateMany({
+            where: { id, version: input.expectedVersion },
+            data: { brandId: input.brandId, version: { increment: 1 } },
+          });
+          if (changed.count !== 1) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict' });
+          await this.audit.record({
+            actorId, action: 'catalog.product.brand_updated', entityType: 'Product', entityId: id, requestId: getRequestId(),
+            before: { brandId: current.brandId, version: current.version },
+            after: { brandId: input.brandId, version: current.version + 1 },
           }, tx);
         }
         const updated = await tx.product.findUniqueOrThrow({ where: { id }, include: this.adminProductInclude() });

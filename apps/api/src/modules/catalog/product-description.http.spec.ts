@@ -12,9 +12,16 @@ import { AuthSessionException } from '../auth/auth-session.service';
 import { CatalogController } from './catalog.controller';
 import { CatalogImportService } from './catalog-import.service';
 import { CatalogService } from './catalog.service';
-import { ProductCreateDto, ProductDescriptionDto, ProductSlugUpdateDto } from './catalog.dto';
+import { BrandCreateDto, BrandUpdateDto, ProductBrandUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductSlugUpdateDto } from './catalog.dto';
 
 const domain = {
+  createBrand: vi.fn(async () => ({ data: { brand: { id: 'new-brand' } } })),
+  updateBrand: vi.fn(async (_actor: string, id: string, body: BrandUpdateDto) => ({ data: { brand: { id, slug: 'امیت', ...body } } })),
+  updateProductBrand: vi.fn(async (_actor: string, key: string, id: string, body: ProductBrandUpdateDto) => {
+    if (!key) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Idempotency-Key is required.' });
+    if (body.expectedVersion !== 3) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict' });
+    return { data: { product: { id, brandId: body.brandId, version: 4 } } };
+  }),
   createProduct: vi.fn(async (_actor: string, _key: string, body: ProductCreateDto) => ({ data: { product: { id: 'test-product', ...body, version: 1 } } })),
   updateProductSlug: vi.fn(async (_actor: string, key: string, id: string, body: ProductSlugUpdateDto) => {
     if (!key) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Idempotency-Key is required.' });
@@ -25,13 +32,16 @@ const domain = {
 };
 const resolver = { resolveBearerToken: vi.fn(async (header?: string) => {
   if (!header) throw new AuthSessionException('AUTH_SESSION_INVALID');
-  return { userId: 'test-actor', authenticationLevel: header === 'Bearer customer' ? 'CUSTOMER_OTP' : 'STAFF_MFA', permissions: new Set(header === 'Bearer reader' ? ['catalog.read'] : ['catalog.write']) };
+  return { userId: 'test-actor', authenticationLevel: header === 'Bearer customer' ? 'CUSTOMER_OTP' : 'STAFF_MFA', authenticatedAt: new Date(Date.now() - (header === 'Bearer stale' ? 6 * 60 * 1000 : 0)), permissions: new Set(header === 'Bearer reader' ? ['catalog.read'] : ['catalog.write']) };
 }) };
 // Match production tsc metadata; Vitest's transformer omits it.
 Reflect.defineMetadata('design:paramtypes', [CatalogService, CatalogImportService], CatalogController);
 Reflect.defineMetadata('design:paramtypes', [Object, String, ProductCreateDto], CatalogController.prototype, 'createProduct');
 Reflect.defineMetadata('design:paramtypes', [Object, String, String, ProductDescriptionDto], CatalogController.prototype, 'description');
 Reflect.defineMetadata('design:paramtypes', [Object, String, String, ProductSlugUpdateDto], CatalogController.prototype, 'productSlug');
+Reflect.defineMetadata('design:paramtypes', [Object, String, String, ProductBrandUpdateDto], CatalogController.prototype, 'productBrand');
+Reflect.defineMetadata('design:paramtypes', [Object, String, BrandUpdateDto], CatalogController.prototype, 'updateBrand');
+Reflect.defineMetadata('design:paramtypes', [Object, String, BrandCreateDto], CatalogController.prototype, 'createBrand');
 @Module({ imports: [ApiFoundationModule], controllers: [CatalogController], providers: [
   { provide: CatalogService, useValue: domain }, { provide: CatalogImportService, useValue: {} },
   { provide: APP_GUARD, useValue: new AuthGuard(resolver as unknown as AuthPrincipalService, { record: vi.fn() } as unknown as AuditLogService) },
@@ -95,6 +105,47 @@ describe('Persian product description HTTP transport', () => {
     expect(await response.json()).toMatchObject({ data: { product: { id: 'test-product', slug: input.slug, version: 4 } } });
     expect(domain.updateProductSlug).toHaveBeenLastCalledWith('test-actor', 'slug-http-command', 'test-product', input);
   });
+  it('permits legacy brand metadata edits with the immutable slug omitted, but keeps Unicode slug creation/update invalid', async () => {
+    const requestBrand = (method: 'POST' | 'PATCH', body: unknown) => fetch(`${origin}/api/v1/catalog/admin/brands${method === 'PATCH' ? '/legacy-brand' : ''}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer staff', 'Idempotency-Key': 'brand-http-legacy' }, body: JSON.stringify(body),
+    });
+    expect((await requestBrand('POST', { name: 'امیت', slug: 'امیت' })).status).toBe(400);
+    expect(domain.createBrand).not.toHaveBeenCalled();
+    expect((await requestBrand('PATCH', { seoTitle: 'محصولات برند امیت', slug: 'امیت' })).status).toBe(400);
+    expect(domain.updateBrand).not.toHaveBeenCalled();
+    const input = { seoTitle: 'محصولات برند امیت', seoOgTitle: 'محصولات برند امیت' };
+    const response = await requestBrand('PATCH', input);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { brand: { id: 'legacy-brand', slug: 'امیت', ...input } } });
+    expect(domain.updateBrand).toHaveBeenCalledExactlyOnceWith('test-actor', 'legacy-brand', input);
+  });
+
+  it('protects brand-only correction with fresh MFA, current permission, explicit nullable brand and idempotency', async () => {
+    const correct = (token: string, body: unknown, key = 'brand-http-command') => fetch(`${origin}/api/v1/catalog/admin/products/test-product/brand`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(key ? { 'Idempotency-Key': key } : {}) }, body: JSON.stringify(body),
+    });
+    const input = { brandId: null, expectedVersion: 3 };
+    expect((await correct('', input)).status).toBe(401);
+    for (const token of ['reader', 'customer']) expect((await correct(token, input)).status).toBe(403);
+    const stale = await correct('stale', input);
+    expect(stale.status).toBe(401);
+    expect(await stale.json()).toMatchObject({ code: 'AUTH_REAUTHENTICATION_REQUIRED' });
+    for (const body of [
+      { expectedVersion: 3 }, { ...input, brandId: '' }, { ...input, brandId: 2 }, { ...input, brandId: '../wrong' },
+      { ...input, brandId: 'a'.repeat(129) }, { ...input, expectedVersion: 0 }, { ...input, salePrice: 1 }, { ...input, slug: 'different' },
+    ]) expect((await correct('staff', body)).status).toBe(400);
+    expect(domain.updateProductBrand).not.toHaveBeenCalled();
+    expect((await correct('staff', input, '')).status).toBe(400);
+    expect((await correct('staff', { ...input, expectedVersion: 2 })).status).toBe(409);
+    for (const brandId of [null, 'verified-brand']) {
+      const command = { ...input, brandId };
+      const response = await correct('staff', command);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ data: { product: { id: 'test-product', brandId, version: 4 } } });
+      expect(domain.updateProductBrand).toHaveBeenLastCalledWith('test-actor', 'brand-http-command', 'test-product', command);
+    }
+  });
+
   it('returns a bounded definitive 413 envelope for oversized JSON without exposing content', async () => {
     const response = await request({ description: 'x'.repeat(JSON_BODY_LIMIT_BYTES + 1), expectedVersion: 1 });
     expect(response.status).toBe(413);

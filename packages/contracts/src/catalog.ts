@@ -251,6 +251,8 @@ export type ProductDescriptionUpdateRequest = {
 };
 
 export type ProductSlugUpdateRequest = { slug: string; expectedVersion: number };
+/** A single-product relationship correction, never a brand rename or SKU edit. */
+export type ProductBrandUpdateRequest = { brandId: string | null; expectedVersion: number };
 
 export type ProductSeoUpdateRequest = SeoMetadataFields & { expectedVersion: number };
 
