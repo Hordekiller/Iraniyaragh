@@ -19,6 +19,9 @@ it('loads only on deliberate click, draws in memory and never places source byte
   expect(close).toHaveBeenCalledTimes(1)
   expect(view.container.innerHTML).not.toContain('YWJj')
   expect(view.container.querySelector('img')).toBeNull()
+  fireEvent(window, new Event('pagehide'))
+  expect(view.container.querySelector('canvas')?.width).toBe(0)
+  expect(screen.queryByRole('img', { name: 'تصویر خصوصی گفتگو' })).toBeNull()
 })
 
 it('rejects bad content before decoding and allows manual retry', async () => {

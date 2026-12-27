@@ -30,7 +30,7 @@ describe('private support image boundary', () => {
 
   it('is off by default and requires all live gates and a production scanner', () => {
     const enabled = {
-      SUPPORT_CHAT_IMAGE_ENABLED: 'true', SUPPORT_CHAT_ENABLED: 'true', SUPPORT_CHAT_CONTACT_REQUIRED: 'true',
+      SUPPORT_CHAT_IMAGE_ENABLED: 'true', SUPPORT_CHAT_ENABLED: 'true', SUPPORT_CHAT_LAUNCHER_COMMISSIONED: 'true', SUPPORT_CHAT_CONTACT_REQUIRED: 'true',
       SUPPORT_CHAT_BALE_OUTBOX_ENABLED: 'true', SUPPORT_CHAT_BALE_PANEL_ENABLED: 'true',
       SUPPORT_CHAT_BALE_OPERATOR_COORDINATION: 'true',
     };
@@ -65,6 +65,7 @@ describe('private support image boundary', () => {
     const s = scanner();
     await expect(normalizeSupportImage(bytes, 'image/jpeg', s)).rejects.toMatchObject({ status: 400 });
     await expect(normalizeSupportImage(Buffer.from('not an image'), 'image/jpeg', s)).rejects.toMatchObject({ status: 400 });
+    await expect(normalizeSupportImage(Buffer.alloc(IMAGE_INPUT_MAX + 1), 'image/png', s)).rejects.toMatchObject({ status: 400 });
     expect(s.scan).not.toHaveBeenCalled();
     s.scan.mockResolvedValueOnce('INFECTED').mockRejectedValueOnce(Error('private scanner details'));
     await expect(normalizeSupportImage(bytes, 'image/png', s)).rejects.toMatchObject({ status: 503 });
@@ -73,6 +74,7 @@ describe('private support image boundary', () => {
     await expect(normalizeSupportImage(wide, 'image/png', s)).rejects.toMatchObject({ status: 400 });
     expect(() => imageData(undefined)).toThrow();
     expect(() => imageData({ bytes: Buffer.alloc(IMAGE_OUTPUT_MAX + 1) })).toThrow();
+    expect(() => imageData({ bytes: Buffer.alloc(16) })).toThrow();
   });
 });
 

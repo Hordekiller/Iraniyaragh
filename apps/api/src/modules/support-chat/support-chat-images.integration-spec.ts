@@ -33,7 +33,7 @@ describe.sequential('private support image lifecycle on an isolated PostgreSQL',
     assertIsolatedTestDatabase({ databaseUrl: process.env.DATABASE_URL, nodeEnvironment: process.env.NODE_ENV });
     await prisma.$connect();
     connected = true;
-    for (const flag of ['SUPPORT_CHAT_IMAGE_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_CONTACT_REQUIRED',
+    for (const flag of ['SUPPORT_CHAT_IMAGE_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_CONTACT_REQUIRED',
       'SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_OPERATOR_COORDINATION']) vi.stubEnv(flag, 'true');
     vi.stubEnv('SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED', 'false');
     vi.spyOn(panelConfig, 'readPanelConfig').mockResolvedValue({ key: Buffer.alloc(32), pairs: slots,
@@ -57,7 +57,7 @@ describe.sequential('private support image lifecycle on an isolated PostgreSQL',
 
   async function customer(register = true) {
     const mobile = '+989' + randomInt(100000000, 900000000);
-    const owner = await prisma.user.create({ data: { status: 'ACTIVE', mobile, isMobileVerified: true, mobileVerifiedAt: new Date() } });
+    const owner = await prisma.user.create({ data: { status: 'ACTIVE', mobile, createdAt: before, isMobileVerified: true, mobileVerifiedAt: new Date() } });
     ids.push(owner.id);
     const thread = randomUUID();
     await prisma.supportConversation.create({ data: { id: thread, ownerId: owner.id,

@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { fileTypeFromBuffer } from 'file-type';
 import sharp from 'sharp';
 import { PrismaService } from '../../database/prisma.service';
@@ -23,6 +22,7 @@ const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex
 
 export function supportImagesEnabled(env = process.env) {
   return env.SUPPORT_CHAT_IMAGE_ENABLED === 'true' && env.SUPPORT_CHAT_ENABLED === 'true' &&
+    env.SUPPORT_CHAT_LAUNCHER_COMMISSIONED === 'true' &&
     env.SUPPORT_CHAT_CONTACT_REQUIRED === 'true' && env.SUPPORT_CHAT_BALE_OUTBOX_ENABLED === 'true' &&
     env.SUPPORT_CHAT_BALE_PANEL_ENABLED === 'true' && env.SUPPORT_CHAT_BALE_OPERATOR_COORDINATION === 'true' &&
     env.SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED !== 'true' &&
@@ -55,6 +55,7 @@ export function parseSupportImage(body: unknown): { clientKey: string; bytes: Bu
 
 /** Never store original image bytes, metadata, filename, or supplied URLs. */
 export async function normalizeSupportImage(bytes: Buffer, mime: string, scanner: ProductMediaMalwareScanner) {
+  if (!bytes.length || bytes.length > IMAGE_INPUT_MAX || !imageTypes.has(mime)) throw new BadRequestException('Invalid image.');
   let detected: Awaited<ReturnType<typeof fileTypeFromBuffer>>;
   try { detected = await fileTypeFromBuffer(bytes); } catch { throw new BadRequestException('Invalid image.'); }
   if (!detected || detected.mime !== mime || !imageTypes.has(detected.mime)) throw new BadRequestException('Invalid image format.');
@@ -79,7 +80,8 @@ export async function normalizeSupportImage(bytes: Buffer, mime: string, scanner
 export type SupportImageMessage = { id: string; content: string; sender: 'CUSTOMER'; createdAt: Date; hasImage: true };
 export type SupportImageData = { mime: 'image/jpeg'; imageBase64: string };
 export function imageData(row?: { bytes: Uint8Array }): SupportImageData {
-  if (!row || row.bytes.length < 4 || row.bytes.length > IMAGE_OUTPUT_MAX) throw new NotFoundException();
+  if (!row || row.bytes.length < 4 || row.bytes.length > IMAGE_OUTPUT_MAX ||
+      row.bytes[0] !== 0xff || row.bytes[1] !== 0xd8 || row.bytes[2] !== 0xff) throw new NotFoundException();
   return { mime: 'image/jpeg', imageBase64: Buffer.from(row.bytes).toString('base64') };
 }
 export function requireImageReference(value: string) {
