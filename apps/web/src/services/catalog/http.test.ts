@@ -11,6 +11,16 @@ function response(body: unknown, status = 200): Response {
 describe('CatalogHttpClient', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('validates the same public hero projection for browser and server adapters', async () => {
+    const slide = { id: 'hero-1', title: 'عنوان', subtitle: null, ctaLabel: 'مشاهده', href: '/search', imageAlt: 'یراق', desktopImage: { url: '/images/hero.webp', width: 1200, height: 600 }, mobileImage: null }
+    const fetcher = vi.fn().mockResolvedValueOnce(response({ data: { banners: [slide] } })).mockResolvedValueOnce(response({ data: { banners: [] } })).mockResolvedValueOnce(response({ data: null }))
+    const client = new CatalogHttpClient({ baseUrl: '/backend', fetch: fetcher })
+    await expect(client.getHomepageHero()).resolves.toEqual([slide])
+    expect(fetcher).toHaveBeenCalledWith('/backend/api/v1/catalog/homepage-hero', expect.anything())
+    await expect(client.getHomepageHero()).resolves.toEqual([])
+    await expect(client.getHomepageHero()).rejects.toMatchObject({ code: 'INTERNAL_ERROR' })
+  })
+
   it('requests the live highlights contract with cancellation and fails closed on malformed payloads', async () => {
     const group = {id:'g',title:'آموزش',coverUrl:'/media/cover.webp',slides:[]}
     const fetcher=vi.fn().mockResolvedValueOnce(response({data:{highlights:[group]}})).mockResolvedValueOnce(response({data:{highlights:null}}))

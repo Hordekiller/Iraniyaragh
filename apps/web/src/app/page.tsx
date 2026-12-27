@@ -3,7 +3,7 @@ import { HomeHighlightsFeed } from '../components/content/HomeHighlights'
 import { JsonLd, organizationJsonLd, websiteJsonLd } from '../server/structured-data'
 import { HomePage } from '../views/HomePage'
 import { firstLiveBlogPage } from '../server/blog'
-import { homeCatalog, homeHighlights } from '../server/catalog'
+import { homeCatalog, homeHero, homeHighlights } from '../server/catalog'
 import { type SearchParams } from '../server/policy'
 import { pageMetadata } from '../server/seo-pages'
 
@@ -16,6 +16,6 @@ async function HomepageHighlightsSlot() {
   return <HomeHighlightsFeed initialHighlights={await homeHighlights()} />
 }
 export default async function Page() {
-  const [catalog, blog] = await Promise.all([homeCatalog(), firstLiveBlogPage()])
-  return <><JsonLd data={[organizationJsonLd(), websiteJsonLd()]} /><HomePage initialCatalog={catalog} latestArticles={blog?.items.slice(0, 3)} highlightsSlot={<Suspense fallback={null}><HomepageHighlightsSlot /></Suspense>} /></>
+  const [catalog, blog, hero] = await Promise.all([homeCatalog(), firstLiveBlogPage(), homeHero()])
+  return <><JsonLd data={[organizationJsonLd(), websiteJsonLd()]} /><HomePage initialCatalog={catalog} initialHeroSlides={hero} latestArticles={blog?.items.slice(0, 3)} highlightsSlot={<Suspense fallback={null}><HomepageHighlightsSlot /></Suspense>} /></>
 }

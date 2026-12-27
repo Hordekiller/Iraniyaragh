@@ -14,6 +14,7 @@ import type {
 } from '@iranyaragh/contracts'
 import type { PublicAvailabilityResponse } from '@iranyaragh/contracts'
 import { CatalogError } from './errors'
+import { validatedHomepageHero } from './homepage-hero'
 import type {
   CatalogApi,
   CatalogCategory,
@@ -79,7 +80,9 @@ export class CatalogHttpClient implements CatalogApi {
 
   async getHomepageHero() {
     const response = await this.request<HomepageBannersPublicResponse>('/api/v1/catalog/homepage-hero')
-    return response.data.banners
+    const banners = validatedHomepageHero(response.data?.banners)
+    if (banners === null) throw new CatalogError({ code: 'INTERNAL_ERROR', message: 'پاسخ اسلایدر معتبر نیست.' })
+    return banners
   }
 
   async getHomepageHighlights(signal?: AbortSignal) {
