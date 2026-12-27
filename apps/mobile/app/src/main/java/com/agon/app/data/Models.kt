@@ -66,6 +66,16 @@ data class ProductVariant(
     val technicalSpecs: List<TechnicalSpec> = emptyList(),
 ) {
     val canAddToCart: Boolean get() = id.isNotBlank() && isAvailable && priceAvailable
+    val discountPercent: Int get() = verifiedDiscountPercent(priceToman, previousPriceToman, priceAvailable)
+}
+
+/** Conservative whole-percent discount; never overflow or imply a free item. */
+internal fun verifiedDiscountPercent(priceToman: Long, previousPriceToman: Long?, priceAvailable: Boolean): Int {
+    val previous = previousPriceToman ?: return 0
+    if (!priceAvailable || priceToman <= 0L || previous <= priceToman) return 0
+    return java.math.BigInteger.valueOf(previous - priceToman)
+        .multiply(java.math.BigInteger.valueOf(100))
+        .divide(java.math.BigInteger.valueOf(previous)).toInt()
 }
 
 data class TechnicalSpec(
@@ -107,13 +117,8 @@ data class Product(
         get() = variants.firstOrNull { it.canAddToCart } ?: variants.firstOrNull { it.isAvailable }
             ?: variants.firstOrNull() ?: unavailableProductVariant("مدل قابل خرید دریافت نشد")
     val minPrice: Long get() = variants.filter { it.priceAvailable }.minOfOrNull { it.priceToman } ?: 0L
-    val hasDiscount: Boolean get() = defaultVariant.previousPriceToman != null && defaultVariant.previousPriceToman!! > defaultVariant.priceToman
-    val discountPercent: Int
-        get() {
-            val prev = defaultVariant.previousPriceToman ?: return 0
-            if (prev <= defaultVariant.priceToman) return 0
-            return (((prev - defaultVariant.priceToman) * 100) / prev).toInt()
-        }
+    val hasDiscount: Boolean get() = discountPercent > 0
+    val discountPercent: Int get() = defaultVariant.discountPercent
     val isAvailableOnline: Boolean
         get() = if (stockStatus != StockStatus.UNKNOWN) {
             stockStatus.isSellable
