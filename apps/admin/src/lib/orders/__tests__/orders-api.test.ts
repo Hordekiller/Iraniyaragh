@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/auth/token-store';
-import { getOrder, getPicks, listOrders, markReady, recordPick, startFulfillment } from '../orders-api';
+import { dispatchShipment, registerTracking, getOrder, getPicks, listOrders, markReady, recordPick, startFulfillment } from '../orders-api';
 
 function jsonResponse(body: unknown): Response {
   return {
@@ -92,6 +92,41 @@ describe('orders admin api client', () => {
     expect(writeUrl).toBe(`${baseUrl}/orders/admin/order%2F1/fulfillment/items/item%2F2/pick`);
     expect(writeInit).toMatchObject({ method: 'POST', body: '{"quantity":3}' });
     expect(writeInit.headers).toEqual(expect.objectContaining({ Authorization: 'Bearer staff-access-token', 'Idempotency-Key': 'retry-key' }));
+  });
+
+  it('keeps a tracked dispatch backward-compatible and sends a genuine handoff reference only when supplied', async () => {
+    setAccessToken('staff-access-token');
+    const fetchMock = vi.fn(async () => jsonResponse({ data: { shipment: { id: 'shipment-1' } } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await dispatchShipment('order/1', 'post', 'PKG-1234', 'tracked-key');
+    await dispatchShipment('order/2', 'post', null, 'deferred-key', 'HANDOFF-1234');
+
+    const [trackedUrl, trackedInit] = fetchMock.mock.calls[0] as unknown as FetchCall;
+    const [deferredUrl, deferredInit] = fetchMock.mock.calls[1] as unknown as FetchCall;
+    expect(trackedUrl).toBe(`${baseUrl}/orders/admin/order%2F1/shipment/dispatch`);
+    expect(trackedInit).toMatchObject({ method: 'POST', body: '{"carrier":"post","trackingCode":"PKG-1234"}' });
+    expect(trackedInit.headers).toEqual(expect.objectContaining({ Authorization: 'Bearer staff-access-token', 'Idempotency-Key': 'tracked-key' }));
+    expect(deferredUrl).toBe(`${baseUrl}/orders/admin/order%2F2/shipment/dispatch`);
+    expect(deferredInit).toMatchObject({ method: 'POST', body: '{"carrier":"post","trackingCode":null,"handoffProofReference":"HANDOFF-1234"}' });
+    expect(deferredInit.headers).toEqual(expect.objectContaining({ Authorization: 'Bearer staff-access-token', 'Idempotency-Key': 'deferred-key' }));
+  });
+
+  it('sends only the real late tracking code to the separate endpoint with the same retry key', async () => {
+    setAccessToken('staff-access-token');
+    const fetchMock = vi.fn(async () => jsonResponse({ data: { shipment: { id: 'shipment-1' } } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await registerTracking('order/1', 'PKG-5678', 'late-tracking-key');
+    await registerTracking('order/1', 'PKG-5678', 'late-tracking-key');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const call of fetchMock.mock.calls) {
+      const [url, init] = call as unknown as FetchCall;
+      expect(url).toBe(`${baseUrl}/orders/admin/order%2F1/shipment/tracking`);
+      expect(init).toMatchObject({ method: 'POST', body: '{"trackingCode":"PKG-5678"}' });
+      expect(init.headers).toEqual(expect.objectContaining({ Authorization: 'Bearer staff-access-token', 'Idempotency-Key': 'late-tracking-key' }));
+    }
   });
 
   it('sends both guarded fulfillment transitions with the supplied retry key', async () => {

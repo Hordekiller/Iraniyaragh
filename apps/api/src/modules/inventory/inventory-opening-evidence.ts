@@ -39,6 +39,18 @@ export async function evidencedOpening(
     actorId:item.stocktake.approvedById }, select:{ id:true, createdAt:true },take:2 });
   if (countAudits.length !== 1 || countAudits[0].createdAt < item.countedAt) return null;
 
+  const proof = await verifiedCostSourceAudits(tx, scope, rows, consumed);
+  if (!proof) return null;
+  return { digest:hash([item,countAudits[0],proof]), countedAt:item.countedAt };
+}
+
+/** Require the same real receipt and consumption audit provenance for ongoing
+ * postings that is required for an evidenced opening. This verifies existing
+ * records without changing the digest format of immutable prior postings. */
+export async function verifiedCostSourceAudits(
+  tx: Prisma.TransactionClient, scope: Scope, rows: readonly Movement[], consumed: readonly Reservation[],
+) {
+  if (!rows.length) return [];
   const receipts = rows.filter(row => row.type === 'RECEIPT');
   const sales = rows.filter(row => row.type === 'SALE');
   if (receipts.some(row => !row.purchaseReceiptLine || !row.purchaseReceiptLine.receipt.externalReference.trim())) return null;
@@ -70,5 +82,5 @@ export async function evidencedOpening(
         reservation.quantity !== -row.quantity) return null;
     proof.push([row.id,audit.id,reservation.id,reservation.orderId]);
   }
-  return { digest:hash([item,countAudits[0],proof]), countedAt:item.countedAt };
+  return proof;
 }

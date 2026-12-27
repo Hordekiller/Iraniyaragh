@@ -3,6 +3,9 @@ import { NewsletterDeliveryService, composeNewsletterSms } from './newsletter-de
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
 import { newsletterUnsubscribeTokenHash } from './newsletter-unsubscribe.service';
 import { newsletterSmsPolicy, type NewsletterSmsPolicy } from './newsletter-policy';
+import { readNewsletterWelcomeSmsText } from './newsletter-welcome-coupon';
+
+vi.mock('./newsletter-welcome-coupon', () => ({ readNewsletterWelcomeSmsText: vi.fn() }));
 
 vi.mock('./newsletter-policy', async original => ({
   ...await original<typeof import('./newsletter-policy')>(),
@@ -161,6 +164,27 @@ describe('CRM SMS delivery guards', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { patch: {}, eligibleRows: [eligible], welcome: 'code', reason: null },
+    { patch: { campaignId: 'campaign' }, eligibleRows: [eligible], welcome: 'code', reason: 'SOURCE_CHANGED' },
+    { patch: { expiresAt: new Date(0) }, eligibleRows: [eligible], welcome: 'code', reason: 'EXPIRED_OR_CANCELLED' },
+    { patch: {}, eligibleRows: [], welcome: 'code', reason: 'CONSENT_REVOKED' },
+    { patch: {}, eligibleRows: [eligible], welcome: null, reason: 'SOURCE_CHANGED' },
+  ])('claim resolves welcome SMS only from a current identity and approved offer %#', async ({patch,eligibleRows,welcome,reason}) => {
+    const {db,service,send}=harness();
+    const delivery={...row,sourceKey:'newsletter-welcome:coupon',expiresAt:new Date(Date.now()+60000),...patch};
+    vi.mocked(readNewsletterWelcomeSmsText).mockReset().mockResolvedValue(welcome);
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([delivery]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce(eligibleRows);
+    await service.dispatch(now);
+    if(reason){
+      expect(send).not.toHaveBeenCalled();
+      expect(db.newsletterDelivery.update).toHaveBeenCalledWith({where:{id:row.id},data:{status:'SUPPRESSED',completedAt:now,resultReason:reason}});
+    }else{
+      expect(send).toHaveBeenCalledOnce();
+      expect(send.mock.calls[0][1]).toMatch(/^code\n/u);
+      expect(db.newsletterDelivery.update).toHaveBeenCalledWith(expect.objectContaining({data:expect.not.objectContaining({content:'code'})}));
+    }
+  });
   it('does not send a stale lease; stops the pass after a definite provider rejection', async () => {
     const { db, service, send } = harness();
     db.$queryRaw.mockResolvedValueOnce([]);

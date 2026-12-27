@@ -6,6 +6,7 @@ import { ApiClientError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { canReadReceiptEvidence } from '@/lib/inventory/inventory-permissions';
 import { canManageSettings } from '@/lib/settings/settings-permissions';
+import { InventoryCostHistoryPanel } from './InventoryCostHistoryPanel';
 
 const labels: Record<keyof CostScope,string> = { warehouseId: 'شناسه انبار', locationId: 'شناسه موقعیت', variantId: 'شناسه تنوع کالا' };
 const blockers: Record<string,string> = {
@@ -22,6 +23,9 @@ const blockers: Record<string,string> = {
   UNMATCHED_CONSUMPTION: 'مصرف کالا با سند سفارش تطبیق ندارد.',
   SALE_EVIDENCE_REQUIRED: 'سند فروش قابل تطبیق نیست.',
   QUANTITY_MISMATCH: 'مقدار موجودی تطبیق ندارد.',
+  RECEIPT_TOTAL_MISMATCH: 'مجموع دریافت کالا از سفارش خرید با اسناد دریافت تطبیق ندارد.',
+  MOVEMENT_SOURCE_AUDIT_REQUIRED: 'سند ثبت عملیات خرید یا مصرف فروش معتبر و قابل تطبیق نیست.',
+  NONPHYSICAL_MOVEMENT_MISMATCH: 'ثبت رزرو یا آزادسازی برخلاف قاعده موجودی فیزیکی را تغییر داده است؛ ابتدا سوابق انبار را تطبیق دهید.',
 };
 const methodLabel = (method: string) => method === 'FIFO' ? 'FIFO' : 'میانگین موزون متحرک';
 const valid = (scope: CostScope) => Object.values(scope).every(value => /^[A-Za-z0-9_-]{1,128}(?![\s\S])/u.test(value));
@@ -108,5 +112,6 @@ function Editor() {
         </>}
       </Paper>}
     </Stack>}
+    {valid(scope) && <InventoryCostHistoryPanel key={JSON.stringify([scope, result?.posted?.sequence])} scope={scope} disabled={busy} />}
   </Paper>;
 }

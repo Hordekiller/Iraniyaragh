@@ -22,7 +22,8 @@ const percentage = { type: 'integer', minimum: 1, maximum: 10 } as const;
 const terms = object({
   enabled: { type: 'boolean' }, minimumIrr: integerMoney, capIrr: { ...money, nullable: false },
   excludedVariantIds: { type: 'array', maxItems: 100, items: { type: 'string' } },
-  tiers: { type: 'array', minItems: 1, maxItems: 10, items: object({ percent: percentage, points: { ...money, nullable: false } }) },
+  tiers: { type: 'array', minItems: 1, maxItems: 10, items: { ...object({ percent: percentage, points: { ...money, nullable: false }, capIrr: { ...money, nullable: false } }),
+    required: ['percent', 'points'] } },
   stacking: { type: 'string', enum: ['NONE', 'AFTER_PROMOTIONS'] }, refund: { type: 'string', enum: ['MANUAL_REVIEW'] },
   earnedExpiry: { type: 'string', enum: ['NO_AUTOMATIC_EXPIRY'] },
 });

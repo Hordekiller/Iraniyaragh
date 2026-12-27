@@ -275,7 +275,8 @@ describe.skipIf(!enabled)('loyalty reservation persistence on disposable Postgre
     const terms = { enabled: true, tiers: [{ percent: 10, points: '12' }], capIrr: '9000', minimumIrr: '100000',
       stacking: 'NONE', excludedVariantIds: [], earnedExpiry: 'NO_AUTOMATIC_EXPIRY', refund: 'MANUAL_REVIEW' };
     const expectedVersion = (await service.redemptionSettings()).version;
-    const approve = (version: number) => service.approveTiers(customerId, randomUUID(), { expectedVersion: version, terms });
+    const approve = (version: number, nextTerms: unknown = terms) =>
+      service.approveTiers(customerId, randomUUID(), { expectedVersion: version, terms: nextTerms });
     await approve(expectedVersion);
     vi.stubEnv('LOYALTY_PERCENT_REDEMPTION_ENABLED', 'true');
     vi.stubEnv('PAYMENT_PROVIDER_MODE', 'live');
@@ -283,23 +284,40 @@ describe.skipIf(!enabled)('loyalty reservation persistence on disposable Postgre
       const options = () => service.options(customerId, shippingQuoteId);
       const [old] = await options();
       expect(old).toMatchObject({ points: '12', discountIrr: '9000', payableIrr: '141005' });
-      await approve(expectedVersion + 1);
+      await approve(expectedVersion + 1, { ...terms, tiers: [{ percent: 10, points: '12', capIrr: '7000' }] });
       const key = randomUUID();
       const buy = (redemptionKey: string) => checkout.createForUser(customerId, { address, shippingQuoteId, redemptionKey }, key, randomUUID());
       await expect(buy(old.key)).rejects.toMatchObject({ status: 409 });
       const [fresh] = await options();
+      expect(fresh).toMatchObject({ points: '12', discountIrr: '7000', payableIrr: '143005' });
+      const approved = await db.loyaltyTierRevision.findUniqueOrThrow({ where: { version: fresh.version } });
+      // Even an internal writer cannot use the older global ceiling instead
+      // of the lower approved tier cap. All other money evidence is coherent.
+      await expect(db.$transaction(tx => tx.order.create({ data: {
+        number: 'LOYALTY-' + id + '-forged-cap', customerId, status: 'DRAFT',
+        subtotal: 100005n, shipping: 50000n, discount: 9000n, grandTotal: 141005n,
+        addressSnapshot: { fixture: true }, shippingMethod: 'STANDARD', shippingMethodTitle: 'Fixture',
+        shippingPolicyRevision: 'fixture', pricePolicyRevision: 'fixture',
+        reservationExpiresAt: new Date(Date.now() + 60_000),
+        loyaltyRedemptionReservation: { create: {
+          tierVersion: fresh.version, tierPercent: 10, termsDigest: approved.digest,
+          checkoutFingerprint: 'b'.repeat(64), points: 12n, discountIrr: 9000n,
+          eligibleGoodsIrr: 100005n, payableBeforeLoyaltyIrr: 150005n, paymentIrr: 141005n,
+        } },
+      } }), serial)).rejects.toThrow(/Unapproved percentage redemption/u);
+      expect(await db.loyaltyRedemptionReservation.count({ where: { customerId } })).toBe(0);
       const [first, second] = await Promise.all([buy(fresh.key), buy(fresh.key)]);
       expect(first).toEqual(second);
       expect(await buy(fresh.key)).toEqual(first);
       await expect(buy(old.key)).rejects.toMatchObject({ status: 409 });
       const hold = await db.loyaltyRedemptionReservation.findFirstOrThrow({ where: { customerId } });
-      expect(hold).toMatchObject({ tierPercent: 10, discountIrr: 9000n, paymentIrr: 141005n, state: 'RESERVED' });
+      expect(hold).toMatchObject({ tierPercent: 10, discountIrr: 7000n, paymentIrr: 143005n, state: 'RESERVED' });
       expect((await service.account(customerId)).balance).toBe('3');
       const source = await db.order.findUniqueOrThrow({ where: { id: hold.orderId } });
       const drafts = new InvoiceDraftService(db, audit, {} as never, new ConfiguredShippingQuoteAdapter(db));
       const { draft } = await drafts.fromOrder(customerId, randomUUID(), source.id,
         { expectedOrderVersion: source.version, note: null }, randomUUID());
-      expect(draft.globalDiscount.amount).toBe('9000');
+      expect(draft.globalDiscount.amount).toBe('7000');
       expect(source.grandTotal).toBe(source.subtotal + source.shipping - BigInt(draft.globalDiscount.amount));
       const stock = new InventoryService(db, audit);
       await new OrderCommandService(db, audit, stock).cancelAsCustomer(customerId, hold.orderId, { idempotencyKey: randomUUID(), requestId: randomUUID() });

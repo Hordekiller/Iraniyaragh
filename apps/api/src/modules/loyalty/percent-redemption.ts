@@ -25,10 +25,12 @@ export function validateTerms(input: unknown): RedemptionTerms {
       new Set(row.excludedVariantIds).size !== row.excludedVariantIds.length) throw invalid();
   let previous = 0;
   const tiers = row.tiers.map(t => {
-    if (!t || Object.keys(t).length !== 2 || !Number.isInteger(t.percent) ||
-        t.percent <= previous || t.percent > 10 || !amount(t.points)) throw invalid();
+    if (!t || Object.keys(t).some(key => !['percent', 'points', 'capIrr'].includes(key)) ||
+        !Number.isInteger(t.percent) || t.percent <= previous || t.percent > 10 || !amount(t.points) ||
+        (Object.hasOwn(t, 'capIrr') && (!amount(t.capIrr) || BigInt(t.capIrr) > BigInt(row.capIrr)))) throw invalid();
     previous = t.percent;
-    return { percent: t.percent, points: t.points };
+    // Preserve the canonical digest of previously approved revisions without a tier cap.
+    return { percent: t.percent, points: t.points, ...(t.capIrr !== undefined && { capIrr: t.capIrr }) };
   });
   return { enabled: row.enabled, tiers, minimumIrr: row.minimumIrr, capIrr: row.capIrr,
     excludedVariantIds: row.excludedVariantIds, stacking: row.stacking, refund: row.refund, earnedExpiry: row.earnedExpiry };
@@ -65,8 +67,8 @@ export async function percentageOptions(tx: Tx, ctx: Context): Promise<Redemptio
           AND p."gatewayEnvironment"='live' AND (o."customerId"=c.id OR r."inviterId"=c.id))`;
   if (!balance || !amount(balance.available)) return [];
   const lines = pricingLines(ctx.cart).map(line => ({ ...line, unitPrice: line.unitPrice.toString() }));
-  const cap = BigInt(terms.capIrr);
-  return terms.tiers.flatMap(({ percent, points }) => {
+  return terms.tiers.flatMap(({ percent, points, capIrr }) => {
+    const cap = BigInt(capIrr ?? terms.capIrr);
     const raw = eligible * BigInt(percent) / 100n;
     const discount = raw < cap ? raw : cap;
     if (!discount || BigInt(points) > BigInt(balance.available)) return [];

@@ -109,6 +109,23 @@ describe('ShipmentsView', () => {
     expect(screen.getByText('۱ ارسال')).toBeInTheDocument();
   });
 
+  it('displays pending tracking consistently in the shipment list and masked detail', async () => {
+    const pending = { ...shipment, trackingCode: null };
+    mocks.listShipments.mockResolvedValue({ items: [pending], meta });
+    mocks.getShipment.mockResolvedValue({ ...detail, trackingCode: null, timeline: [detail.timeline[0]] });
+
+    renderView();
+    expect(await screen.findByText('در انتظار کد رهگیری')).toBeInTheDocument();
+    expect(screen.queryByText('TRK-9911')).not.toBeInTheDocument();
+    expect(screen.getByText('ارسال‌شده')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'جزئیات' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('در انتظار کد رهگیری')).toBeInTheDocument();
+    expect(within(dialog).queryByText('TRK-9911')).not.toBeInTheDocument();
+    expect(within(dialog).getByText('آماده ارسال ← ارسال‌شده')).toBeInTheDocument();
+  });
+
   it('shows a forbidden state and never requests data without shipments.read', async () => {
     mocks.user = { permissions: [] };
     renderView();

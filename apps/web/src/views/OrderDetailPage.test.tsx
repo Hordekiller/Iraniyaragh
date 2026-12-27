@@ -96,6 +96,16 @@ it('shows real shipment tracking from the owner-scoped order response', async ()
   expect(screen.getByText(/حامل:/)).toBeInTheDocument()
 })
 
+it('shows recorded handoff without inventing a tracking code for pre-upgrade clients', async () => {
+  const api = commerceStub({ getOrder: async () => ({ ...ORDER, status: 'PAID', fulfillmentStatus: 'SHIPPED',
+    shipment: null, pendingTrackingShipment: { id: 'shipment-1', carrier: 'post', status: 'SHIPPED', dispatchedAt: '2026-09-18T11:00:00Z' },
+  }) })
+  render(sessionPage(testAuthContext(), api))
+  expect(await screen.findByText('کد رهگیری هنوز ثبت نشده است.')).toBeInTheDocument()
+  expect(screen.getByText(/حامل:/)).toBeInTheDocument()
+  expect(screen.queryByText(/کد رهگیری:/)).not.toBeInTheDocument()
+})
+
 it('shows confirmed delivery time from the fulfillment timeline', async () => {
   render(
     <MemoryRouter initialEntries={['/orders/order-1']}>

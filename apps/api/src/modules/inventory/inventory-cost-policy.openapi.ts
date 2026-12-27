@@ -3,7 +3,21 @@ import { failureError } from '../orders/order-openapi-schemas';
 const object = (properties: Record<string, SchemaObject>): SchemaObject => ({ type: 'object', additionalProperties: false, properties, required: Object.keys(properties) });
 const method: SchemaObject = { type: 'string', enum: ['FIFO', 'MOVING_WEIGHTED_AVERAGE'], nullable: true, description: 'Null means undecided. Selection alone never enables valuation.' };
 const policy = object({ id: { type: 'string' }, version: { type: 'integer', minimum: 1 }, method, createdAt: { type: 'string', format: 'date-time' } });
+const amount: SchemaObject = { type: 'string', pattern: '^(0|[1-9][0-9]{0,18})$' };
+const quantity: SchemaObject = { type: 'integer', minimum: 0 };
+const sequence: SchemaObject = { type: 'integer', minimum: 1 };
+const historyRow = object({
+  sequence, version: sequence, method: { type: 'string', enum: ['FIFO', 'MOVING_WEIGHTED_AVERAGE'] },
+  quantity, remainingIrr: amount, acquiredIrr: amount, cogsIrr: amount,
+  postedAt: { type: 'string', format: 'date-time' }, opening: { type: 'boolean' }, evidencedOpening: { type: 'boolean' }, movementCount: quantity,
+});
 export const costPolicySchemas = {
+  history: object({ data: object({
+    scope: object({ warehouseId: { type: 'string' }, locationId: { type: 'string' }, variantId: { type: 'string' } }),
+    balance: { ...object({ onHand: quantity, reserved: quantity, version: quantity }), nullable: true },
+    latestSequence: { ...sequence, nullable: true }, items: { type: 'array', items: historyRow, maxItems: 20 },
+    nextBeforeSequence: { ...sequence, nullable: true },
+  }) }),
   body: object({ method, expectedVersion: { type: 'integer', minimum: 1, maximum: 2147483646, nullable: true }, reason: { type: 'string', minLength: 1, maxLength: 500 } }),
   response: object({ data: object({ policy: { ...policy, nullable: true }, valuationEnabled: { type: 'boolean', enum: [false] },
     activationGate: { type: 'string', enum: ['COST_LEDGER_ACCEPTANCE_REQUIRED'] }, missingCostTreatment: { type: 'string', enum: ['REQUIRE_EVIDENCE'] } }) }),

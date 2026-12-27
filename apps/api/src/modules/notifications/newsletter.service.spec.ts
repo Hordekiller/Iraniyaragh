@@ -100,6 +100,32 @@ describe('verified newsletter policy and consent', () => {
     db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([summary]);
     expect(await service.admin()).toMatchObject({channels:{sms:{available:true,alertReport:{...summary,reportEnabled:false}}}});
   });
+  it('reports approved welcome SMS readiness separately from account-only offer approval', async () => {
+    const { service, db, audit } = harness();
+    for (const [key, value] of Object.entries(policyEnv)) vi.stubEnv(key, value);
+    vi.stubEnv('NEWSLETTER_WELCOME_COUPON_ENABLED', 'true');
+    vi.stubEnv('NEWSLETTER_WELCOME_CUSTOMER_DISPLAY_ENABLED', 'true');
+    vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_CONSENT_VERSION', NEWSLETTER_CONSENT_VERSION);
+    vi.stubEnv('NEWSLETTER_WELCOME_PROMOTION_ID', 'test-promotion');
+    vi.stubEnv('NEWSLETTER_WELCOME_APPROVED_PROMOTION_VERSION', '1');
+    vi.stubEnv('NEWSLETTER_WELCOME_SMS_ENABLED', 'false');
+    const report = { submitted: 0, dispatchUnknown: 0, dispatchFailed: 0, handsetDelivered: 0,
+      handsetNotDelivered: 0, carrierPending: 0, reportUnknown: 0, providerCostCount: 0, providerCostTotal: null };
+    const admin = async () => {
+      db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([report]);
+      return service.admin();
+    };
+    expect((await admin()).welcomeCoupon).toEqual({ ready: true, blockingReason: null, smsDeliveryReady: false });
+    vi.stubEnv('NEWSLETTER_WELCOME_SMS_ENABLED', 'true');
+    vi.stubEnv('NEWSLETTER_WELCOME_SMS_APPROVED_CONSENT_VERSION', 'old');
+    expect((await admin()).welcomeCoupon).toEqual({ ready: true, blockingReason: null, smsDeliveryReady: false });
+    vi.stubEnv('NEWSLETTER_WELCOME_SMS_APPROVED_CONSENT_VERSION', NEWSLETTER_CONSENT_VERSION);
+    expect((await admin()).welcomeCoupon).toEqual({ ready: true, blockingReason: null, smsDeliveryReady: true });
+    db.promotion.findUnique.mockResolvedValueOnce(null);
+    expect((await admin()).welcomeCoupon).toEqual({ ready: false, blockingReason: 'PROMOTION_UNAVAILABLE', smsDeliveryReady: false });
+    expect(db.coupon.createMany).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
   it('issues a customer-bound welcome offer only on a fresh approved verified SMS opt-in', async () => {
     const { service, db, audit } = harness();
     for (const [key, value] of Object.entries(policyEnv)) vi.stubEnv(key, value);

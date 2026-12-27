@@ -198,7 +198,7 @@ function ShipmentDetailBody({ detail }: { detail: AdminShipmentDetail }) {
         <b>شرکت حمل:</b> {detail.carrier}
       </Typography>
       <Typography variant="body2" sx={{ textAlign: 'right' }} dir="ltr">
-        <b>کد رهگیری:</b> {detail.trackingCode}
+        <b>کد رهگیری:</b> {detail.trackingCode ?? 'در انتظار کد رهگیری'}
       </Typography>
       <Typography variant="body2">
         <b>زمان ارسال:</b> {faDateTime.format(new Date(detail.dispatchedAt))}
@@ -477,7 +477,7 @@ export function ShipmentsView({ initialQuery: raw }: { initialQuery: ShipmentsUr
             label: 'کد رهگیری',
             render: (row) => (
               <Typography variant="body2" dir="ltr">
-                {row.trackingCode}
+                {row.trackingCode ?? 'در انتظار کد رهگیری'}
               </Typography>
             ),
           },

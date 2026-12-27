@@ -77,9 +77,16 @@ export async function recordPick(id: string, itemId: string, quantity: number, i
   );
 }
 
-export async function dispatchShipment(id: string, carrier: string, trackingCode: string, idempotencyKey: string) {
+export async function dispatchShipment(id: string, carrier: string, trackingCode: string | null, idempotencyKey: string, handoffProofReference?: string) {
   await apiFetch(`/orders/admin/${encodeURIComponent(id)}/shipment/dispatch`, {
-    method: 'POST', body: { carrier, trackingCode }, token: getAccessToken(),
+    method: 'POST', body: { carrier, trackingCode, ...(handoffProofReference ? { handoffProofReference } : {}) }, token: getAccessToken(),
+    headers: { 'Idempotency-Key': idempotencyKey },
+  });
+}
+
+export async function registerTracking(id: string, trackingCode: string, idempotencyKey: string) {
+  await apiFetch(`/orders/admin/${encodeURIComponent(id)}/shipment/tracking`, {
+    method: 'POST', body: { trackingCode }, token: getAccessToken(),
     headers: { 'Idempotency-Key': idempotencyKey },
   });
 }
@@ -139,4 +146,4 @@ export async function searchStaffOrderOptions(
   return response.data;
 }
 
-export const ordersApi: AdminOrdersApi = { listOrders, getOrder, getPicks, startFulfillment, markReady, recordPick, dispatchShipment, confirmDelivery };
+export const ordersApi: AdminOrdersApi = { listOrders, getOrder, getPicks, startFulfillment, markReady, recordPick, dispatchShipment, registerTracking, confirmDelivery };

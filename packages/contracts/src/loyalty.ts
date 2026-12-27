@@ -27,7 +27,7 @@ export type LoyaltyBlocker = 'CHECKOUT_ALLOCATION_REQUIRED' | 'REFUND_POLICY_REQ
 
 export type RedemptionTerms = {
   enabled: boolean;
-  tiers: { percent: number; points: string }[];
+  tiers: { percent: number; points: string; capIrr?: string }[];
   minimumIrr: string;
   capIrr: string;
   excludedVariantIds: string[];

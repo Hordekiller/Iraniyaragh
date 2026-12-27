@@ -14427,6 +14427,352 @@
         ]
       }
     },
+    "/settings/admin/inventory-cost-policy/posting-history": {
+      "get": {
+        "operationId": "InventoryCostPolicyController_history",
+        "parameters": [
+          {
+            "name": "beforeSequence",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "variantId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "scope": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "warehouseId": {
+                              "type": "string"
+                            },
+                            "locationId": {
+                              "type": "string"
+                            },
+                            "variantId": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "warehouseId",
+                            "locationId",
+                            "variantId"
+                          ]
+                        },
+                        "balance": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "onHand": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "reserved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "onHand",
+                            "reserved",
+                            "version"
+                          ],
+                          "nullable": true
+                        },
+                        "latestSequence": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "nullable": true
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "FIFO",
+                                  "MOVING_WEIGHTED_AVERAGE"
+                                ]
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "remainingIrr": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]{0,18})$"
+                              },
+                              "acquiredIrr": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]{0,18})$"
+                              },
+                              "cogsIrr": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]{0,18})$"
+                              },
+                              "postedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "opening": {
+                                "type": "boolean"
+                              },
+                              "evidencedOpening": {
+                                "type": "boolean"
+                              },
+                              "movementCount": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "sequence",
+                              "version",
+                              "method",
+                              "quantity",
+                              "remainingIrr",
+                              "acquiredIrr",
+                              "cogsIrr",
+                              "postedAt",
+                              "opening",
+                              "evidencedOpening",
+                              "movementCount"
+                            ]
+                          },
+                          "maxItems": 20
+                        },
+                        "nextBeforeSequence": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "balance",
+                        "latestSequence",
+                        "items",
+                        "nextBeforeSequence"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "VALIDATION_ERROR"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        400
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "AUTH_SESSION_INVALID",
+                        "AUTH_REAUTHENTICATION_REQUIRED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        401
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "FORBIDDEN"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        403
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INVENTORY_COST_POLICY_UNAVAILABLE"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        500
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Read immutable scoped inventory cost posting history; current physical stock is not a valuation",
+        "tags": [
+          "inventory-cost-policy"
+        ]
+      }
+    },
     "/settings/admin/inventory-cost-policy/posting": {
       "post": {
         "operationId": "InventoryCostPolicyController_posting",
@@ -16379,7 +16725,8 @@
                                   "type": "string"
                                 },
                                 "trackingCode": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "nullable": true
                                 },
                                 "status": {
                                   "type": "string",
@@ -16395,6 +16742,9 @@
                                 }
                               },
                               "nullable": true
+                            },
+                            "deferredTrackingAllowed": {
+                              "type": "boolean"
                             },
                             "version": {
                               "type": "integer",
@@ -17588,6 +17938,36 @@
                                 }
                               },
                               "nullable": true
+                            },
+                            "pendingTrackingShipment": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "carrier",
+                                "status",
+                                "dispatchedAt"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "carrier": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "SHIPPED",
+                                    "DELIVERED",
+                                    "RETURNED"
+                                  ]
+                                },
+                                "dispatchedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              }
                             },
                             "timeline": {
                               "type": "array",
@@ -19339,8 +19719,7 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "carrier",
-                  "trackingCode"
+                  "carrier"
                 ],
                 "properties": {
                   "carrier": {
@@ -19353,7 +19732,14 @@
                     "type": "string",
                     "minLength": 4,
                     "maxLength": 120,
-                    "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$",
+                    "nullable": true
+                  },
+                  "handoffProofReference": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 100,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
                   }
                 }
               }
@@ -19395,7 +19781,8 @@
                               "type": "string"
                             },
                             "trackingCode": {
-                              "type": "string"
+                              "type": "string",
+                              "nullable": true
                             },
                             "status": {
                               "type": "string",
@@ -19574,7 +19961,271 @@
             "access-token": []
           }
         ],
-        "summary": "Dispatch one complete, picked package with manual carrier tracking",
+        "summary": "Dispatch picked package with carrier tracking or verified handoff reference",
+        "tags": [
+          "shipments"
+        ]
+      }
+    },
+    "/orders/admin/{id}/shipment/tracking": {
+      "post": {
+        "operationId": "ShipmentDispatchController_tracking",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "trackingCode"
+                ],
+                "properties": {
+                  "trackingCode": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 120,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "shipment"
+                      ],
+                      "properties": {
+                        "shipment": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "id",
+                            "carrier",
+                            "trackingCode",
+                            "status",
+                            "dispatchedAt"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "carrier": {
+                              "type": "string"
+                            },
+                            "trackingCode": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "SHIPPED",
+                                "DELIVERED",
+                                "RETURNED"
+                              ]
+                            },
+                            "dispatchedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Register the previously deferred carrier tracking code once",
         "tags": [
           "shipments"
         ]
@@ -20004,7 +20655,8 @@
                                 "type": "string"
                               },
                               "trackingCode": {
-                                "type": "string"
+                                "type": "string",
+                                "nullable": true
                               },
                               "itemCount": {
                                 "type": "integer",
@@ -20269,7 +20921,8 @@
                               "type": "string"
                             },
                             "trackingCode": {
-                              "type": "string"
+                              "type": "string",
+                              "nullable": true
                             },
                             "itemCount": {
                               "type": "integer",
@@ -69364,6 +70017,9 @@
                             "ready": {
                               "type": "boolean"
                             },
+                            "smsDeliveryReady": {
+                              "type": "boolean"
+                            },
                             "blockingReason": {
                               "type": "string",
                               "nullable": true,
@@ -83968,6 +84624,11 @@
                                     "type": "string",
                                     "pattern": "^[1-9][0-9]{0,18}$",
                                     "nullable": false
+                                  },
+                                  "capIrr": {
+                                    "type": "string",
+                                    "pattern": "^[1-9][0-9]{0,18}$",
+                                    "nullable": false
                                   }
                                 },
                                 "required": [
@@ -84098,6 +84759,11 @@
                               "type": "string",
                               "pattern": "^[1-9][0-9]{0,18}$",
                               "nullable": false
+                            },
+                            "capIrr": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]{0,18}$",
+                              "nullable": false
                             }
                           },
                           "required": [
@@ -84201,6 +84867,11 @@
                                     "maximum": 10
                                   },
                                   "points": {
+                                    "type": "string",
+                                    "pattern": "^[1-9][0-9]{0,18}$",
+                                    "nullable": false
+                                  },
+                                  "capIrr": {
                                     "type": "string",
                                     "pattern": "^[1-9][0-9]{0,18}$",
                                     "nullable": false

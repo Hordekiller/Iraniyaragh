@@ -43,7 +43,7 @@ const welcomeOffer = { type: 'object', nullable: true, required: ['status','offe
     maxRedemptions: { type: 'integer', minimum: 1 }, expiresAt: { type: 'string', format: 'date-time' }, firstPurchaseOnly: bool, stackable: bool,
   } };
 const welcomeReadiness = { type: 'object', required: ['ready','blockingReason'], properties: {
-  ready: bool, blockingReason: { type: 'string', nullable: true, enum: ['DISABLED','DISPLAY_NOT_APPROVED','SMS_NOT_READY','APPROVAL_MISSING','PROMOTION_UNAVAILABLE','PROMOTION_REVISION_CHANGED','UNSUPPORTED_TERMS','CAPACITY_EXHAUSTED'] },
+  ready: bool, smsDeliveryReady: bool, blockingReason: { type: 'string', nullable: true, enum: ['DISABLED','DISPLAY_NOT_APPROVED','SMS_NOT_READY','APPROVAL_MISSING','PROMOTION_UNAVAILABLE','PROMOTION_REVISION_CHANGED','UNSUPPORTED_TERMS','CAPACITY_EXHAUSTED'] },
 } };
 const response = (sms: typeof bool | typeof pref | typeof smsAdmin, email: typeof bool | typeof pref | typeof admin, welcome?: typeof welcomeOffer | typeof welcomeReadiness) => ({
   type: 'object', required: ['data'], properties: { data: {

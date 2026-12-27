@@ -316,6 +316,8 @@ fun OrderDetailScreen(
                                         Text(order.trackingCode, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                     }
                                 }
+                            } else if (order.trackingPending) {
+                                Text("کد رهگیری مرسوله هنوز ثبت نشده است.", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }

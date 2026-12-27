@@ -79,4 +79,21 @@ describe('Inventory cost policy revision transaction and scoped posting orchestr
       expect(h.tx.$executeRaw).toHaveBeenCalledTimes(1);
     } finally {vi.unstubAllEnvs();}
   });
+  it('reads authorized history in a bounded repeatable-read transaction and redacts backend failures',async()=>{
+    const h=make();
+    const principal={userId:'staff',sessionId:'s',tokenId:'t',authenticationLevel:'STAFF_MFA' as const,authenticatedAt:new Date(),accessExpiresAt:new Date(),permissions:new Set(['settings.manage','inventory.read','reports.read','pricing.read'])};
+    const scope={warehouseId:'wh',locationId:'loc',variantId:'variant'};
+    await expect(h.service.history({...principal,permissions:new Set()},scope)).rejects.toThrow();
+    expect(h.db.$transaction).not.toHaveBeenCalled();
+    await expect(h.service.history(principal,scope)).resolves.toEqual({scope,balance:null,latestSequence:null,items:[],nextBeforeSequence:null});
+    expect(h.db.$transaction).toHaveBeenCalledWith(expect.any(Function),{isolationLevel:'RepeatableRead',maxWait:2000,timeout:5000});
+    expect(h.tx.$executeRaw).not.toHaveBeenCalled();
+    expect(h.audit.record).not.toHaveBeenCalled();
+    const log=vi.spyOn(RedactedLogger.prototype,'event').mockImplementation(()=>undefined);
+    try {
+      h.db.$transaction.mockRejectedValueOnce(new Error('private database failure'));
+      await expect(h.service.history(principal,scope)).rejects.toMatchObject({response:{code:'INVENTORY_COST_POLICY_UNAVAILABLE'}});
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private database failure');
+    } finally {log.mockRestore();}
+  });
 });

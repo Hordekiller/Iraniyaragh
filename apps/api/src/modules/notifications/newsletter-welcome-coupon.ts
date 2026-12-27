@@ -4,6 +4,46 @@ import type { Prisma } from '@prisma/client';
 import { NEWSLETTER_CONSENT_VERSION, newsletterSmsPolicy } from './newsletter-policy';
 
 type Issuance = { couponId: string; promotionId: string };
+const welcomeSmsPrefix = 'newsletter-welcome:';
+const welcomeSmsContent = 'هدیه عضویت خبرنامه';
+
+/** Separate approval for the welcome message on the commissioned marketing line. */
+export function newsletterWelcomeSmsApproved(env = process.env): boolean {
+  return env.NEWSLETTER_WELCOME_SMS_ENABLED === 'true' &&
+    env.NEWSLETTER_WELCOME_SMS_APPROVED_CONSENT_VERSION === NEWSLETTER_CONSENT_VERSION && Boolean(newsletterSmsPolicy(env));
+}
+
+/** The durable outbox stores only a coupon reference, never a code or mobile. */
+export async function queueNewsletterWelcomeSms(tx: Prisma.TransactionClient, userId: string, generation: number,
+  issued: Issuance, now: Date, env = process.env): Promise<void> {
+  if (!newsletterWelcomeSmsApproved(env)) return;
+  const sourceKey = welcomeSmsPrefix + issued.couponId;
+  const offer = await readNewsletterWelcomeOffer(tx, userId, true, now, env);
+  if (!offer?.code || offer.status !== 'ISSUED') return;
+  await tx.newsletterDelivery.createMany({ skipDuplicates: true, data: [{
+    userId, channel: 'SMS', sourceKey, consentGeneration: generation, content: welcomeSmsContent,
+    expiresAt: new Date(Math.min(now.getTime() + 60 * 60_000, Date.parse(offer.expiresAt))),
+  }] });
+}
+
+/** Resolve the code only inside a dispatch claim, after consent and identity recheck. */
+export async function readNewsletterWelcomeSmsText(tx: Prisma.TransactionClient, userId: string, sourceKey: string,
+  now: Date, env = process.env): Promise<string | null> {
+  if (!newsletterWelcomeSmsApproved(env) || !sourceKey.startsWith(welcomeSmsPrefix)) return null;
+  const couponId = sourceKey.slice(welcomeSmsPrefix.length);
+  if (!/^[A-Za-z0-9_-]{1,100}$/u.test(couponId)) return null;
+  // Bind to the exact queued coupon rather than substituting a new offer after reapproval.
+  const coupon = await tx.coupon.findUnique({ where: { id: couponId }, select: { code: true, promotionId: true } });
+  if (!coupon || coupon.promotionId !== env.NEWSLETTER_WELCOME_PROMOTION_ID) return null;
+  // Lock promotion and coupon against concurrent edits; recheck the exact record.
+  const [lockedPromotion] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Promotion" WHERE id=${coupon.promotionId} FOR SHARE`;
+  const [lockedCoupon] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Coupon" WHERE id=${couponId} FOR SHARE`;
+  if (!lockedPromotion || !lockedCoupon) return null;
+  const offer = await readNewsletterWelcomeOffer(tx, userId, true, now, env);
+  if (offer?.status !== 'ISSUED' || offer.code !== coupon.code) return null;
+  return `کد تخفیف عضویت: ${offer.code}\nشرایط در حساب کاربری`;
+}
+
 const campaignSelect = {
   id: true, version: true, mode: true, kind: true, isActive: true, customerId: true,
   startsAt: true, endsAt: true, maxRedemptions: true, usedCount: true,

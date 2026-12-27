@@ -5,7 +5,7 @@ import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import type { AuditLogService } from '../audit/audit-log.service';
 import { hasReceiptEvidencePermissions, movementFields } from './receipt-cost-evidence-page';
 import { calculateReceiptOnlyCostCandidate } from './receipt-only-cost-candidate';
-import { evidencedOpening } from './inventory-opening-evidence';
+import { evidencedOpening, verifiedCostSourceAudits } from './inventory-opening-evidence';
 
 type Scope = { warehouseId: string; locationId: string; variantId: string };
 type Input = Scope & { approval?: string; openingStocktakeItemId?: string; historyVerified?: true };
@@ -52,6 +52,12 @@ export async function costPosting(tx: Prisma.TransactionClient, scope: Scope, ac
   const rows = await tx.inventoryMovement.findMany({ where: { ...scope, type: { notIn: ['RESERVATION','RELEASE'] } },
     select: movementFields, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 1001 });
   if (rows.length > 1000) return blocked('HISTORY_LIMIT');
+  // Reservation movements are excluded from the cost digest because they must never alter physical stock.
+  // Refuse even net-zero corruption in these movements before creating or confirming any posting.
+  if (await tx.inventoryMovement.findFirst({ where: { ...scope, type: { in: ['RESERVATION', 'RELEASE'] },
+    NOT: { beforeOnHand: { equals: tx.inventoryMovement.fields.afterOnHand } } }, select: { id: true } })) {
+    return blocked('NONPHYSICAL_MOVEMENT_MISMATCH');
+  }
   const consumed = await tx.stockReservation.findMany({ where: { ...scope, status: 'CONSUMED' },
     select: { id: true, orderId: true, quantity: true }, take: 1001 });
   const evidence = new Map<string, string>();
@@ -92,6 +98,21 @@ export async function costPosting(tx: Prisma.TransactionClient, scope: Scope, ac
       rows.slice(0,previousAnchor.movementCount),consumed);
     if (!proof || proof.digest !== previousAnchor.openingEvidenceDigest) return blocked('OPENING_SOURCE_CHANGED');
   }
+  // Purchase receipts outside this location may share one purchase-order item.
+  // Reconcile the complete received quantity, not only this scoped subset.
+  const receiptItems = new Map(rows.flatMap(row => row.purchaseReceiptLine
+    ? [[row.purchaseReceiptLine.purchaseOrderItem.id, row.purchaseReceiptLine.purchaseOrderItem.receivedQty] as const] : []));
+  if (receiptItems.size) {
+    const totals = await tx.purchaseReceiptLine.groupBy({ by: ['purchaseOrderItemId'],
+      where: { purchaseOrderItemId: { in: [...receiptItems.keys()] } }, _sum: { quantity: true } });
+    if (totals.length !== receiptItems.size || totals.some(total => total._sum.quantity !== receiptItems.get(total.purchaseOrderItemId))) {
+      return blocked('RECEIPT_TOTAL_MISMATCH');
+    }
+  }
+  // The historical proof above already verifies opening-source audits. For
+  // ordinary receipt/sale movements, require that same authoritative evidence.
+  const ongoingRows = rows.slice(historicalOpening ? rows.length : previousAnchor?.openingStocktakeItemId ? previousAnchor.movementCount : 0);
+  if (!await verifiedCostSourceAudits(tx, scope, ongoingRows, consumed)) return blocked('MOVEMENT_SOURCE_AUDIT_REQUIRED');
   if (!opening && prior.movementCount === rows.length) {
     return blocked(prior.quantity === balance.onHand ? 'CURRENT' : 'QUANTITY_MISMATCH');
   }
