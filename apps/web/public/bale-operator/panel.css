@@ -130,3 +130,5 @@ textarea { min-width: 0; flex: 1; resize: none; border: 1px solid var(--silver);
   textarea { height: 3rem }
 }
 #operator > .notice { margin: 0; padding: .3rem; font-size: .78rem; color: #763c00; background: #fff3da }
+
+.private-support-image-canvas { display: block; max-width: 100%; height: auto; border-radius: 8px }

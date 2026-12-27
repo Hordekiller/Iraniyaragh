@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { LockKeyhole, MessageSquareText, Send } from 'lucide-react'
 import { useAuth } from '../../state/auth-context'
 import { normalizeIranMobile } from '../../lib/iran'
+import { PrivateSupportImage } from './PrivateSupportImage'
 
-type ChatMessage = { id: string; createdAt: string; content: string; sender: 'CUSTOMER' | 'OPERATOR' }
+type ChatMessage = { id: string; createdAt: string; content: string; sender: 'CUSTOMER' | 'OPERATOR'; hasImage?: boolean }
 type Contact = { required: boolean; verifiedMobile: string | null }
 const endpoint = '/api/v1/customers/me/support-chat'
 
@@ -26,6 +27,10 @@ function SignedInChat({ request }: { request: ReturnType<typeof useAuth>['reques
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [readError, setReadError] = useState(false)
+  const [imageAvailable, setImageAvailable] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const imageAttempt = useRef<{ file: File; body: { clientKey: string; mime: string; imageBase64: string } } | null>(null)
   const attempt = useRef<{ clientKey: string; content: string; contact?: { name: string; mobile: string } } | null>(null)
   const revision = useRef(0)
   const sending = useRef(false)
@@ -44,15 +49,16 @@ function SignedInChat({ request }: { request: ReturnType<typeof useAuth>['reques
       reading = true
       const version = revision.current
       try {
-        const response = await principalRequest<{ messages: ChatMessage[]; contact?: Contact }>(endpoint)
+        const response = await principalRequest<{ messages: ChatMessage[]; contact?: Contact; imageUploadAvailable?: true }>(endpoint)
         if (!alive || version !== revision.current) return
         setMessages(response.data.messages)
         setContact(response.data.contact)
+        setImageAvailable(response.data.imageUploadAvailable === true)
         setMobile(previous => previous || response.data.contact?.verifiedMobile || '')
         setReady(true)
         setReadError(false)
       } catch {
-        if (alive && version === revision.current) setReadError(true)
+        if (alive && version === revision.current) { setReadError(true); setImageAvailable(false) }
       } finally {
         reading = false
       }
@@ -96,8 +102,41 @@ function SignedInChat({ request }: { request: ReturnType<typeof useAuth>['reques
       setBusy(false)
     }
   }
+  async function sendImage() {
+    if (!file || !imageAvailable || !contactReady || needsContact || !ready || sending.current) return
+    if (file.size <= 0 || file.size > 640 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setStatus('فقط تصویر JPEG، PNG یا WebP تا ۶۴۰ کیلوبایت مجاز است.')
+      return
+    }
+    const principalRequest = request.forCurrentPrincipal()
+    sending.current = true
+    revision.current += 1
+    setBusy(true)
+    try {
+      if (imageAttempt.current?.file !== file) {
+        const imageBase64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => {
+            const prefix = 'data:' + file.type + ';base64,'
+            if (typeof reader.result !== 'string' || !reader.result.startsWith(prefix)) reject(Error())
+            else resolve(reader.result.slice(prefix.length))
+          }
+          reader.onerror = () => reject(Error())
+          reader.readAsDataURL(file)
+        })
+        imageAttempt.current = { file, body: { clientKey: globalThis.crypto.randomUUID(), mime: file.type, imageBase64 } }
+      }
+      const result = await principalRequest<{ message: ChatMessage }>(endpoint + '/images', { json: imageAttempt.current.body })
+      setMessages(previous => previous.some(message => message.id === result.data.message.id) ? previous : [...previous, result.data.message])
+      imageAttempt.current = null
+      setFile(null)
+      if (picker.current) picker.current.value = ''
+      setStatus('تصویر خصوصی در گفت‌وگو ثبت شد.')
+    } catch { setStatus('ثبت تصویر تأیید نشد. برای همین تصویر دوباره تلاش کنید.') }
+    finally { revision.current += 1; sending.current = false; setBusy(false) }
+  }
   return <div className="support-chat">
-    {messages.length > 0 ? <ul ref={transcript} className="support-chat-transcript" aria-label="پیام‌های پشتیبانی" aria-live="polite" aria-relevant="additions">{messages.map(message => <li key={message.id} className={`support-chat-bubble support-chat-${message.sender === 'CUSTOMER' ? 'customer' : 'operator'}`}><strong>{message.sender === 'CUSTOMER' ? 'شما' : 'پشتیبانی'}</strong>{message.content}</li>)}</ul> : <div className="support-chat-empty"><MessageSquareText size={24} aria-hidden="true" /><p>{ready ? 'اولین پیام رو شما بفرستید.' : readError ? 'گفت‌وگو بارگیری نشد.' : 'در حال دریافت گفت‌وگو…'}</p></div>}
+    {messages.length > 0 ? <ul ref={transcript} className="support-chat-transcript" aria-label="پیام‌های پشتیبانی" aria-live="polite" aria-relevant="additions">{messages.map(message => <li key={message.id} className={`support-chat-bubble support-chat-${message.sender === 'CUSTOMER' ? 'customer' : 'operator'}`}><strong>{message.sender === 'CUSTOMER' ? 'شما' : 'پشتیبانی'}</strong>{message.content}{message.hasImage && <PrivateSupportImage load={async () => (await request.forCurrentPrincipal()<{ mime: string; imageBase64: string }>(endpoint + '/images/' + encodeURIComponent(message.id))).data} />}</li>)}</ul> : <div className="support-chat-empty"><MessageSquareText size={24} aria-hidden="true" /><p>{ready ? 'اولین پیام رو شما بفرستید.' : readError ? 'گفت‌وگو بارگیری نشد.' : 'در حال دریافت گفت‌وگو…'}</p></div>}
     {showContactForm ? <form onSubmit={event => {
       event.preventDefault()
       if (canConfirmContact) setContactConfirmed(true)
@@ -122,6 +161,13 @@ function SignedInChat({ request }: { request: ReturnType<typeof useAuth>['reques
         <textarea id="support-chat-draft" placeholder="پیام‌تان را بنویسید…" rows={2} maxLength={2000} value={value} onChange={event => setValue(event.target.value)} disabled={!ready || busy || !contactReady} />
         <button type="submit" className="support-chat-send" aria-label="ثبت پیام" disabled={!ready || busy || !contactReady || !value.trim()}><Send size={20} aria-hidden="true" /></button>
       </div>
+      {imageAvailable && !needsContact && <div className="support-chat-image-picker">
+        <label htmlFor="support-chat-image">برای انتخاب یراق مناسب، تصویر قطعه یا یراق قبلی خود را برای پشتیبانی ارسال کنید.</label>
+        <input ref={picker} id="support-chat-image" type="file" accept="image/jpeg,image/png,image/webp" disabled={!ready || busy || !contactReady}
+          onChange={event => { setFile(event.target.files?.[0] ?? null); imageAttempt.current = null }} />
+        <p>فقط تصویر JPEG، PNG یا WebP تا ۶۴۰ کیلوبایت. تصویر کارت بانکی یا مدرک هویتی را نفرستید.</p>
+        <button type="button" className="support-chat-send" disabled={!file || busy || !ready || !contactReady} onClick={() => { void sendImage() }}>ثبت تصویر</button>
+      </div>}
       <p className="support-chat-privacy">رمز، کد پیامکی یا اطلاعات کارت بانکی را وارد نکنید.</p>
       <p role="status" className="support-chat-status">{readError ? 'پیام‌ها دریافت نشدند. از راه‌های تماس زیر استفاده کنید.' : status}</p>
     </form>}

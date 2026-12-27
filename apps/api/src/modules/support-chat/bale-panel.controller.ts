@@ -28,6 +28,13 @@ export class BalePanelController {
     return { data: await this.panel.thread(operator, id, cursorParam(query, 'before')) };
   }
 
+  @Get(':threadId/images/:imageId')
+  @Header('Cache-Control', 'private, no-store')
+  async image(@BaleOperator() operator: BaleOperatorPrincipal, @Param('threadId') id: string, @Param('imageId') imageId: string, @Query() query: Record<string, unknown>) {
+    if (Object.keys(query).length) throw new BadRequestException();
+    return { data: await this.panel.image(operator, id, imageId) };
+  }
+
   @Post(':threadId/presence')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
