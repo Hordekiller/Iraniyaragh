@@ -5,7 +5,7 @@ const fixtures=vi.hoisted(()=>({
   highlights:[{id:'g',title:'آموزش',coverUrl:'/cover.webp',slides:[]}],
   feed:vi.fn(),
 }))
-vi.mock('../server/catalog',()=>({homeCatalog:async()=>fixtures.catalog,homeHighlights:fixtures.feed}))
+vi.mock('../server/catalog',()=>({homeCatalog:async()=>fixtures.catalog,homeHero:async()=>null,homeHighlights:fixtures.feed}))
 vi.mock('../server/blog',()=>({firstLiveBlogPage:async()=>({items:[]})}))
 vi.mock('../server/structured-data',()=>({JsonLd:()=>null,organizationJsonLd:()=>({}),websiteJsonLd:()=>({})}))
 vi.mock('../server/seo-pages',()=>({pageMetadata:vi.fn()}))
