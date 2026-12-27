@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NewsletterService, newsletterConsentIsCurrent, newsletterVerifiedIdentity } from './newsletter.service';
 import { NEWSLETTER_CONSENT_VERSION, NEWSLETTER_SMS_FOOTER, newsletterSmsPolicy } from './newsletter-policy';
+import { REVIEW_INVITATION_CONSENT_VERSION } from './review-invitation-policy';
 import { composeNewsletterSms } from './newsletter-delivery.service';
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
 
@@ -16,6 +17,7 @@ const policy = newsletterSmsPolicy(policyEnv)!;
 
 function harness() {
   let consent: { userId: string; channel: 'SMS'; optedInAt: Date | null; verifiedAt: Date | null; consentVersion: string; version: number } | null = null;
+  let review: { userId: string; version: number; optedInAt: Date | null; newsletterGeneration: number; policyVersion: string } | null = null;
   const db = {
     user: { findFirst: vi.fn().mockResolvedValue(target) },
     customer: { findFirst: vi.fn().mockResolvedValue({ mobile: target.mobile, id: 'customer-fixture' }) },
@@ -30,6 +32,13 @@ function harness() {
       findUnique: vi.fn().mockResolvedValue(null),
       createMany: vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 }),
       findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 'coupon-fixture' }),
+    },
+    reviewInvitationConsent: {
+      findUnique: vi.fn(async () => review),
+      upsert: vi.fn(async (args: { create: NonNullable<typeof review>; update: Partial<NonNullable<typeof review>> }) => {
+        review = review ? { ...review, ...args.update, version: review.version + 1 } : { ...args.create, version: 1 };
+        return review;
+      }),
     },
     newsletterConsent: {
       findMany: vi.fn(async () => consent ? [consent] : []),
@@ -208,5 +217,48 @@ describe('SMS.ir free-form line adapter', () => {
     await expect(provider.send(target.mobile, body)).resolves.toMatchObject({ status: 'FAILED' });
     fetcher.mockRejectedValueOnce(new Error('network unavailable'));
     await expect(provider.send(target.mobile, body)).resolves.toMatchObject({ status: 'UNKNOWN' });
+  });
+});
+
+describe('review invitation consent is purpose-bound', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  function ready() {
+    for (const [name, value] of Object.entries({ ...policyEnv, NEWSLETTER_REVIEW_INVITATIONS_ENABLED: 'true',
+      NEWSLETTER_REVIEW_INVITATIONS_APPROVED_POLICY_VERSION: REVIEW_INVITATION_CONSENT_VERSION,
+      NEWSLETTER_REVIEW_INVITATIONS_NOT_BEFORE: '2026-01-01T00:00:00.000Z' })) vi.stubEnv(name, value);
+  }
+  const memberOpt = (enabled: boolean, expectedGeneration = 0) => ({ channel: 'SMS' as const, enabled, consentVersion: NEWSLETTER_CONSENT_VERSION, expectedGeneration });
+  const input = { enabled: true, consentVersion: REVIEW_INVITATION_CONSENT_VERSION, expectedGeneration: 0, expectedNewsletterGeneration: 1 };
+  it('never treats ordinary verified newsletter consent as review consent, rejects inactive scope and stale replay, permits independent withdrawal', async () => {
+    ready();
+    const { service, db, audit } = harness();
+    expect(await service.reviewInvitationPreference('u')).toMatchObject({ enabled: false, available: false, generation: 0, newsletterGeneration: 0 });
+    await expect(service.updateReviewInvitation('u', { ...input, expectedNewsletterGeneration: 0 }, 'fixture-key')).rejects.toMatchObject({ status: 409 });
+    await service.update('u', memberOpt(true), 'fixture-membership');
+    expect((await service.me('u')).reviewInvitations).toMatchObject({ enabled: false, available: true, generation: 0 });
+    for (const bad of [{ ...input, expectedGeneration: undefined }, { ...input, expectedGeneration: -1 }, { ...input, expectedNewsletterGeneration: 2 ** 31 }]) {
+      await expect(service.updateReviewInvitation('u', bad, 'fixture-key')).rejects.toMatchObject({ status: 400 });
+    }
+    await expect(service.updateReviewInvitation('u', { ...input, consentVersion: 'old' }, 'fixture-key')).rejects.toMatchObject({ status: 409 });
+    expect(await service.updateReviewInvitation('u', input, 'fixture-grant')).toMatchObject({ enabled: true, generation: 1 });
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'newsletter.review-invitations.updated' }), db);
+    expect(await service.updateReviewInvitation('u', { ...input, expectedGeneration: 1 }, 'fixture-already-enabled')).toMatchObject({ enabled: true, generation: 1 });
+    vi.stubEnv('NEWSLETTER_REVIEW_INVITATIONS_ENABLED', 'false');
+    expect((await service.me('u')).reviewInvitations).toMatchObject({ enabled: true, available: false });
+    expect(await service.updateReviewInvitation('u', { enabled: false, consentVersion: 'old' }, 'fixture-revoke')).toMatchObject({ enabled: false, generation: 2 });
+    expect((await service.me('u')).channels.sms.enabled).toBe(true);
+    await expect(service.updateReviewInvitation('u', input, 'fixture-stale')).rejects.toMatchObject({ status: 409 });
+    expect(db.reviewInvitationConsent.upsert).toHaveBeenCalledTimes(2);
+  });
+  it('cannot revive a review grant after global newsletter withdrawal/re-enrollment', async () => {
+    ready(); const { service } = harness();
+    await service.update('u', memberOpt(true), 'fixture-membership');
+    await service.updateReviewInvitation('u', input, 'fixture-grant');
+    await service.update('u', memberOpt(false), 'fixture-withdrawal');
+    expect(await service.reviewInvitationPreference('u')).toMatchObject({ enabled: false, available: false });
+    await service.update('u', memberOpt(true, 2), 'fixture-new-membership');
+    expect(await service.reviewInvitationPreference('u')).toMatchObject({ enabled: false, available: true, newsletterGeneration: 3 });
+    await expect(service.updateReviewInvitation('u', { ...input, expectedGeneration: 1 }, 'fixture-replay')).rejects.toMatchObject({ status: 409 });
+    expect(await service.updateReviewInvitation('u', { ...input, expectedGeneration: 1, expectedNewsletterGeneration: 3 }, 'fixture-new-grant')).toMatchObject({ enabled: true, generation: 2 });
   });
 });

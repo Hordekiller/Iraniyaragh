@@ -92,6 +92,24 @@ export type NewsletterPreferences = {
   consentVersion: string;
   channels: { sms: NewsletterPreference; email: NewsletterPreference };
   welcomeCoupon?: NewsletterWelcomeOffer | null;
+  reviewInvitations?: ReviewInvitationPreference;
+};
+export type ReviewInvitationPreference = {
+  consentVersion: string;
+  available: boolean;
+  enabled: boolean;
+  newsletterGeneration: number;
+  generation: number;
+};
+export type ReviewInvitationConsentInput = {
+  enabled: boolean;
+  consentVersion: string;
+  expectedNewsletterGeneration?: number;
+  expectedGeneration?: number;
+};
+export type ReviewInvitationReadiness = {
+  ready: boolean;
+  blockingReason: 'DISABLED' | 'SMS_NOT_READY' | 'POLICY_NOT_APPROVED' | 'INVALID_CUTOFF' | null;
 };
 export type NewsletterConsentInput = { channel: NewsletterChannel; enabled: boolean; consentVersion: string; expectedGeneration?: number; expectedWelcomeOfferRevision?: string };
 export type NewsletterSmsReadiness = {
@@ -103,6 +121,7 @@ export type NewsletterSmsReadiness = {
 export type NewsletterAdminStatus = {
   consentVersion: string;
   welcomeCoupon?: NewsletterWelcomeReadiness;
+  reviewInvitations?: ReviewInvitationReadiness;
   channels: {
     sms: { available: boolean; subscribed: number; maxRecipients: number | null; maxCostPerSendIrr: number | null; dailyMaxSends: number | null; minIntervalHours: number | null; readiness?: NewsletterSmsReadiness;
       alertReport?: { reportEnabled: boolean; submitted: number; dispatchUnknown: number; dispatchFailed: number;

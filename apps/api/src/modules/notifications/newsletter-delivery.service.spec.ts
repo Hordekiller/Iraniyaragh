@@ -3,8 +3,10 @@ import { NewsletterDeliveryService, composeNewsletterSms } from './newsletter-de
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
 import { newsletterUnsubscribeTokenHash } from './newsletter-unsubscribe.service';
 import { newsletterSmsPolicy, type NewsletterSmsPolicy } from './newsletter-policy';
+import { readReviewInvitationSmsText } from './review-invitation';
 import { readNewsletterWelcomeSmsText } from './newsletter-welcome-coupon';
 
+vi.mock('./review-invitation', () => ({ readReviewInvitationSmsText: vi.fn() }));
 vi.mock('./newsletter-welcome-coupon', () => ({ readNewsletterWelcomeSmsText: vi.fn() }));
 
 vi.mock('./newsletter-policy', async original => ({
@@ -195,5 +197,24 @@ describe('CRM SMS delivery guards', () => {
     expect(send).toHaveBeenCalledOnce();
     expect(db.newsletterDelivery.findFirst).toHaveBeenCalledTimes(2);
     expect(db.newsletterDelivery.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({data: expect.objectContaining({status:'FAILED',resultReason:'REJECTED'})}));
+  });
+});
+
+describe('review invitation claim uses the dedicated proof', () => {
+  beforeEach(() => vi.mocked(newsletterSmsPolicy).mockReturnValue(policy));
+  it.each([null, 'ثبت نظر:\nhttps://iraniyaragh.com/products/hinge#reviews'])('sends only a currently approved link %#', async text => {
+    const { db, service, send } = harness();
+    const invite = { ...row, sourceKey: 'review-invitation:p' };
+    vi.mocked(readReviewInvitationSmsText).mockResolvedValueOnce(text);
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([invite]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([eligible]);
+    await service.dispatch(now);
+    expect(readReviewInvitationSmsText).toHaveBeenCalledWith(db, invite, expect.any(Date));
+    if (text) {
+      expect(send).toHaveBeenCalledOnce();
+      expect(send.mock.calls[0]![1]).toContain(text);
+    } else {
+      expect(send).not.toHaveBeenCalled();
+      expect(db.newsletterDelivery.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SUPPRESSED', resultReason: 'SOURCE_CHANGED' }) }));
+    }
   });
 });

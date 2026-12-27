@@ -6,6 +6,8 @@ import { PrismaService } from '../../database/prisma.service';
 import { isPrismaTransactionConflict, withSerializableRetry } from '../../common/serializable-retry';
 import { NEWSLETTER_CONSENT_VERSION, NEWSLETTER_SMS_FOOTER, NEWSLETTER_SMS_MAX_LENGTH, NEWSLETTER_SMS_MAX_BODY_LENGTH, NEWSLETTER_UNSUBSCRIBE_TOKEN_LENGTH, newsletterSmsPolicy, type NewsletterSmsPolicy } from './newsletter-policy';
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
+import { readReviewInvitationSmsText } from './review-invitation';
+import { REVIEW_INVITATION_SOURCE_PREFIX } from './review-invitation-policy';
 import { readNewsletterWelcomeSmsText } from './newsletter-welcome-coupon';
 import { marketingReportEnabled, reconcileMarketingReports } from './newsletter-sms-report';
 
@@ -189,7 +191,8 @@ export class NewsletterDeliveryService {
         // Serialize against authenticated consent upserts and campaign cancellation.
         await tx.$queryRaw`SELECT "userId" FROM "NewsletterConsent" WHERE "userId"=${row.userId} AND channel::text='SMS' FOR UPDATE`;
         const isWelcome = row.sourceKey.startsWith('newsletter-welcome:');
-        if (isWelcome) {
+        const isReviewInvitation = row.sourceKey.startsWith(REVIEW_INVITATION_SOURCE_PREFIX);
+        if (isWelcome || isReviewInvitation) {
           // Keep the identity bound through the committed claim (not merely a stale snapshot).
           await tx.$queryRaw`SELECT u.id FROM "User" u JOIN "Customer" c ON c."userId"=u.id
             WHERE u.id=${row.userId} FOR SHARE OF u, c`;
@@ -204,6 +207,10 @@ export class NewsletterDeliveryService {
           const welcome = await readNewsletterWelcomeSmsText(tx, row.userId, row.sourceKey, claimedNow);
           if (!welcome) return suppress('SOURCE_CHANGED');
           text = newsletterSmsText(welcome);
+        } else if (isReviewInvitation) {
+          const invitation = await readReviewInvitationSmsText(tx, row, new Date());
+          if (!invitation) return suppress('SOURCE_CHANGED');
+          text = newsletterSmsText(invitation);
         } else if (row.campaignId) {
           const [campaign] = await tx.$queryRaw<InboxCampaign[]>`SELECT * FROM "InboxCampaign" WHERE id=${row.campaignId} FOR UPDATE`;
           if (!campaign || campaign.cancelledAt || campaign.completedAt || campaign.endsAt <= now) return suppress('CAMPAIGN_UNAVAILABLE');

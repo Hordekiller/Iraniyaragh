@@ -69556,6 +69556,35 @@
                               "type": "boolean"
                             }
                           }
+                        },
+                        "reviewInvitations": {
+                          "type": "object",
+                          "required": [
+                            "consentVersion",
+                            "available",
+                            "enabled",
+                            "newsletterGeneration",
+                            "generation"
+                          ],
+                          "properties": {
+                            "consentVersion": {
+                              "type": "string"
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "newsletterGeneration": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "generation": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
                         }
                       }
                     }
@@ -69793,6 +69822,197 @@
                               "type": "boolean"
                             }
                           }
+                        },
+                        "reviewInvitations": {
+                          "type": "object",
+                          "required": [
+                            "consentVersion",
+                            "available",
+                            "enabled",
+                            "newsletterGeneration",
+                            "generation"
+                          ],
+                          "properties": {
+                            "consentVersion": {
+                              "type": "string"
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "newsletterGeneration": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "generation": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "newsletter"
+        ]
+      }
+    },
+    "/notifications/newsletter/review-invitations": {
+      "get": {
+        "operationId": "NewsletterController_reviewInvitations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "consentVersion",
+                        "available",
+                        "enabled",
+                        "newsletterGeneration",
+                        "generation"
+                      ],
+                      "properties": {
+                        "consentVersion": {
+                          "type": "string"
+                        },
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "newsletterGeneration": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "generation": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "newsletter"
+        ]
+      },
+      "put": {
+        "operationId": "NewsletterController_updateReviewInvitations",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "enabled",
+                  "consentVersion"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "consentVersion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "expectedGeneration": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "expectedNewsletterGeneration": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "consentVersion",
+                        "available",
+                        "enabled",
+                        "newsletterGeneration",
+                        "generation"
+                      ],
+                      "properties": {
+                        "consentVersion": {
+                          "type": "string"
+                        },
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "newsletterGeneration": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "generation": {
+                          "type": "integer",
+                          "minimum": 0
                         }
                       }
                     }
@@ -70032,6 +70252,28 @@
                                 "PROMOTION_REVISION_CHANGED",
                                 "UNSUPPORTED_TERMS",
                                 "CAPACITY_EXHAUSTED"
+                              ]
+                            }
+                          }
+                        },
+                        "reviewInvitations": {
+                          "type": "object",
+                          "required": [
+                            "ready",
+                            "blockingReason"
+                          ],
+                          "properties": {
+                            "ready": {
+                              "type": "boolean"
+                            },
+                            "blockingReason": {
+                              "type": "string",
+                              "nullable": true,
+                              "enum": [
+                                "DISABLED",
+                                "SMS_NOT_READY",
+                                "POLICY_NOT_APPROVED",
+                                "INVALID_CUTOFF"
                               ]
                             }
                           }

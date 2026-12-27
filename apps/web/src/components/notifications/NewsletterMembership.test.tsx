@@ -161,3 +161,31 @@ describe('welcome offer visibility', () => {
     expect(screen.queryByText('کد هدیه عضویت شما')).not.toBeInTheDocument()
   })
 })
+
+describe('review invitation preference is not inferred from newsletter enrollment', () => {
+  it('only renders the separate permission when the server projects a valid current review preference', async () => {
+    const data = snapshot(true).data
+    const review = { consentVersion: '20261227-v1', available: true, enabled: false, generation: 0, newsletterGeneration: data.channels.sms.generation }
+    mocks.request.mockReset().mockResolvedValueOnce({ data: { ...data, reviewInvitations: review } })
+      .mockResolvedValueOnce({ data: { ...review, enabled: true, generation: 1 } })
+    render(<NewsletterMembership />)
+    const button = await screen.findByRole('button', { name: 'ثبت اجازهٔ دعوت پیامکی' })
+    expect(button).toBeDisabled()
+    expect(mocks.request).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('checkbox', { name: /موافقم پس از تحویل خرید/ }))
+    fireEvent.click(button)
+    expect(await screen.findByRole('button', { name: 'لغو دعوت پیامکی ثبت نظر' })).toBeVisible()
+  })
+  it.each([
+    { consentVersion: '', available: true, enabled: false, generation: 0, newsletterGeneration: 1 },
+    { consentVersion: 'v', available: true, enabled: false, generation: -1, newsletterGeneration: 1 },
+    { consentVersion: 'v', available: true, enabled: false, generation: 0, newsletterGeneration: 0 },
+    { consentVersion: 'v', available: null, enabled: false, generation: 0, newsletterGeneration: 1 },
+    { consentVersion: 'v', available: true, enabled: null, generation: 0, newsletterGeneration: 1 },
+  ])('rejects malformed or stale review preference %#', async review => {
+    mocks.request.mockReset().mockResolvedValueOnce({ data: { ...snapshot(true).data, reviewInvitations: review } })
+    render(<NewsletterMembership />)
+    await screen.findByRole('button', { name: 'لغو عضویت پیامک' })
+    expect(screen.queryByRole('button', { name: 'ثبت اجازهٔ دعوت پیامکی' })).not.toBeInTheDocument()
+  })
+})

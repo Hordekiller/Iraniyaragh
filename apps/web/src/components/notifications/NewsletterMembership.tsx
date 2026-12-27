@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../state/auth-context'
 import type { NewsletterChannel, NewsletterConsentInput, NewsletterPreferences, NewsletterWelcomeOffer } from '@iranyaragh/contracts'
+import { ReviewInvitationEditor } from './ReviewInvitationEditor'
 import { AuthApiError } from '../../lib/auth/errors'
 
 const PATH = '/api/v1/notifications/newsletter/me'
@@ -15,7 +16,11 @@ function validateMembership(value: Membership): Membership {
       typeof channel.available === 'boolean' && typeof channel.verified === 'boolean' && typeof channel.enabled === 'boolean' && Number.isSafeInteger(channel.generation) && channel.generation >= 0)) {
     throw new Error('Invalid membership response')
   }
-  return { ...value, welcomeCoupon: validatedWelcomeOffer(value.welcomeCoupon, value.channels.sms) }
+  const review = value.reviewInvitations
+  const validReview = review && typeof review.consentVersion === 'string' && !!review.consentVersion &&
+    typeof review.available === 'boolean' && typeof review.enabled === 'boolean' &&
+    Number.isSafeInteger(review.generation) && review.generation >= 0 && review.newsletterGeneration === value.channels.sms.generation
+  return { ...value, reviewInvitations: validReview ? review : undefined, welcomeCoupon: validatedWelcomeOffer(value.welcomeCoupon, value.channels.sms) }
 }
 function validatedWelcomeOffer(value: unknown, sms: Membership['channels']['sms']): NewsletterWelcomeOffer | null {
   if (!value || typeof value !== 'object' || !sms.verified || !sms.available) return null
@@ -178,6 +183,8 @@ function MembershipEditor() {
         </> : null}
       </div>
     })}
+    {membership?.reviewInvitations && membership.channels.sms.enabled && membership.channels.sms.verified && !busy && !pending &&
+      <ReviewInvitationEditor key={membership.channels.sms.generation} initial={membership.reviewInvitations} newsletterGeneration={membership.channels.sms.generation} />}
     {membership?.welcomeCoupon && !busy && !pending && <WelcomeOffer offer={membership.welcomeCoupon} />}
     {pending && <button type="button" className={BUTTON + ' mt-3'} disabled={busy} onClick={() => void submit(pending)}>ارسال دوبارهٔ همان درخواست</button>}
     {error && <button type="button" className={BUTTON + ' mt-3 mr-2'} disabled={busy || loading} onClick={() => {

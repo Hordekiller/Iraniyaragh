@@ -1,11 +1,14 @@
 import { OutboxEffectKind, OutboxEffectStatus } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../database/prisma.service';
+import { queueReviewInvitation } from '../notifications/review-invitation';
 import { OutboxConsumerService } from './outbox-consumer.service';
+
+vi.mock('../notifications/review-invitation', () => ({ queueReviewInvitation: vi.fn() }));
 
 function setup(topic = 'ORDER_CREATED', aggregateType = 'order') {
   const event = {
-    id: 'event-1', topic, aggregateType, aggregateId: 'aggregate-1', consumedAt: null as Date | null,
+    id: 'event-1', topic, aggregateType, aggregateId: 'aggregate-1', consumedAt: null as Date | null, createdAt: new Date(),
   };
   const tx = {
     outboxEvent: {
@@ -178,4 +181,15 @@ describe('OutboxConsumerService', () => {
       },
     });
   });
+});
+
+it('projects review invitation intent only from a shipment-delivered event in the same transaction', async () => {
+  vi.mocked(queueReviewInvitation).mockClear();
+  const ready = setup('ORDER_READY_TO_SHIP', 'order');
+  await ready.consumer.consume('event-1');
+  expect(queueReviewInvitation).not.toHaveBeenCalled();
+  const delivered = setup('SHIPMENT_DELIVERED', 'order');
+  await delivered.consumer.consume('event-1');
+  expect(queueReviewInvitation).toHaveBeenCalledOnce();
+  expect(queueReviewInvitation).toHaveBeenCalledWith(delivered.tx, delivered.event.aggregateId, delivered.event.createdAt);
 });

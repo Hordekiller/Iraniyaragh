@@ -1,12 +1,14 @@
 import { aggregateAlertReports, marketingReportEnabled } from './newsletter-sms-report';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
-import type { NewsletterAdminStatus, NewsletterChannel, NewsletterConsentInput, NewsletterPreferences, NewsletterStatus } from '@iranyaragh/contracts';
+import type { NewsletterAdminStatus, NewsletterChannel, NewsletterConsentInput, NewsletterPreferences, NewsletterStatus, ReviewInvitationConsentInput, ReviewInvitationPreference } from '@iranyaragh/contracts';
 import type { NewsletterConsent, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { getRequestId } from '../../common/request-context';
 import { AuditLogService } from '../audit/audit-log.service';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
 import { NEWSLETTER_CONSENT_VERSION, newsletterSmsPolicy, newsletterSmsReadiness } from './newsletter-policy';
+
+import { REVIEW_INVITATION_CONSENT_VERSION, reviewInvitationReadiness } from './review-invitation-policy';
 
 import { issueNewsletterWelcomeCoupon, newsletterWelcomeReadiness, newsletterWelcomeSmsApproved, queueNewsletterWelcomeSms, readNewsletterWelcomeOffer } from './newsletter-welcome-coupon';
 
@@ -71,7 +73,9 @@ export class NewsletterService {
       };
     };
     const sms = preference('SMS');
+    const review = sms.enabled ? await this.reviewInvitationPreference(userId, db) : undefined;
     return { consentVersion: status.consentVersion, channels: { sms, email: preference('EMAIL') },
+      ...(review && (review.available || review.enabled) ? { reviewInvitations: review } : {}),
       welcomeCoupon: sms.verified && sms.available ? await readNewsletterWelcomeOffer(db, userId, sms.enabled, new Date()) : null };
   }
 
@@ -138,6 +142,59 @@ export class NewsletterService {
     return this.me(userId);
   }
 
+  /** Separate, purpose-specific consent. A newsletter opt-in is never enough. */
+  async reviewInvitationPreference(userId: string, db?: Prisma.TransactionClient): Promise<ReviewInvitationPreference> {
+    if (!db) return this.prisma.$transaction(tx => this.reviewInvitationPreference(userId, tx), { isolationLevel: 'RepeatableRead' });
+    const [identity, membership, current] = await Promise.all([
+      this.identity(userId, db),
+      db.newsletterConsent.findUnique({ where: { userId_channel: { userId, channel: 'SMS' } } }),
+      db.reviewInvitationConsent.findUnique({ where: { userId } }),
+    ]);
+    const verified = newsletterVerifiedIdentity(identity, 'SMS');
+    const member = newsletterConsentIsCurrent(membership ?? undefined, verified?.verifiedAt);
+    return {
+      consentVersion: REVIEW_INVITATION_CONSENT_VERSION,
+      available: member && reviewInvitationReadiness().ready,
+      enabled: member && Boolean(current?.optedInAt && current.policyVersion === REVIEW_INVITATION_CONSENT_VERSION
+        && current.newsletterGeneration === membership?.version),
+      generation: current?.version ?? 0, newsletterGeneration: membership?.version ?? 0,
+    };
+  }
+
+  async updateReviewInvitation(userId: string, input: ReviewInvitationConsentInput, key: string): Promise<ReviewInvitationPreference> {
+    const currentGeneration = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 2147483647;
+    if (typeof input.enabled !== 'boolean' || typeof input.consentVersion !== 'string'
+      || (input.enabled && (!currentGeneration(input.expectedGeneration) || !currentGeneration(input.expectedNewsletterGeneration))))
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'A current review consent generation is required.' });
+    if (input.enabled && input.consentVersion !== REVIEW_INVITATION_CONSENT_VERSION)
+      throw new ConflictException({ code: 'CONFLICT', message: 'Reload the review invitation consent policy.' });
+    await this.records.run({ actorId: userId, scope: 'newsletter.review-invitations', key, payload: input, execute: async tx => {
+      // Same order of locks as marketing dispatch; global unsubscribe remains
+      // authoritative and does not need to know about the independent grant.
+      await tx.$queryRaw`SELECT "userId" FROM "NewsletterConsent" WHERE "userId"=${userId} AND channel::text='SMS' FOR UPDATE`;
+      await tx.$queryRaw`SELECT u.id FROM "User" u JOIN "Customer" c ON c."userId"=u.id WHERE u.id=${userId} FOR SHARE OF u,c`;
+      await tx.$queryRaw`SELECT "userId" FROM "ReviewInvitationConsent" WHERE "userId"=${userId} FOR UPDATE`;
+      const before = await this.reviewInvitationPreference(userId, tx);
+      if (input.enabled && (before.generation !== input.expectedGeneration || before.newsletterGeneration !== input.expectedNewsletterGeneration))
+        throw new ConflictException({ code: 'STALE_VERSION', message: 'Review invitation consent changed. Explicitly confirm again.' });
+      if (input.enabled && !before.available)
+        throw new ConflictException({ code: 'CONFLICT', message: 'Review invitation SMS is not ready for this account.' });
+      if (!input.enabled || !before.enabled) {
+        const values = { optedInAt: input.enabled ? new Date() : null, policyVersion: REVIEW_INVITATION_CONSENT_VERSION,
+          newsletterGeneration: before.newsletterGeneration };
+        const row = await tx.reviewInvitationConsent.upsert({ where: { userId },
+          create: { userId, ...values }, update: { ...values, version: { increment: 1 } } });
+        await this.audit.record({ actorId: userId, requestId: getRequestId(), action: 'newsletter.review-invitations.updated',
+          entityType: 'ReviewInvitationConsent', entityId: userId,
+          before: { generation: before.generation, enabled: before.enabled },
+          after: { generation: row.version, enabled: input.enabled, policyVersion: row.policyVersion, newsletterGeneration: row.newsletterGeneration },
+        }, tx);
+      }
+      return { response: { recorded: true } };
+    } });
+    return this.reviewInvitationPreference(userId);
+  }
+
   async admin(): Promise<NewsletterAdminStatus> {
     const counts = await this.prisma.$queryRaw<{ channel: NewsletterChannel; count: bigint }[]>`
       SELECT n.channel, COUNT(*)::bigint AS count
@@ -152,7 +209,7 @@ export class NewsletterService {
     const count = (channel: NewsletterChannel) => Number(counts.find(row => row.channel === channel)?.count ?? 0n);
     const policy = newsletterSmsPolicy();
     const welcomeCoupon = await newsletterWelcomeReadiness(this.prisma, new Date());
-    return { consentVersion: NEWSLETTER_CONSENT_VERSION, welcomeCoupon: { ...welcomeCoupon,
+    return { consentVersion: NEWSLETTER_CONSENT_VERSION, reviewInvitations: reviewInvitationReadiness(), welcomeCoupon: { ...welcomeCoupon,
       smsDeliveryReady: welcomeCoupon.ready && newsletterWelcomeSmsApproved() }, channels: {
       sms: { available: policy !== null, subscribed: count('SMS'), ...newsletterSmsReadiness(), alertReport: await aggregateAlertReports(this.prisma, new Date(), policy !== null && marketingReportEnabled()) },
       email: { available: false, subscribed: count('EMAIL') },

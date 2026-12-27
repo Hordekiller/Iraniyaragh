@@ -104,3 +104,13 @@ it('distinguishes automatic welcome SMS approval from account-only and actual de
   rerender(<NewsletterAdminPanel {...props} status={{ ...status, welcomeCoupon: { ready: true, blockingReason: null, smsDeliveryReady: true } }} />);
   expect(screen.getByText(/آماده زمان‌بندی \(تحویل تضمین نمی‌شود\)/)).toBeVisible();
 });
+
+it('shows review invitation approval blockers and distinguishes readiness from actual delivery', () => {
+  const { rerender } = render(<NewsletterAdminPanel status={{ ...status, reviewInvitations: { ready: false, blockingReason: 'POLICY_NOT_APPROVED' } }} error={false} refresh={vi.fn()} />);
+  expect(screen.getByText('دعوت پیامکی ثبت نظر پس از تحویل')).toBeVisible();
+  expect(screen.getByText(/نسخهٔ رضایت و متن دعوت ثبت نظر تأیید نشده/)).toBeVisible();
+  rerender(<NewsletterAdminPanel status={{ ...status, reviewInvitations: { ready: true, blockingReason: null } }} error={false} refresh={vi.fn()} />);
+  expect(screen.getByText(/آمادهٔ زمان‌بندی با رضایت جداگانهٔ مشتری؛ تحویل پیام تضمین نمی‌شود/)).toBeVisible();
+  rerender(<NewsletterAdminPanel status={{ ...status, reviewInvitations: { ready: false, blockingReason: 'future' as never } }} error={false} refresh={vi.fn()} />);
+  expect(screen.getByText(/آمادگی نیازمند بررسی است/)).toBeVisible();
+});
