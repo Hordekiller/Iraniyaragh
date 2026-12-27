@@ -260,6 +260,21 @@ describe('OrderDetailView', () => {
     expect(screen.queryByRole('button', { name: 'ثبت کد رهگیری' })).not.toBeInTheDocument();
   });
 
+  it.each(['DELIVERED', 'RETURNED'] as const)('allows genuine tracking to arrive after %s', async status => {
+    mocks.user = { permissions: [ORDERS_READ, 'shipments.manage'] };
+    const pending = { ...detail, fulfillment: { ...detail.fulfillment, status }, shipment: {
+      id: 'shipment-1', carrier: 'post', trackingCode: null, status, dispatchedAt: '2026-09-18T11:00:00Z',
+    } };
+    mocks.getOrder.mockResolvedValueOnce(pending).mockResolvedValueOnce({
+      ...pending, shipment: { ...pending.shipment, trackingCode: 'PKG-5678' },
+    });
+    render(<OrderDetailView orderId="order-1042" />);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'کد رهگیری واقعی حامل' }), { target: { value: 'PKG-5678' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت کد رهگیری' }));
+    expect(await screen.findByText('کد رهگیری ثبت شد؛ مبلغ و وضعیت ارسال تغییر نکرد.')).toBeInTheDocument();
+    expect(mocks.registerTracking).toHaveBeenCalledWith('order-1042', 'PKG-5678', expect.any(String));
+  });
+
   it('attests delivery only for shipped orders with a proof reference', async () => {
     mocks.user = { permissions: [ORDERS_READ, 'shipments.manage'] };
     const shipped = { ...detail, fulfillment: { ...detail.fulfillment, status: 'SHIPPED' }, shipment: {

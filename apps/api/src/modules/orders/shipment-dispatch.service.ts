@@ -138,13 +138,15 @@ export class ShipmentDispatchService {
           throw shipmentConflict('Tracking registration is still running.');
         }
         const shipment = order.shipment;
-        if (!shipment || !shipment.handoffProofReference || shipment.trackingCode !== null || order.fulfillment?.status !== 'SHIPPED') {
+        const status = order.fulfillment?.status;
+        if (!shipment || !shipment.handoffProofReference || shipment.trackingCode !== null ||
+            (status !== 'SHIPPED' && status !== 'DELIVERED' && status !== 'RETURNED')) {
           throw shipmentConflict('Only a dispatched shipment awaiting tracking may receive a new code.');
         }
         const update = await tx.shipment.updateMany({ where: { id: shipment.id, orderId, trackingCode: null }, data: { trackingCode } });
         if (update.count !== 1) throw shipmentConflict('Tracking was already registered.');
         const result: ShipmentTrackingResponse = { data: { shipment: { id: shipment.id, carrier: shipment.carrier,
-          trackingCode, dispatchedAt: shipment.dispatchedAt.toISOString(), status: 'SHIPPED' } } };
+          trackingCode, dispatchedAt: shipment.dispatchedAt.toISOString(), status } } };
         await this.audit.record({
           action: 'shipment.tracking.register', entityType: 'shipment', entityId: shipment.id,
           before: { trackingCode: null }, after: { trackingCode }, metadata: { orderId },

@@ -59,6 +59,13 @@ const principals: Record<string, AuthPrincipalContext> = {
     authenticationLevel: 'STAFF_MFA',
     permissions: new Set(['shipments.manage']),
   },
+  staleShipping: {
+    ...base,
+    authenticatedAt: new Date(Date.now() - 24 * 60 * 60_000),
+    userId: 'shipper-1',
+    authenticationLevel: 'STAFF_MFA',
+    permissions: new Set(['shipments.manage']),
+  },
 };
 const principalService = {
   resolveBearerToken: vi.fn(async (authorization?: string) => {
@@ -169,10 +176,22 @@ describe("Fulfillment command HTTP authorization", () => {
     expect(shipments.dispatch).toHaveBeenCalledWith('order-1', body, expect.objectContaining({ actorId: 'shipper-1', idempotencyKey: 'key-1' }));
   });
 
+  it('requires fresh MFA for deferred dispatch while keeping established tracked dispatch available', async () => {
+    const path = '/api/v1/orders/admin/order-1/shipment/dispatch';
+    const deferred = { carrier: 'post', handoffProofReference: 'RECEIPT-1234' };
+    const denied = await request(path, 'staleShipping', 'key-1', 'POST', deferred);
+    expect(denied.status).toBe(401);
+    expect(await denied.json()).toMatchObject({ code: 'AUTH_REAUTHENTICATION_REQUIRED' });
+    expect(shipments.dispatch).not.toHaveBeenCalled();
+    expect((await request(path, 'shipping', 'key-1', 'POST', deferred)).status).toBe(200);
+    expect((await request(path, 'staleShipping', 'key-2', 'POST', { carrier: 'post', trackingCode: 'PKG-1234' })).status).toBe(200);
+  });
+
   it('guards deferred tracking registration, payload, MFA, permission and idempotency key', async () => {
     const path = '/api/v1/orders/admin/order-1/shipment/tracking';
     const body = { trackingCode: 'PKG-5678' };
     expect((await request(path, undefined, 'key-2', 'POST', body)).status).toBe(401);
+    expect((await request(path, 'staleShipping', 'key-2', 'POST', body)).status).toBe(401);
     expect((await request(path, 'customer', 'key-2', 'POST', body)).status).toBe(403);
     expect((await request(path, 'staff', 'key-2', 'POST', body)).status).toBe(403);
     expect((await request(path, 'shipping', '', 'POST', body)).status).toBe(400);

@@ -201,9 +201,11 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     }
   }
 
+  const canRegisterTracking = canDispatch && order?.shipment?.trackingCode === null &&
+    (order.shipment.status === 'SHIPPED' || order.shipment.status === 'DELIVERED' || order.shipment.status === 'RETURNED');
+
   async function registerTracking() {
-    if (!canDispatch || actionBusy || order?.shipment?.trackingCode !== null ||
-        order.shipment.status !== 'SHIPPED' || !/^[A-Za-z0-9][A-Za-z0-9-]{3,119}$/.test(lateTracking.trim())) return;
+    if (!canRegisterTracking || actionBusy || !/^[A-Za-z0-9][A-Za-z0-9-]{3,119}$/.test(lateTracking.trim())) return;
     const actionId = `${orderId}:tracking`;
     const key = actionKeys.current[actionId] ?? crypto.randomUUID();
     actionKeys.current[actionId] = key;
@@ -377,7 +379,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                 {order.shipment.status === 'DELIVERED' ? (
                   <Typography variant="body2">تحویل تأیید شد{deliveryEvent ? ` · ${formatDateTime(deliveryEvent.createdAt)}` : ''}</Typography>
                 ) : null}
-                {order.shipment.status === 'SHIPPED' && canDispatch && order.shipment.trackingCode === null ? (
+                {canRegisterTracking ? (
                   <Stack spacing={2} sx={{ maxWidth: 420, mt: 2 }}>
                     <TextField label="کد رهگیری واقعی حامل" value={lateTracking} disabled={actionBusy}
                       onChange={event => { delete actionKeys.current[`${orderId}:tracking`]; setLateTracking(event.target.value); }}
