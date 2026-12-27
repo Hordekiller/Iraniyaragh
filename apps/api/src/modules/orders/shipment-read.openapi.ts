@@ -119,7 +119,7 @@ const summaryProperties: Record<string, SchemaObject> = {
   orderNumber: { type: "string" },
   status: { type: "string", enum: [...FULFILLMENT_STATUS_VALUES] },
   carrier: { type: "string" },
-  trackingCode: { type: "string" },
+  trackingCode: { type: "string", nullable: true },
   itemCount: { type: "integer", minimum: 0 },
   totalQuantity: { type: "integer", minimum: 0 },
   city: { type: "string", nullable: true },

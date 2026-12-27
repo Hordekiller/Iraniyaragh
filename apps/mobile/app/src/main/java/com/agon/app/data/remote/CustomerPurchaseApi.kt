@@ -55,7 +55,8 @@ interface CustomerPurchaseApi {
     val variantTitle: String? = null, val quantity: Int, val unitPrice: MoneyDto, val lineTotal: MoneyDto)
 @Serializable data class PurchaseAddressDto(val city: String, val address: String)
 @Serializable data class PurchaseShippingDto(val title: String)
-@Serializable data class PurchaseShipmentDto(val trackingCode: String)
+@Serializable data class PurchaseShipmentDto(val trackingCode: String? = null)
+@Serializable data class PendingTrackingShipmentDto(val id: String)
 @Serializable data class PurchaseTimelineDto(val domain: String, val to: String, val createdAt: String)
 @Serializable data class PurchaseTruncationDto(val items: Boolean, val timeline: Boolean)
 @Serializable data class PurchaseDto(
@@ -63,6 +64,7 @@ interface CustomerPurchaseApi {
     val fulfillmentStatus: String? = null, val itemCount: Int, val totals: PurchaseTotalsDto,
     val createdAt: String, val address: PurchaseAddressDto? = null, val shippingMethod: PurchaseShippingDto? = null,
     val items: List<PurchaseLineDto>? = null, val shipment: PurchaseShipmentDto? = null,
+    val pendingTrackingShipment: PendingTrackingShipmentDto? = null,
     val timeline: List<PurchaseTimelineDto>? = null, val truncation: PurchaseTruncationDto? = null,
 )
 
@@ -169,7 +171,7 @@ internal fun PurchaseDto.toCustomerOrder(expectedId: String? = null): Order {
                 exactLinePriceFa = line.lineTotal.purchaseLabel(), sku = line.sku)
         },
         subtotalToman = 0, discountToman = 0, shippingToman = 0, creditUsedToman = 0, totalPaidToman = 0,
-        paymentMethodFa = purchasePaymentLabel(payment.latestStatus), trackingCode = shipment?.trackingCode,
+        paymentMethodFa = purchasePaymentLabel(payment.latestStatus), trackingCode = shipment?.trackingCode, trackingPending = pendingTrackingShipment != null,
         addressSummaryFa = address?.let { listOf(it.city, it.address).filter(String::isNotBlank).joinToString("، ") }.orEmpty(),
         shippingMethodFa = shippingMethod?.title.orEmpty(),
         timelineSteps = timeline.orEmpty().mapNotNull { event ->

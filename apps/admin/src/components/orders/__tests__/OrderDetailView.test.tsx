@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   markReady: vi.fn(),
   recordPick: vi.fn(),
   dispatchShipment: vi.fn(),
+  registerTracking: vi.fn(),
   confirmDelivery: vi.fn(),
 }));
 
@@ -23,7 +24,7 @@ vi.mock('@/lib/shipments/shipping-measurements-api', () => ({ shippingMeasuremen
 vi.mock('@/lib/orders/orders-api', () => ({
   ordersApi: { listOrders: vi.fn(), getOrder: mocks.getOrder, getPicks: mocks.getPicks,
     startFulfillment: mocks.startFulfillment, markReady: mocks.markReady, recordPick: mocks.recordPick,
-    dispatchShipment: mocks.dispatchShipment, confirmDelivery: mocks.confirmDelivery },
+    dispatchShipment: mocks.dispatchShipment, registerTracking: mocks.registerTracking, confirmDelivery: mocks.confirmDelivery },
 }));
 
 vi.mock('@/lib/auth/AuthProvider', () => ({
@@ -118,6 +119,7 @@ describe('OrderDetailView', () => {
     mocks.markReady.mockResolvedValue(undefined);
     mocks.startFulfillment.mockResolvedValue(undefined);
     mocks.dispatchShipment.mockResolvedValue(undefined);
+    mocks.registerTracking.mockResolvedValue(undefined);
     mocks.confirmDelivery.mockResolvedValue(undefined);
   });
 
@@ -220,6 +222,42 @@ describe('OrderDetailView', () => {
     expect(await screen.findByText('ارسال و کد رهگیری ثبت شد.')).toBeInTheDocument();
     expect(mocks.dispatchShipment).toHaveBeenCalledWith('order-1042', 'post', 'PKG-1234', expect.any(String));
     expect(screen.getByText('PKG-1234')).toBeInTheDocument();
+  });
+
+  it('does not expose deferred dispatch unless the backend reports readiness', async () => {
+    mocks.user = { permissions: [ORDERS_READ, 'shipments.manage'] };
+    mocks.getOrder.mockResolvedValue({ ...detail, shippingMethod: { code: 'post', title: 'پست' },
+      fulfillment: { ...detail.fulfillment, status: 'READY_TO_SHIP' }, shipment: null });
+    render(<OrderDetailView orderId="order-1042" />);
+    await screen.findByRole('textbox', { name: 'حامل' });
+    expect(screen.queryByRole('checkbox', { name: /مرسوله واقعاً/ })).not.toBeInTheDocument();
+  });
+
+  it('requires explicit handoff proof before deferred dispatch and allows exactly one later tracking entry', async () => {
+    mocks.user = { permissions: [ORDERS_READ, 'shipments.manage'] };
+    const ready = { ...detail, deferredTrackingAllowed: true, shippingMethod: { code: 'post', title: 'پست' }, fulfillment: { ...detail.fulfillment, status: 'READY_TO_SHIP' }, shipment: null };
+    const pending = { ...ready, fulfillment: { ...detail.fulfillment, status: 'SHIPPED' }, shipment: {
+      id: 'shipment-1', carrier: 'post', trackingCode: null, status: 'SHIPPED', dispatchedAt: '2026-09-18T11:00:00Z',
+    } };
+    mocks.getOrder.mockResolvedValueOnce(ready).mockResolvedValueOnce(pending).mockResolvedValueOnce({
+      ...pending, shipment: { ...pending.shipment, trackingCode: 'PKG-5678' },
+    });
+    render(<OrderDetailView orderId="order-1042" />);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'حامل' }), { target: { value: 'post' } });
+    const submit = screen.getByRole('button', { name: 'ثبت ارسال' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /مرسوله واقعاً/ }));
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByRole('textbox', { name: 'مرجع واقعی تحویل به حامل' }), { target: { value: 'RECEIPT-1234' } });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    expect(await screen.findByText('تحویل به حامل ثبت شد؛ کد رهگیری هنوز ثبت نشده است.')).toBeInTheDocument();
+    expect(mocks.dispatchShipment).toHaveBeenCalledWith('order-1042', 'post', null, expect.any(String), 'RECEIPT-1234');
+    fireEvent.change(screen.getByRole('textbox', { name: 'کد رهگیری واقعی حامل' }), { target: { value: 'PKG-5678' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت کد رهگیری' }));
+    expect(await screen.findByText('کد رهگیری ثبت شد؛ مبلغ و وضعیت ارسال تغییر نکرد.')).toBeInTheDocument();
+    expect(mocks.registerTracking).toHaveBeenCalledWith('order-1042', 'PKG-5678', expect.any(String));
+    expect(screen.queryByRole('button', { name: 'ثبت کد رهگیری' })).not.toBeInTheDocument();
   });
 
   it('attests delivery only for shipped orders with a proof reference', async () => {

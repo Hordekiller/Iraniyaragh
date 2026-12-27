@@ -1,5 +1,5 @@
 import type { SchemaObject } from "@nestjs/swagger/dist/interfaces/open-api-spec.interface";
-import { shipmentSnapshot } from './shipment-dispatch.openapi';
+import { shipmentSnapshot, staffShipmentSnapshot, pendingTrackingShipment } from './shipment-dispatch.openapi';
 import { failureEnvelope } from "./order-openapi-schemas";
 import {
   FULFILLMENT_STATUS_VALUES,
@@ -305,6 +305,7 @@ const customerDetail: SchemaObject = {
   required: commonDetailRequired,
   properties: {
     ...commonDetailProperties,
+    pendingTrackingShipment,
     timeline: { type: "array", maxItems: 100, items: timelineEntry },
     truncation: {
       type: "object",
@@ -325,6 +326,8 @@ const adminDetail: SchemaObject = {
   required: [...commonDetailRequired, "customer", "audit", "version", "creditSaleEligible"],
   properties: {
     ...commonDetailProperties,
+    shipment: { ...staffShipmentSnapshot, nullable: true },
+    deferredTrackingAllowed: { type: "boolean" },
     version: { type: "integer", minimum: 0 },
     creditSaleEligible: { type: "boolean" },
     address: adminAddress,

@@ -1870,6 +1870,7 @@ enum OutboxEffectKind {
   CUSTOMER_ORDER_READY_TO_SHIP
   CUSTOMER_ORDER_PAID
   CUSTOMER_SHIPMENT_DISPATCHED
+  CUSTOMER_SHIPMENT_TRACKING_REGISTERED
   CUSTOMER_SHIPMENT_DELIVERED
   PAYMENT_RECONCILIATION
   PAYMENT_REFUND_REVIEW
@@ -2070,7 +2071,8 @@ model Shipment {
   orderId         String   @unique
   fulfillmentId   String   @unique
   carrier         String   @db.VarChar(80)
-  trackingCode    String   @db.VarChar(120)
+  trackingCode    String?  @db.VarChar(120)
+  handoffProofReference String? @db.VarChar(100)
   addressSnapshot Json
   actorId         String?
   requestId       String   @db.VarChar(100)

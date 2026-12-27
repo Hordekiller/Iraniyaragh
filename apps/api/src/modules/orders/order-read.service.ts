@@ -3,7 +3,10 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { EnvironmentVariables } from '../../config/environment';
 import {
   Prisma,
   type FulfillmentStatus,
@@ -145,7 +148,8 @@ type TimelineResult = {
 
 @Injectable()
 export class OrderReadService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional() @Inject(ConfigService) private readonly config?: ConfigService<EnvironmentVariables, true>) {}
 
   async listCustomerOrders(
     userId: string,
@@ -267,7 +271,11 @@ export class OrderReadService {
 
     return {
       data: {
-        order: adminOrderDetail(order, timeline, audit, auditTruncated),
+        order: {
+          ...adminOrderDetail(order, timeline, audit, auditTruncated),
+          ...(this.config?.get('DEFERRED_SHIPMENT_TRACKING_ENABLED', { infer: true }) === true &&
+            ['post', 'tipax'].includes(order.shippingMethod.toLowerCase()) ? { deferredTrackingAllowed: true } : {}),
+        },
       },
     };
   }
@@ -448,7 +456,7 @@ function customerOrderDetail(
           updatedAt: row.fulfillment.updatedAt.toISOString(),
         }
       : null,
-    shipment: row.shipment && row.fulfillment
+    shipment: row.shipment && row.shipment.trackingCode !== null && row.fulfillment
       ? {
           id: row.shipment.id,
           carrier: row.shipment.carrier,
@@ -457,6 +465,10 @@ function customerOrderDetail(
           status: row.fulfillment.status as ShipmentSnapshot['status'],
         }
       : null,
+    ...(row.shipment && row.shipment.trackingCode === null && row.fulfillment ? {
+      pendingTrackingShipment: { id: row.shipment.id, carrier: row.shipment.carrier,
+        dispatchedAt: row.shipment.dispatchedAt.toISOString(), status: row.fulfillment.status as ShipmentSnapshot['status'] },
+    } : {}),
     timeline: timeline.customer,
     truncation: {
       items: itemsTruncated,
@@ -473,9 +485,10 @@ function adminOrderDetail(
   auditTruncated: boolean,
 ): AdminOrderDetail {
   const detail = customerOrderDetail(row, timeline);
-  const { address: customerAddress, ...safeDetail } = detail;
+  const { address: customerAddress, pendingTrackingShipment, ...safeDetail } = detail;
   return {
     ...safeDetail,
+    shipment: pendingTrackingShipment ? { ...pendingTrackingShipment, trackingCode: null } : detail.shipment,
     version: row.version,
     creditSaleEligible: row.status === 'PENDING_PAYMENT' && row.staffCommandRecords.length > 0 && row._count.payments === 0 && !row.fulfillment,
     customer: adminCustomer(row.customer),

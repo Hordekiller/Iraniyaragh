@@ -28,7 +28,7 @@ function setup(
         return { count: 1 };
       }),
     },
-    outboxEvent: { findUnique: vi.fn(async () => ({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-1', payload: { shipmentId: 'shipment-1' } as { shipmentId?: string; fulfillmentId?: string }, createdAt: new Date('2020-01-02T00:00:00.000Z') })) },
+    outboxEvent: { findUnique: vi.fn(async () => ({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-1', payload: { shipmentId: 'shipment-1' } as { shipmentId?: string; fulfillmentId?: string; trackingDeferred?: boolean }, createdAt: new Date('2020-01-02T00:00:00.000Z') })) },
     shipment: { findUnique: vi.fn(async () => ({ trackingCode: '0012345678901234567890123' })) },
     payment: { findMany: vi.fn(async () => [{ id: 'payment-1' }]) },
     order: { findUnique: vi.fn(async () => ({ number: 'IRY-123456789-ABCDEF', status: 'PAID', fulfillment: { id: 'fulfillment-1', status: 'READY_TO_SHIP' }, customer: { mobile: '+989121234567' } })) },
@@ -202,6 +202,30 @@ describe('Optional dispatch tracking template', () => {
     expect(provider.requests[0]).toMatchObject({ purpose: 'shipment_dispatched', templateId: 124,
       parameters: { Order: 'IRY-123456789-ABCDEF' } });
     expect(provider.requests[0]?.parameters).not.toHaveProperty('Tracking');
+  });
+
+  it('does not include new tracking on the earlier deferred dispatch event', async () => {
+    const { service, prisma, provider } = tracking();
+    prisma.outboxEvent.findUnique.mockResolvedValue({ topic: 'SHIPMENT_DISPATCHED', aggregateType: 'order', aggregateId: 'order-1',
+      payload: { shipmentId: 'shipment-1', trackingDeferred: true }, createdAt: new Date('2020-01-02T00:00:00.000Z') });
+    await service.dispatchBatch();
+    expect(prisma.shipment.findUnique).not.toHaveBeenCalled();
+    expect(provider.requests[0]?.purpose).toBe('shipment_dispatched');
+  });
+  it('registers later tracking once without dispatch fallback or truncation', async () => {
+    const { service, prisma, provider, config } = setup(undefined, OutboxEffectKind.CUSTOMER_SHIPMENT_TRACKING_REGISTERED);
+    config.get.mockImplementation((key) => ({
+      SMS_IR_SHIPMENT_DISPATCHED_TEMPLATE_ID: 124, SMS_IR_SHIPMENT_TRACKING_ENABLED: true,
+      SMS_IR_SHIPMENT_TRACKING_FROM: '2020-01-01T00:00:00.000Z', SMS_IR_SHIPMENT_TRACKING_TEMPLATE_ID: 126,
+    } as Record<string, boolean | number | string>)[key]);
+    prisma.outboxEvent.findUnique.mockResolvedValue({ topic: 'SHIPMENT_TRACKING_REGISTERED', aggregateType: 'order', aggregateId: 'order-1',
+      payload: { shipmentId: 'shipment-1' }, createdAt: new Date('2020-01-02T00:00:00.000Z') });
+    prisma.order.findUnique.mockResolvedValue({ number: 'IRY-123456789-ABCDEF', status: 'PAID', fulfillment: { id: 'fulfillment-1', status: 'SHIPPED' },
+      customer: { mobile: '+989121234567' } });
+    await service.dispatchBatch();
+    await service.dispatchBatch();
+    expect(provider.requests).toHaveLength(1);
+    expect(provider.requests[0]).toMatchObject({ purpose: 'shipment_tracking', templateId: 126, parameters: { Tracking: '0012345678901234567890123' } });
   });
 
   it('keeps historical pending dispatch events on the original template', async () => {

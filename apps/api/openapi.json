@@ -16379,7 +16379,8 @@
                                   "type": "string"
                                 },
                                 "trackingCode": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "nullable": true
                                 },
                                 "status": {
                                   "type": "string",
@@ -16395,6 +16396,9 @@
                                 }
                               },
                               "nullable": true
+                            },
+                            "deferredTrackingAllowed": {
+                              "type": "boolean"
                             },
                             "version": {
                               "type": "integer",
@@ -17588,6 +17592,36 @@
                                 }
                               },
                               "nullable": true
+                            },
+                            "pendingTrackingShipment": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "carrier",
+                                "status",
+                                "dispatchedAt"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "carrier": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "SHIPPED",
+                                    "DELIVERED",
+                                    "RETURNED"
+                                  ]
+                                },
+                                "dispatchedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              }
                             },
                             "timeline": {
                               "type": "array",
@@ -19339,8 +19373,7 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "carrier",
-                  "trackingCode"
+                  "carrier"
                 ],
                 "properties": {
                   "carrier": {
@@ -19353,7 +19386,14 @@
                     "type": "string",
                     "minLength": 4,
                     "maxLength": 120,
-                    "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$",
+                    "nullable": true
+                  },
+                  "handoffProofReference": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 100,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
                   }
                 }
               }
@@ -19395,7 +19435,8 @@
                               "type": "string"
                             },
                             "trackingCode": {
-                              "type": "string"
+                              "type": "string",
+                              "nullable": true
                             },
                             "status": {
                               "type": "string",
@@ -19574,7 +19615,271 @@
             "access-token": []
           }
         ],
-        "summary": "Dispatch one complete, picked package with manual carrier tracking",
+        "summary": "Dispatch picked package with carrier tracking or verified handoff reference",
+        "tags": [
+          "shipments"
+        ]
+      }
+    },
+    "/orders/admin/{id}/shipment/tracking": {
+      "post": {
+        "operationId": "ShipmentDispatchController_tracking",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "trackingCode"
+                ],
+                "properties": {
+                  "trackingCode": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 120,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "shipment"
+                      ],
+                      "properties": {
+                        "shipment": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "id",
+                            "carrier",
+                            "trackingCode",
+                            "status",
+                            "dispatchedAt"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "carrier": {
+                              "type": "string"
+                            },
+                            "trackingCode": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "SHIPPED",
+                                "DELIVERED",
+                                "RETURNED"
+                              ]
+                            },
+                            "dispatchedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Register the previously deferred carrier tracking code once",
         "tags": [
           "shipments"
         ]
@@ -20004,7 +20309,8 @@
                                 "type": "string"
                               },
                               "trackingCode": {
-                                "type": "string"
+                                "type": "string",
+                                "nullable": true
                               },
                               "itemCount": {
                                 "type": "integer",
@@ -20269,7 +20575,8 @@
                               "type": "string"
                             },
                             "trackingCode": {
-                              "type": "string"
+                              "type": "string",
+                              "nullable": true
                             },
                             "itemCount": {
                               "type": "integer",

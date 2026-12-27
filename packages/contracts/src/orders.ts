@@ -120,7 +120,13 @@ export type ShipmentSnapshot = {
   dispatchedAt: string;
 };
 
-export type ShipmentDispatchResponse = ApiSuccess<{ shipment: ShipmentSnapshot }>;
+/** Never send a null trackingCode inside the legacy customer shipment shape. */
+export type StaffShipmentSnapshot = Omit<ShipmentSnapshot, 'trackingCode'> & {
+  trackingCode: string | null;
+};
+export type PendingTrackingShipment = Omit<ShipmentSnapshot, 'trackingCode'>;
+export type ShipmentDispatchResponse = ApiSuccess<{ shipment: StaffShipmentSnapshot }>;
+export type ShipmentTrackingResponse = ShipmentDispatchResponse;
 
 export type ShipmentDeliveryResponse = ApiSuccess<{ delivery: {
   shipmentId: string;
@@ -164,6 +170,8 @@ export type OrderDetail = OrderSummary & {
   payments: OrderPaymentSnapshot[];
   fulfillment: OrderFulfillmentSnapshot | null;
   shipment: ShipmentSnapshot | null;
+  /** Additive field for clients released before nullable tracking support. */
+  pendingTrackingShipment?: PendingTrackingShipment;
   timeline: OrderTimelineEntry[];
   truncation: {
     items: boolean;
@@ -174,8 +182,10 @@ export type OrderDetail = OrderSummary & {
 
 export type AdminOrderDetail = Omit<
   OrderDetail,
-  'address' | 'timeline' | 'truncation'
+  'address' | 'timeline' | 'truncation' | 'shipment' | 'pendingTrackingShipment'
 > & {
+  shipment: StaffShipmentSnapshot | null;
+  deferredTrackingAllowed?: boolean;
   version: number;
   creditSaleEligible: boolean;
   customer: AdminOrderCustomer;

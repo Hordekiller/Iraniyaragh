@@ -50,6 +50,7 @@ export class SmsOperatorTestService {
               "CUSTOMER_ORDER_EXPIRED",
               "CUSTOMER_ORDER_READY_TO_SHIP",
               "CUSTOMER_SHIPMENT_DISPATCHED",
+              "CUSTOMER_SHIPMENT_TRACKING_REGISTERED",
               "CUSTOMER_SHIPMENT_DELIVERED",
             ],
           },

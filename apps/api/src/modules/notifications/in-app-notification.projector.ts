@@ -18,6 +18,7 @@ export const NOTIFICATION_DRAFTS: Readonly<Record<string, readonly Draft[]>> = {
   PAYMENT_VERIFIED_AFTER_CANCELLED: [staff('PAYMENT_REFUND_REVIEW', 'پرداخت پس از لغو سفارش', 'پرداخت پس از لغو تأیید شد و نیاز به بررسی بازپرداخت دارد')],
   PAYMENT_REFUNDED: [customer('PAYMENT_REFUNDED', 'بازپرداخت ثبت شد', 'بازپرداخت سفارش شما ثبت شد')],
   SHIPMENT_DISPATCHED: [customer('SHIPMENT_DISPATCHED', 'سفارش ارسال شد', 'سفارش شما تحویل حمل‌ونقل شد')],
+  SHIPMENT_TRACKING_REGISTERED: [customer('SHIPMENT_TRACKING_REGISTERED', 'کد رهگیری ثبت شد', 'کد رهگیری سفارش شما در حساب کاربری قابل مشاهده است')],
   SHIPMENT_DELIVERED: [customer('SHIPMENT_DELIVERED', 'سفارش تحویل داده شد', 'سفارش شما تحویل داده شد')],
   DOOR_QUOTE_APPROVED: [customer('DOOR_QUOTE_APPROVED', 'پیش‌فاکتور تأیید شد', 'پیش‌فاکتور درب سفارشی شما تأیید شد')],
 };
