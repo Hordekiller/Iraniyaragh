@@ -125,8 +125,8 @@ export class CommerceAlertsService {
       conflictMessage: 'Commerce alerts changed during dispatch.',
       operation: () => this.prisma.$transaction(async tx => {
         const settings = await this.settings(tx);
-        const watches = settings.stockEnabled || settings.priceEnabled ? await tx.$queryRaw<{ id: string; userId: string; variantId: string; kind: CommerceWatchKind; slug: string }[]>`
-          SELECT w.id, w."userId", w."variantId", w.kind, p.slug
+        const watches = settings.stockEnabled || settings.priceEnabled ? await tx.$queryRaw<{ id: string; userId: string; variantId: string; kind: CommerceWatchKind; slug: string; createdAt: Date }[]>`
+          SELECT w.id, w."userId", w."variantId", w.kind, p.slug, w."createdAt"
           FROM "CommerceWatch" w
           JOIN "User" u ON u.id = w."userId" AND u.status::text = 'ACTIVE' AND u."deletedAt" IS NULL
           JOIN "ProductVariant" v ON v.id = w."variantId" AND v."isActive" AND v.status::text = 'ACTIVE'
@@ -157,7 +157,7 @@ export class CommerceAlertsService {
             }),
           });
           await this.newsletter?.queueAlerts(tx, watches.map(watch => ({
-            userId: watch.userId, sourceKey: `commerce-watch:${watch.kind}:${watch.variantId}:${watch.id}`,
+            userId: watch.userId, watchCreatedAt: watch.createdAt, sourceKey: `commerce-watch:${watch.kind}:${watch.variantId}:${watch.id}`,
             text: watch.kind === 'STOCK' ? 'اعلان موجودی کالای انتخابی را در حساب کاربری ببینید.'
               : 'اعلان قیمت کالای انتخابی را در حساب کاربری ببینید.',
           })), now);

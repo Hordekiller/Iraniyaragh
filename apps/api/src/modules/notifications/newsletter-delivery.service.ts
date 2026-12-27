@@ -4,19 +4,20 @@ import { Injectable } from '@nestjs/common';
 import type { InboxCampaign, NewsletterDelivery, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { isPrismaTransactionConflict, withSerializableRetry } from '../../common/serializable-retry';
-import { NEWSLETTER_CONSENT_VERSION, NEWSLETTER_SMS_FOOTER, NEWSLETTER_SMS_MAX_LENGTH, NEWSLETTER_SMS_MAX_BODY_LENGTH, NEWSLETTER_UNSUBSCRIBE_TOKEN_LENGTH, newsletterSmsPolicy, type NewsletterSmsPolicy } from './newsletter-policy';
+import { NEWSLETTER_CONSENT_VERSION, NEWSLETTER_SMS_FOOTER, NEWSLETTER_SMS_MAX_TRANSMITTED_LENGTH, NEWSLETTER_SMS_MAX_BODY_LENGTH, NEWSLETTER_UNSUBSCRIBE_TOKEN_LENGTH, newsletterSmsPolicy, type NewsletterSmsPolicy } from './newsletter-policy';
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
-import { readNewsletterWelcomeSmsText } from './newsletter-welcome-coupon';
+import { automaticAlertSource, newsletterAutomaticAlertCutoff, newsletterCampaignCutoff, newsletterSmsSendWindow } from './newsletter-sms-guard';
+import { newsletterWelcomeSmsApproved, readNewsletterWelcomeSmsText } from './newsletter-welcome-coupon';
 import { marketingReportEnabled, reconcileMarketingReports } from './newsletter-sms-report';
 
-type SmsCandidate = { userId: string; sourceKey: string; text: string; cartUpdatedAt?: Date };
+type SmsCandidate = { userId: string; sourceKey: string; text: string; cartUpdatedAt?: Date; watchCreatedAt?: Date };
 type Eligible = { userId: string; version: number; mobile: string };
 const expiredClaimMs = 2 * 60_000;
 
 export function newsletterSmsText(text: string): string {
   const body = text.trim();
   if (!body || /\p{Cc}/u.test(body.replaceAll('\n', '')) || body.length > NEWSLETTER_SMS_MAX_BODY_LENGTH
-      || body.length + NEWSLETTER_SMS_FOOTER.length + NEWSLETTER_UNSUBSCRIBE_TOKEN_LENGTH > NEWSLETTER_SMS_MAX_LENGTH) {
+      || body.length + NEWSLETTER_SMS_FOOTER.length + NEWSLETTER_UNSUBSCRIBE_TOKEN_LENGTH > NEWSLETTER_SMS_MAX_TRANSMITTED_LENGTH) {
     throw new Error('Newsletter SMS text exceeds approved limits.');
   }
   return body;
@@ -33,15 +34,17 @@ export class NewsletterDeliveryService {
 
   /** Called inside CommerceAlertsService's existing atomic projection; no network call. */
   async queueAlerts(tx: Prisma.TransactionClient, candidates: SmsCandidate[], now: Date): Promise<void> {
-    if (!newsletterSmsPolicy() || !candidates.length) return;
+    const cutoff = newsletterAutomaticAlertCutoff(now);
+    if (!newsletterSmsPolicy() || !cutoff || !candidates.length) return;
     const eligible = await this.eligible(tx, candidates.map(row => row.userId));
     const byUser = new Map(eligible.map(row => [row.userId, row]));
     const data = candidates.flatMap(candidate => {
       const consent = byUser.get(candidate.userId);
       if (!consent) return [];
       // A delayed projection must not turn pre-consent cart activity into a new SMS.
-      if (candidate.sourceKey.startsWith('commerce-cart:') &&
-          !(candidate.cartUpdatedAt && candidate.cartUpdatedAt > consent.optedInAt)) return [];
+      if (!automaticAlertSource(candidate.sourceKey)) return [];
+      const activity = candidate.sourceKey.startsWith('commerce-cart:') ? candidate.cartUpdatedAt : candidate.watchCreatedAt;
+      if (!(activity && activity > consent.optedInAt && activity >= cutoff && activity <= now)) return [];
       return [{ userId: candidate.userId, channel: 'SMS' as const, sourceKey: candidate.sourceKey,
         consentGeneration: consent.version, content: newsletterSmsText(candidate.text),
         expiresAt: new Date(now.getTime() + 60 * 60_000) }];
@@ -68,8 +71,9 @@ export class NewsletterDeliveryService {
       data: { status: 'SUPPRESSED', completedAt: now, resultReason: 'EXPIRED_OR_CANCELLED' },
     });
     const policy = newsletterSmsPolicy();
-    if (policy) {
-      await this.enqueueCampaign(policy, now);
+    if (policy && newsletterSmsSendWindow(now)) {
+      const cutoff = newsletterCampaignCutoff(now);
+      if (cutoff) await this.enqueueCampaign(policy, now, cutoff);
       // Keep the shared commerce-maintenance worker responsive; one slow provider
       // cannot hold the existing OTP, transactional SMS or payment workers.
       for (let i = 0; i < 3; i += 1) {
@@ -83,6 +87,17 @@ export class NewsletterDeliveryService {
         if (!activeClaim) continue;
         const provider = new NewsletterSmsProvider(policy);
         const result = await provider.send(claim.mobile, composeNewsletterSms(claim.text, claim.unsubscribeToken));
+        if (result.status === 'DEFERRED') {
+          // The provider adapter guarantees no fetch was attempted for this
+          // outcome. Re-open only our exact still-active claim and erase only
+          // its unsent reservation/token. Next claim repeats consent/source/
+          // frequency/budget checks; UNKNOWN and attempted sends never replay.
+          await this.prisma.newsletterDelivery.updateMany({
+            where: { id: claim.row.id, status: 'DISPATCHING', claimedAt: claim.row.claimedAt },
+            data: { status: 'PENDING', claimedAt: null, estimatedMaxCostIrr: null, unsubscribeTokenHash: null },
+          });
+          break;
+        }
         const completedAt = new Date();
         if (result.status === 'SUBMITTED' && marketingReportEnabled()) {
           await this.prisma.$executeRaw`UPDATE "NewsletterDelivery" SET status='SUBMITTED',
@@ -121,14 +136,15 @@ export class NewsletterDeliveryService {
         AND n."verifiedAt" = u."mobileVerifiedAt"`;
   }
 
-  private enqueueCampaign(policy: NewsletterSmsPolicy, now: Date) {
+  private enqueueCampaign(policy: NewsletterSmsPolicy, now: Date, cutoff: Date) {
     return withSerializableRetry({
       isContention: isPrismaTransactionConflict,
       conflictMessage: 'Newsletter audience changed during scheduling.',
       operation: () => this.prisma.$transaction(async tx => {
         const [campaign] = await tx.$queryRaw<InboxCampaign[]>`
           SELECT * FROM "InboxCampaign" WHERE channel::text = 'SMS' AND "audienceCompletedAt" IS NULL
-            AND "cancelledAt" IS NULL AND "completedAt" IS NULL AND "startsAt" <= ${now} AND "endsAt" > GREATEST(${now}, clock_timestamp())
+            AND "cancelledAt" IS NULL AND "completedAt" IS NULL AND "createdAt" >= (${cutoff}::timestamptz AT TIME ZONE 'UTC') AND "startsAt" >= (${cutoff}::timestamptz AT TIME ZONE 'UTC')
+            AND "startsAt" <= (${now}::timestamptz AT TIME ZONE 'UTC') AND "endsAt" > GREATEST(${now}::timestamptz AT TIME ZONE 'UTC', clock_timestamp() AT TIME ZONE 'UTC')
           ORDER BY "startsAt", id LIMIT 1 FOR UPDATE SKIP LOCKED`;
         if (!campaign) return;
         const count = await tx.newsletterDelivery.count({ where: { campaignId: campaign.id } });
@@ -145,11 +161,11 @@ export class NewsletterDeliveryService {
           JOIN "User" u ON u.id = n."userId" AND u.status::text = 'ACTIVE' AND u."deletedAt" IS NULL
           JOIN "Customer" a ON a."userId" = u.id AND a.status::text = 'ACTIVE'
           WHERE n.channel::text = 'SMS' AND n."consentVersion" = ${NEWSLETTER_CONSENT_VERSION}
-            AND n."userId" > ${campaign.lastUserId ?? ''} AND n."optedInAt" < ${campaign.startsAt}
+            AND n."userId" > ${campaign.lastUserId ?? ''} AND n."optedInAt" < (${campaign.startsAt}::timestamptz AT TIME ZONE 'UTC')
             AND u."isMobileVerified" AND u.mobile = a.mobile AND u.mobile ~ '^[+]989[0-9]{9}$' AND n."verifiedAt" = u."mobileVerifiedAt"
             AND (${campaign.segment} = 'ALL' OR
               (${campaign.segment} = 'WITH_PREVIOUS_PAID_ORDER') = EXISTS (
-                SELECT 1 FROM "Order" o WHERE o."customerId" = a.id AND o.status::text = 'PAID' AND o."createdAt" < ${campaign.startsAt}
+                SELECT 1 FROM "Order" o WHERE o."customerId" = a.id AND o.status::text = 'PAID' AND o."createdAt" < (${campaign.startsAt}::timestamptz AT TIME ZONE 'UTC')
               ))
           ORDER BY n."userId" LIMIT ${limit}`;
         if (rows.length) await tx.newsletterDelivery.createMany({ skipDuplicates: true, data: rows.map(row => ({
@@ -175,11 +191,22 @@ export class NewsletterDeliveryService {
       operation: () => this.prisma.$transaction(async tx => {
         // All marketing claims share one transaction-scoped lock. Transactional SMS is separate.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(726951, 21)`;
+        if (!newsletterSmsSendWindow(new Date())) return null;
+        const campaignCutoff = newsletterCampaignCutoff(now);
+        const autoCutoff = newsletterAutomaticAlertCutoff(now);
+        const welcomeApproved = newsletterWelcomeSmsApproved();
         const daily = await tx.newsletterDelivery.count({ where: { channel: 'SMS', claimedAt: { gte: new Date(now.getTime() - 86_400_000) } } });
         if (daily >= policy.dailyMaxSends) return null;
         const [row] = await tx.$queryRaw<NewsletterDelivery[]>`
           SELECT * FROM "NewsletterDelivery" WHERE status::text='PENDING' AND channel::text='SMS'
-            AND "expiresAt" > GREATEST(${now}, clock_timestamp())
+            AND "expiresAt" > GREATEST(${now}::timestamptz AT TIME ZONE 'UTC', clock_timestamp() AT TIME ZONE 'UTC')
+            AND (
+              (${campaignCutoff}::timestamptz IS NOT NULL AND "campaignId" IS NOT NULL
+                AND "sourceKey" = ('newsletter-campaign:' || "campaignId") AND "createdAt" >= (${campaignCutoff}::timestamptz AT TIME ZONE 'UTC'))
+              OR (${autoCutoff}::timestamptz IS NOT NULL AND "campaignId" IS NULL AND "createdAt" >= (${autoCutoff}::timestamptz AT TIME ZONE 'UTC')
+                AND ("sourceKey" LIKE 'commerce-cart:%' OR "sourceKey" LIKE 'commerce-watch:%'))
+              OR (${welcomeApproved} AND "campaignId" IS NULL AND "sourceKey" LIKE 'newsletter-welcome:%')
+            )
           ORDER BY "createdAt", id LIMIT 1 FOR UPDATE SKIP LOCKED`;
         if (!row) return null;
         const suppress = async (reason: string) => {
@@ -189,6 +216,15 @@ export class NewsletterDeliveryService {
         // Serialize against authenticated consent upserts and campaign cancellation.
         await tx.$queryRaw`SELECT "userId" FROM "NewsletterConsent" WHERE "userId"=${row.userId} AND channel::text='SMS' FOR UPDATE`;
         const isWelcome = row.sourceKey.startsWith('newsletter-welcome:');
+        const isAuto = automaticAlertSource(row.sourceKey);
+        // Fail closed before any provider operation even if a queued row is
+        // malformed, predates activation, or a gate was removed while working.
+        if (row.campaignId) {
+          if (row.sourceKey !== `newsletter-campaign:${row.campaignId}`) return suppress('SOURCE_CHANGED');
+          if (!campaignCutoff || row.createdAt < campaignCutoff) return null;
+        } else if (isAuto) {
+          if (!autoCutoff || row.createdAt < autoCutoff) return null;
+        } else if (!isWelcome || !welcomeApproved) return null;
         if (isWelcome) {
           // Keep the identity bound through the committed claim (not merely a stale snapshot).
           await tx.$queryRaw`SELECT u.id FROM "User" u JOIN "Customer" c ON c."userId"=u.id
@@ -203,10 +239,10 @@ export class NewsletterDeliveryService {
           if (row.expiresAt <= claimedNow) return suppress('EXPIRED_OR_CANCELLED');
           const welcome = await readNewsletterWelcomeSmsText(tx, row.userId, row.sourceKey, claimedNow);
           if (!welcome) return suppress('SOURCE_CHANGED');
-          text = newsletterSmsText(welcome);
+          text = welcome;
         } else if (row.campaignId) {
           const [campaign] = await tx.$queryRaw<InboxCampaign[]>`SELECT * FROM "InboxCampaign" WHERE id=${row.campaignId} FOR UPDATE`;
-          if (!campaign || campaign.cancelledAt || campaign.completedAt || campaign.endsAt <= now) return suppress('CAMPAIGN_UNAVAILABLE');
+          if (!campaign || !campaignCutoff || campaign.createdAt < campaignCutoff || campaign.startsAt < campaignCutoff || campaign.cancelledAt || campaign.completedAt || campaign.endsAt <= now) return suppress('CAMPAIGN_UNAVAILABLE');
           const used = await tx.newsletterDelivery.aggregate({ where: { campaignId: campaign.id, claimedAt: { not: null } },
             _sum: { estimatedMaxCostIrr: true }, _count: { _all: true } });
           if (used._count._all >= Math.min(policy.maxRecipients, campaign.maxRecipients ?? 0)
@@ -229,6 +265,8 @@ export class NewsletterDeliveryService {
         const recent = await tx.newsletterDelivery.count({ where: { userId: row.userId, channel: 'SMS',
           claimedAt: { gte: new Date(now.getTime() - policy.minIntervalHours * 3_600_000) } } });
         if (recent) return suppress('FREQUENCY_LIMIT');
+        try { text = newsletterSmsText(text); } catch { return suppress('INVALID_CONTENT'); }
+        if (!newsletterSmsSendWindow(new Date())) return null;
         const unsubscribeToken = randomBytes(32).toString('base64url');
         const claimed = await tx.newsletterDelivery.update({ where: { id: row.id }, data: {
           status: 'DISPATCHING', claimedAt: now, estimatedMaxCostIrr: policy.maxCostPerSendIrr,

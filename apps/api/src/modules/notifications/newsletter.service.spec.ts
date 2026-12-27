@@ -95,7 +95,10 @@ describe('verified newsletter policy and consent', () => {
     for (const [key,value] of Object.entries(policyEnv)) vi.stubEnv(key,value);
     vi.stubEnv('NEWSLETTER_SMS_REPORT_ENABLED','true');
     db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([summary]);
-    expect(await service.admin()).toMatchObject({channels:{sms:{available:true,alertReport:{...summary,reportEnabled:true}}}});
+    expect(await service.admin()).toMatchObject({channels:{sms:{available:false,alertReport:{...summary,reportEnabled:true}}}});
+    expect(service.status().channels.sms).toBe(true); // membership is independent
+    vi.stubEnv('NEWSLETTER_SMS_CAMPAIGNS_ENABLED','true');
+    vi.stubEnv('NEWSLETTER_SMS_CAMPAIGNS_NOT_BEFORE','2026-01-01T00:00:00.000Z');
     vi.stubEnv('NEWSLETTER_SMS_REPORT_ENABLED','false');
     db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([summary]);
     expect(await service.admin()).toMatchObject({channels:{sms:{available:true,alertReport:{...summary,reportEnabled:false}}}});
@@ -177,7 +180,7 @@ describe('SMS.ir free-form line adapter', () => {
   const body = composeNewsletterSms('خبر', optOutToken);
   it('sends exactly one approved line recipient, uses header auth, accepts only explicit message evidence', async () => {
     const fetcher = vi.fn(async () => Response.json({ status: 1, data: { messageIds: [123], packId } }));
-    await expect(new NewsletterSmsProvider(policy, fetcher).send(target.mobile, body)).resolves.toEqual({ status: 'SUBMITTED', providerMessageId: '123', providerPackId: packId });
+    await expect(new NewsletterSmsProvider(policy, fetcher, () => new Date('2026-12-27T08:00:00.000Z')).send(target.mobile, body)).resolves.toEqual({ status: 'SUBMITTED', providerMessageId: '123', providerPackId: packId });
     expect(fetcher).toHaveBeenCalledWith('https://api.sms.ir/v1/send/bulk', expect.objectContaining({
       method: 'POST', redirect: 'error',
       headers: expect.objectContaining({ 'x-api-key': 'fixture-key' }),
@@ -186,16 +189,16 @@ describe('SMS.ir free-form line adapter', () => {
   });
   it.each([0, null])('never reports unconfirmed message ID %j as sent', async messageId => {
     const fetcher = vi.fn(async () => Response.json({ status: 1, data: { messageIds: [messageId], packId } }));
-    await expect(new NewsletterSmsProvider(policy, fetcher).send(target.mobile, body)).resolves.toMatchObject({ status: 'UNKNOWN' });
+    await expect(new NewsletterSmsProvider(policy, fetcher, () => new Date('2026-12-27T08:00:00.000Z')).send(target.mobile, body)).resolves.toMatchObject({ status: 'UNKNOWN' });
   });
   it.each([408, 429, 500, 502])('never retries ambiguous HTTP %d', async status => {
     const fetcher = vi.fn(async () => Response.json({}, { status }));
-    await expect(new NewsletterSmsProvider(policy, fetcher).send(target.mobile, body)).resolves.toMatchObject({ status: 'UNKNOWN' });
+    await expect(new NewsletterSmsProvider(policy, fetcher, () => new Date('2026-12-27T08:00:00.000Z')).send(target.mobile, body)).resolves.toMatchObject({ status: 'UNKNOWN' });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it('rejects invalid identity before network, safely handles provider rejects and malformed/oversize successes', async () => {
     const fetcher = vi.fn<(_url: string, _init: RequestInit) => Promise<Response>>();
-    const provider = new NewsletterSmsProvider(policy, fetcher);
+    const provider = new NewsletterSmsProvider(policy, fetcher, () => new Date('2026-12-27T08:00:00.000Z'));
     await expect(provider.send('09000000000', body)).resolves.toMatchObject({ status: 'FAILED' });
     expect(fetcher).not.toHaveBeenCalled();
     for (const response of [Response.json({ status: 1, data: { messageIds: [] } }), new Response('not-json'), new Response('a'.repeat(33000))]) {

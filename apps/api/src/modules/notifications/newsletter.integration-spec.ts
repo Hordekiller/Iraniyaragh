@@ -11,7 +11,13 @@ import { NewsletterSmsProvider } from './newsletter-sms.provider';
 import { InboxCampaignsService } from './inbox-campaigns.service';
 import { NEWSLETTER_CONSENT_VERSION } from './newsletter-policy';
 
-const state = vi.hoisted(() => ({ ready: true }));
+vi.mock('./newsletter-sms-guard', async original => ({
+  ...await original<typeof import('./newsletter-sms-guard')>(),
+  newsletterSmsSendWindow: () => state.window,
+  newsletterCampaignCutoff: () => state.campaignCutoff,
+  newsletterAutomaticAlertCutoff: () => state.autoCutoff,
+}));
+const state = vi.hoisted(() => ({ ready: true, window: true, campaignCutoff: new Date(0) as Date | null, autoCutoff: new Date(0) as Date | null }));
 vi.mock('./newsletter-policy', async importOriginal => ({
   ...await importOriginal<typeof import('./newsletter-policy')>(),
   newsletterSmsPolicy: () => state.ready ? {
@@ -28,7 +34,7 @@ describe.sequential('newsletter real database consent/outbox', () => {
   const queue = new NewsletterDeliveryService(db);
   const campaigns = new InboxCampaignsService(db, idempotency, audit, queue);
   const suffix = randomUUID().slice(0, 8);
-  const actors = ['subscriber', 'revoked', 'never', 'uncertain', 'welcome', 'welcome-delivery', 'welcome-withdrawn', 'welcome-stale'].map(name => `newsletter-fixture-${suffix}-${name}`);
+  const actors = ['subscriber', 'revoked', 'never', 'uncertain', 'welcome', 'welcome-delivery', 'welcome-withdrawn', 'welcome-stale', 'quiet-commission'].map(name => `newsletter-fixture-${suffix}-${name}`);
   const campaignIds: string[] = [];
   const welcomePromotionIds: string[] = [];
   let connected = false;
@@ -72,8 +78,8 @@ describe.sequential('newsletter real database consent/outbox', () => {
     const now = new Date();
     await db.$transaction(tx => queue.queueAlerts(tx, [
       { userId: subscriber, sourceKey: 'commerce-cart:legacy:1', cartUpdatedAt: new Date(0), text: 'خبر' },
-      { userId: revoked, sourceKey: 'commerce-watch:fixture-revoked', text: 'خبر' },
-      { userId: never, sourceKey: 'commerce-watch:fixture-never', text: 'خبر' },
+      { userId: revoked, sourceKey: 'commerce-watch:STOCK:v:fixture-revoked', text: 'خبر', watchCreatedAt: now },
+      { userId: never, sourceKey: 'commerce-watch:STOCK:v:fixture-never', text: 'خبر', watchCreatedAt: now },
     ], now));
     expect(await db.newsletterDelivery.count({ where: { userId: subscriber, sourceKey: 'commerce-cart:legacy:1' } })).toBe(0);
     await newsletter.update(revoked, opt(false), 'fixture-withdraw');
@@ -83,7 +89,7 @@ describe.sequential('newsletter real database consent/outbox', () => {
     await queue.dispatch(now);
     expect(send).not.toHaveBeenCalled();
     expect(await db.newsletterDelivery.findUnique({ where: { userId_channel_sourceKey: {
-      userId: revoked, channel: 'SMS', sourceKey: 'commerce-watch:fixture-revoked',
+      userId: revoked, channel: 'SMS', sourceKey: 'commerce-watch:STOCK:v:fixture-revoked',
     } } })).toMatchObject({ status: 'SUPPRESSED', resultReason: 'CONSENT_REVOKED' });
 
     const start = new Date(now.getTime() + 60_000);
@@ -110,12 +116,17 @@ describe.sequential('newsletter real database consent/outbox', () => {
     expect((await campaigns.list()).find(row => row.id === campaign.id)).toMatchObject({ submitted: 1, unknown: 1, delivered: 0 });
 
     // A new alert cannot exceed the existing per-person rolling frequency quota.
-    await db.$transaction(tx => queue.queueAlerts(tx, [{ userId: subscriber, sourceKey: 'fixture-repeat-frequency', text: 'خبر' }], start));
+    const previousSettings = await db.commerceAlertSettings.findUnique({ where: { id: 'commerce' } });
+    await db.commerceAlertSettings.upsert({ where: { id: 'commerce' }, create: { id: 'commerce', stockEnabled: true }, update: { stockEnabled: true } });
+    await db.$transaction(tx => queue.queueAlerts(tx, [{ userId: subscriber, sourceKey: 'commerce-watch:STOCK:v:fixture-repeat-frequency', text: 'خبر', watchCreatedAt: start }], start));
     await queue.dispatch(new Date(start.getTime() + 3000));
     expect(send).toHaveBeenCalledTimes(2);
     expect(await db.newsletterDelivery.findUnique({ where: { userId_channel_sourceKey: {
-      userId: subscriber, channel: 'SMS', sourceKey: 'fixture-repeat-frequency',
+      userId: subscriber, channel: 'SMS', sourceKey: 'commerce-watch:STOCK:v:fixture-repeat-frequency',
     } } })).toMatchObject({ status: 'SUPPRESSED', resultReason: 'FREQUENCY_LIMIT' });
+
+    if (previousSettings) await db.commerceAlertSettings.update({ where: { id: 'commerce' }, data: { stockEnabled: previousSettings.stockEnabled } });
+    else await db.commerceAlertSettings.delete({ where: { id: 'commerce' } });
 
     const subscriberMobile = (await db.user.findUniqueOrThrow({ where: { id: subscriber } })).mobile;
     const token = send.mock.calls.find(([mobile]) => mobile === subscriberMobile)?.[1].split('#').at(-1);
@@ -290,4 +301,51 @@ describe.sequential('newsletter real database consent/outbox', () => {
       state.ready = false;
     }
   }, 30_000);
+
+  it('keeps valid pending campaigns through quiet hours and never replays pre-commission or disabled automatic sources', async () => {
+    state.ready = true;
+    state.window = false;
+    state.autoCutoff = null;
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - 1000);
+    state.campaignCutoff = cutoff;
+    const userId = actors[8]!;
+    try {
+      const preference = await newsletter.update(userId, { channel: 'SMS', enabled: true, consentVersion: NEWSLETTER_CONSENT_VERSION,
+        expectedGeneration: 0 }, 'fixture-quiet-commission');
+      const consentGeneration = preference.channels.sms.generation;
+      const expiresAt = new Date(now.getTime() + 60_000);
+      await db.$transaction(tx => queue.queueAlerts(tx, [{
+        userId, sourceKey: 'commerce-watch:STOCK:fixture:commission-paused', watchCreatedAt: new Date(), text: 'خبر',
+      }], new Date()));
+      expect(await db.newsletterDelivery.count({ where: { userId } })).toBe(0);
+      const past = new Date(cutoff.getTime() - 1000);
+      const makeCampaign = async (createdAt: Date, title: string) => {
+        const row = await db.inboxCampaign.create({ data: { title, body: 'خبر', channel: 'SMS', segment: 'ALL',
+          createdAt, startsAt: createdAt, endsAt: expiresAt, maxRecipients: 1, budgetIrr: 1200, audienceCompletedAt: now } });
+        campaignIds.push(row.id);
+        await db.newsletterDelivery.create({ data: { userId, channel: 'SMS', sourceKey: `newsletter-campaign:${row.id}`, campaignId: row.id,
+          consentGeneration, content: 'خبر', expiresAt, createdAt } });
+        return row.id;
+      };
+      const earlier = await makeCampaign(past, 'Previously unapproved');
+      const current = await makeCampaign(new Date(), 'Authorized fixture');
+      const automatic = await db.newsletterDelivery.create({ data: { userId, channel: 'SMS', sourceKey: 'commerce-watch:STOCK:v:paused',
+        consentGeneration, content: 'خبر', expiresAt } });
+      const send = vi.spyOn(NewsletterSmsProvider.prototype, 'send').mockResolvedValue({
+        status: 'SUBMITTED', providerMessageId: 'fixture-only', providerPackId: '00000000-0000-4000-8000-000000000001',
+      });
+      await queue.dispatch(new Date());
+      expect(send).not.toHaveBeenCalled();
+      expect(await db.newsletterDelivery.count({ where: { userId, status: 'PENDING' } })).toBe(3);
+      state.window = true;
+      await queue.dispatch(new Date());
+      expect(send).toHaveBeenCalledOnce();
+      expect(await db.newsletterDelivery.findFirst({ where: { campaignId: current } })).toMatchObject({ status: 'SUBMITTED' });
+      expect(await db.newsletterDelivery.findFirst({ where: { campaignId: earlier } })).toMatchObject({ status: 'PENDING', claimedAt: null });
+      expect(await db.newsletterDelivery.findUnique({ where: { id: automatic.id } })).toMatchObject({ status: 'PENDING', claimedAt: null });
+    } finally {
+      state.ready = false; state.window = true; state.autoCutoff = new Date(0); state.campaignCutoff = new Date(0);
+    }
+  });
 });

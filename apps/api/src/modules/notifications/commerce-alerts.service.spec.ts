@@ -72,8 +72,8 @@ describe('private commerce alert policy', () => {
     const { db, service, newsletter } = harness();
     db.commerceAlertSettings.findUnique.mockResolvedValueOnce(null);
     await expect(service.dispatch()).resolves.toBe(0);
-    db.$queryRaw.mockResolvedValueOnce([{ id: 'price', userId: 'u1', variantId: 'v1', kind: 'PRICE', slug: 'hinge' },
-      { id: 'stock', userId: 'u2', variantId: 'v2', kind: 'STOCK', slug: 'ی'.repeat(100) }]).mockResolvedValueOnce([{ id: 'cart', userId: 'u3', version: 6, updatedAt: new Date(1234) }]);
+    db.$queryRaw.mockResolvedValueOnce([{ id: 'price', userId: 'u1', variantId: 'v1', kind: 'PRICE', slug: 'hinge', createdAt: new Date(500) },
+      { id: 'stock', userId: 'u2', variantId: 'v2', kind: 'STOCK', slug: 'ی'.repeat(100), createdAt: new Date(600) }]).mockResolvedValueOnce([{ id: 'cart', userId: 'u3', version: 6, updatedAt: new Date(1234) }]);
     await expect(service.dispatch()).resolves.toBe(3);
     expect(db.inAppNotification.createMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ skipDuplicates: true, data: [
       expect.objectContaining({ dedupKey: 'commerce-watch:price', href: '/products/hinge' }),
@@ -83,8 +83,8 @@ describe('private commerce alert policy', () => {
       expect.objectContaining({ dedupKey: 'commerce-cart:cart:6', href: '/cart' }),
     ] }));
     expect(newsletter.queueAlerts).toHaveBeenNthCalledWith(1, db, [
-      { userId: 'u1', sourceKey: 'commerce-watch:PRICE:v1:price', text: 'اعلان قیمت کالای انتخابی را در حساب کاربری ببینید.' },
-      { userId: 'u2', sourceKey: 'commerce-watch:STOCK:v2:stock', text: 'اعلان موجودی کالای انتخابی را در حساب کاربری ببینید.' },
+      { userId: 'u1', watchCreatedAt: new Date(500), sourceKey: 'commerce-watch:PRICE:v1:price', text: 'اعلان قیمت کالای انتخابی را در حساب کاربری ببینید.' },
+      { userId: 'u2', watchCreatedAt: new Date(600), sourceKey: 'commerce-watch:STOCK:v2:stock', text: 'اعلان موجودی کالای انتخابی را در حساب کاربری ببینید.' },
     ], expect.any(Date));
     expect(newsletter.queueAlerts).toHaveBeenNthCalledWith(2, db, [
       expect.objectContaining({ userId: 'u3', cartUpdatedAt: new Date(1234), sourceKey: 'commerce-cart:cart:6' }),

@@ -9,7 +9,7 @@ const input = { title: ' عنوان ', body: ' متن ', startsAt: start.toISOSt
 const row = { id: 'campaign', title: 'عنوان', body: 'متن', startsAt: start, endsAt: end, version: 1, delivered: 0,
   lastUserId: null, cancelledAt: null, completedAt: null };
 
-function harness() {
+function harness(beforeRecord?: () => void) {
   const db = {
     inboxCampaign: {
       findMany: vi.fn().mockResolvedValue([row]), findUnique: vi.fn().mockResolvedValue(row),
@@ -22,7 +22,7 @@ function harness() {
     $queryRaw: vi.fn().mockResolvedValue([]),
   };
   const transaction = { ...db, $transaction: async (cb: (tx: typeof db) => unknown) => cb(db) };
-  const records = { run: async (request: { execute: (tx: typeof db) => Promise<{ response: unknown }> }) => (await request.execute(db)).response };
+  const records = { run: async (request: { execute: (tx: typeof db) => Promise<{ response: unknown }> }) => { beforeRecord?.(); return (await request.execute(db)).response; } };
   const audit = { record: vi.fn() };
   return { db, audit, service: new InboxCampaignsService(transaction as never, records as never, audit as never) };
 }
@@ -80,6 +80,35 @@ describe('inbox campaigns', () => {
     await expect(service.schedule('staff', 'fixture-future', input)).resolves.toMatchObject({ title: 'عنوان', body: 'متن', startsAt: input.startsAt });
     expect(db.inboxCampaign.create).toHaveBeenCalledWith({ data: { title: 'عنوان', body: 'متن', startsAt: start, endsAt: end } });
     await expect(service.list()).resolves.toEqual([expect.objectContaining({ id: row.id })]);
+  });
+
+  it('requires independent SMS campaign commissioning and rechecks it inside the write transaction', async () => {
+    for (const [k,v] of Object.entries({NODE_ENV:'production',SMS_PROVIDER_MODE:'sms-ir',NEWSLETTER_SMS_ENABLED:'true',
+      NEWSLETTER_SMS_APPROVED_POLICY_VERSION:NEWSLETTER_CONSENT_VERSION,NEWSLETTER_SMS_API_KEY:'fixture-key',
+      NEWSLETTER_SMS_LINE_NUMBER:'12345',NEWSLETTER_SMS_MAX_RECIPIENTS:'20',NEWSLETTER_SMS_MAX_COST_PER_SEND_IRR:'10000',
+      NEWSLETTER_SMS_DAILY_MAX_SENDS:'20',NEWSLETTER_SMS_MIN_INTERVAL_HOURS:'168',
+      NEWSLETTER_SMS_CAMPAIGNS_ENABLED:'false',NEWSLETTER_SMS_CAMPAIGNS_NOT_BEFORE:new Date(0).toISOString()})) vi.stubEnv(k,v);
+    const starts = new Date(Date.now()+60_000);
+    const ends = new Date(starts.getTime()+60_000);
+    const sms = { ...input, channel:'SMS' as const, startsAt:starts.toISOString(), endsAt:ends.toISOString(), maxRecipients:20, budgetIrr:200000 };
+    const {db,service} = harness();
+    expect(() => service.schedule('staff','before-commissioning',sms)).toThrow(/independently commissioned/);
+    expect(db.inboxCampaign.create).not.toHaveBeenCalled();
+    vi.stubEnv('NEWSLETTER_SMS_CAMPAIGNS_ENABLED','true');
+    vi.stubEnv('NEWSLETTER_SMS_CAMPAIGNS_NOT_BEFORE',new Date(Date.now()+120_000).toISOString());
+    expect(() => service.schedule('staff','future-cutoff',sms)).toThrow(/independently commissioned/);
+    vi.stubEnv('NEWSLETTER_SMS_CAMPAIGNS_NOT_BEFORE',new Date(0).toISOString());
+    const paused = harness(() => vi.stubEnv('NEWSLETTER_SMS_CAMPAIGNS_ENABLED','false'));
+    await expect(paused.service.schedule('staff','pause-during-transaction',sms)).rejects.toThrow(/paused/);
+    expect(paused.db.inboxCampaign.create).not.toHaveBeenCalled();
+    vi.stubEnv('NEWSLETTER_SMS_CAMPAIGNS_ENABLED','true');
+    const providerPaused = harness(() => vi.stubEnv('NEWSLETTER_SMS_ENABLED','false'));
+    await expect(providerPaused.service.schedule('staff','provider-pause',sms)).rejects.toThrow(/paused/);
+    expect(providerPaused.db.inboxCampaign.create).not.toHaveBeenCalled();
+    vi.stubEnv('NEWSLETTER_SMS_ENABLED','true');
+    await expect(service.schedule('staff','commissioned',sms)).resolves.toMatchObject({id:row.id});
+    expect(db.inboxCampaign.create).toHaveBeenCalledWith({data:expect.objectContaining({channel:'SMS',maxRecipients:20,budgetIrr:200000})});
+    expect(db.inboxCampaign.create).toHaveBeenCalledTimes(1);
   });
 
   it('refuses stale, missing and completed cancellations and records a confirmed cancellation', async () => {

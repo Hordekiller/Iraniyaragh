@@ -63,6 +63,8 @@ export function NewsletterAdminPanel({ status, error, refresh }: {
           </Alert>}
         </> : <Alert severity="info">جزئیات آمادگی از این نسخهٔ سرور دریافت نشد.</Alert>}
         <Typography variant="caption">نسخهٔ رضایت: {status.consentVersion}</Typography>
+        {status.channels.sms.readiness?.blockingReasons.length === 0 && !status.channels.sms.available &&
+          <Alert severity="info">عضویت پیامکی آماده است؛ مجوز و زمان شروع مستقل کمپین هنوز تأیید نشده است.</Alert>}
         <Typography variant="body2">سقف هر کمپین پیامکی: {status.channels.sms.maxRecipients == null ? 'تعیین نشده' : count.format(status.channels.sms.maxRecipients)}</Typography>
         <Typography variant="body2">سقف هزینهٔ هر پیامک (ریال): {status.channels.sms.maxCostPerSendIrr == null ? 'تعیین نشده' : count.format(status.channels.sms.maxCostPerSendIrr)}</Typography>
         <Typography variant="body2">سقف ارسال روزانه: {status.channels.sms.dailyMaxSends == null ? 'تعیین نشده' : count.format(status.channels.sms.dailyMaxSends)}</Typography>

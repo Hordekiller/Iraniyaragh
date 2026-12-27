@@ -13,6 +13,8 @@ import { NewsletterAdminPanel } from './NewsletterAdminPanel';
 
 const path = '/notifications/campaigns/admin';
 const newsletterPath = '/notifications/newsletter/admin';
+// 200 UTF-16 units minus exact site footer/token and 12-unit carrier reserve.
+const SMS_BODY_LIMIT = 78;
 type Channel = NonNullable<InboxCampaignInput['channel']>;
 type Segment = NonNullable<InboxCampaignInput['segment']>;
 type CampaignInput = InboxCampaignInput;
@@ -143,10 +145,10 @@ function CampaignEditor() {
   const budgetValid = budgetIrr !== null && minimumBudget !== null && budgetIrr >= minimumBudget;
   const ready = Boolean(draft.title.trim() && draft.body.trim() && Number.isFinite(start) && end > start &&
     (segment === 'ALL' || !!newsletter) &&
-    (channel === 'IN_APP' || (smsReady && recipients !== null && budgetValid && draft.body.trim().length <= 90 && end - start <= 7 * 86_400_000)));
+    (channel === 'IN_APP' || (smsReady && recipients !== null && budgetValid && draft.body.trim().length <= SMS_BODY_LIMIT && end - start <= 7 * 86_400_000)));
   const locked = busy || Boolean(pending) || !rows;
   const now = Date.now();
-  const fields = [['title', channel === 'SMS' ? 'عنوان داخلی کمپین' : 'عنوان', 160], ['body', 'متن اعلان', channel === 'SMS' ? 90 : 400], ['startsAt', 'شروع به وقت دستگاه', undefined], ['endsAt', 'پایان به وقت دستگاه', undefined]] as const;
+  const fields = [['title', channel === 'SMS' ? 'عنوان داخلی کمپین' : 'عنوان', 160], ['body', 'متن اعلان', channel === 'SMS' ? SMS_BODY_LIMIT : 400], ['startsAt', 'شروع به وقت دستگاه', undefined], ['endsAt', 'پایان به وقت دستگاه', undefined]] as const;
 
   return <Stack spacing={2}>
     <PageHeader title="خبرنامه و کمپین‌ها" description="ارسال زمان‌بندی‌شده به مشتریان دارای رضایت ثبت‌شده؛ کانال صندوق اعلان یا پیامک، پس از آماده بودن سرویس." />
@@ -188,7 +190,7 @@ function CampaignEditor() {
         {fields.map(([field, label, maxLength]) => <TextField key={field} label={label} required disabled={locked || !!preview}
           multiline={field === 'body'} minRows={field === 'body' ? 3 : undefined}
           type={maxLength === undefined ? 'datetime-local' : 'text'} value={draft[field]}
-          error={field === 'body' && channel === 'SMS' && draft.body.trim().length > 90}
+          error={field === 'body' && channel === 'SMS' && draft.body.trim().length > SMS_BODY_LIMIT}
           slotProps={{ inputLabel: maxLength === undefined ? { shrink: true } : {}, htmlInput: { maxLength } }}
           onChange={event => setDraft({ ...draft, [field]: event.target.value })} />)}
         <Button variant="contained" type="submit" disabled={!ready || locked || !!preview}>{channel === 'SMS' ? 'مرور و تأیید زمان‌بندی پیامک' : 'زمان‌بندی کمپین'}</Button>

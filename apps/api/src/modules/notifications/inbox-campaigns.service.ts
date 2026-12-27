@@ -1,5 +1,6 @@
 import { aggregateMarketingReports, marketingReportEnabled } from './newsletter-sms-report';
 import { NewsletterDeliveryService, newsletterSmsText } from './newsletter-delivery.service';
+import { newsletterCampaignCutoff } from './newsletter-sms-guard';
 import { newsletterSmsPolicy } from './newsletter-policy';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type { InboxCampaign } from '@prisma/client';
@@ -85,7 +86,7 @@ export class InboxCampaignsService {
     let extra: Pick<InboxCampaignInput, 'channel' | 'segment' | 'maxRecipients' | 'budgetIrr'> = {};
     if (channel === 'SMS') {
       const policy = newsletterSmsPolicy();
-      if (!policy) throw new ConflictException({ code: 'CONFLICT', message: 'The newsletter SMS channel has not been commissioned.' });
+      if (!policy || !newsletterCampaignCutoff()) throw new ConflictException({ code: 'CONFLICT', message: 'The newsletter SMS campaign channel has not been independently commissioned.' });
       const { maxRecipients, budgetIrr } = input;
       if (!Number.isSafeInteger(maxRecipients) || !Number.isSafeInteger(budgetIrr) || !maxRecipients || !budgetIrr
         || maxRecipients < 1 || maxRecipients > policy.maxRecipients || budgetIrr < maxRecipients * policy.maxCostPerSendIrr || budgetIrr > 1_000_000_000
@@ -99,6 +100,8 @@ export class InboxCampaignsService {
     const payload = { title, body, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), ...extra };
     return this.records.run({ actorId, scope: 'inboxCampaigns.schedule', payload, key, execute: async tx => {
       if (startsAt <= new Date()) throw invalid();
+      if (channel === 'SMS' && (!newsletterSmsPolicy() || !newsletterCampaignCutoff()))
+        throw new ConflictException({ code: 'CONFLICT', message: 'The newsletter SMS campaign channel is paused.' });
       const row = await tx.inboxCampaign.create({ data: { title, body, startsAt, endsAt, ...extra } });
       await this.audit.record({ actorId, requestId: getRequestId(), action: 'inbox_campaign.scheduled',
         entityType: 'InboxCampaign', entityId: row.id, after: { startsAt: payload.startsAt, endsAt: payload.endsAt, channel, segment, ...(extra.budgetIrr ? { budgetIrr: extra.budgetIrr, maxRecipients: extra.maxRecipients } : {}) } }, tx);

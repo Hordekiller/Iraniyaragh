@@ -59,7 +59,7 @@ mkdir -p "$source" "$root/tls" "$root/acme"
 # Only this committed source extraction uses 022; the outer root and synthetic secrets stay private.
 (umask 022; git archive "$sha" | tar --no-same-owner -xf - -C "$source")
 guard="$source/scripts/rehearsal/staging-topology.mjs"
-[[ -f $guard && ! -e $envfile ]] || fail 'guard missing or unexpected tracked environment file'
+[[ -f $guard && ! -e $envfile && ! -e $source/infrastructure/docker/.env.newsletter ]] || fail 'guard missing or unexpected tracked environment file'
 grep -Fx '**/.env' "$source/.dockerignore" >/dev/null && grep -Fx '**/.env.*' "$source/.dockerignore" >/dev/null || fail 'build context environment exclusion missing'
 # Private CA and internal-only canonical hostname; no Certbot or external domain request.
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$project local CA" -keyout "$root/ca.key" -out "$root/ca.pem" >/dev/null 2>&1

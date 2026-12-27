@@ -1,25 +1,32 @@
 import { canonicalSmsIrMessageId } from './sms-ir-message-id';
-import { NEWSLETTER_SMS_MAX_LENGTH, type NewsletterSmsPolicy } from './newsletter-policy';
+import { NEWSLETTER_SMS_MAX_TRANSMITTED_LENGTH, type NewsletterSmsPolicy } from './newsletter-policy';
+
+import { newsletterSmsSendWindow } from './newsletter-sms-guard';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 export type NewsletterSmsResult =
   | { status: 'SUBMITTED'; providerMessageId: string; providerPackId: string }
   | { status: 'FAILED'; reason: 'DESTINATION' | 'REJECTED' }
-  | { status: 'UNKNOWN'; reason: 'PROVIDER_RESULT_UNKNOWN' };
+  | { status: 'UNKNOWN'; reason: 'PROVIDER_RESULT_UNKNOWN' }
+  // Only returned before the first external call. No provider request occurred.
+  | { status: 'DEFERRED'; reason: 'QUIET_HOURS' };
 
 /** Uses the official SMS.ir line API, not the OTP/verify endpoint.
  * A request is never retried after an ambiguous outcome; accepted is not handset delivery.
  * Source: https://github.com/IPeCompany/SmsPanelV2.TypeScript
  */
 export class NewsletterSmsProvider {
-  constructor(private readonly policy: NewsletterSmsPolicy, private readonly fetcher: FetchLike = fetch) {}
+  constructor(private readonly policy: NewsletterSmsPolicy, private readonly fetcher: FetchLike = fetch, private readonly clock: () => Date = () => new Date()) {}
 
   async send(destination: string, body: string): Promise<NewsletterSmsResult> {
-    if (!/^\+989\d{9}$/u.test(destination) || !body || body.length > NEWSLETTER_SMS_MAX_LENGTH) return { status: 'FAILED', reason: 'DESTINATION' };
+    if (!/^\+989\d{9}$/u.test(destination) || !body || body.length > NEWSLETTER_SMS_MAX_TRANSMITTED_LENGTH) return { status: 'FAILED', reason: 'DESTINATION' };
+    // Recheck at the irreversible provider boundary, after the database claim.
+    // No async work or scheduling occurs between the final check and fetch.
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), this.policy.timeoutMs);
     const unknown: NewsletterSmsResult = { status: 'UNKNOWN', reason: 'PROVIDER_RESULT_UNKNOWN' };
     try {
+      if (!newsletterSmsSendWindow(this.clock())) return { status: 'DEFERRED', reason: 'QUIET_HOURS' };
       const response = await this.fetcher('https://api.sms.ir/v1/send/bulk', {
         method: 'POST', redirect: 'error', signal: abort.signal,
         headers: { 'content-type': 'application/json', accept: 'application/json', 'x-api-key': this.policy.apiKey },

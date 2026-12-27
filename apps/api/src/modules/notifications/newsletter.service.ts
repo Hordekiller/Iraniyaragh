@@ -6,6 +6,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { getRequestId } from '../../common/request-context';
 import { AuditLogService } from '../audit/audit-log.service';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
+import { newsletterCampaignCutoff } from './newsletter-sms-guard';
 import { NEWSLETTER_CONSENT_VERSION, newsletterSmsPolicy, newsletterSmsReadiness } from './newsletter-policy';
 
 import { issueNewsletterWelcomeCoupon, newsletterWelcomeReadiness, newsletterWelcomeSmsApproved, queueNewsletterWelcomeSms, readNewsletterWelcomeOffer } from './newsletter-welcome-coupon';
@@ -154,7 +155,7 @@ export class NewsletterService {
     const welcomeCoupon = await newsletterWelcomeReadiness(this.prisma, new Date());
     return { consentVersion: NEWSLETTER_CONSENT_VERSION, welcomeCoupon: { ...welcomeCoupon,
       smsDeliveryReady: welcomeCoupon.ready && newsletterWelcomeSmsApproved() }, channels: {
-      sms: { available: policy !== null, subscribed: count('SMS'), ...newsletterSmsReadiness(), alertReport: await aggregateAlertReports(this.prisma, new Date(), policy !== null && marketingReportEnabled()) },
+      sms: { available: policy !== null && Boolean(newsletterCampaignCutoff()), subscribed: count('SMS'), ...newsletterSmsReadiness(), alertReport: await aggregateAlertReports(this.prisma, new Date(), policy !== null && marketingReportEnabled()) },
       email: { available: false, subscribed: count('EMAIL') },
     } };
   }
