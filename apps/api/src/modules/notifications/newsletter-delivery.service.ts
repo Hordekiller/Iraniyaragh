@@ -188,12 +188,20 @@ export class NewsletterDeliveryService {
         };
         // Serialize against authenticated consent upserts and campaign cancellation.
         await tx.$queryRaw`SELECT "userId" FROM "NewsletterConsent" WHERE "userId"=${row.userId} AND channel::text='SMS' FOR UPDATE`;
+        const isWelcome = row.sourceKey.startsWith('newsletter-welcome:');
+        if (isWelcome) {
+          // Keep the identity bound through the committed claim (not merely a stale snapshot).
+          await tx.$queryRaw`SELECT u.id FROM "User" u JOIN "Customer" c ON c."userId"=u.id
+            WHERE u.id=${row.userId} FOR SHARE OF u, c`;
+        }
         const [eligible] = await this.eligible(tx, [row.userId]);
         if (!eligible || eligible.version !== row.consentGeneration) return suppress('CONSENT_REVOKED');
         let text = row.content;
-        if (row.sourceKey.startsWith('newsletter-welcome:')) {
+        if (isWelcome) {
           if (row.campaignId) return suppress('SOURCE_CHANGED');
-          const welcome = await readNewsletterWelcomeSmsText(tx, row.userId, row.sourceKey, new Date());
+          const claimedNow = new Date();
+          if (row.expiresAt <= claimedNow) return suppress('EXPIRED_OR_CANCELLED');
+          const welcome = await readNewsletterWelcomeSmsText(tx, row.userId, row.sourceKey, claimedNow);
           if (!welcome) return suppress('SOURCE_CHANGED');
           text = newsletterSmsText(welcome);
         } else if (row.campaignId) {
