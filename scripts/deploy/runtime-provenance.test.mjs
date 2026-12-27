@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import './newsletter-secret-guard.test.mjs';
 
 const infrastructure = fileURLToPath(new URL('../../infrastructure/docker/', import.meta.url));
 const before = '1111111111111111111111111111111111111111';
@@ -88,4 +89,29 @@ test('signed digests cover the eight application services without changing the r
   } finally {
     rmSync(directory,{recursive:true,force:true});
   }
+});
+
+test('newsletter credential is absent by default and scoped to API/media-worker in actual Compose resolution', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'iy-compose-newsletter-'));
+  const privateEnv = join(directory, '.env.newsletter');
+  const shared = join(directory, '.env.staging');
+  const fixture = 'newsletter-fixture-private';
+  const config = () => JSON.parse(execFileSync('docker', ['compose', '--env-file', shared, '-f', join(directory,'compose.yml'), 'config', '--format','json'], {
+    cwd:directory, encoding:'utf8', timeout:15000, maxBuffer: 1024*1024,
+    env:{PATH:process.env.PATH, HOME:process.env.HOME, IMAGE_TAG:after}, stdio:['ignore','pipe','pipe'],
+  }));
+  try {
+    copyFileSync(join(infrastructure,'compose.staging.yml'),join(directory,'compose.yml'));
+    copyFileSync(join(infrastructure,'.env.staging.example'),shared);
+    for (const service of Object.values(config().services)) assert.ok(!service.environment?.NEWSLETTER_SMS_API_KEY);
+    writeFileSync(privateEnv, 'NEWSLETTER_SMS_API_KEY='+fixture+'\n', { mode: 0o600 });
+    // Defense in depth: even if shared input is accidentally populated, only
+    // the intended services receive the private value. Deploy preflight refuses
+    // any nonempty shared key independently; this test starts no containers.
+    appendFileSync(shared,'\nNEWSLETTER_SMS_API_KEY=fixture-shared-refused\n');
+    for (const [name, service] of Object.entries(config().services)) {
+      if (['api','media-worker'].includes(name)) assert.ok(service.environment?.NEWSLETTER_SMS_API_KEY === fixture, name+': private key scope');
+      else assert.ok(!service.environment?.NEWSLETTER_SMS_API_KEY, name+': no newsletter credential');
+    }
+  } finally { rmSync(directory, { recursive:true, force:true }); }
 });

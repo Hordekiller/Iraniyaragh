@@ -55,7 +55,7 @@ describe('isolated staging topology candidate',()=>{
   });
   it('requires explicit Compose reset and offline scanner',()=>{
     const overlay=isolatedOverlay(project);
-    assert.match(overlay,/ports: !reset \[\]/);assert.match(overlay,/internal: true/);assert.match(overlay,/CLAMAV_NO_FRESHCLAMD: "true"/);
+    assert.match(overlay,/env_file: !override \[\.env.staging\]/);assert.match(overlay,/ports: !reset \[\]/);assert.match(overlay,/internal: true/);assert.match(overlay,/CLAMAV_NO_FRESHCLAMD: "true"/);
     assert.throws(()=>isolatedOverlay('iranyaragh'));assert.equal(assertIsolatedTopology(fixture(),inputs),true);
   });
   it('rejects every configured external provider field on each isolated backend service',()=>{
@@ -111,6 +111,11 @@ describe('isolated staging topology candidate',()=>{
     c=>c.services.postgres.volumes[0].target='/wrong',
     c=>delete c.services['malware-scanner'].healthcheck,
     c=>c.services.api.env_file=['/srv/secret.env'],
+    c=>c.services.api.env_file=['/tmp/fixture/source/infrastructure/docker/.env.staging','/tmp/fixture/source/infrastructure/docker/.env.newsletter'],
+    c=>c.services.api.environment.NEWSLETTER_SMS_API_KEY='fixture-value',
+    c=>c.services.admin.environment.NEWSLETTER_SMS_API_KEY='fixture-value',
+    c=>c.services.api.environment.NEWSLETTER_SMS_AUTOMATIC_ALERTS_ENABLED='true',
+    c=>c.services.api.environment.NEWSLETTER_SMS_CAMPAIGNS_ENABLED='true',
     c=>c.services.api.environment.PUBLIC_WEB_ORIGIN='https://external.invalid',
     c=>c.services.admin.environment.PAYMENT_PROVIDER_MODE='live',
     c=>c.services.postgres.environment.POSTGRES_DB='real',

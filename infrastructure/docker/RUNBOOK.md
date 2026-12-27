@@ -729,3 +729,21 @@ pages. The website being crawlable does not mean Google has already indexed it.
 A public test article and newsletter subscription/delivery are planning scope in
 `docs/NEWSLETTER_PLAN_FA.md`; this deployment procedure does not publish content or
 send marketing messages automatically.
+
+### Dedicated newsletter marketing credential
+
+Do not put `NEWSLETTER_SMS_API_KEY` in shared `.env.staging` (a blank legacy
+entry is harmless). Keep the dedicated commercial credential in
+`infrastructure/docker/.env.newsletter`, owned by the deployment user with
+mode 0600 (0400 read-only is also accepted), containing solely the
+`NEWSLETTER_SMS_API_KEY=<approved private value>` entry. This file is ignored
+by Git and excluded from Docker build context. Verify the deployment host reports Docker Compose 2.30+
+for optional raw env-file support; an older/unknown version blocks the preflight even if the key is absent. Only API and media-worker read it;
+other application services explicitly blank the key. The file is optional,
+so an uncommissioned deployment remains default-off and does not require a
+secret. The deploy guard refuses a nonempty shared key, symlink, broad
+permissions or extra private variables without echoing credential values.
+Do not print or archive expanded Compose output; use `config --quiet`.
+Preserve the private file independently of database backups and release source,
+and keep marketing activation flags/cutoffs in the vetted shared configuration
+as described in `docs/NEWSLETTER_CRM_DELIVERY.md`. Rehearsal never reads it.

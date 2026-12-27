@@ -2,8 +2,13 @@
 export const NEWSLETTER_CONSENT_VERSION = '20261225-v1';
 export const NEWSLETTER_SMS_FOOTER = '\nایرانی یراق | لغو: https://iraniyaragh.com/newsletter/unsubscribe#';
 export const NEWSLETTER_SMS_MAX_LENGTH = 200;
-export const NEWSLETTER_SMS_MAX_BODY_LENGTH = 90;
 export const NEWSLETTER_UNSUBSCRIBE_TOKEN_LENGTH = 43;
+/** The SMS.ir simple-send panel confirms automatically appended لغو11. The
+ * bulk API's exact separators/encoding and carrier billing are not established.
+ * Reserve 12 UTF-16 units conservatively; never append duplicate carrier copy. */
+export const NEWSLETTER_SMS_PROVIDER_SUFFIX_RESERVE = 12;
+export const NEWSLETTER_SMS_MAX_TRANSMITTED_LENGTH = NEWSLETTER_SMS_MAX_LENGTH - NEWSLETTER_SMS_PROVIDER_SUFFIX_RESERVE;
+export const NEWSLETTER_SMS_MAX_BODY_LENGTH = NEWSLETTER_SMS_MAX_TRANSMITTED_LENGTH - NEWSLETTER_SMS_FOOTER.length - NEWSLETTER_UNSUBSCRIBE_TOKEN_LENGTH;
 
 export type NewsletterSmsPolicy = Readonly<{
   apiKey: string;

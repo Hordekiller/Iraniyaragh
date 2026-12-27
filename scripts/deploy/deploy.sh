@@ -49,6 +49,10 @@ compose() { docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "${over
 
 [[ -f "${ENV_FILE}" ]] || fail "missing ${ENV_FILE}. Copy .env.staging.example and fill in real values."
 command -v docker >/dev/null || fail "docker is not installed."
+# Validate file boundaries/permissions and proven Compose support without ever
+# printing credential values. The normal config --quiet gate still follows.
+COMPOSE_VERSION=$(docker compose version --short 2>/dev/null) || fail "Docker Compose version could not be determined."
+bash "${SCRIPT_DIR}/newsletter-secret-guard.sh" "${ENV_FILE}" "${INFRA_DIR}/.env.newsletter" "${COMPOSE_VERSION}" || fail "Unsafe newsletter credential configuration."
 
 # Must be run from inside the checkout: NEW_TAG below is read from HEAD, and the
 # ancestor check that follows exists so a host can never deploy an unreviewed

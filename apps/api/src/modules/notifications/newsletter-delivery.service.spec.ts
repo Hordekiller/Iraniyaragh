@@ -3,9 +3,14 @@ import { NewsletterDeliveryService, composeNewsletterSms } from './newsletter-de
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
 import { newsletterUnsubscribeTokenHash } from './newsletter-unsubscribe.service';
 import { newsletterSmsPolicy, type NewsletterSmsPolicy } from './newsletter-policy';
-import { readNewsletterWelcomeSmsText } from './newsletter-welcome-coupon';
+import { newsletterAutomaticAlertCutoff, newsletterCampaignCutoff, newsletterSmsSendWindow } from './newsletter-sms-guard';
+import { newsletterWelcomeSmsApproved, readNewsletterWelcomeSmsText } from './newsletter-welcome-coupon';
 
-vi.mock('./newsletter-welcome-coupon', () => ({ readNewsletterWelcomeSmsText: vi.fn() }));
+vi.mock('./newsletter-welcome-coupon', () => ({ newsletterWelcomeSmsApproved: vi.fn(), readNewsletterWelcomeSmsText: vi.fn() }));
+vi.mock('./newsletter-sms-guard', async original => ({
+  ...await original<typeof import('./newsletter-sms-guard')>(),
+  newsletterAutomaticAlertCutoff: vi.fn(), newsletterCampaignCutoff: vi.fn(), newsletterSmsSendWindow: vi.fn(),
+}));
 
 vi.mock('./newsletter-policy', async original => ({
   ...await original<typeof import('./newsletter-policy')>(),
@@ -15,11 +20,11 @@ vi.mock('./newsletter-policy', async original => ({
 const policy: NewsletterSmsPolicy = { apiKey: 'test-only', lineNumber: 123, timeoutMs: 500,
   maxRecipients: 10, maxCostPerSendIrr: 100, dailyMaxSends: 25, minIntervalHours: 24 };
 const now = new Date();
-const eligible = { userId: 'user', version: 2, mobile: '+989120000000' };
-const campaign = { id: 'campaign', maxRecipients: 10, budgetIrr: 1000, lastUserId: null, startsAt: now,
+const eligible = { userId: 'user', version: 2, optedInAt: new Date(0), mobile: '+989120000000' };
+const campaign = { id: 'campaign', createdAt: now, maxRecipients: 10, budgetIrr: 1000, lastUserId: null, startsAt: now,
   endsAt: new Date(now.getTime() + 60000), body: 'خبر', segment: 'ALL', cancelledAt: null, completedAt: null };
 const row = { id: 'delivery', userId: 'user', campaignId: null, sourceKey: 'commerce-watch:STOCK:v1:w1',
-  content: 'خبر', consentGeneration: 2 };
+  content: 'خبر', consentGeneration: 2, createdAt: now };
 
 function harness() {
   const db = {
@@ -38,7 +43,13 @@ function harness() {
 }
 
 describe('CRM SMS delivery guards', () => {
-  beforeEach(() => vi.mocked(newsletterSmsPolicy).mockReturnValue(policy));
+  beforeEach(() => {
+    vi.mocked(newsletterSmsPolicy).mockReturnValue(policy);
+    vi.mocked(newsletterAutomaticAlertCutoff).mockReturnValue(new Date(0));
+    vi.mocked(newsletterCampaignCutoff).mockReturnValue(new Date(0));
+    vi.mocked(newsletterSmsSendWindow).mockReturnValue(true);
+    vi.mocked(newsletterWelcomeSmsApproved).mockReturnValue(true);
+  });
   afterEach(() => vi.unstubAllEnvs());
   it('enrolls only newly submitted marketing dispatches when report collection is enabled, without retrying a send', async () => {
     vi.stubEnv('NEWSLETTER_SMS_REPORT_ENABLED','true');
@@ -73,7 +84,7 @@ describe('CRM SMS delivery guards', () => {
   });
   it('queues only eligible current consent and suppresses a withdrawn watch', async () => {
     const { db, service, send } = harness();
-    const candidate = { userId: 'user', sourceKey: row.sourceKey, text: 'خبر' };
+    const candidate = { userId: 'user', sourceKey: row.sourceKey, text: 'خبر', watchCreatedAt: now };
     await service.queueAlerts(db as never, [], now);
     expect(db.$queryRaw).not.toHaveBeenCalled();
     vi.mocked(newsletterSmsPolicy).mockReturnValueOnce(null);
@@ -157,7 +168,7 @@ describe('CRM SMS delivery guards', () => {
     { current: [{...campaign,maxRecipients:null,budgetIrr:null}], used: {_count:{_all:0},_sum:{estimatedMaxCostIrr:null}}, reason: 'CAMPAIGN_BUDGET' },
   ])('rechecks campaign availability and claim budget %#', async ({current,used,reason}) => {
     const { db, service, send } = harness();
-    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...row, campaignId: campaign.id }]).mockResolvedValueOnce([]).mockResolvedValueOnce([eligible]).mockResolvedValueOnce(current);
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...row, campaignId: campaign.id, sourceKey: `newsletter-campaign:${campaign.id}` }]).mockResolvedValueOnce([]).mockResolvedValueOnce([eligible]).mockResolvedValueOnce(current);
     if (used) db.newsletterDelivery.aggregate.mockResolvedValueOnce(used);
     await service.dispatch(now);
     expect(db.newsletterDelivery.update).toHaveBeenCalledWith({ where: { id: row.id }, data: { status: 'SUPPRESSED', completedAt: now, resultReason: reason } });
@@ -195,5 +206,54 @@ describe('CRM SMS delivery guards', () => {
     expect(send).toHaveBeenCalledOnce();
     expect(db.newsletterDelivery.findFirst).toHaveBeenCalledTimes(2);
     expect(db.newsletterDelivery.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({data: expect.objectContaining({status:'FAILED',resultReason:'REJECTED'})}));
+  });
+
+  it('does not create automatic SMS copies with only membership/campaign commissioned', async () => {
+    const { db, service, send } = harness();
+    vi.mocked(newsletterAutomaticAlertCutoff).mockReturnValue(null);
+    await service.queueAlerts(db as never, [{ userId: 'user', sourceKey: row.sourceKey, watchCreatedAt: now, text: 'خبر' }], now);
+    expect(db.newsletterDelivery.createMany).not.toHaveBeenCalled();
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([row]); // defensive guard on unexpected SQL result
+    await service.dispatch(now);
+    expect(send).not.toHaveBeenCalled();
+    expect(db.newsletterDelivery.update).not.toHaveBeenCalled();
+  });
+  it('preserves pending intents and audience cursor during quiet hours', async () => {
+    const { db, service, send } = harness();
+    vi.mocked(newsletterSmsSendWindow).mockReturnValue(false);
+    await service.dispatch(now);
+    expect(db.inboxCampaign.update).not.toHaveBeenCalled();
+    expect(db.newsletterDelivery.update).not.toHaveBeenCalled();
+    expect(db.newsletterDelivery.createMany).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+  it('releases only the exact unattempted claim after crossing into quiet hours', async () => {
+    const { db, service, send } = harness();
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([row]).mockResolvedValueOnce([]).mockResolvedValueOnce([eligible]);
+    send.mockResolvedValueOnce({ status: 'DEFERRED', reason: 'QUIET_HOURS' });
+    await service.dispatch(now);
+    expect(db.newsletterDelivery.updateMany).toHaveBeenCalledWith({
+      where: { id: row.id, status: 'DISPATCHING', claimedAt: now },
+      data: { status: 'PENDING', claimedAt: null, estimatedMaxCostIrr: null, unsubscribeTokenHash: null },
+    });
+    expect(send).toHaveBeenCalledOnce();
+    // No further claims in this pass, and the next dispatch must recheck consent.
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([row]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    await service.dispatch(now);
+    expect(send).toHaveBeenCalledOnce();
+    expect(db.newsletterDelivery.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'SUPPRESSED', resultReason: 'CONSENT_REVOKED' }),
+    }));
+  });
+  it('does not allow pre-activation or unknown source rows through an active campaign policy', async () => {
+    const { db, service, send } = harness();
+    vi.mocked(newsletterCampaignCutoff).mockReturnValue(new Date(now.getTime() - 1000));
+    const previous = { ...row, campaignId: 'campaign', sourceKey: 'newsletter-campaign:campaign', createdAt: new Date(0) };
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([previous]);
+    await service.dispatch(now);
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...row, sourceKey: 'review-invitation:p' }]);
+    await service.dispatch(now);
+    expect(send).not.toHaveBeenCalled();
+    expect(db.newsletterDelivery.update).not.toHaveBeenCalled();
   });
 });

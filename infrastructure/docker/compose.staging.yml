@@ -116,6 +116,8 @@ services:
     working_dir: /repo/apps/api
     env_file: [.env.staging]
     environment:
+      # Dedicated commercial newsletter credential is never inherited here.
+      NEWSLETTER_SMS_API_KEY: ''
       IMAGE_TAG: ${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
       APP_VERSION: ${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
       NODE_ENV: ${APP_ENVIRONMENT:-staging}
@@ -138,6 +140,8 @@ services:
     command: ['node', 'scripts/provision-media-bucket.mjs']
     env_file: [.env.staging]
     environment:
+      # Dedicated commercial newsletter credential is never inherited here.
+      NEWSLETTER_SMS_API_KEY: ''
       IMAGE_TAG: ${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
       APP_VERSION: ${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
       NODE_ENV: ${APP_ENVIRONMENT:-staging}
@@ -182,7 +186,11 @@ services:
   api:
     image: ${IMAGE_REGISTRY:-ghcr.io/hordekiller}/iranyaragh/api:${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
     restart: *restart
-    env_file: [.env.staging]
+    env_file:
+      - .env.staging
+      - path: .env.newsletter
+        required: false
+        format: raw
     environment:
       # deploy.sh records IMAGE_TAG only after success. Override env_file's prior
       # release here using the same interpolation value as the selected image.
@@ -223,7 +231,11 @@ services:
     image: ${IMAGE_REGISTRY:-ghcr.io/hordekiller}/iranyaragh/api:${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
     restart: *restart
     command: ['node', 'dist/src/media-worker.js']
-    env_file: [.env.staging]
+    env_file:
+      - .env.staging
+      - path: .env.newsletter
+        required: false
+        format: raw
     environment:
       IMAGE_TAG: ${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
       APP_VERSION: ${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
@@ -300,6 +312,8 @@ services:
       - seccomp=${PDF_SECCOMP_PROFILE:-/opt/iranyaragh/infrastructure/docker/chromium-seccomp.json}
     env_file: [.env.staging]
     environment:
+      # Dedicated commercial newsletter credential is never inherited here.
+      NEWSLETTER_SMS_API_KEY: ''
       IMAGE_TAG: ${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
       APP_VERSION: ${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
       NODE_ENV: ${APP_ENVIRONMENT:-staging}
@@ -331,6 +345,8 @@ services:
     restart: *restart
     env_file: [.env.staging]
     environment:
+      # Dedicated commercial newsletter credential is never inherited here.
+      NEWSLETTER_SMS_API_KEY: ''
       IMAGE_TAG: ${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
       APP_VERSION: ${IMAGE_TAG:?IMAGE_TAG must be the exact release commit SHA}
       NODE_ENV: production

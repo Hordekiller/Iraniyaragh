@@ -89,3 +89,45 @@ Set `NEWSLETTER_SMS_REPORT_ENABLED=true` only after a fully commissioned newslet
 The official SDK documents a decimal `cost` field, not a verified billing currency or final settlement. Store exact bounded decimal evidence without rounding; aggregate separately from configured IRR spending caps, label unit and settlement unverified, and distinguish count with evidence from unknown values. No messages or credentials are displayed. No production account was contacted during automated testing. Verify currency/settlement independently before using this evidence for accounting.
 
 The settings-managed newsletter panel also shows a bounded 30-day aggregate for automatic marketing alerts (without recipient details), separate from campaign totals. Historical unknown receipts remain distinguishable from unsuccessful handset delivery.
+
+## Independent commissioning and promotional quiet hours
+
+The verified SMS membership policy is now independent of campaign permission
+and automatic stock, price and abandoned-cart SMS copies. Existing in-app
+notifications and transactional order/OTP SMS are unchanged. Commission only
+the intended marketing scope:
+
+- Membership: existing approved `NEWSLETTER_SMS_ENABLED` and policy/line/key.
+- Campaigns: `NEWSLETTER_SMS_CAMPAIGNS_ENABLED=true` and
+  `NEWSLETTER_SMS_CAMPAIGNS_NOT_BEFORE` kept at the actual approved activation
+  UTC instant (exact ISO format including milliseconds). Verify the campaign
+  queue before activation. Earlier campaigns cannot be dispatched by this gate.
+- Automatic alert SMS copies: keep `NEWSLETTER_SMS_AUTOMATIC_ALERTS_ENABLED=false`
+  and cutoff unset until the owner separately approves them. New watch/cart
+  activity must follow the approved cutoff and verified current consent; no
+  historical alert replay. Existing welcome-coupon SMS approval stays separate.
+- With the currently authorized bounds, set the maximum of 20 recipients per
+  campaign, 20 claimed attempts per rolling day, minimum spacing 168 hours, and
+  10000 IRR reserved per complete send. These are computational caps, not a
+  confirmed tariff. A 20-recipient campaign reserves at least 200000 IRR.
+  Review actual provider billing and handset receipt before real sends.
+
+SMS.ir confirmed the promotional blocked window 22:00–08:00 Iran time.
+No promotional provider request is initiated during that interval, using
+`Asia/Tehran` at claim and immediately before provider I/O. A claim that crosses
+into quiet time before I/O is returned to pending with its unused reservation
+and token cleared; only this definite no-attempt result can release a claim.
+The original deadline, consent, cancellation and ambiguous-attempt protections
+still apply. A campaign ending during quiet hours expires under its original
+deadline; the worker does not extend it or send stale messages. Queues/cursors
+are not advanced by the quiet-hours guard.
+
+The simple-send panel states that SMS.ir automatically appends a carrier
+`لغو11` opt-out footer; bulk API's exact separator/encoding and billed tariff
+have not been independently verified. The application retains its signed
+unsubscribe link and does not append duplicate carrier text. The 200 UTF-16
+unit budget reserves 12 units for the possible carrier suffix and separators,
+67 for the site footer, and 43 for the capability. Message copy is thus limited
+to 78 units (188 submitted units including the site footer/token). Actual
+carrier segmentation, total invoiced cost and handset delivery are not
+inferred from those length calculations.

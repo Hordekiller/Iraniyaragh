@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 
 export const canonicalHost = 'iraniyaragh.com';
 export const serviceNames = ['postgres','redis','object-store','migrate','media-bucket','malware-scanner','api','media-worker','pdf-render-worker','admin','storefront','web'];
-export const disabledFlags = ['NEWSLETTER_SMS_ENABLED','SMS_IR_SHIPMENT_TRACKING_ENABLED','SMS_IR_ORDER_STATUS_ENABLED','SMS_IR_DELIVERY_REPORT_ENABLED','WEB_STORIES_ENABLED','HIGHLIGHT_VIDEO_ENABLED','SHIPPING_DYNAMIC_QUOTES_ENABLED','SHIPPING_V2_DYNAMIC_ENABLED','TOROB_PRODUCT_API_ENABLED','GA4_FUNNEL_ENABLED','GA4_FUNNEL_STAGING_MODE','GA4_FUNNEL_PRIVACY_APPROVED','SMS_IR_TEST_SEND_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_POLLING_ENABLED','SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED','SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_BALE_TEXT_FORWARDING','ANDROID_PAYMENT_RETURN_ENABLED','ORDER_EXPIRY_ENABLED',
+export const disabledFlags = ['NEWSLETTER_SMS_ENABLED','NEWSLETTER_SMS_CAMPAIGNS_ENABLED','NEWSLETTER_SMS_AUTOMATIC_ALERTS_ENABLED','NEWSLETTER_WELCOME_SMS_ENABLED','SMS_IR_SHIPMENT_TRACKING_ENABLED','SMS_IR_ORDER_STATUS_ENABLED','SMS_IR_DELIVERY_REPORT_ENABLED','WEB_STORIES_ENABLED','HIGHLIGHT_VIDEO_ENABLED','SHIPPING_DYNAMIC_QUOTES_ENABLED','SHIPPING_V2_DYNAMIC_ENABLED','TOROB_PRODUCT_API_ENABLED','GA4_FUNNEL_ENABLED','GA4_FUNNEL_STAGING_MODE','GA4_FUNNEL_PRIVACY_APPROVED','SMS_IR_TEST_SEND_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_POLLING_ENABLED','SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED','SUPPORT_CHAT_BALE_PAID_ORDERS_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_BALE_TEXT_FORWARDING','ANDROID_PAYMENT_RETURN_ENABLED','ORDER_EXPIRY_ENABLED',
   'INVENTORY_COST_POSTING_ENABLED',
   'NEWSLETTER_SMS_REPORT_ENABLED','NEWSLETTER_WELCOME_COUPON_ENABLED','NEWSLETTER_WELCOME_CUSTOMER_DISPLAY_ENABLED','LOYALTY_PERCENT_REDEMPTION_ENABLED',
 ];
@@ -38,6 +38,7 @@ export function isolatedOverlay(project) {
     'networks:', '  default:', '    name: '+project+'_default', '    internal: true', 'services:',
     ...serviceNames.flatMap(name => [
       '  '+name+':', '    dns:', '      - 127.0.0.1',
+      ...(['api','media-worker'].includes(name) ? ['    env_file: !override [.env.staging]'] : []),
       ...(name === 'web' ? ['    ports: !reset []','    networks:','      default:','        aliases:','          - '+canonicalHost] : []),
       ...(name === 'malware-scanner' ? ['    environment:', '      CLAMAV_NO_FRESHCLAMD: "true"'] : []),
     ]),
@@ -86,6 +87,7 @@ export function assertIsolatedTopology(cfg,{project,sha,root}) {
           mounts[0].target !== volumeTargets[name] || mounts[0].read_only === true) fail('unsafe data mount');
     } else if (mounts.length) fail('unexpected mount: '+name);
     const env = s.environment ?? {};
+    if (env.NEWSLETTER_SMS_API_KEY) fail('unexpected external newsletter credential: '+name);
     if (name === 'malware-scanner' && (env.CLAMAV_NO_FRESHCLAMD !== 'true' || env.CLAMAV_NO_CLAMD === 'true' ||
         !Array.isArray(s.healthcheck?.test) || s.healthcheck.test.join(' ') !== 'CMD clamdcheck.sh' || s.healthcheck.disable)) fail('offline scanner configuration/health');
     if (['postgres','redis','object-store'].includes(name) &&
