@@ -18,7 +18,7 @@ import { balePanelContactGeneration } from './bale-panel-contact';
 import { AuthModule } from '../auth/auth.module';
 import { AuditModule } from '../audit/audit.module';
 import { EnvironmentMediaMalwareScanner, PRODUCT_MEDIA_MALWARE_SCANNER } from '../media/malware-scanner.port';
-import { SupportChatImageService, supportImagesEnabled } from './support-chat-images';
+import { SupportChatImageService, SUPPORT_CHAT_IMAGE_PANEL_READER, supportImagesEnabled } from './support-chat-images';
 import { SupportChatImageCustomerController, SupportChatImageStaffController } from './support-chat-image.controller';
 
 const contactRequired = () => !baleOwnerTestRequested() && process.env.SUPPORT_CHAT_CONTACT_REQUIRED === 'true';
@@ -182,6 +182,7 @@ export class SupportChatController {
   controllers: [SupportChatController, SupportChatStaffController, SupportChatAvailabilityController,
     SupportChatImageCustomerController, SupportChatImageStaffController],
   providers: [SupportChatImageService, EnvironmentMediaMalwareScanner,
-    { provide: PRODUCT_MEDIA_MALWARE_SCANNER, useExisting: EnvironmentMediaMalwareScanner }],
+    { provide: PRODUCT_MEDIA_MALWARE_SCANNER, useExisting: EnvironmentMediaMalwareScanner },
+    { provide: SUPPORT_CHAT_IMAGE_PANEL_READER, useValue: readPanelConfig }],
 })
 export class SupportChatModule {}

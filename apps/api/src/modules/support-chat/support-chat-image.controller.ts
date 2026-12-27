@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Inject, Param, Post, Query } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { CurrentPrincipal, RequireAuthentication, RequireLiveSession, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
@@ -11,7 +11,7 @@ import { requireSupportOperator } from './support-chat-staff.controller';
 @RequireAuthentication('CUSTOMER_OTP')
 @RequireLiveSession()
 export class SupportChatImageCustomerController {
-  constructor(private readonly images: SupportChatImageService) {}
+  constructor(@Inject(SupportChatImageService) private readonly images: SupportChatImageService) {}
 
   @Post()
   @Header('Cache-Control', 'private, no-store')
@@ -34,7 +34,7 @@ export class SupportChatImageCustomerController {
 @RequireAuthentication('STAFF_MFA')
 @RequireLiveSession()
 export class SupportChatImageStaffController {
-  constructor(private readonly images: SupportChatImageService) {}
+  constructor(@Inject(SupportChatImageService) private readonly images: SupportChatImageService) {}
 
   @Get(':threadId/images/:id')
   @Header('Cache-Control', 'private, no-store')

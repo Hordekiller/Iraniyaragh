@@ -130,6 +130,29 @@ describe('operator panel scope', () => {
     expect(JSON.stringify(allowed)).not.toContain(contactMarker);
   });
 
+  it('uses the current guarded episode for optional private image bytes and returns no private data in transcript', async () => {
+    const flags = ['SUPPORT_CHAT_IMAGE_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_CONTACT_REQUIRED',
+      'SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_OPERATOR_COORDINATION'];
+    flags.forEach(flag => vi.stubEnv(flag, 'true'));
+    vi.stubEnv('SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED', 'false');
+    try {
+      const imageId = randomUUID();
+      const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+      const row = { id: imageId, content: 'تصویر خصوصی', sender: 'CUSTOMER', createdAt: head.latestAt, clientKey: 'image:' + imageId, hasImage: true };
+      const f = fixture([head], [row], [{ bytes }], []);
+      const transcript = await f.controller.thread(op, id, {});
+      expect(transcript.data.imagesAvailable).toBe(true);
+      expect(transcript.data.messages[0]).toMatchObject({ id: imageId, hasImage: true });
+      expect(JSON.stringify(transcript)).not.toContain(bytes.toString('base64'));
+      await expect(f.controller.image(op, id, imageId, { ownerId: 'other' })).rejects.toMatchObject({ status: 400 });
+      expect((await f.controller.image(op, id, imageId, {})).data).toEqual({ mime: 'image/jpeg', imageBase64: bytes.toString('base64') });
+      expect(f.audit.record).toHaveBeenCalledWith({ action: 'bale.panel.image-read', entityType: 'SupportChatMessage', entityId: imageId, metadata: { slot: op.slot } });
+      await expect(f.controller.image(op, id, imageId, {})).rejects.toMatchObject({ status: 404 });
+      vi.stubEnv('SUPPORT_CHAT_IMAGE_ENABLED', 'false');
+      await expect(f.controller.image(op, id, imageId, {})).rejects.toMatchObject({ status: 404 });
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it('commits status, reply and audit together without returning the audit key, despite presence cleanup failure', async () => {
     const row = { id: randomUUID(), sender: 'OPERATOR', content: 'پاسخ', createdAt: new Date(), clientKey: 'operator:panel:v1:1:a:k' };
     const { controller, redis, audit, write } = fixture([{ id }], [head], [], [{ count: 0n }], [row]);
