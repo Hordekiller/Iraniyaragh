@@ -16,7 +16,7 @@ import { BrandCreateDto, BrandUpdateDto, ProductBrandUpdateDto, ProductCreateDto
 
 const domain = {
   createBrand: vi.fn(async () => ({ data: { brand: { id: 'new-brand' } } })),
-  updateBrand: vi.fn(async (_actor: string, id: string, body: BrandUpdateDto) => ({ data: { brand: { id, slug: 'امیت', ...body } } })),
+  updateBrand: vi.fn(async (_actor: string, id: string, body: BrandUpdateDto) => ({ data: { brand: { id, ...body, slug: 'امیت' } } })),
   updateProductBrand: vi.fn(async (_actor: string, key: string, id: string, body: ProductBrandUpdateDto) => {
     if (!key) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Idempotency-Key is required.' });
     if (body.expectedVersion !== 3) throw new ConflictException({ code: 'STALE_VERSION', message: 'version conflict' });

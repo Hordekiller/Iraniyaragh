@@ -143,6 +143,7 @@ export class CatalogController {
   @Patch('admin/products/:id/brand')
   @ApiParam({ name: 'id', type: String, description: 'Existing product identifier.' })
   @ApiBody({ type: ProductBrandUpdateDto })
+  @ApiBearerAuth('access-token')
   @ApiOkResponse({ description: 'The admin product with the corrected brand relationship and version. A replay returns the original response.' })
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })
   @RequireFreshAuthentication('STAFF_MFA')
@@ -151,8 +152,8 @@ export class CatalogController {
   @ApiResponse({ status: 401, schema: catalogFailure.unauthorized, description: catalogFailure.unauthorized.description })
   @ApiResponse({ status: 403, schema: catalogFailure.forbidden, description: catalogFailure.forbidden.description })
   @ApiResponse({ status: 404, schema: catalogFailure.descriptionNotFound, description: 'Product not found.' })
-  @ApiResponse({ status: 409, schema: catalogFailure.descriptionConflict, description: catalogFailure.descriptionConflict.description })
-  @ApiResponse({ status: 422, schema: catalogFailure.invalidReference, description: 'Brand is unavailable, product is archived, or an affected promotion requires review.' })
+  @ApiResponse({ status: 409, schema: catalogFailure.productBrandConflict, description: catalogFailure.productBrandConflict.description })
+  @ApiResponse({ status: 422, schema: catalogFailure.productBrandInvalid, description: catalogFailure.productBrandInvalid.description })
   async productBrand(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') idempotencyKey: string, @Param('id') id: string, @Body() input: ProductBrandUpdateDto): Promise<ProductDetailResponse> { return this.catalog.updateProductBrand(principal.userId, idempotencyKey, id, input); }
 
   @Patch('admin/products/:id/seo')

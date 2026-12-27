@@ -38,6 +38,8 @@ vi.mock('@/lib/catalog/catalog-api', () => ({
   previewVariantGeneration: mocks.previewVariantGeneration,
   generateVariants: mocks.generateVariants,
   updateProductDescription: vi.fn(),
+  listBrands: vi.fn(),
+  updateProductBrand: vi.fn(),
   createIdempotencyKey: (prefix: string) => `${prefix}-key`,
 }));
 
