@@ -106,4 +106,23 @@ describe.sequential('private support image lifecycle on an isolated PostgreSQL',
     await expect(service.staffImage(staffId(), owner.thread, created.id)).rejects.toMatchObject({ status: 404 });
     vi.stubEnv('SUPPORT_CHAT_IMAGE_ENABLED', 'true');
   });
+
+  it('serializes an exact retry across application instances and stops at conversation capacity', async () => {
+    const owner = await customer();
+    const request = await payload();
+    const peer = new SupportChatImageService(prisma, limits, scanner, audit);
+    const [a, b] = await Promise.all([service.append(owner.id, request), peer.append(owner.id, request)]);
+    expect(a.id).toBe(b.id);
+    expect(await prisma.supportChatNotice.count({ where: { sourceMessageId: a.id } })).toBe(1);
+    const first = await prisma.supportChatImage.findUniqueOrThrow({ where: { messageId: a.id } });
+    for (let n = 0; n < 9; n++) {
+      const id = randomUUID();
+      await prisma.supportChatMessage.create({ data: { id, conversationId: owner.thread,
+        sender: 'CUSTOMER', content: 'ظرفیت آزمایشی', clientKey: 'image:' + randomUUID(), createdAt: before } });
+      await prisma.supportChatImage.create({ data: { ...first, messageId: id } });
+    }
+    const beforeCount = await prisma.supportChatMessage.count({ where: { conversationId: owner.thread } });
+    await expect(service.append(owner.id, await payload())).rejects.toMatchObject({ status: 409 });
+    expect(await prisma.supportChatMessage.count({ where: { conversationId: owner.thread } })).toBe(beforeCount);
+  });
 });

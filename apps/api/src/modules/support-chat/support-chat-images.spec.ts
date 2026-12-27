@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SupportChatImageStaffController, SupportChatImageCustomerController } from './support-chat-image.controller';
+import type { SupportChatImageService } from './support-chat-images';
+import type { AuthPrincipalContext } from '../auth/auth-principal.service';
+
+afterEach(() => vi.unstubAllEnvs());
 import {
   IMAGE_INPUT_MAX, IMAGE_OUTPUT_MAX, imageData, normalizeSupportImage, parseSupportImage,
   requireImageReference, supportImagesEnabled,
@@ -69,4 +74,24 @@ describe('private support image boundary', () => {
     expect(() => imageData(undefined)).toThrow();
     expect(() => imageData({ bytes: Buffer.alloc(IMAGE_OUTPUT_MAX + 1) })).toThrow();
   });
+});
+
+it('routes only current authenticated identities and enforces the configured staff allowlist', async () => {
+  const service = { append: vi.fn().mockResolvedValue({ hasImage: true }), ownerImage: vi.fn().mockResolvedValue({ mime: 'image/jpeg' }),
+    staffImage: vi.fn().mockResolvedValue({ mime: 'image/jpeg' }) } as unknown as SupportChatImageService;
+  const customer = new SupportChatImageCustomerController(service);
+  const staff = new SupportChatImageStaffController(service);
+  const principal = { userId: 'customer-safe' } as AuthPrincipalContext;
+  const image = randomUUID();
+  const thread = randomUUID();
+  await customer.append(principal, {});
+  await customer.read(principal, image);
+  expect(service.append).toHaveBeenCalledWith(principal.userId, {});
+  expect(service.ownerImage).toHaveBeenCalledWith(principal.userId, image);
+  vi.stubEnv('SUPPORT_CHAT_ENABLED', 'true');
+  vi.stubEnv('SUPPORT_CHAT_STAFF_OPERATOR_USER_IDS', 'operator-one,operator-two');
+  await expect(staff.read(principal, thread, image)).rejects.toMatchObject({ status: 404 });
+  expect(service.staffImage).not.toHaveBeenCalled();
+  await expect(staff.read({ userId: 'operator-one' } as AuthPrincipalContext, thread, image)).resolves.toEqual({ data: { mime: 'image/jpeg' } });
+  expect(service.staffImage).toHaveBeenCalledWith('operator-one', thread, image);
 });
