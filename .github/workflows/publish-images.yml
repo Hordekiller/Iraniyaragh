@@ -12,6 +12,11 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      reattest:
+        description: "Optional original run:attempt and reviewed scheduled CodeQL run:attempt (e.g. 123:1/456:1). Empty builds normally."
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -66,6 +71,7 @@ jobs:
         run: node .github/scripts/release-eligibility.mjs
 
   build:
+    if: github.event_name != 'workflow_dispatch' || inputs.reattest == ''
     needs: authorize
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -142,6 +148,44 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/promote.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-${{ github.sha }}-${{ github.run_attempt }}
+          path: release/
+          retention-days: 90
+          if-no-files-found: error
+
+  reattest:
+    if: github.event_name == 'workflow_dispatch' && inputs.reattest != ''
+    needs: authorize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: publish-images-main
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: bash .github/scripts/tool.sh cosign
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Verify original signed release and certify scheduled CodeQL evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_EVIDENCE: ${{ needs.authorize.outputs.evidence }}
+          EXPECTED_RELEASE_SHA: ${{ needs.authorize.outputs.sha }}
+          REATTEST: ${{ inputs.reattest }}
+        run: node .github/scripts/reattest.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-${{ github.sha }}-${{ github.run_attempt }}

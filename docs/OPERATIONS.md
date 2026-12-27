@@ -547,6 +547,21 @@ Use the merged main commit's full SHA and successful Publish Images run. The VPS
 pulls CI images and does not build application artifacts. Its compose service is
 `migrate`; `api-migrate` is the image repository name, not a compose service.
 
+If a successful scheduled CodeQL run is the only change to the signed evidence,
+review its two jobs and compare all other run IDs and attempts with the original
+signed manifest. On the same current main SHA, manually dispatch **Publish Images**
+with `reattest` set to `originalRun:attempt/scheduledCodeQLRun:attempt`. An empty
+input performs a normal build. Always use the original successful build as the
+source, even after a previous refresh. Never rebuild to replace existing SHA tags.
+
+The refresh checks the original release signature, six SBOMs, immutable tags
+and signed digests. It signs a new checksum bundle with updated evidence and
+the original artifact identity. Use the new successful run ID for the normal
+protected deployment review. A changed application CI attempt, expired source,
+tag conflict or missing signature blocks refresh. Investigate and use a newly
+reviewed main commit if needed. This workflow cannot certify an older main,
+change image tags, deploy, or authorize rollback.
+
 Before traffic changes, take fresh database and media backups, restore them into
 isolated scratch targets, verify content/checksums/metadata and remove those
 scratch targets. Preserve private configuration/release evidence and the previous

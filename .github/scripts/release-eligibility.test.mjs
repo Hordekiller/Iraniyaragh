@@ -141,3 +141,11 @@ test('release evidence requires the security scan, changed coverage and performa
     }
   }
 });
+
+test('scheduled CodeQL must be unique, complete and successful on this SHA', async () => {
+  const extra = values => fixture({ extraRun: { file: 'codeql', values } }).get;
+  await assert.rejects(verifyEvidence(extra({id:13}),repo,{sha}), /Ambiguous/);
+  await assert.rejects(verifyEvidence(extra({id:99, conclusion:'failure'}),repo,{sha}), /did not succeed/);
+  assert.equal((await verifyEvidence(extra({id:99, status:'queued'}),repo,{sha})).waiting.length,1);
+  assert.equal((await verifyEvidence(fixture({missing:'codeql'}).get,repo,{sha})).waiting.length,1);
+});
