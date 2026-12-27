@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PrivateSupportImage } from './PrivateSupportImage'
 
@@ -35,4 +35,34 @@ it('rejects bad content before decoding and allows manual retry', async () => {
   expect(decoder).not.toHaveBeenCalled()
   fireEvent.click(button)
   await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+})
+
+it('clears the pending image on pagehide and discards a late response', async () => {
+  let finish!: (data: { mime: string; imageBase64: string }) => void
+  const load = vi.fn().mockReturnValue(new Promise(resolve => { finish = resolve }))
+  const decoder = vi.fn()
+  vi.stubGlobal('createImageBitmap', decoder)
+  render(<PrivateSupportImage load={load} />)
+  fireEvent.click(screen.getByRole('button', { name: 'مشاهده تصویر خصوصی' }))
+  fireEvent(window, new Event('pagehide'))
+  await act(async () => { finish({ mime: 'image/jpeg', imageBase64: 'YWJj' }) })
+  expect(decoder).not.toHaveBeenCalled()
+  expect(screen.queryByRole('img', { name: 'تصویر خصوصی گفتگو' })).toBeNull()
+})
+
+it('closes decoded oversized images and refuses to render when a canvas context is unavailable', async () => {
+  const load = vi.fn().mockResolvedValue({ mime: 'image/jpeg', imageBase64: 'YWJj' })
+  const close = vi.fn()
+  const decoder = vi.fn().mockResolvedValueOnce({ width: 1025, height: 20, close })
+    .mockResolvedValueOnce({ width: 20, height: 20, close })
+  vi.stubGlobal('createImageBitmap', decoder)
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  render(<PrivateSupportImage load={load} />)
+  const button = screen.getByRole('button', { name: 'مشاهده تصویر خصوصی' })
+  fireEvent.click(button)
+  await screen.findByText('تصویر دریافت نشد. دوباره تلاش کنید.')
+  expect(close).toHaveBeenCalledTimes(1)
+  fireEvent.click(button)
+  await waitFor(() => expect(close).toHaveBeenCalledTimes(2))
+  expect(screen.queryByRole('img', { name: 'تصویر خصوصی گفتگو' })).toBeNull()
 })

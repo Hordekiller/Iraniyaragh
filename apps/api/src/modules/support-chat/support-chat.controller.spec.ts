@@ -1,4 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { PrismaService } from '../../database/prisma.service';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { BALE_TEXT_ROUTING_VERSION } from './support-chat-bale-text';
@@ -83,4 +86,34 @@ it('does not trust an active status alone if a contact projection shows a deleti
   // PostgreSQL's lifecycle CHECK excludes this combination. Guard it anyway
   // so an inconsistent projection cannot authorize contact intake.
   expect(currentSupportMobile({ ...snapshot, deletedAt: new Date() })).toBeNull();
+});
+
+it('projects private image readiness only with a current verified contact and the real commissioned panel verifier', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'support-image-readiness-'));
+  const file = join(directory, 'panel.json');
+  try {
+    await writeFile(file, JSON.stringify({
+      botUsername: 'Iraniyaragh_bot',
+      verificationKeyHex: Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)).toString('hex'),
+      operators: [{ senderId: '11', chatId: '12' }, { senderId: '21', chatId: '22' }],
+    }), { mode: 0o600 });
+    for (const flag of ['SUPPORT_CHAT_IMAGE_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_LAUNCHER_COMMISSIONED',
+      'SUPPORT_CHAT_CONTACT_REQUIRED','SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_OPERATOR_COORDINATION']) vi.stubEnv(flag, 'true');
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('PRODUCT_MEDIA_SCANNER_HOST', 'synthetic-not-used');
+    vi.stubEnv('SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED', 'false');
+    vi.stubEnv('SUPPORT_CHAT_BALE_PANEL_SECRET_FILE', file);
+    vi.stubEnv('SUPPORT_CHAT_BALE_PANEL_CUTOVER', new Date(Date.now() - 60000).toISOString());
+    const contact = { mobile: '+989100000000', isMobileVerified: true, mobileVerifiedAt: new Date(),
+      status: 'ACTIVE', deletedAt: null, contactName: 'مشتری آزمایشی', contactMobile: '+989100000000' };
+    const message = { ...stored, id: 'synthetic-image', hasImage: true };
+    const read = vi.fn().mockResolvedValueOnce([message]).mockResolvedValueOnce([contact])
+      .mockResolvedValueOnce([message]).mockResolvedValueOnce([{ ...contact, contactMobile: '+989200000000' }]);
+    const controller = new SupportChatController({ $queryRaw: read } as unknown as PrismaService);
+    const current = await controller.messages(principal);
+    expect(current.data).toMatchObject({ imageUploadAvailable: true, messages: [message], contact: { required: false } });
+    const stale = await controller.messages(principal);
+    expect(stale.data).not.toHaveProperty('imageUploadAvailable');
+    expect(stale.data.contact?.required).toBe(true);
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
