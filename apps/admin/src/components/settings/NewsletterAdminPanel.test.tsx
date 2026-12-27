@@ -67,6 +67,18 @@ describe('marketing readiness transitions', () => {
     expect(screen.queryByText(/نیازمند بررسی:/)).not.toBeInTheDocument();
     expect(screen.getByText(/آمادگی تنظیمات به معنی تأیید خط یا اعتبار حساب/)).toBeVisible();
   });
+  it('distinguishes ready SMS enrollment from paused campaign authorization', () => {
+    const readiness = { enabled: true, production: true, providerModeAllowed: true, approvedPolicy: true,
+      keyConfigured: true, lineConfigured: true, blockingReasons: [], missingFields: [] };
+    const props = { error:false, refresh:vi.fn() };
+    const withReadyMembership = {...status,channels:{...status.channels,sms:{...status.channels.sms,readiness,available:false}}};
+    const {rerender} = render(<NewsletterAdminPanel status={withReadyMembership} {...props} />);
+    expect(screen.getByText(/عضویت پیامکی آماده است؛ مجوز و زمان شروع مستقل کمپین هنوز تأیید نشده است/)).toBeVisible();
+    expect(screen.queryByText('آمادهٔ زمان‌بندی')).not.toBeInTheDocument();
+    rerender(<NewsletterAdminPanel status={{...withReadyMembership,channels:{...withReadyMembership.channels,sms:{...withReadyMembership.channels.sms,available:true}}}} {...props} />);
+    expect(screen.queryByText(/عضویت پیامکی آماده است؛/)).not.toBeInTheDocument();
+    expect(screen.getByText('آمادهٔ زمان‌بندی')).toBeVisible();
+  });
   it('uses safe generic labels for unsupported future reason/field values', () => {
     const readiness = {
       enabled: false, production: false, providerModeAllowed: false, approvedPolicy: false,

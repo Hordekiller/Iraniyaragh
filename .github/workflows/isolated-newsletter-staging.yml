@@ -1,0 +1,54 @@
+name: Isolated newsletter commissioning rehearsal
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isolated-newsletter-staging-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  commissioning-rehearsal:
+    if: >-
+      github.repository == 'Hordekiller/Iraniyaragh' &&
+      github.event.pull_request.number == 745 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'fix/newsletter-commissioning-boundaries' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.base.sha == '7b352cc284db4d8947d59504686afa5d6457c8b6'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact same-repository candidate
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 7b352cc284db4d8947d59504686afa5d6457c8b6
+          path: .newsletter-rehearsal-base
+          persist-credentials: false
+      - name: Verify no migration or schema change
+        run: |
+          test "$(git -C .newsletter-rehearsal-base rev-parse HEAD)" = 7b352cc284db4d8947d59504686afa5d6457c8b6
+          diff -qr .newsletter-rehearsal-base/apps/api/prisma apps/api/prisma
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Generate Prisma
+        run: pnpm --filter @iranyaragh/api prisma:generate
+      - name: Exercise actual Compose credential isolation and deployment preflight
+        run: |
+          node --test scripts/deploy/newsletter-secret-guard.test.mjs scripts/rehearsal/staging-topology.test.mjs
+          node --test --test-name-pattern='newsletter credential' scripts/deploy/runtime-provenance.test.mjs
+      - name: Exercise PostgreSQL and marketing boundaries on an egress-isolated runner
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/rehearsal/newsletter/run.sh
