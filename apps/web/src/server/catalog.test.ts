@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-import { apiOrigin, brands, catalogApi, categories, categoryEditorial, categoryFilters, complementaryProducts, eligibility, homeCatalog, productForRoute, products, publicJson, resolveCategory, shopConfig } from './catalog'
+import { apiOrigin, brands, catalogApi, categories, categoryEditorial, categoryFilters, complementaryProducts, eligibility, homeCatalog, homeHero, productForRoute, products, publicJson, resolveCategory, shopConfig } from './catalog'
 
 const root = { id: 'cat-root', parentId: null, name: 'یراق', slug: 'hardware', productCount: 2 }
 const child = { id: 'cat-child', parentId: root.id, name: 'لولا', slug: 'hinges', productCount: 1 }
@@ -129,12 +129,37 @@ describe('server public catalog SEO boundary', () => {
     expect(await complementaryProducts('missing')).toEqual([])
   })
 
+  it('fetches the current published hero without identity, with a short deadline and safe fallback', async () => {
+    const slide = { id: 'hero-1', title: 'انتخاب دقیق یراق', subtitle: 'راهنمای انتخاب', ctaLabel: 'مشاهده', href: '/search', imageAlt: 'یراق', desktopImage: { url: '/images/hero.webp', width: 1200, height: 600 }, mobileImage: null }
+    const timer = vi.spyOn(AbortSignal, 'timeout')
+    try {
+      const fetcher = installFetch(url => url.pathname.endsWith('/homepage-hero') ? data({ banners: [slide] }) : undefined)
+      expect(await homeHero()).toEqual([slide])
+      expect(fetcher).toHaveBeenCalledTimes(1)
+      expect(timer).toHaveBeenCalledWith(500)
+
+      installFetch(() => data({ banners: [] }))
+      expect(await homeHero()).toEqual([])
+      installFetch(() => data({ banners: [{ title: 'نامعتبر' }] }))
+      expect(await homeHero()).toBeNull()
+      installFetch(() => Response.json({}, { status: 503 }))
+      expect(await homeHero()).toBeNull()
+      let aborted = false
+      vi.stubGlobal('fetch', vi.fn((_input: RequestInfo | URL, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+        init.signal!.addEventListener('abort', () => { aborted = true; reject(init.signal!.reason) }, { once: true })
+      })))
+      expect(await homeHero()).toBeNull()
+      expect(aborted).toBe(true)
+    } finally { timer.mockRestore() }
+  })
+
   it('uses fixture-only routes without external network and refuses indexability', async () => {
     vi.stubEnv('APP_ENVIRONMENT', 'test')
     vi.stubEnv('NEXT_PUBLIC_FIXTURE_CATALOG', 'true')
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
     expect(catalogApi()).toBeDefined()
+    expect(await homeHero()).toBeNull()
     expect(await brands()).toEqual(expect.any(Array))
     expect(await eligibility('products', 'hinge')).toBe(false)
     expect(await categoryEditorial('hinges')).toEqual({ seoBodyHtml: null, seoFaq: [] })
