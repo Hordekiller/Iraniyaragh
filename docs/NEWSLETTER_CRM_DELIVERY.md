@@ -131,3 +131,37 @@ unit budget reserves 12 units for the possible carrier suffix and separators,
 to 78 units (188 submitted units including the site footer/token). Actual
 carrier segmentation, total invoiced cost and handset delivery are not
 inferred from those length calculations.
+
+## Review invitation after delivery (default off)
+
+Separate, optional account permission is required in addition to current verified
+SMS newsletter membership. Existing consent and prior orders do not grant it.
+The independent grant binds the current newsletter generation; either authenticated
+or link withdrawal of newsletter membership invalidates it, even after re-enrollment.
+Independent withdrawal and reapproval never replay a previous product invitation.
+
+Commissioning requires the approved bulk SMS line (not OTP/templates), approved
+invitation and opt-out wording, verified multipart tariff and explicit owner approval:
+
+- `NEWSLETTER_REVIEW_INVITATIONS_ENABLED=true`
+- `NEWSLETTER_REVIEW_INVITATIONS_APPROVED_POLICY_VERSION=20261227-v1`
+- `NEWSLETTER_REVIEW_INVITATIONS_NOT_BEFORE` exact ISO UTC timestamp including milliseconds, chosen at commissioning; no backfill.
+
+The normal shipment-delivered outbox transaction inserts a bounded durable intent
+only for orders with a paid live payment reference and recorded staff delivery evidence after
+both consents and the activation cutoff. No refund/return, demo, already-reviewed
+or unavailable product is solicited. A deterministic eligible product is chosen
+from the order's first 40 matching lines; at most one invitation per order and per
+customer/product. Overlength/non-ASCII canonical slugs that cannot fit the approved
+SMS body are skipped instead of inventing shortened links. Content links to the
+public product's review section, never contains account/order identifiers or login
+tokens. Actual review publication uses the existing authenticated verified-purchase
+flow; no incentives for positive reviews.
+
+The existing marketing queue rechecks consent, product/order eligibility, delivery
+evidence, expiry and configuration at claim, shares daily and member-frequency
+caps, appends the same global unsubscribe capability and never retries uncertain
+provider calls. No new worker or external integration is introduced. Pending review
+intents expire at the 24-hour boundary. Admin readiness is configuration evidence
+only, not provider or handset acceptance. Independent review withdrawal does not
+revoke ordinary newsletter membership.

@@ -8,6 +8,8 @@ import { NEWSLETTER_CONSENT_VERSION, NEWSLETTER_SMS_FOOTER, NEWSLETTER_SMS_MAX_T
 import { NewsletterSmsProvider } from './newsletter-sms.provider';
 import { automaticAlertSource, newsletterAutomaticAlertCutoff, newsletterCampaignCutoff, newsletterSmsSendWindow } from './newsletter-sms-guard';
 import { newsletterWelcomeSmsApproved, readNewsletterWelcomeSmsText } from './newsletter-welcome-coupon';
+import { readReviewInvitationSmsText } from './review-invitation';
+import { REVIEW_INVITATION_SOURCE_PREFIX, reviewInvitationCutoff, reviewInvitationReadiness } from './review-invitation-policy';
 import { marketingReportEnabled, reconcileMarketingReports } from './newsletter-sms-report';
 
 type SmsCandidate = { userId: string; sourceKey: string; text: string; cartUpdatedAt?: Date; watchCreatedAt?: Date };
@@ -195,6 +197,7 @@ export class NewsletterDeliveryService {
         const campaignCutoff = newsletterCampaignCutoff(now);
         const autoCutoff = newsletterAutomaticAlertCutoff(now);
         const welcomeApproved = newsletterWelcomeSmsApproved();
+        const reviewCutoff = reviewInvitationReadiness(process.env, new Date()).ready ? reviewInvitationCutoff() : null;
         const daily = await tx.newsletterDelivery.count({ where: { channel: 'SMS', claimedAt: { gte: new Date(now.getTime() - 86_400_000) } } });
         if (daily >= policy.dailyMaxSends) return null;
         const [row] = await tx.$queryRaw<NewsletterDelivery[]>`
@@ -206,6 +209,9 @@ export class NewsletterDeliveryService {
               OR (${autoCutoff}::timestamptz IS NOT NULL AND "campaignId" IS NULL AND "createdAt" >= (${autoCutoff}::timestamptz AT TIME ZONE 'UTC')
                 AND ("sourceKey" LIKE 'commerce-cart:%' OR "sourceKey" LIKE 'commerce-watch:%'))
               OR (${welcomeApproved} AND "campaignId" IS NULL AND "sourceKey" LIKE 'newsletter-welcome:%')
+              OR (${reviewCutoff}::timestamptz IS NOT NULL AND "campaignId" IS NULL
+                AND "sourceKey" LIKE (${REVIEW_INVITATION_SOURCE_PREFIX} || '%')
+                AND "createdAt" >= (${reviewCutoff}::timestamptz AT TIME ZONE 'UTC'))
             )
           ORDER BY "createdAt", id LIMIT 1 FOR UPDATE SKIP LOCKED`;
         if (!row) return null;
@@ -216,6 +222,7 @@ export class NewsletterDeliveryService {
         // Serialize against authenticated consent upserts and campaign cancellation.
         await tx.$queryRaw`SELECT "userId" FROM "NewsletterConsent" WHERE "userId"=${row.userId} AND channel::text='SMS' FOR UPDATE`;
         const isWelcome = row.sourceKey.startsWith('newsletter-welcome:');
+        const isReviewInvitation = row.sourceKey.startsWith(REVIEW_INVITATION_SOURCE_PREFIX);
         const isAuto = automaticAlertSource(row.sourceKey);
         // Fail closed before any provider operation even if a queued row is
         // malformed, predates activation, or a gate was removed while working.
@@ -224,8 +231,10 @@ export class NewsletterDeliveryService {
           if (!campaignCutoff || row.createdAt < campaignCutoff) return null;
         } else if (isAuto) {
           if (!autoCutoff || row.createdAt < autoCutoff) return null;
+        } else if (isReviewInvitation) {
+          if (!reviewCutoff || row.createdAt < reviewCutoff) return null;
         } else if (!isWelcome || !welcomeApproved) return null;
-        if (isWelcome) {
+        if (isWelcome || isReviewInvitation) {
           // Keep the identity bound through the committed claim (not merely a stale snapshot).
           await tx.$queryRaw`SELECT u.id FROM "User" u JOIN "Customer" c ON c."userId"=u.id
             WHERE u.id=${row.userId} FOR SHARE OF u, c`;
@@ -240,6 +249,10 @@ export class NewsletterDeliveryService {
           const welcome = await readNewsletterWelcomeSmsText(tx, row.userId, row.sourceKey, claimedNow);
           if (!welcome) return suppress('SOURCE_CHANGED');
           text = welcome;
+        } else if (isReviewInvitation) {
+          const invitation = await readReviewInvitationSmsText(tx, row, new Date());
+          if (!invitation) return suppress('SOURCE_CHANGED');
+          text = newsletterSmsText(invitation);
         } else if (row.campaignId) {
           const [campaign] = await tx.$queryRaw<InboxCampaign[]>`SELECT * FROM "InboxCampaign" WHERE id=${row.campaignId} FOR UPDATE`;
           if (!campaign || !campaignCutoff || campaign.createdAt < campaignCutoff || campaign.startsAt < campaignCutoff || campaign.cancelledAt || campaign.completedAt || campaign.endsAt <= now) return suppress('CAMPAIGN_UNAVAILABLE');

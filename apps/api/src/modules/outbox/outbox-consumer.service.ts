@@ -3,6 +3,7 @@ import { OutboxEffectKind, OutboxEffectStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { InAppNotificationProjector } from '../notifications/in-app-notification.projector';
 
+import { queueReviewInvitation } from '../notifications/review-invitation';
 import { LoyaltyProjector } from '../loyalty/loyalty-projector';
 
 const TOPIC_KIND: Readonly<Record<string, OutboxEffectKind>> = {
@@ -49,7 +50,7 @@ export class OutboxConsumerService {
     await this.prisma.$transaction(async (tx) => {
       const event = await tx.outboxEvent.findUnique({
         where: { id: eventId },
-        select: { id: true, topic: true, aggregateType: true, aggregateId: true, consumedAt: true },
+        select: { id: true, topic: true, aggregateType: true, aggregateId: true, consumedAt: true, createdAt: true },
       });
       if (!event) throw new OutboxSubjectNotFoundError('Outbox event not found.');
       if (event.consumedAt) return;
@@ -91,6 +92,7 @@ export class OutboxConsumerService {
 
       await this.notifications.project(tx, event, orderId);
       await this.loyalty.project(tx, event);
+      if (event.topic === 'SHIPMENT_DELIVERED') await queueReviewInvitation(tx, orderId, event.createdAt);
 
       // ReadCommitted does not hold one snapshot across the transaction, so an
       // ambiguous payment resolved by a concurrent settlement transaction would

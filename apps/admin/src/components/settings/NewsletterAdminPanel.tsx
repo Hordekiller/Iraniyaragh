@@ -21,6 +21,12 @@ const welcomeReasons = new Map(Object.entries({
   UNSUPPORTED_TERMS: 'شرایط پیشنهاد یا سقف مالی برای نمایش قابل تأیید نیست.',
   CAPACITY_EXHAUSTED: 'ظرفیت استفاده کمپین کامل شده است.',
 }));
+const reviewReasons = new Map(Object.entries({
+  DISABLED: 'دعوت ثبت نظر غیرفعال است.',
+  SMS_NOT_READY: 'خط و سیاست پیامک خبرنامه آماده نیست.',
+  POLICY_NOT_APPROVED: 'نسخهٔ رضایت و متن دعوت ثبت نظر تأیید نشده است.',
+  INVALID_CUTOFF: 'زمان شروع معتبر ارسال تنظیم نشده است.',
+}));
 const fieldLabels = new Map(Object.entries({
   NEWSLETTER_SMS_ENABLED: 'مجوز فعال‌سازی',
   NEWSLETTER_SMS_APPROVED_POLICY_VERSION: 'نسخهٔ سیاست تأییدشده',
@@ -75,6 +81,11 @@ export function NewsletterAdminPanel({ status, error, refresh }: {
             status.welcomeCoupon?.blockingReason ? (welcomeReasons.get(status.welcomeCoupon.blockingReason) ?? 'آمادگی هدیه نیازمند بررسی است.') :
               'آمادگی هدیه عضویت از سرور تأیید نشده است.'}
           <Typography variant="body2">ارسال خودکار کد با پیامک: {status.welcomeCoupon?.smsDeliveryReady === true ? 'آماده زمان‌بندی (تحویل تضمین نمی‌شود)' : 'غیرفعال یا تأیید نشده'}</Typography>
+        </Alert>
+        <Alert severity={status.reviewInvitations?.ready ? 'success' : 'info'}>
+          <Typography variant="body2" fontWeight={700}>دعوت پیامکی ثبت نظر پس از تحویل</Typography>
+          {status.reviewInvitations?.ready ? 'آمادهٔ زمان‌بندی با رضایت جداگانهٔ مشتری؛ تحویل پیام تضمین نمی‌شود.' :
+            status.reviewInvitations?.blockingReason ? (reviewReasons.get(status.reviewInvitations.blockingReason) ?? 'آمادگی نیازمند بررسی است.') : 'آمادگی از سرور تأیید نشده است.'}
         </Alert>
         <Alert severity="info">اطلاعات خط و کلید API در سرور تنظیم می‌شوند. آمادگی تنظیمات به معنی تأیید خط یا اعتبار حساب توسط ارائه‌دهنده و تضمین تحویل پیام نیست. کد هدیه در حساب مشتری قابل مشاهده است؛ پیامک خودکار فقط با مجوز جداگانه و رعایت سقف ارسال و رضایت مشتری زمان‌بندی می‌شود.</Alert>
         {status.channels.sms.alertReport && <Paper variant="outlined" sx={{p:2}}>
