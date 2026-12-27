@@ -68,6 +68,27 @@ describe('AppLayout', () => {
   })
 
 
+  it.each([
+    ['/about', 'دربارهٔ فروشگاه'],
+    ['/contact', 'تماس و پشتیبانی'],
+  ])('announces the public information route %s', (path, announcement) => {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <ToastProvider>
+          <AuthProvider {...testAuthProps(new MemorySessionStore())}>
+            <CartProvider api={commerceStub()}>
+              <CatalogProvider api={new CatalogFixtureClient({ delayMs: 0 })}>
+                <AppLayout><span>information-page-content</span></AppLayout>
+              </CatalogProvider>
+            </CartProvider>
+          </AuthProvider>
+        </ToastProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('information-page-content')).toBeInTheDocument()
+    expect(document.querySelector('[aria-live="polite"][aria-atomic="true"]')).toHaveTextContent(announcement)
+  })
+
   it('renders the shared RTL shell and live cart count', async () => {
     const store = signedInStore()
     render(

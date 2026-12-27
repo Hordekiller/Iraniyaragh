@@ -23,11 +23,12 @@ describe('customer help center', () => {
     }
   })
 
-  it('renders each topic page with its steps, FAQ and the pending-policy marker', () => {
+  it('renders each topic page with its steps, FAQ and customer-facing notices', () => {
     for (const topic of HELP_TOPICS) {
       const { unmount } = render(<MemoryRouter initialEntries={[`/help/${topic.slug}`]}><Routes><Route path="/help/:slug" element={<HelpTopicPage />} /></Routes></MemoryRouter>)
       expect(screen.getByRole('heading', { level: 1, name: topic.title })).toBeInTheDocument()
       expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(topic.sections.length - 1)
+      expect(screen.queryByText(/در انتظار اعلام فروشنده|شمارهٔ ساختگی/)).toBeNull()
       unmount()
     }
   })
@@ -35,6 +36,7 @@ describe('customer help center', () => {
   it('never states payment success from a gateway return and describes returns separately from warranty', () => {
     render(<MemoryRouter initialEntries={['/help/payment']}><Routes><Route path="/help/:slug" element={<HelpTopicPage />} /></Routes></MemoryRouter>)
     expect(screen.getByText(/صرف بازگشت از درگاه/)).toBeInTheDocument()
+    expect(screen.getByText(/برای پیگیری پرداخت یا سفارش، شمارهٔ سفارش را آماده داشته باشید/)).toBeInTheDocument()
     render(<MemoryRouter initialEntries={['/help/returns-support']}><Routes><Route path="/help/:slug" element={<HelpTopicPage />} /></Routes></MemoryRouter>)
     expect(screen.getByText(/دست‌کم ۷ روز کاری/)).toBeInTheDocument()
     expect(screen.getByText(/پست یا تیپاکس/)).toHaveTextContent('پیک هماهنگ‌شده')

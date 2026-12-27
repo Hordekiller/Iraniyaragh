@@ -53,6 +53,7 @@ export function SupportHub({ close, panel, channels }: { close: () => void; pane
       {hasOpenedMessages && <div className="support-hub-conversation" hidden={section !== 'messages'}>
         <div className="support-hub-team"><span className="support-hub-icon"><Headphones size={20} aria-hidden="true" /></span><div><h3>تیم پشتیبانی فروشگاه</h3><p>پیام و پاسخ همین‌جا نمایش داده می‌شن.</p></div></div>
         {panel}
+        <a className="support-hub-card" href="/contact"><span className="support-hub-icon"><Phone size={20} aria-hidden="true" /></span><span><strong>تماس با فروشگاه</strong><small>اگر گفت‌وگو در دسترس نیست، از راه‌های ارتباطی فروشگاه استفاده کنید.</small></span><ChevronLeft size={18} aria-hidden="true" /></a>
       </div>}
       {section === 'guides' && <div className="support-hub-guides">
         <label className="support-hub-search"><Search size={20} aria-hidden="true" /><input ref={search} value={query} type="search" aria-label="جست‌وجو در راهنما" placeholder="مثلاً مرجوعی یا سفارش…" onChange={event => setQuery(event.target.value)} /></label>

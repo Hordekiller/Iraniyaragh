@@ -97,6 +97,8 @@ export function AppLayout({ children, serverMetadata = false, consentNotice }: {
 function routeAnnouncement(pathname: string): string {
   if (pathname === '/') return 'صفحه خانه'
   if (pathname === '/shop') return 'صفحه فروشگاه'
+  if (pathname === ROUTES.about) return 'دربارهٔ فروشگاه'
+  if (pathname === ROUTES.contact) return 'تماس و پشتیبانی'
   if (pathname === '/categories') return 'صفحه دسته‌بندی کالاها'
   if (pathname === ROUTES.compare) return 'صفحه مقایسه محصولات'
   if (pathname === '/policies/privacy') return 'صفحه حریم خصوصی'
