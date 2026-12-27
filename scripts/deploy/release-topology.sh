@@ -105,7 +105,9 @@ for id in $ids; do
         fi
       fi
       # Compare actual integration keys and values, including omitted keys.
-      filter='with_entries(select(.key | test("^(SUPPORT_CHAT_|BALE_)")))'
+      # Only this new opt-in flag has an unambiguous absent = literal false default.
+      # Other integration values, including explicit empty/null and true, stay strict.
+      filter='with_entries(select(.key | test("^(SUPPORT_CHAT_|BALE_)"))) | if has("SUPPORT_CHAT_IMAGE_ENABLED") then . else . + {"SUPPORT_CHAT_IMAGE_ENABLED":"false"} end'
       live=$(docker inspect -f '{{json .Config.Env}}' "$id" |
         jq -cS "map(capture(\"^(?<key>[^=]+)=(?<value>.*)$\";\"s\")) | from_entries | $filter" | sha256sum)
       next=$(compose config --format json | jq -cS "(.services.api.environment // {}) | $filter" | sha256sum)

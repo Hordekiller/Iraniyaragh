@@ -108,12 +108,20 @@ it('projects private image readiness only with a current verified contact and th
       status: 'ACTIVE', deletedAt: null, contactName: 'مشتری آزمایشی', contactMobile: '+989100000000' };
     const message = { ...stored, id: 'synthetic-image', hasImage: true };
     const read = vi.fn().mockResolvedValueOnce([message]).mockResolvedValueOnce([contact])
-      .mockResolvedValueOnce([message]).mockResolvedValueOnce([{ ...contact, contactMobile: '+989200000000' }]);
+      .mockResolvedValueOnce([message]).mockResolvedValueOnce([{ ...contact, contactMobile: '+989200000000' }])
+      .mockResolvedValueOnce([message]).mockResolvedValueOnce([contact]);
     const controller = new SupportChatController({ $queryRaw: read } as unknown as PrismaService);
     const current = await controller.messages(principal);
     expect(current.data).toMatchObject({ imageUploadAvailable: true, messages: [message], contact: { required: false } });
     const stale = await controller.messages(principal);
     expect(stale.data).not.toHaveProperty('imageUploadAvailable');
     expect(stale.data.contact?.required).toBe(true);
+    // The live verifier path can disappear (or become unreadable) between
+    // requests. Existing chat stays available but image intake fails closed.
+    vi.stubEnv('SUPPORT_CHAT_BALE_PANEL_SECRET_FILE', join(directory, 'missing.json'));
+    const unavailable = await controller.messages(principal);
+    expect(unavailable.data).not.toHaveProperty('imageUploadAvailable');
+    expect(unavailable.data.contact?.required).toBe(false);
+    expect(unavailable.data.messages).toEqual([message]);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
