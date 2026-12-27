@@ -48,6 +48,22 @@ describe('AllExceptionsFilter', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
+  it.each(['/api/v1/customers/me/support-chat/images', '/api/v1/customers/me/support-chat/images/opaque',
+    '/api/v1/support-chat/admin/thread/images/opaque?example=1'])('never exposes private image errors on %s', originalUrl => {
+    const { filter, response, replied, headers } = createFilter();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const host = { switchToHttp: () => ({ getResponse: () => response, getRequest: () => ({ originalUrl }) }) } as unknown as ArgumentsHost;
+    const secret = 'synthetic-image-body-not-a-real-photo';
+    filter.catch(new BadRequestException({ code: 'INVALID_REQUEST', message: secret, details: { imageBase64: secret } }), host);
+    expect(replied[0]).toMatchObject({ status: 400, body: { message: 'Private image request failed.' } });
+    expect(headers['cache-control']).toBe('no-store');
+    expect(headers['x-robots-tag']).toContain('noindex');
+    filter.catch(new Error(secret), host);
+    expect(replied[1]).toMatchObject({ status: 500, body: { code: 'INTERNAL_ERROR' } });
+    expect(JSON.stringify(replied)).not.toContain(secret);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(secret);
+  });
+
   it('wraps a standard HttpException in the error envelope with a request id', () => {
     createContext(() => {
       const { filter, response, replied } = createFilter();
