@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../components/feedback/Toast'
 import { MemorySessionStore } from '../lib/auth/session-store'
+import { productVariantGroup } from '../lib/product-json-ld'
 import { CatalogFixtureClient } from '../services/catalog/fixtures'
 import { fixtureAllProducts } from '../services/catalog/fixture-data'
 import type { CatalogApi, CatalogProduct } from '../services/catalog/types'
@@ -376,6 +377,32 @@ describe('ProductPage rich description', () => {
 
 
 describe('variant URLs', () => {
+  it.each([0, 1])('opens the exact legacy size SKU, price and availability from grouped offer URL %i', async (index) => {
+    const base = fixtureAllProducts.find(item => item.slug === 'ronix-2210-hammer-drill')!
+    const sizeChoice = (length: number, label: string, stockStatus: CatalogProduct['variants'][number]['stockStatus'], amount: string) => ({
+      ...base.variants[0], id: `legacy-rail-${length}`, sku: `LEGACY-RAIL-${length}`, title: label,
+      previousPrice: null, stockStatus, price: { amount, currency: 'IRR' as const },
+      attributes: [{ attributeCode: 'size', attributeName: 'سایز/طول', optionCode: `rail-${length}-cm`, optionLabel: label, isVariantAxis: false }],
+    })
+    const variants = [
+      sizeChoice(20, '۲۰ سانتی‌متر', 'IN_STOCK', '150000'),
+      sizeChoice(60, '۶۰ سانتی‌متر', 'OUT_OF_STOCK', '250000'),
+    ]
+    const product = { ...base, variants }
+    const group = productVariantGroup(product, `https://shop.example/products/${base.slug}`, 'راهنمای انتخاب طول')
+    const choice = variants[index]
+    const offer = group?.hasVariant[index]
+    expect(offer).toMatchObject({ sku: choice.sku, offers: { price: choice.price.amount } })
+    renderPageWithProduct(product, new URL(offer!.url).search, true)
+    expect(await screen.findByText(choice.sku)).toBeVisible()
+    expect(screen.getByRole('button', { name: choice.title })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: variants[1-index].title })).toHaveAttribute('aria-pressed', 'false')
+    const dock = within(screen.getByRole('region', { name: 'قیمت و خرید محصول' }))
+    expect(dock.getByText(index === 0 ? '۱۵٬۰۰۰ تومان' : '۲۵٬۰۰۰ تومان')).toBeVisible()
+    if (index === 0) expect(await dock.findByRole('button', { name: 'افزودن به سبد خرید' })).toBeEnabled()
+    else expect(await dock.findByRole('button', { name: 'ناموجود', exact: true })).toBeDisabled()
+  })
+
   it('selects by the committed URL across Back and Forward without replacing the purchase dock or gallery', async () => {
     const base = drillWithDescription(null)
     const first = { ...base.variants[0], id: 'first', sku: 'TEST-FIRST', title: 'مدل اول آزمایشی' }
