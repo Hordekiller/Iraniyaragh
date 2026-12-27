@@ -2,7 +2,7 @@
 
 import type { BlogPublicSummary } from '@iranyaragh/contracts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CategoryGrid } from '../components/catalog/CategoryGrid'
 import { HomeHighlightsFeed } from '../components/content/HomeHighlights'
 import { HomeBanners } from '../components/content/HomeBanners'
@@ -10,15 +10,14 @@ import { HeroSlider } from '../components/content/HeroSlider'
 import { NewsletterStatus } from '../components/content/NewsletterStatus'
 import { HomeBlogSection } from '../components/content/HomeBlogSection'
 import { ProductCarousel } from '../components/product/ProductCarousel'
-import { verifiedDiscountPercent } from '../lib/discount'
+import { planHomeMerchandising, type HomeCategoryCollection } from '../lib/home-merchandising'
 import type { HomepageBannerPublic } from '@iranyaragh/contracts'
 import { ROUTES } from '../lib/routes'
 import { SECTION_IDS } from '../lib/site-config'
-import type { CatalogCategory, CatalogProduct } from '../services/catalog/types'
+import type { CatalogCategory } from '../services/catalog/types'
 import { useCatalogApi } from '../state/catalog-context'
 
 type HomePageLocationState = { scrollToCategories?: boolean }
-type HomeCategoryCollection = { category: CatalogCategory; sortBy: 'NEWEST' | 'BESTSELLING'; products: CatalogProduct[] | null }
 export type HomeCatalog = {
   categories: CatalogCategory[] | null
   categoryCollections: HomeCategoryCollection[]
@@ -120,9 +119,7 @@ export function HomePage({ initialCatalog, latestArticles = [], highlightsSlot }
   }
 
   const rootCategories = catalog?.categories ?? []
-  // Genuine promotions only: products whose catalog price is verifiably below their recorded previous price.
-  const offerProducts = [...new Map((catalog?.categoryCollections ?? []).flatMap(item => item.products ?? [])
-    .filter(product => verifiedDiscountPercent(product) !== null).map(product => [product.id, product])).values()]
+  const { offerProducts, categoryCollections } = planHomeMerchandising(catalog?.categoryCollections ?? [])
   const bannerBlock = <HomeBanners key="home-banners" banners={banners ?? []} loading={banners === null} />
   const offersBlock = offerProducts.length > 0 ? (
     <ProductCarousel homeQuickAdd key="home-offers" id="home-offers" variant="offer" title="پیشنهادهای ویژه" description="کالاهایی که قیمت فعلی‌شان از قیمت قبلی ثبت‌شده کمتر است" products={offerProducts} moreHref={ROUTES.search} />
@@ -167,15 +164,26 @@ export function HomePage({ initialCatalog, latestArticles = [], highlightsSlot }
           </section>
 
           <div className="max-w-[1280px] mx-auto px-4 lg:px-6 pb-10 lg:pb-16">
-            {catalog.categoryCollections.flatMap(({ category, sortBy, products }, index) => [products === null ? (
-              <section key={category.id} className="mt-10 rounded-2xl border border-slate-200 bg-white p-5" aria-label={`محصولات ${category.name}`}>
-                <h2 className="font-black text-slate-900">محصولات {category.name}</h2>
-                <p className="mt-2 text-sm text-slate-600">کالاهای این دسته فعلاً دریافت نشدند.</p>
-              </section>
-            ) : products.length === 0 ? null : (
-              <ProductCarousel homeQuickAdd key={category.id} id={`home-category-${category.slug}`} title={sortBy === 'BESTSELLING' ? `پرفروش‌های ${category.name}` : `جدیدترین ${category.name}`} description={sortBy === 'BESTSELLING' ? 'بر پایهٔ فروش ثبت‌شده و منهای مرجوعی‌های ثبت‌شده' : 'جدیدترین کالاهای منتشرشده در این دسته'} products={products} moreHref={ROUTES.category(category.slug)} />
-            ), ...(index === 0 ? [bannerBlock, offersBlock] : [])])}
-            {catalog.categoryCollections.length === 0 && <>{bannerBlock}{offersBlock}</>}
+            {categoryCollections.flatMap(({ category, sortBy, products, discoveryOnly }, index) => {
+              const id = `home-category-${category.slug}`
+              const title = sortBy === 'BESTSELLING' ? `پرفروش‌های ${category.name}` : `جدیدترین ${category.name}`
+              const moreHref = ROUTES.category(category.slug)
+              return [products === null ? (
+                <section key={category.id} className="mt-10 rounded-2xl border border-slate-200 bg-white p-5" aria-label={`محصولات ${category.name}`}>
+                  <h2 className="font-black text-slate-900">محصولات {category.name}</h2>
+                  <p className="mt-2 text-sm text-slate-600">کالاهای این دسته فعلاً دریافت نشدند.</p>
+                </section>
+              ) : discoveryOnly ? (
+                <section key={category.id} aria-labelledby={`${id}-title`} className="mt-8 lg:mt-14 rounded-2xl border border-slate-200 bg-white p-5">
+                  <h2 id={`${id}-title`} className="text-lg font-black text-slate-900 lg:text-2xl">{title}</h2>
+                  <p className="mt-2 text-sm text-slate-600">کالاهای این بخش در مجموعه‌های دیگر همین صفحه نمایش داده شده‌اند. فهرست کامل این دسته را ببینید.</p>
+                  <Link to={moreHref} className="mt-3 inline-flex min-h-11 items-center rounded-xl px-3 py-2 text-sm font-bold text-brand-800 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">مشاهده همه</Link>
+                </section>
+              ) : products.length === 0 ? null : (
+                <ProductCarousel homeQuickAdd key={category.id} id={id} title={title} description={sortBy === 'BESTSELLING' ? 'بر پایهٔ فروش ثبت‌شده و منهای مرجوعی‌های ثبت‌شده' : 'جدیدترین کالاهای منتشرشده در این دسته'} products={products} moreHref={moreHref} />
+              ), ...(index === 0 ? [bannerBlock, offersBlock] : [])]
+            })}
+            {categoryCollections.length === 0 && <>{bannerBlock}{offersBlock}</>}
           </div>
         </>
       )}
