@@ -19,7 +19,7 @@ const rollback = fileURLToPath(new URL("./rollback.sh", import.meta.url));
 
 // Run the real rollback shell script in an isolated Git repository. Docker is a
 // non-mutating command recorder so no images, live host or database are touched.
-for (const scenario of ["static", "renderer", "foreign", "unexpected", "overlay", "settings", "partial", "restarted", "wrong-image"]) {
+for (const scenario of ["static", "renderer", "foreign", "unexpected", "overlay", "settings", "partial", "restarted", "wrong-image", "image-absent-false", "image-false-absent", "image-true-both", "image-absent-true", "image-true-absent", "image-false-true", "image-empty-false", "other-absent-false"]) {
   const renderer = scenario === "renderer";
   test(`rollback protects auxiliary services (${scenario})`, () => {
     const directory = mkdtempSync(join(tmpdir(), "iranyaragh-rollback-"));
@@ -84,13 +84,24 @@ if (args[0] === 'inspect') {
   if(field.includes('.Mounts')) console.log('[]');
   else if(field.includes('config_files')) console.log(process.env.ROOT + '/compose.staging.yml' + (scenario === 'overlay' ? ',/unknown.yml' : ''));
   else if(field.includes('Labels')) console.log(scenario === 'foreign' ? 'other' : 'isolated', id === api ? 'api' : id === bale ? (scenario === 'unexpected' ? 'unknown' : 'bale-support-worker') : 'storefront');
-  else if(field.includes('.Config.Env')) console.log(JSON.stringify(['SUPPORT_CHAT_ENABLED=' + (scenario === 'settings' ? 'false' : 'true')]));
+  else if(field.includes('.Config.Env')) {
+    const env = ['SUPPORT_CHAT_ENABLED=' + (scenario === 'settings' ? 'false' : 'true')];
+    const image = {'image-false-absent':'false','image-true-both':'true','image-true-absent':'true','image-false-true':'false','image-empty-false':''}[scenario];
+    if (image !== undefined) env.push('SUPPORT_CHAT_IMAGE_ENABLED='+image);
+    console.log(JSON.stringify(env));
+  }
   else if(field.includes('.Config.Image')) console.log(scenario === 'wrong-image' ? 'unrelated' : 'ghcr.io/hordekiller/iranyaragh/storefront:'+'f'.repeat(40));
   else console.log('running start', scenario === 'restarted' && fs.existsSync(recorder+'.up') ? 1 : 0);
 }
 if(args.includes('config')) {
   if(args.includes('--services')) console.log(services.join('\\n'));
-  else console.log(JSON.stringify({name:'isolated',services:{api:{environment:{SUPPORT_CHAT_ENABLED:'true'}}}}));
+  else {
+    const environment = {SUPPORT_CHAT_ENABLED:'true'};
+    const image = {'image-absent-false':'false','image-true-both':'true','image-absent-true':'true','image-false-true':'true','image-empty-false':'false'}[scenario];
+    if (image !== undefined) environment.SUPPORT_CHAT_IMAGE_ENABLED = image;
+    if (scenario === 'other-absent-false') environment.SUPPORT_CHAT_BALE_TEXT_ENABLED = 'false';
+    console.log(JSON.stringify({name:'isolated',services:{api:{environment}}}));
+  }
 }
 if(args.includes('up')) {
   fs.writeFileSync(recorder+'.up','');
@@ -115,9 +126,15 @@ if(file && args.includes('ps')) process.stdout.write('{"Health":"healthy","State
           RUNTIME_RECORDER: recorder,
         },
       });
-      const success = renderer || scenario === "static";
+      const success = renderer || ["static", "image-absent-false", "image-false-absent", "image-true-both"].includes(scenario);
       if (success) run();
-      else assert.throws(run);
+      else if (scenario.startsWith("image-") || scenario === "other-absent-false") {
+        assert.throws(run, error => {
+          assert.match(error.stderr, /API Bale settings differ/);
+          assert.doesNotMatch(error.stderr, /SUPPORT_CHAT_IMAGE_ENABLED|SUPPORT_CHAT_BALE_TEXT_ENABLED|fixture=only|true|false/);
+          return true;
+        });
+      } else assert.throws(run);
       const calls = readFileSync(recorder, "utf8")
         .trim()
         .split("\n")
@@ -126,7 +143,7 @@ if(file && args.includes('ps')) process.stdout.write('{"Health":"healthy","State
       assert.ok(calls.every(c => !c.args.includes("migrate")));
       assert.ok(calls.every(c => c.remove === "false" && !c.args.includes("--remove-orphans")));
       const removals = calls.filter(c => c.args[0] === "rm");
-      assert.deepEqual(removals.map(c => c.args), scenario === "static" ? [["rm", "-f", "c".repeat(64)]] : []);
+      assert.deepEqual(removals.map(c => c.args), success && !renderer ? [["rm", "-f", "c".repeat(64)]] : []);
       if (!success) {
         const late = ["partial", "restarted"].includes(scenario);
         assert.equal(calls.some(c => c.args.includes("up")), late);

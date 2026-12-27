@@ -6,8 +6,14 @@ appears only after verified customer contact registration, when the same private
 Bale panel and public support launcher are explicitly commissioned. Do not enable SUPPORT_CHAT_IMAGE_ENABLED
 before owner approval of image retention/capacity, approved image disclosure, and
 successful acceptance with a real private malware scanner and both operator
-sessions. The flag is opt-in through the existing Bale panel API overlay; it does
-not enable any other feature.
+sessions. The flag defaults off when absent from the API environment. It is
+opt-in via the existing private API `env_file` configuration, never a change to
+the immutable Bale production/panel overlay. Commissioning is a separately
+reviewed configuration operation, not a release-time setting change: the
+release continuity gate permits only missing and literal `false` to compare
+equally for this flag, while changes to/from `true` or differences in other
+integration settings remain blocked. Staging must prove this path before any
+production configuration changes. The flag does not enable any other feature.
 
 - Customer image input: canonical base64 JPEG, PNG or WebP up to 640 KiB decoded
   (under the existing 1 MiB transport ceiling), single frame, 8M pixels, at
