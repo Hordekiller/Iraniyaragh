@@ -356,6 +356,7 @@ model User {
   shippingPackageCommands     ShippingPackageCommand[]
   shippingTariffRevisions     ShippingTariffRevision[]
   shippingTariffReviewCommands ShippingTariffReviewCommand[]
+  shippingNoticeAcknowledgements ShippingQuoteNoticeEvidence[]
 }
 
 model Role {
@@ -4349,8 +4350,31 @@ model ShippingQuoteEvidence {
   maxShippingRials       BigInt
   /// Canonical positive component keys and exact decimal IRR strings only.
   costBreakdown          Json
+  notice ShippingQuoteNoticeEvidence?
   quote                  ShippingQuote?          @relation(fields: [quoteId], references: [id], onDelete: SetNull)
   order                  Order?                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+}
+
+
+/// Immutable notice evidence for a dynamic quote; acknowledgement is not consent to later charges.
+model ShippingQuoteNoticeEvidence {
+  quoteEvidenceId String @id
+  pricingMode String @db.VarChar(16)
+  customerCommitment String @db.VarChar(24)
+  policyRevision String @db.VarChar(100)
+  policySha256 String @db.Char(64)
+  locale String @db.VarChar(16)
+  title String @db.VarChar(160)
+  body String @db.VarChar(2000)
+  purpose String @db.VarChar(32)
+  ackRequired Boolean
+  acknowledgedAt DateTime?
+  ackActorId String?
+  ackRequestId String? @db.VarChar(100)
+  quoteEvidence ShippingQuoteEvidence @relation(fields: [quoteEvidenceId], references: [id], onDelete: Cascade)
+  ackActor User? @relation(fields: [ackActorId], references: [id], onDelete: Restrict)
+
+  @@index([ackActorId])
 }
 
 model InventoryCostPosting {
