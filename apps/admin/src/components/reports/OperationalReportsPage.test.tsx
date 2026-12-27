@@ -108,6 +108,17 @@ beforeEach(() => {
 });
 afterEach(() => vi.resetAllMocks());
 describe('Operational Admin reports contract and states', () => {
+  it('shows shipping observation panel only with the separate permission and removes it when revoked', async () => {
+    const view = render(<OperationalReportsPage />);
+    expect(screen.queryByRole('button', { name: 'مشاهده گزارش مستند حمل' })).not.toBeInTheDocument();
+    mocks.auth.user.permissions.push('shipping.costs.observe.read');
+    view.rerender(<OperationalReportsPage />);
+    expect(screen.getByRole('button', { name: 'مشاهده گزارش مستند حمل' })).toBeInTheDocument();
+    mocks.auth.user.permissions = ['reports.read'];
+    view.rerender(<OperationalReportsPage />);
+    expect(screen.queryByRole('button', { name: 'مشاهده گزارش مستند حمل' })).not.toBeInTheDocument();
+    await screen.findByRole('table', { name: 'روند زمانی گزارش' });
+  });
   it('denies without report permission and waits for restoration before reads', () => {
     mocks.auth.isRestoring = true;
     const view = render(<OperationalReportsPage />);
