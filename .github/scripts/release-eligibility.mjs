@@ -61,6 +61,7 @@ export async function verifyEvidence(get, repo, { sha, ciRun }) {
       continue;
     }
     check(list.workflow_runs.every(run => runMatches(run, repo, sha, file)), 'Workflow identity mismatch: ' + file);
+    check(new Set(list.workflow_runs.map(run => run.id)).size === list.workflow_runs.length, "Ambiguous workflow evidence: " + file);
     const [run] = [...list.workflow_runs].sort((a, b) => b.id - a.id);
     if (file === CI_FILE && ciRun) {
       check(run.id === ciRun.id && run.run_attempt === ciRun.attempt, 'Upstream CI event is no longer the latest attempt.');
