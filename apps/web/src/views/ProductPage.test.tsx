@@ -400,7 +400,7 @@ describe('variant URLs', () => {
     const dock = within(screen.getByRole('region', { name: 'قیمت و خرید محصول' }))
     expect(dock.getByText(index === 0 ? '۱۵٬۰۰۰ تومان' : '۲۵٬۰۰۰ تومان')).toBeVisible()
     if (index === 0) expect(await dock.findByRole('button', { name: 'افزودن به سبد خرید' })).toBeEnabled()
-    else expect(await dock.findByRole('button', { name: 'ناموجود', exact: true })).toBeDisabled()
+    else expect(await dock.findByRole('button', { name: /^ناموجود$/ })).toBeDisabled()
   })
 
   it('selects by the committed URL across Back and Forward without replacing the purchase dock or gallery', async () => {
