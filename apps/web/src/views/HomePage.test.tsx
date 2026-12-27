@@ -142,7 +142,7 @@ describe('HomePage', () => {
     expect(screen.getByRole('region', { name: 'جدیدترین یراق کابینت' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'کالاهای بعدی در جدیدترین یراق کابینت' })).toBeInTheDocument()
     expect(listProducts).toHaveBeenCalledWith({ categoryId: 'category-1', sortBy: 'newest', perPage: 8 })
-    expect(screen.getByRole('heading', { name: 'خبرنامه هنوز فعال نیست' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /خبرنامه/ })).not.toBeInTheDocument()
     expect(screen.queryByText('۲۵۰۰')).not.toBeInTheDocument()
   })
 

@@ -30,9 +30,11 @@ test('web: drawer supports nested discovery, search, navigation and accessible m
   await mockCatalog(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(origin)
-  // The newsletter ends the homepage; no catalog/brand list is appended below it.
-  const newsletter = page.getByRole('region', { name: 'خبرنامه هنوز فعال نیست' })
+  // The hidden newsletter slot still ends the homepage; no catalog/brand list is appended below it.
+  const newsletter = page.locator('[data-newsletter-slot]')
+  await expect(newsletter).toHaveCount(1)
   await expect(newsletter.locator('xpath=following-sibling::*')).toHaveCount(0)
+  await expect(newsletter.getByRole('region', { name: /خبرنامه/ })).toHaveCount(0)
   const trigger = page.getByRole('button', { name: 'باز کردن منوی فروشگاه' })
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: 'منوی فروشگاه' })
@@ -148,4 +150,16 @@ test('web: mobile categories button opens its own page and supports nested disco
   await page.reload()
   await expect(page.getByRole('heading', { name: 'دسته‌بندی کالاها', level: 1 })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+
+test('web: shows the below-fold newsletter only after affirmative SMS readiness', async ({ page }) => {
+  await mockCatalog(page)
+  await page.route('**/api/v1/notifications/newsletter/status', route => route.fulfill({
+    json: { data: { channels: { sms: true, email: false }, consentVersion: 'test-v1' } },
+  }))
+  await page.goto(origin)
+  await page.getByRole('contentinfo').scrollIntoViewIfNeeded()
+  await expect(page.getByRole('region', { name: 'خبرنامه ایرانی یراق' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'ورود برای عضویت' })).toBeVisible()
 })
