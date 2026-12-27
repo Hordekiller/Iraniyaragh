@@ -3,7 +3,7 @@ import { Type } from 'class-transformer';
 import { CONTENT_HTML_LIMIT_UTF16 } from '../content/content-sanitizer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsDefined, IsEnum, IsIn, IsInt, IsNotIn, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 
-import type { ProductSlugUpdateRequest, ShippingClass, SkuPackingOrientation, SkuPackingStacking, SkuPackingMixing } from '@iranyaragh/contracts';
+import type { ProductBrandUpdateRequest, ProductSlugUpdateRequest, ShippingClass, SkuPackingOrientation, SkuPackingStacking, SkuPackingMixing } from '@iranyaragh/contracts';
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const AMOUNT = /^\d{1,15}$/u;
@@ -97,6 +97,15 @@ export class ProductCreateDto extends SeoMetadataDto {
 export class ProductSlugUpdateDto implements ProductSlugUpdateRequest {
   @ApiProperty({ type: String, maxLength: 250, pattern: SLUG.source, example: 'gray-duct-tape' })
   @IsString() @Matches(SLUG) @MaxLength(250) slug!: string;
+
+  @ApiProperty({ type: Number, minimum: 1 })
+  @IsInt() @Min(1) expectedVersion!: number;
+}
+
+export class ProductBrandUpdateDto implements ProductBrandUpdateRequest {
+  @ApiProperty({ type: String, nullable: true, maxLength: 128, description: 'Existing public brand identifier; null explicitly clears an incorrect association.' })
+  @ValidateIf((_object, value) => value !== null) @IsDefined() @IsString() @Matches(/^[A-Za-z0-9_-]{1,128}$/u)
+  brandId!: string | null;
 
   @ApiProperty({ type: Number, minimum: 1 })
   @IsInt() @Min(1) expectedVersion!: number;

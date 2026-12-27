@@ -19,6 +19,7 @@ import {
   updateBrand,
   updateCategory,
   updateProductDescription,
+  updateProductBrand,
 } from '../catalog-api';
 
 function jsonResponse(body: unknown, ok = true, status = 200): Response {
@@ -182,6 +183,19 @@ describe('catalog-api', () => {
     expect(JSON.parse(String(init.body))).toEqual({ description: '<p>متن تازه</p>', expectedVersion: 1 });
     expect(result.product.id).toBe('p1');
     expect(result.product.version).toBe(2);
+  });
+
+  it('sends the brand-only correction with explicit null and an idempotency key', async () => {
+    setAccessToken('at-write');
+    const fetchMock = vi.fn(async () => jsonResponse({ data: { product: { id: 'p1', brandId: null, version: 4 } } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const input = { brandId: null, expectedVersion: 3 };
+    expect((await updateProductBrand('p1', input, 'brand-command-key')).product.version).toBe(4);
+    const [url, init] = callsOf(fetchMock)[0];
+    expect(url).toBe(`${baseUrl}/catalog/admin/products/p1/brand`);
+    expect(init.method).toBe('PATCH');
+    expect(init.headers).toEqual(expect.objectContaining({ Authorization: 'Bearer at-write', 'Idempotency-Key': 'brand-command-key' }));
+    expect(JSON.parse(String(init.body))).toEqual(input);
   });
 
   it('reads brands and categories from authenticated admin endpoints', async () => {

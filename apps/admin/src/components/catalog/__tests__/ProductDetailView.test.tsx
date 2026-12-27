@@ -122,6 +122,7 @@ describe('ProductDetailView', () => {
     renderView();
     expect((await screen.findAllByText('قفل دستگیره‌ای')).length).toBeGreaterThan(0);
     expect(screen.getByText('آبان لک')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'اصلاح برند کالا' })).toBeEnabled();
     expect(screen.getByText('قفل‌ها')).toBeInTheDocument();
     expect(screen.getByText('lock-handle')).toBeInTheDocument();
     expect(screen.getByTestId('rte')).toHaveValue('توضیح نمونه');
@@ -152,6 +153,7 @@ describe('ProductDetailView', () => {
       await screen.findByText('حساب شما فقط دسترسی خواندن دارد؛ ویرایش تنوع‌ها و ویژگی‌ها غیرفعال است.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'تولید تنوع از محورها' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'اصلاح برند کالا' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('اقدامات LOCK-RED-M')).not.toBeInTheDocument();
   });
 

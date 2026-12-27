@@ -54,7 +54,28 @@ describe('BrandDialog', () => {
     const button = screen.getByRole('button', { name: 'ذخیرهٔ تغییرات' });
     fireEvent.click(button);
 
-    await waitFor(() => expect(updateBrand).toHaveBeenCalledWith('b1', { ...imageFields, ...seoFields, name: 'آبان لک', slug: 'abanlock' }));
+    await waitFor(() => expect(updateBrand).toHaveBeenCalledWith('b1', { ...imageFields, ...seoFields, name: 'آبان لک' }));
+  });
+
+  it('edits metadata of a persisted Unicode brand without submitting a slug', async () => {
+    const legacy = { ...brand, name: 'امیت', slug: 'امیت' };
+    vi.mocked(updateBrand).mockResolvedValue({ brand: legacy } as never);
+    renderDialog({ brand: legacy });
+    const slug = screen.getByLabelText(/شناسهٔ یکتا/);
+    expect(slug).toHaveValue('امیت');
+    expect(slug).toHaveAttribute('readonly');
+    fireEvent.change(screen.getByLabelText('معرفی کوتاه برند'), { target: { value: 'معرفی تازه' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ تغییرات' }));
+    await waitFor(() => expect(updateBrand).toHaveBeenCalledWith('b1', { ...imageFields, ...seoFields, seoIntro: 'معرفی تازه', name: 'امیت' }));
+    expect(screen.queryByText('شناسه فقط شامل a-z، عدد و خط تیره (-) باشد.')).not.toBeInTheDocument();
+  });
+
+  it('rejects a forged slug change even during an edit', () => {
+    renderDialog({ brand: { ...brand, slug: 'امیت' } });
+    fireEvent.change(screen.getByLabelText(/شناسهٔ یکتا/), { target: { value: 'renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ تغییرات' }));
+    expect(screen.getByText('نشانی عمومی برند قابل تغییر نیست.')).toBeInTheDocument();
+    expect(updateBrand).not.toHaveBeenCalled();
   });
 
   it('reuses the idempotency key after an ambiguous create failure', async () => {

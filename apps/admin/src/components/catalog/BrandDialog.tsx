@@ -57,7 +57,9 @@ export function BrandDialog({ open, onClose, brand, onSaved }: BrandDialogProps)
     const next: { name?: string; slug?: string } = {};
     if (!name.trim()) next.name = 'نام برند الزامی است.';
     else if (name.trim().length > 150) next.name = 'حداکثر ۱۵۰ کاراکتر.';
-    if (!slug.trim()) next.slug = 'شناسه (Slug) الزامی است.';
+    if (brand) {
+      if (slug !== brand.slug) next.slug = 'نشانی عمومی برند قابل تغییر نیست.';
+    } else if (!slug.trim()) next.slug = 'شناسه (Slug) الزامی است.';
     else if (!SLUG_PATTERN.test(slug)) next.slug = 'شناسه فقط شامل a-z، عدد و خط تیره (-) باشد.';
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -71,7 +73,9 @@ export function BrandDialog({ open, onClose, brand, onSaved }: BrandDialogProps)
     try {
       let saved: { id: string; name: string; slug: string };
       if (brand) {
-        saved = (await updateBrand(brand.id, { ...image, ...seo, seoIntro, name: name.trim(), slug: slug.trim() })).brand;
+        // The read-only persisted slug is not an update field. Legacy Unicode URLs
+        // can keep their exact identity without passing the stricter creation validator.
+        saved = (await updateBrand(brand.id, { ...image, ...seo, seoIntro, name: name.trim() })).brand;
         feedback.success(`برند «${name.trim()}» به‌روزرسانی شد.`);
       } else {
         idempotencyKey.current ??= createIdempotencyKey('catalog-brand');
