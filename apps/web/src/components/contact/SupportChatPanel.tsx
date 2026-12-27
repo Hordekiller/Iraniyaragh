@@ -123,7 +123,7 @@ function SignedInChat({ request }: { request: ReturnType<typeof useAuth>['reques
         <button type="submit" className="support-chat-send" aria-label="ثبت پیام" disabled={!ready || busy || !contactReady || !value.trim()}><Send size={20} aria-hidden="true" /></button>
       </div>
       <p className="support-chat-privacy">رمز، کد پیامکی یا اطلاعات کارت بانکی را وارد نکنید.</p>
-      <p role="status" className="support-chat-status">{readError ? 'پیام‌ها دریافت نشدند. از راه‌های تماس زیر استفاده کنید.' : status}</p>
+      <p role="status" className="support-chat-status">{readError ? 'پیام‌ها دریافت نشدند. از گزینهٔ تماس با فروشگاه استفاده کنید.' : status}</p>
     </form>}
   </div>
 }

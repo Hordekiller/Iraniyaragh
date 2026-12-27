@@ -265,7 +265,7 @@ fun ProductCard(
                             priceToman = defaultVariant.priceToman,
                             previousPriceToman = defaultVariant.previousPriceToman,
                             compact = true,
-                            priceAvailable = product.priceAvailable,
+                            priceAvailable = defaultVariant.priceAvailable,
                         )
                     }
                 }
@@ -386,7 +386,7 @@ fun ProductCard(
                                 priceToman = defaultVariant.priceToman,
                                 previousPriceToman = if (isPreview) null else defaultVariant.previousPriceToman,
                                 compact = true,
-                                priceAvailable = product.priceAvailable,
+                                priceAvailable = defaultVariant.priceAvailable,
                             )
                         }
                     }
