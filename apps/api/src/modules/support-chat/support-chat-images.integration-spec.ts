@@ -1,4 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../database/prisma.service';
@@ -9,7 +12,7 @@ import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import type { RedisClient } from '../redis/redis.client';
 import type { BaleOperatorPrincipal } from './bale-operator.guard';
 import { BalePanelService } from './bale-panel.service';
-import * as panelConfig from './bale-operator-init';
+import { readPanelConfig } from './bale-operator-init';
 import { SupportChatImageService } from './support-chat-images';
 import { SupportChatController } from './support-chat.controller';
 
@@ -18,7 +21,7 @@ describe.sequential('private support image lifecycle on an isolated PostgreSQL',
   const audit = new AuditLogService(prisma);
   const limits = { enforce: vi.fn().mockResolvedValue({}) } as unknown as RateLimitService;
   const scanner = { scan: vi.fn().mockResolvedValue('CLEAN') };
-  const service = new SupportChatImageService(prisma, limits, scanner, audit);
+  const service = new SupportChatImageService(prisma, limits, scanner, audit, readPanelConfig);
   const slots = [{ senderId: '1001', chatId: '2001' }, { senderId: '1002', chatId: '2002' }] as const;
   const before = new Date(Date.now() - 60000);
   const operator = { slot: 1, sessionKey: 'synthetic', operatorKey: 'a'.repeat(64),
@@ -28,6 +31,7 @@ describe.sequential('private support image lifecycle on an isolated PostgreSQL',
   const threads: string[] = [];
   const staffId = () => ids[1];
   let connected = false;
+  let configDirectory: string | undefined;
 
   beforeAll(async () => {
     assertIsolatedTestDatabase({ databaseUrl: process.env.DATABASE_URL, nodeEnvironment: process.env.NODE_ENV });
@@ -36,8 +40,22 @@ describe.sequential('private support image lifecycle on an isolated PostgreSQL',
     for (const flag of ['SUPPORT_CHAT_IMAGE_ENABLED','SUPPORT_CHAT_ENABLED','SUPPORT_CHAT_LAUNCHER_COMMISSIONED','SUPPORT_CHAT_CONTACT_REQUIRED',
       'SUPPORT_CHAT_BALE_OUTBOX_ENABLED','SUPPORT_CHAT_BALE_PANEL_ENABLED','SUPPORT_CHAT_BALE_OPERATOR_COORDINATION']) vi.stubEnv(flag, 'true');
     vi.stubEnv('SUPPORT_CHAT_BALE_OWNER_TEST_ENABLED', 'false');
-    vi.spyOn(panelConfig, 'readPanelConfig').mockResolvedValue({ key: Buffer.alloc(32), pairs: slots,
-      revision: operator.panelRevision, notBefore: before });
+    // Exercise the actual production-style private panel verifier using an
+    // isolated owner-only temporary file. Scanner and limits remain local
+    // test doubles and no provider transport is initialized.
+    configDirectory = await mkdtemp(join(tmpdir(), 'support-image-integration-'));
+    const configFile = join(configDirectory, 'panel.json');
+    await writeFile(configFile, JSON.stringify({
+      botUsername: 'Iraniyaragh_bot', verificationKeyHex: Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)).toString('hex'),
+      operators: slots,
+    }), { mode: 0o600 });
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('PRODUCT_MEDIA_SCANNER_HOST', 'synthetic-scanner-not-used');
+    vi.stubEnv('SUPPORT_CHAT_BALE_PANEL_SECRET_FILE', configFile);
+    vi.stubEnv('SUPPORT_CHAT_BALE_PANEL_CUTOVER', before.toISOString());
+    const config = await readPanelConfig();
+    expect(config).not.toBeNull();
+    operator.panelRevision = config!.revision;
   });
 
   afterAll(async () => {
@@ -53,6 +71,7 @@ describe.sequential('private support image lifecycle on an isolated PostgreSQL',
       await prisma.user.deleteMany({ where: { id: { in: ids } } });
       await prisma.$disconnect();
     }
+    if (configDirectory) await rm(configDirectory, { recursive: true, force: true });
   });
 
   async function customer(register = true) {
@@ -97,6 +116,7 @@ describe.sequential('private support image lifecycle on an isolated PostgreSQL',
     await expect(panel.image({ ...operator, panelRevision: 'd'.repeat(64) }, owner.thread, created.id)).rejects.toMatchObject({ status: 404 });
     const projection = await new SupportChatController(prisma).messages({ userId: owner.id } as AuthPrincipalContext);
     expect(projection.data.messages.at(-1)).toMatchObject({ id: created.id, hasImage: true });
+    expect(projection.data).toMatchObject({ imageUploadAvailable: true });
     expect(JSON.stringify(projection)).not.toContain(ownerImage.imageBase64);
     await prisma.user.update({ where: { id: owner.id }, data: { isMobileVerified: false, mobileVerifiedAt: null } });
     await expect(service.ownerImage(owner.id, created.id)).rejects.toMatchObject({ status: 404 });
@@ -110,7 +130,7 @@ describe.sequential('private support image lifecycle on an isolated PostgreSQL',
   it('serializes an exact retry across application instances and stops at conversation capacity', async () => {
     const owner = await customer();
     const request = await payload();
-    const peer = new SupportChatImageService(prisma, limits, scanner, audit);
+    const peer = new SupportChatImageService(prisma, limits, scanner, audit, readPanelConfig);
     const [a, b] = await Promise.all([service.append(owner.id, request), peer.append(owner.id, request)]);
     expect(a.id).toBe(b.id);
     expect(await prisma.supportChatNotice.count({ where: { sourceMessageId: a.id } })).toBe(1);

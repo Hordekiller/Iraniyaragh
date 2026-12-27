@@ -7,10 +7,12 @@ import { AuditLogService } from '../audit/audit-log.service';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { PRODUCT_MEDIA_MALWARE_SCANNER, type ProductMediaMalwareScanner } from '../media/malware-scanner.port';
 import { balePanelContactGeneration } from './bale-panel-contact';
-import { readPanelConfig } from './bale-operator-init';
+import type { PanelConfig } from './bale-operator-init';
 import { baleSupportContactCurrent } from './support-chat-bale-contact';
 import { isSupportReference } from './support-chat-bale-text';
 
+export const SUPPORT_CHAT_IMAGE_PANEL_READER = Symbol('SUPPORT_CHAT_IMAGE_PANEL_READER');
+export type SupportImagePanelReader = () => Promise<PanelConfig | null>;
 export const IMAGE_INPUT_MAX = 640 * 1024;
 export const IMAGE_OUTPUT_MAX = 256 * 1024;
 const IMAGE_PIXELS_MAX = 8_000_000;
@@ -96,6 +98,7 @@ export class SupportChatImageService {
     @Inject(RateLimitService) private readonly limits: RateLimitService,
     @Inject(PRODUCT_MEDIA_MALWARE_SCANNER) private readonly scanner: ProductMediaMalwareScanner,
     @Inject(AuditLogService) private readonly audit: AuditLogService,
+    @Inject(SUPPORT_CHAT_IMAGE_PANEL_READER) private readonly readPanel: SupportImagePanelReader,
   ) {}
 
   async append(userId: string, body: unknown): Promise<SupportImageMessage> {
@@ -103,7 +106,7 @@ export class SupportChatImageService {
     const { clientKey, bytes, mime } = parseSupportImage(body);
     await this.limits.enforce({ dimension: 'support-image:upload', context: 'identifier', value: userId });
     // Verify registration/config before any expensive decoding or scan.
-    const panel = await readPanelConfig().catch(() => null);
+    const panel = await this.readPanel().catch(() => null);
     if (!panel) throw new ServiceUnavailableException('Private image support is unavailable.');
     const [registered] = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT c."id" FROM "SupportConversation" c JOIN "User" u ON u."id" = c."ownerId"
@@ -115,7 +118,7 @@ export class SupportChatImageService {
     this.processing = true;
     try {
       const normalized = await normalizeSupportImage(bytes, mime, this.scanner);
-      const currentPanel = await readPanelConfig().catch(() => null);
+      const currentPanel = await this.readPanel().catch(() => null);
       if (!currentPanel || currentPanel.revision !== panel.revision) throw new ConflictException('Private support configuration changed.');
       const uploadDigest = digest(bytes);
       return await this.prisma.$transaction(async tx => {
