@@ -9,6 +9,7 @@ import { balePanelContactGeneration } from './bale-panel-contact';
 import { historyCursor, operatorSlot, pageCursor, type PanelHead, parseCursor, parseHistoryCursor,
   parsePresence, parseReply, publicGeneration, requireThreadId, revision } from './bale-panel.contract';
 import { baleSupportContactCurrent } from './support-chat-bale-contact';
+import { imageData, requireImageReference, requireSupportImages, supportImagesEnabled } from './support-chat-images';
 
 type Message = {
   id: string;
@@ -16,6 +17,7 @@ type Message = {
   clientKey: string;
   content: string;
   createdAt: Date;
+  hasImage?: boolean;
 };
 type Thread = Pick<Message, 'id' | 'clientKey' | 'sender'> & { latestAt: Date; name: string | null };
 const THREADS = 25;
@@ -56,7 +58,8 @@ function firstCustomer(since: string) {
 
 function project(row: Message, op: BaleOperatorPrincipal) {
   return { id: row.id, createdAt: row.createdAt, text: row.content, sender: row.sender,
-    operatorSlot: row.sender === 'OPERATOR' ? operatorSlot(row.clientKey, op) : null };
+    operatorSlot: row.sender === 'OPERATOR' ? operatorSlot(row.clientKey, op) : null,
+    ...(row.hasImage ? { hasImage: true } : {}) };
 }
 
 // Redis contains no customer data, drafts, Bale IDs or raw tokens. A stale page cannot clear a newer session.
@@ -135,7 +138,9 @@ export class BalePanelService {
       const head = await this.head(tx, op, id, since);
       if (marker && marker.generation !== head.generation) throw new NotFoundException();
       const rows = await tx.$queryRaw<Message[]>`
-        SELECT m."id", m."content", m."sender", m."createdAt", m."clientKey" FROM "SupportChatMessage" m
+        SELECT m."id", m."content", m."sender", m."createdAt", m."clientKey"
+        ${supportImagesEnabled() ? Prisma.sql`, EXISTS (SELECT 1 FROM "SupportChatImage" i WHERE i."messageId" = m."id") AS "hasImage"` : Prisma.empty}
+        FROM "SupportChatMessage" m
         WHERE m."conversationId" = ${id} AND ${visibleMessage(Prisma.sql`${head.contactMarker}`, since)}
         ${marker ? Prisma.sql`AND (m."createdAt", m."id") < (${marker.stamp}::timestamp, ${marker.id})` : Prisma.empty}
         ORDER BY m."createdAt" DESC, m."id" DESC LIMIT ${MESSAGES + 1}`;
@@ -144,9 +149,27 @@ export class BalePanelService {
     const messages = rows.slice(0, MESSAGES).reverse().map(row => project(row, op));
     const first = messages[0];
     return { id, generation: head.generation, name: head.name, mobile: head.mobile, messages,
+      ...(supportImagesEnabled() ? { imagesAvailable: true } : {}),
       revision: marker ? 'history' : revision(id, head),
       peerTyping: await this.typing(op, id, head.generation),
       nextBefore: first && rows.length > MESSAGES ? historyCursor(id, head.generation, first.createdAt, first.id) : null };
+  }
+
+  async image(op: BaleOperatorPrincipal, id: string, imageId: string) {
+    requireSupportImages();
+    requireThreadId(id);
+    requireImageReference(imageId);
+    const since = utc(op.notBefore);
+    const [row] = await this.prisma.$queryRaw<{ bytes: Uint8Array }[]>`
+      SELECT i."bytes" FROM "SupportChatImage" i JOIN "SupportChatMessage" m ON m."id" = i."messageId"
+      JOIN "SupportConversation" c ON c."id" = m."conversationId" JOIN "User" u ON u."id" = c."ownerId"
+      ${episode(op)}
+      WHERE c."id" = ${id} AND i."messageId" = ${imageId} AND m."sender" = 'CUSTOMER'
+      AND ${baleSupportContactCurrent} AND ${visibleMessage(markerSql, since)}`;
+    const data = imageData(row);
+    await this.audit.record({ action: 'bale.panel.image-read', entityType: 'SupportChatMessage',
+      entityId: imageId, metadata: { slot: op.slot } });
+    return data;
   }
 
   private async typing(op: BaleOperatorPrincipal, id: string, generation: string, active?: boolean) {

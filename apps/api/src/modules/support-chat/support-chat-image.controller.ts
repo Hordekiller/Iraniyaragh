@@ -1,0 +1,45 @@
+import { Body, Controller, Get, Header, Param, Post } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
+import { CurrentPrincipal, RequireAuthentication, RequireLiveSession, RequirePermission } from '../auth/auth.guard';
+import type { AuthPrincipalContext } from '../auth/auth-principal.service';
+import { SupportChatImageService } from './support-chat-images';
+import { requireSupportOperator } from './support-chat-staff.controller';
+
+// Private, commissioned web surfaces only; not a public commerce API contract.
+@ApiExcludeController()
+@Controller({ path: 'customers/me/support-chat/images', version: '1' })
+@RequireAuthentication('CUSTOMER_OTP')
+@RequireLiveSession()
+export class SupportChatImageCustomerController {
+  constructor(private readonly images: SupportChatImageService) {}
+
+  @Post()
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  async append(@CurrentPrincipal() principal: AuthPrincipalContext, @Body() body: unknown) {
+    return { data: { message: await this.images.append(principal.userId, body) } };
+  }
+
+  @Get(':id')
+  @Header('Cache-Control', 'private, no-store')
+  async read(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('id') id: string) {
+    return { data: await this.images.ownerImage(principal.userId, id) };
+  }
+}
+
+@ApiExcludeController()
+@Controller({ path: 'support-chat/admin', version: '1' })
+@RequireAuthentication('STAFF_MFA')
+@RequireLiveSession()
+export class SupportChatImageStaffController {
+  constructor(private readonly images: SupportChatImageService) {}
+
+  @Get(':threadId/images/:id')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  @RequirePermission('customers.read')
+  async read(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('threadId') threadId: string, @Param('id') id: string) {
+    requireSupportOperator(principal);
+    return { data: await this.images.staffImage(principal.userId, threadId, id) };
+  }
+}

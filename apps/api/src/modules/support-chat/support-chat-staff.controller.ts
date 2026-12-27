@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { supportImagesEnabled } from './support-chat-images';
 import { Body, ConflictException, Controller, Get, Header, NotFoundException, Param, Post } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { CurrentPrincipal, RequireAuthentication, RequireLiveSession, RequirePermission } from '../auth/auth.guard';
@@ -53,7 +55,9 @@ export class SupportChatStaffController {
   async messages(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('threadId') threadId: string) {
     requireSupportOperator(principal);
     const messages = await this.prisma.$queryRaw`
-      SELECT "id", "content", "sender", "createdAt" FROM (
+      SELECT recent."id", recent."content", recent."sender", recent."createdAt"
+      ${supportImagesEnabled() ? Prisma.sql`, EXISTS (SELECT 1 FROM "SupportChatImage" i WHERE i."messageId" = recent."id") AS "hasImage"` : Prisma.empty}
+      FROM (
         SELECT "id", "content", "sender", "createdAt" FROM "SupportChatMessage"
         WHERE "conversationId" = ${threadId}
         ORDER BY "createdAt" DESC, "id" DESC LIMIT 50

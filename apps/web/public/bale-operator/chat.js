@@ -144,6 +144,50 @@ export function openChat(main, id, slot, send, scope) {
     controls()
     if (draft.value.trim()) void presence()
   })
+  /** @param {import('../../src/types/bale-operator').Message} message */
+  function privateImage(message) {
+    const box = el('div', 'private-support-image')
+    const requestEpisode = episode
+    let pendingImage = false
+    const open = button('مشاهده تصویر خصوصی', 'quiet', async () => {
+      if (!currentEpisode(requestEpisode) || !box.isConnected || pendingImage) return
+      pendingImage = true
+      open.disabled = true
+      const state = status('در حال دریافت تصویر…')
+      box.append(state)
+      try {
+        /** @type {{mime:string,imageBase64:string}} */
+        const data = await send(path + '/images/' + idPath(message.id))
+        if (!currentEpisode(requestEpisode) || !box.isConnected) return
+        if (data.mime !== 'image/jpeg' || data.imageBase64.length > 349528 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data.imageBase64)) throw new PanelError(0)
+        const bytes = Uint8Array.from(atob(data.imageBase64), char => char.charCodeAt(0))
+        if (!bytes.length || bytes.length > 256 * 1024) throw new PanelError(0)
+        const image = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+        try {
+          if (!currentEpisode(requestEpisode) || !box.isConnected) return
+          if (image.width > 1024 || image.height > 1024) throw new PanelError(0)
+          const canvas = el('canvas', 'private-support-image-canvas')
+          canvas.width = image.width
+          canvas.height = image.height
+          canvas.setAttribute('role', 'img')
+          canvas.setAttribute('aria-label', 'تصویر خصوصی مشتری')
+          const context = canvas.getContext('2d')
+          if (!context) throw new PanelError(0)
+          context.drawImage(image, 0, 0)
+          box.replaceChildren(canvas)
+        } finally { image.close() }
+      } catch (reason) {
+        if (!currentEpisode(requestEpisode) || !box.isConnected) return
+        if (gone(reason)) { state.textContent = 'تصویر دیگر در دسترس نیست.' }
+        else state.textContent = failure(reason)
+      } finally {
+        pendingImage = false
+        open.disabled = false
+      }
+    })
+    box.append(open)
+    return box
+  }
   /** @param {Thread} thread @param {boolean} previous */
   function render(thread, previous) {
     if (!thread || thread.id !== id || !thread.revision || !Array.isArray(thread.messages)
@@ -166,7 +210,12 @@ export function openChat(main, id, slot, send, scope) {
     }
     const seen = new Set(messages.map(m => m.id))
     const additions = thread.messages.filter(m => !seen.has(m.id))
-    const nodes = additions.map(m => messageCard(m, slot))
+    if (thread.imagesAvailable !== true) log.querySelectorAll('.private-support-image').forEach(node => node.remove())
+    const nodes = additions.map(m => {
+      const node = messageCard(m, slot)
+      if (thread.imagesAvailable === true && m.hasImage) node.append(privateImage(m))
+      return node
+    })
     if (previous) {
       messages = [...additions, ...messages]
       log.prepend(...nodes)

@@ -6,6 +6,7 @@ services:
       SUPPORT_CHAT_CONTACT_REQUIRED: ${SUPPORT_CHAT_CONTACT_REQUIRED:?Use the same explicit contact flag as the production worker}
       SUPPORT_CHAT_BALE_OPERATOR_COORDINATION: ${SUPPORT_CHAT_BALE_OPERATOR_COORDINATION:?Use the same explicit coordination flag as the production worker}
       SUPPORT_CHAT_BALE_OUTBOX_ENABLED: ${SUPPORT_CHAT_BALE_OUTBOX_ENABLED:?Use the same explicit outbox flag as the production worker}
+      SUPPORT_CHAT_IMAGE_ENABLED: ${SUPPORT_CHAT_IMAGE_ENABLED:-false}
       SUPPORT_CHAT_BALE_PANEL_ENABLED: ${SUPPORT_CHAT_BALE_PANEL_ENABLED:-false}
       SUPPORT_CHAT_BALE_PANEL_CUTOVER: ${SUPPORT_CHAT_BALE_PANEL_CUTOVER:-}
       SUPPORT_CHAT_BALE_PANEL_SECRET_FILE: /run/bale-panel/panel.json

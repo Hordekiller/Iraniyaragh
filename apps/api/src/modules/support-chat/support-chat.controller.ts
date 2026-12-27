@@ -15,6 +15,11 @@ import { SupportChatAvailabilityController } from './support-chat-availability.c
 import { BaleOperatorModule } from './bale-operator.controller';
 import { readPanelConfig } from './bale-operator-init';
 import { balePanelContactGeneration } from './bale-panel-contact';
+import { AuthModule } from '../auth/auth.module';
+import { AuditModule } from '../audit/audit.module';
+import { EnvironmentMediaMalwareScanner, PRODUCT_MEDIA_MALWARE_SCANNER } from '../media/malware-scanner.port';
+import { SupportChatImageService, supportImagesEnabled } from './support-chat-images';
+import { SupportChatImageCustomerController, SupportChatImageStaffController } from './support-chat-image.controller';
 
 const contactRequired = () => !baleOwnerTestRequested() && process.env.SUPPORT_CHAT_CONTACT_REQUIRED === 'true';
 type Contact = { name: string; mobile: string };
@@ -30,7 +35,7 @@ export function parseContact(value: unknown): Contact {
   return { name: name.trim(), mobile };
 }
 
-type Message = { id: string; createdAt: Date; content: string; sender: 'CUSTOMER' | 'OPERATOR' };
+type Message = { id: string; createdAt: Date; content: string; sender: 'CUSTOMER' | 'OPERATOR'; hasImage?: boolean };
 
 function requireFeature() {
   if (process.env.SUPPORT_CHAT_ENABLED !== 'true') throw new NotFoundException();
@@ -48,6 +53,7 @@ export class SupportChatController {
     requireFeature();
     const rows = await this.prisma.$queryRaw<Message[]>`
       SELECT m."id", m."content", m."sender", m."createdAt"
+      ${supportImagesEnabled() ? Prisma.sql`, EXISTS (SELECT 1 FROM "SupportChatImage" i WHERE i."messageId" = m."id") AS "hasImage"` : Prisma.empty}
       FROM "SupportChatMessage" AS m
       JOIN "SupportConversation" AS c ON c."id" = m."conversationId"
       WHERE c."ownerId" = ${principal.userId}
@@ -62,7 +68,10 @@ export class SupportChatController {
     const currentRegistration = ownerWindow
       ? Boolean(current?.contactName && verified && commissioningMobile(current.contactMobile) === verified.mobile)
       : hasCurrentSupportContact(current, verifiedMobile);
+    const imageUploadAvailable = supportImagesEnabled() && currentRegistration &&
+      Boolean(await readPanelConfig().catch(() => null));
     return { data: { messages: rows.reverse(),
+      ...(imageUploadAvailable ? { imageUploadAvailable: true } : {}),
       ...(required ? { contact: { required: !currentRegistration, verifiedMobile } } : {}) } };
   }
 
@@ -168,5 +177,11 @@ export class SupportChatController {
   }
 }
 
-@Module({ imports: [BaleOperatorModule], controllers: [SupportChatController, SupportChatStaffController, SupportChatAvailabilityController] })
+@Module({
+  imports: [BaleOperatorModule, AuthModule, AuditModule],
+  controllers: [SupportChatController, SupportChatStaffController, SupportChatAvailabilityController,
+    SupportChatImageCustomerController, SupportChatImageStaffController],
+  providers: [SupportChatImageService, EnvironmentMediaMalwareScanner,
+    { provide: PRODUCT_MEDIA_MALWARE_SCANNER, useExisting: EnvironmentMediaMalwareScanner }],
+})
 export class SupportChatModule {}

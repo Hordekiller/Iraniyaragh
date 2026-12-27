@@ -3950,11 +3950,21 @@ model SupportChatMessage {
   balePanelContactGeneration String? @db.VarChar(64)
   baleOperatorStatus SupportChatBaleOperatorStatus? @relation("BaleStatusSource")
   baleReplyCopy SupportChatBaleOperatorStatus? @relation("BaleStatusReply")
+  image          SupportChatImage?
   notices        SupportChatNotice[]
 
   @@unique([conversationId, clientKey])
   @@index([conversationId, createdAt, id])
   @@index([conversationId, balePanelContactGeneration, createdAt, id], map: "SupportChatMessage_panel_scope_created_idx")
+}
+
+model SupportChatImage {
+  messageId    String             @id
+  message      SupportChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  bytes        Bytes
+  uploadDigest String             @db.VarChar(64)
+  width        Int
+  height       Int
 }
 
 model SupportChatNotice {
