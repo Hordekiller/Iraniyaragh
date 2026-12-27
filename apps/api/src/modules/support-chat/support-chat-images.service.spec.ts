@@ -73,17 +73,19 @@ describe('private image orchestration', () => {
 
   it('normalizes source then commits a private message, attachment, generic notice and safe audit in one transaction', async () => {
     const body = await payload();
-    const f = fixture(registered, locked, [], [1], normalCounts, [created]);
-    expect(await f.service.append('owner', body)).toEqual(created);
+    const f = fixture(registered, locked, [], [1], normalCounts);
+    f.read.mockImplementationOnce((_sql, generatedId: string) => Promise.resolve([{ ...created, id: generatedId }]));
+    const result = await f.service.append('owner', body);
+    expect(result).toEqual({ ...created, id: expect.any(String) });
     expect(f.scanner.scan).toHaveBeenCalledWith(Buffer.from(body.imageBase64, 'base64'));
     expect(f.limits.enforce).toHaveBeenCalledWith({ dimension: 'support-image:upload', context: 'identifier', value: 'owner' });
     const attachment = f.create.mock.calls[0][0].data;
-    expect(attachment.messageId).toBe(id);
+    expect(attachment.messageId).toBe(result.id);
     expect(Buffer.from(attachment.bytes).subarray(0, 3).toString('hex')).toBe('ffd8ff');
     expect(attachment.width).toBe(40);
     expect(attachment.height).toBe(30);
     expect(f.write).toHaveBeenCalledTimes(1);
-    expect(f.audit.record).toHaveBeenCalledWith({ action: 'support.image.append', entityType: 'SupportChatMessage', entityId: id, actorId: 'owner' }, expect.anything());
+    expect(f.audit.record).toHaveBeenCalledWith({ action: 'support.image.append', entityType: 'SupportChatMessage', entityId: result.id, actorId: 'owner' }, expect.anything());
     expect(JSON.stringify(f.audit.record.mock.calls[0][0])).not.toContain(body.imageBase64);
   });
 
