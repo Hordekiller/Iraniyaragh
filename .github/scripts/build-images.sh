@@ -42,6 +42,9 @@ build() {
     scan_failed=1
     return
   fi
+  if [[ "$name" == pdf-render-worker ]]; then
+    bash .github/scripts/check-pdf-runtime.sh
+  fi
   if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
     return
   fi

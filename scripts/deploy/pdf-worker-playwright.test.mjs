@@ -10,7 +10,7 @@ const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'ut
 test('the PDF worker base image matches the playwright package the API runs', () => {
   const version = JSON.parse(read('apps/api/package.json')).dependencies.playwright;
   assert.match(version, /^\d+\.\d+\.\d+$/, 'playwright must stay pinned to an exact version');
-  const base = read('infrastructure/docker/pdf.Dockerfile').match(/^FROM mcr\.microsoft\.com\/playwright:v([\d.]+)-noble@sha256:[0-9a-f]{64} AS runtime$/m);
+  const base = read('infrastructure/docker/pdf.Dockerfile').match(/^FROM mcr\.microsoft\.com\/playwright:v([\d.]+)-noble@sha256:[0-9a-f]{64} AS runtime-full$/m);
   assert.ok(base, 'the runtime stage must use a digest-pinned Playwright image');
   assert.equal(base[1], version);
 });
@@ -36,4 +36,16 @@ test('the PDF worker runs Chromium sandboxed under its seccomp profile', () => {
   assert.match(read('infrastructure/docker/compose.staging.yml'), /pdf-render-worker:[\s\S]*?security_opt:\s+- seccomp=\$\{PDF_SECCOMP_PROFILE:-\/opt\/iranyaragh\/infrastructure\/docker\/chromium-seccomp\.json\}/);
   const profile = JSON.parse(read('infrastructure/docker/chromium-seccomp.json'));
   assert.equal(profile.defaultAction, 'SCMP_ACT_ERRNO');
+});
+
+test('image review and publication exercise the scanned PDF image before packaging', () => {
+  const build = read('.github/scripts/build-images.sh');
+  const scan = build.indexOf('--scanners vuln');
+  const smoke = build.indexOf('bash .github/scripts/check-pdf-runtime.sh');
+  const save = build.indexOf('docker save');
+  assert.ok(scan >= 0 && smoke > scan && save > smoke);
+  assert.match(build, /if \[\[ "\$name" == pdf-render-worker \]\]; then\s+bash \.github\/scripts\/check-pdf-runtime\.sh/);
+  for (const name of ['image-check.yml', 'publish-images.yml']) {
+    assert.match(read('.github/workflows/' + name), /run: bash \.github\/scripts\/build-images\.sh/);
+  }
 });
