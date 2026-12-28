@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeedbackProvider } from '@/components/ui/FeedbackProvider';
 import { CATALOG_MEDIA_READ, CATALOG_READ, CATALOG_WRITE } from '@/lib/catalog/catalog-permissions';
@@ -175,12 +175,19 @@ describe('ProductDetailView', () => {
     mocks.getProduct.mockResolvedValueOnce({ product }).mockResolvedValueOnce({ product: response });
     renderView();
     fireEvent.click(await screen.findByRole('button', { name: 'اصلاح برند کالا' }));
-    const field = await screen.findByLabelText('برند صحیح');
-    await waitFor(() => expect(field).toBeEnabled());
+    const dialog = await screen.findByRole('dialog', { name: 'اصلاح برند کالا' });
+    const field = within(dialog).getByRole('combobox');
+    await waitFor(() => {
+      expect(field).toBeEnabled();
+      expect(within(field).getByRole('option', { name: 'برند تأییدشده (verified)' })).toBeInTheDocument();
+    });
     fireEvent.change(field, { target: { value: 'verified' } });
-    fireEvent.click(screen.getByRole('button', { name: 'تأیید و ذخیرهٔ برند' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'اصلاح برند کالا' })).not.toBeInTheDocument());
+    expect(field).toHaveValue('verified');
+    const save = within(dialog).getByRole('button', { name: 'تأیید و ذخیرهٔ برند' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
     expect(mocks.updateProductBrand).toHaveBeenCalledExactlyOnceWith('p1', { brandId: 'verified', expectedVersion: 3 }, 'product-brand-key');
+    await waitFor(() => expect(dialog).not.toBeInTheDocument(), { timeout: 3000 });
   }
 
   const corrected = {

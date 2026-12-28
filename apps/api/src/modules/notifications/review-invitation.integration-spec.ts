@@ -18,6 +18,12 @@ vi.mock('./newsletter-policy', async original => ({
     maxRecipients: 10, dailyMaxSends: 10, minIntervalHours: 24, maxCostPerSendIrr: 1000 }),
 }));
 
+const dispatch = vi.hoisted(() => ({ windowOpen: true }));
+vi.mock('./newsletter-sms-guard', async original => ({
+  ...await original<typeof import('./newsletter-sms-guard')>(),
+  newsletterSmsSendWindow: () => dispatch.windowOpen,
+}));
+
 describe.sequential('review invitation on isolated PostgreSQL', () => {
   const db = new PrismaService();
   const audit = { record: vi.fn(async () => undefined) } as never;
@@ -36,6 +42,7 @@ describe.sequential('review invitation on isolated PostgreSQL', () => {
     await db.$connect();
   });
   beforeEach(() => {
+    dispatch.windowOpen = true;
     vi.stubEnv('NEWSLETTER_REVIEW_INVITATIONS_ENABLED', 'true');
     vi.stubEnv('NEWSLETTER_REVIEW_INVITATIONS_APPROVED_POLICY_VERSION', REVIEW_INVITATION_CONSENT_VERSION);
     vi.stubEnv('NEWSLETTER_REVIEW_INVITATIONS_NOT_BEFORE', new Date(Date.now() - 120_000).toISOString());
@@ -144,6 +151,11 @@ describe.sequential('review invitation on isolated PostgreSQL', () => {
     const send = vi.spyOn(NewsletterSmsProvider.prototype, 'send').mockResolvedValue({
       status: 'SUBMITTED', providerMessageId: '12345', providerPackId: '00000000-0000-4000-8000-000000000001',
     });
+    dispatch.windowOpen = false;
+    await delivery.dispatch(new Date());
+    expect(send).not.toHaveBeenCalled();
+    expect((await messages(userId))[0]).toMatchObject({ status: 'PENDING', claimedAt: null });
+    dispatch.windowOpen = true;
     await delivery.dispatch(new Date());
     await delivery.dispatch(new Date());
     expect(send).toHaveBeenCalledOnce();

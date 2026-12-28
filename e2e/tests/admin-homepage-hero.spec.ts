@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { isMobile, signInDiAsAdmin } from './helpers'
+import { signInDiAsAdmin } from './helpers'
 
 const api = process.env.API_E2E_URL ?? 'http://127.0.0.1:4000'
 const realWeb = process.env.WEB_E2E_REAL_URL ?? 'http://127.0.0.1:4174'
@@ -16,7 +16,6 @@ function inputs(config: HeroConfig): BannerInput[] {
 }
 
 test('published homepage hero is present in raw server HTML and reused during hydration', async ({ page, request }, info) => {
-  test.skip(isMobile(page), 'The isolated admin mutation and SSR response are verified once on the desktop project.')
   // Never mutate real storefront data even if an e2e environment URL is misconfigured.
   for (const origin of [api, realWeb, String(info.project.use.baseURL)]) {
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(origin).hostname)
