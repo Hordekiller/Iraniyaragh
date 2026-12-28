@@ -72,12 +72,18 @@ mapfile -t images <<< "$image_ids"
 for id in "${containers[@]}"; do [[ $id =~ ^[a-f0-9]{64}$ ]] || fail 'invalid container ID'; done
 for id in "${images[@]}"; do [[ $id =~ ^sha256:[a-f0-9]{64}$ ]] || fail 'invalid local image ID'; done
 
-containers_json=$(engine container inspect --format \
-  '{"image":{{json .Image}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"role":{{json (index .Config.Labels "com.docker.compose.service")}},"state":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}}}' \
-  "${containers[@]}" | jq -cs '.') || fail 'container metadata changed or timed out'
-images_json=$(engine image inspect --format \
-  '{"id":{{json .Id}},"refs":{{json .RepoDigests}},"tags":{{json .RepoTags}},"logicalBytes":{{json .Size}}}' \
-  "${images[@]}" | jq -cs '.') || fail 'image metadata changed or timed out'
+capture_containers() {
+  engine container inspect --format \
+    '{"image":{{json .Image}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"role":{{json (index .Config.Labels "com.docker.compose.service")}},"state":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}}}' \
+    "${containers[@]}" | jq -csS 'sort_by(.image, .project, .role, .state, .health)'
+}
+capture_images() {
+  engine image inspect --format \
+    '{"id":{{json .Id}},"refs":{{json .RepoDigests}},"tags":{{json .RepoTags}},"logicalBytes":{{json .Size}}}' \
+    "${images[@]}" | jq -csS 'map(.refs |= ((. // []) | sort) | .tags |= ((. // []) | sort)) | sort_by(.id)'
+}
+containers_json=$(capture_containers) || fail 'container metadata changed or timed out'
+images_json=$(capture_images) || fail 'image metadata changed or timed out'
 
 docker_root=$(engine info --format '{{.DockerRootDir}}') || fail 'Docker storage mount unavailable'
 [[ $docker_root == /* && -d $docker_root && -d $dir/backups ]] || fail 'Docker or default backup mount unavailable'
@@ -85,6 +91,10 @@ free_kib() { timeout 5s df -Pk -- "$1" 2>/dev/null | awk 'NR==2 && $4 ~ /^[0-9]+
 docker_free=$(free_kib "$docker_root") || fail 'cannot check Docker free space'
 backup_free=$(free_kib "$dir/backups") || fail 'cannot check backup free space'
 [[ $docker_free =~ ^[0-9]+$ && $backup_free =~ ^[0-9]+$ ]] || fail 'invalid mount capacity'
+
+# Tags, digests and service health can change without changing listed IDs.
+[[ $(capture_containers) == "$containers_json" ]] || fail 'Docker container metadata changed during capture'
+[[ $(capture_images) == "$images_json" ]] || fail 'Docker image metadata changed during capture'
 
 [[ $(engine ps --all --quiet --no-trunc) == "$container_ids" &&
   $(engine image ls --all --quiet --no-trunc | sort -u) == "$image_ids" ]] ||

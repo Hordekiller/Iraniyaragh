@@ -66,10 +66,23 @@ else if(command==='image' && action==='inspect') print(f.images);
 else if(command==='info' && action==='--format') console.log(f.root);
 else process.exit(9);
 `, { mode: 0o700 });
-  writeFileSync(join(bin, 'df'), '#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/test 10000000 7790000 2210000 77%% /\\n"\n', { mode: 0o700 });
+  writeFileSync(join(bin, 'df'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = process.env.FIXTURE;
+const f = JSON.parse(fs.readFileSync(path, 'utf8'));
+if (f.changed === 'tags') {
+  const row = f.images.find(row => row.refs.includes(${JSON.stringify(historyRefs.web)}));
+  if (!row.tags.includes('local/recovery:manual')) row.tags.push('local/recovery:manual');
+} else if (f.changed === 'health') {
+  f.containers.find(row => row.role === 'redis').health = 'unhealthy';
+}
+if (f.changed) fs.writeFileSync(path, JSON.stringify(f));
+console.log('Filesystem 1024-blocks Used Available Capacity Mounted on');
+console.log('/dev/test 10000000 7790000 2210000 77% /');
+`, { mode: 0o700 });
   const env = { PATH: bin + ':' + process.env.PATH, FIXTURE: fixture };
-  function run({ locked = false } = {}) {
-    writeFileSync(fixture, JSON.stringify({ containers, images, root }));
+  function run({ locked = false, changed } = {}) {
+    writeFileSync(fixture, JSON.stringify({ containers, images, root, changed }));
     const args = [script, root, rollback, history];
     return locked
       ? spawnSync('flock', [join(dir, '.operation.lock'), ...args], { env, encoding: 'utf8' })
@@ -136,3 +149,14 @@ test('refuses concurrent releases, invalid pins and missing locks without writin
   assert.notEqual(absent.status, 0);
   assert.match(absent.stderr, /existing release lock/);
 });
+
+
+for (const changed of ['tags', 'health']) {
+  test('rejects a concurrent ' + changed + ' change with unchanged Docker IDs', (t) => {
+    const { run } = setup(t);
+    const result = run({ changed });
+    assert.notEqual(result.status, 0);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Docker .*metadata changed during capture/);
+  });
+}
