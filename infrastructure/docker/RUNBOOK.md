@@ -593,6 +593,28 @@ Run against the real host, not localhost assumptions:
     not just the bytes.
 12. A rollback to the previous image tag is exercised once before production.
 
+## Container log retention preflight
+
+In an approved stable operating window, run this metadata-only preview from the
+repository root with the deployment's actual Compose project name:
+
+```bash
+./scripts/deploy/runtime-log-preview.sh "$COMPOSE_PROJECT_NAME"
+```
+
+The preview separates the daemon default from settings reported on existing
+containers. Null rotation fields mean the setting was not established by the
+preview. The tool does not open logs, expose log plugin options, or determine
+journald retention, collection, or recoverability.
+
+Durable application audits are written to PostgreSQL. Container and host
+diagnostics can still be required to investigate incidents. Before changing a
+driver or cap, identify the diagnostic streams, collector ownership and required
+retention. Validate bounded rotation and readback in staging using synthetic
+events. Record the previous Compose logging settings and verify that recreating
+only the affected services with that configuration restores the previous logging
+behavior. Preserve existing host and database records during the rehearsal.
+
 ## Blockers to clear before this can reach a real host
 
 These are not solvable from the repository and are the reason no deploy has been
