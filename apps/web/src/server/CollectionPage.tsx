@@ -132,7 +132,12 @@ export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; s
   const brandOptions = counts ? allBrands.filter(item => counts.has(item.id) || query.brand === item.slug) : allBrands
   return <>
     <div className="max-w-[1280px] mx-auto px-4 lg:px-6 py-6">
-      <nav aria-label="مسیر صفحه" className="text-xs text-slate-500 mb-3"><Link href="/" prefetch={kind === 'catalog' ? false : undefined}>خانه</Link>{kind === 'categories' && <><span className="mx-1" aria-hidden="true">/</span><Link href="/categories">همه دسته‌بندی‌ها</Link></>}{data.ancestors.map(ancestor => <span key={ancestor.id}> / <Link href={entityPath('categories', ancestor.slug)}>{ancestor.name}</Link></span>)} / <span aria-current="page">{data.title}</span></nav>
+      <nav aria-label="مسیر صفحه" className="text-xs text-slate-500 mb-3">
+        <Link href="/" prefetch={kind === 'catalog' ? false : undefined}>خانه</Link>
+        {kind === 'categories' && <><span className="mx-1" aria-hidden="true">/</span><Link href="/categories">همه دسته‌بندی‌ها</Link></>}
+        {data.ancestors.map(ancestor => <span key={ancestor.id}> / <Link href={entityPath('categories', ancestor.slug)}>{ancestor.name}</Link></span>)}
+        {' / '}<span aria-current="page">{data.title}</span>
+      </nav>
       <h1 className="font-black text-slate-900 text-xl">{data.title}{data.page > 1 ? ` — صفحهٔ ${data.page}` : ''}</h1>
       {data.page === 1 && !hasNonPageQuery(query) && data.entity?.seoIntro && <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-700">{data.entity.seoIntro}</p>}
       {kind === 'categories' && data.category && <CategoryChips categories={[...data.siblings, ...data.children.filter(child => !data.siblings.some(sibling => sibling.id === child.id))]} activeId={data.category.id} />}
