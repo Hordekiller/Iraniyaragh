@@ -83,6 +83,10 @@ export function ContactLauncher({ supportPreview = false, allowLiveSupport = fal
       }
     }
     const triggerRefresh = () => { void refresh() }
+    const onOnline = () => {
+      setAvailability(current => current === 'offline' ? 'loading' : current)
+      triggerRefresh()
+    }
     const onOffline = () => {
       disconnected = true
       availableUntil = 0
@@ -91,13 +95,13 @@ export function ContactLauncher({ supportPreview = false, allowLiveSupport = fal
     triggerRefresh()
     const timer = window.setInterval(triggerRefresh, refreshIntervalMs)
     document.addEventListener('visibilitychange', triggerRefresh)
-    window.addEventListener('online', triggerRefresh)
+    window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
     return () => {
       alive = false
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', triggerRefresh)
-      window.removeEventListener('online', triggerRefresh)
+      window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
     }
   }, [])

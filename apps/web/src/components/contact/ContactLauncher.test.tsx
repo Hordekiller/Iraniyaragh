@@ -147,6 +147,7 @@ it('ignores a late online result after disconnect and rechecks once upon reconne
   expect(screen.getByRole('status')).toHaveTextContent('اتصال اینترنت برقرار نیست.')
   network.mockReturnValue(true)
   fireEvent(window, new Event('online'))
+  expect(screen.getByRole('status')).toHaveTextContent('در حال بررسی')
   expect(jsonRequest).toHaveBeenCalledTimes(1)
   await act(async () => finish(available))
   expect(jsonRequest).toHaveBeenCalledTimes(2)
