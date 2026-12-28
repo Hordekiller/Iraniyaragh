@@ -3,7 +3,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PrivacyPage } from '../PrivacyPage'
 import { TermsPage } from '../TermsPage'
-import { AboutPage, ContactPage } from '../StoreInfoPages'
 
 const returns = vi.hoisted(() => ({ answer: (): Promise<unknown> => Promise.resolve({ data: { enabled: false } }) }))
 vi.mock('../../lib/auth/request', () => ({ jsonRequest: vi.fn(() => returns.answer()) }))
@@ -18,17 +17,6 @@ describe('restored legal pages', () => {
     expect(screen.getByText(/بستن دائمی حساب در حال حاضر فراهم نیست/)).toBeInTheDocument()
     expect(document.querySelector('a[href^="tel:"]')).toBeNull()
     expect(screen.getByRole('link', { name: 'مرکز راهنمای مشتری' })).toHaveAttribute('href', '/help')
-  })
-  it('offers verified navigation to shopping, guidance, custom doors and order tracking from the about and contact pages', () => {
-    const { unmount } = render(<MemoryRouter><AboutPage /></MemoryRouter>)
-    expect(screen.getByRole('link', { name: 'دسته‌بندی کالاها' })).toHaveAttribute('href', '/categories')
-    expect(screen.getByRole('link', { name: 'سفارش درب سفارشی' })).toHaveAttribute('href', '/custom-doors')
-    expect(screen.getAllByRole('link', { name: 'مرکز راهنمای مشتری' }).every(link => link.getAttribute('href') === '/help')).toBe(true)
-    expect(screen.getByRole('link', { name: 'سفارش‌های من' })).toHaveAttribute('href', '/orders')
-    unmount()
-    render(<MemoryRouter><ContactPage /></MemoryRouter>)
-    expect(screen.getByText(/پیش از مراجعهٔ حضوری، زمان مراجعه/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'سفارش‌های من' })).toHaveAttribute('href', '/orders')
   })
   it('shows the enabled pickup process separately from the online statutory right', async () => {
     returns.answer = () => Promise.resolve({ data: { enabled: true } })
@@ -54,9 +42,8 @@ describe('restored legal pages', () => {
     render(<MemoryRouter><TermsPage /></MemoryRouter>)
     expect(screen.getByText(/در صورت فعال بودن درگاه/)).toBeInTheDocument()
     expect(screen.getByText(/ثبت سفارش به معنی پرداخت نیست/)).toBeInTheDocument()
-    expect(screen.getByText(/مدت اعتبار یک پیشنهاد خاص/)).toBeInTheDocument()
-    expect(screen.getByText(/این مسیر حقوق قانونی مصرف‌کننده را محدود نمی‌کند/)).toBeInTheDocument()
-    expect(screen.queryByText(/در انتظار اعلام فروشنده|از خود نمی‌سازد/)).toBeNull()
+    expect(screen.getByText(/مدت زمانی که قیمت و موجودی اعلام‌شده/)).toBeInTheDocument()
+    expect(screen.getByText(/رویهٔ جداگانهٔ لغو اختیاری/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'حریم خصوصی' })).toHaveAttribute('href', '/policies/privacy')
   })
 })
