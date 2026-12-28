@@ -4,7 +4,7 @@ import { SupportHub } from './SupportHub'
 
 describe('SupportHub contact fallback', () => {
   it('offers the existing contact page directly in messages, without relying on external messaging channels', () => {
-    render(<SupportHub close={vi.fn()} panel={<p role="status">گفت‌وگو بارگیری نشد.</p>} channels={null} />)
+    render(<SupportHub chatStatus="available" close={vi.fn()} panel={<p role="status">گفت‌وگو بارگیری نشد.</p>} channels={null} />)
     fireEvent.click(screen.getByRole('button', { name: 'شروع گفت‌وگو' }))
     expect(screen.getByRole('status')).toHaveTextContent('گفت‌وگو بارگیری نشد.')
     expect(screen.getByRole('link', { name: /تماس با فروشگاه/ })).toHaveAttribute('href', '/contact')
