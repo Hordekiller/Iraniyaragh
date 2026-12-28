@@ -98,9 +98,6 @@ jobs:
           NEXT_PUBLIC_SITE_EMAIL: ${{ vars.SITE_EMAIL }}
           NEXT_PUBLIC_INSTAGRAM_HANDLE: ${{ vars.INSTAGRAM_HANDLE }}
         run: bash .github/scripts/build-images.sh
-      - name: Render a synthetic invoice in the scanned PDF image
-        if: matrix.group == 'pdf-render-worker'
-        run: bash .github/scripts/check-pdf-runtime.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: scanned-${{ matrix.group }}

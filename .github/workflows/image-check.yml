@@ -54,9 +54,6 @@ jobs:
           STAGING_MEDIA_ORIGIN: https://example.invalid/media/products
           ADMIN_BASE_PATH: /admin
         run: bash .github/scripts/build-images.sh
-      - name: Render a synthetic invoice in the scanned PDF image
-        if: matrix.group == 'pdf-render-worker'
-        run: bash .github/scripts/check-pdf-runtime.sh
       - name: Verify migrations against disposable PostgreSQL
         if: matrix.group == 'api'
         run: bash .github/scripts/check-migration-image.sh

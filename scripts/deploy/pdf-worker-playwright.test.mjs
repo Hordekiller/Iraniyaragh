@@ -38,13 +38,14 @@ test('the PDF worker runs Chromium sandboxed under its seccomp profile', () => {
   assert.equal(profile.defaultAction, 'SCMP_ACT_ERRNO');
 });
 
-test('image review and publication both exercise the scanned PDF image', () => {
+test('image review and publication exercise the scanned PDF image before packaging', () => {
+  const build = read('.github/scripts/build-images.sh');
+  const scan = build.indexOf('--scanners vuln');
+  const smoke = build.indexOf('bash .github/scripts/check-pdf-runtime.sh');
+  const save = build.indexOf('docker save');
+  assert.ok(scan >= 0 && smoke > scan && save > smoke);
+  assert.match(build, /if \[\[ "\$name" == pdf-render-worker \]\]; then\s+bash \.github\/scripts\/check-pdf-runtime\.sh/);
   for (const name of ['image-check.yml', 'publish-images.yml']) {
-    const workflow = read('.github/workflows/' + name);
-    const scan = workflow.indexOf('run: bash .github/scripts/build-images.sh');
-    const smoke = workflow.indexOf('run: bash .github/scripts/check-pdf-runtime.sh');
-    assert.ok(scan >= 0 && smoke > scan, name);
-    assert.match(workflow, /if: matrix\.group == 'pdf-render-worker'\s+run: bash \.github\/scripts\/check-pdf-runtime\.sh/);
-    if (name === 'publish-images.yml') assert.ok(smoke < workflow.indexOf('name: scanned-'));
+    assert.match(read('.github/workflows/' + name), /run: bash \.github\/scripts\/build-images\.sh/);
   }
 });

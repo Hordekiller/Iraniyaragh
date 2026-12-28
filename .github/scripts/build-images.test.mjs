@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -14,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 
 const builder = fileURLToPath(new URL('./build-images.sh', import.meta.url));
 
-function exercise(t, event, fail = '') {
+function exercise(t, event, fail = '', pdfSmoke) {
+  const pdf = pdfSmoke !== undefined;
   const cwd = mkdtempSync(join(tmpdir(), 'image-check-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const stub = (name, script) =>
@@ -36,12 +38,17 @@ function exercise(t, event, fail = '') {
     if [[ "$*" == *" iy-local/$FAIL:fixture" ]]; then exit 1; fi
   `,
   );
+  if (pdf) {
+    mkdirSync(join(cwd, '.github/scripts'), { recursive: true });
+    stub('.github/scripts/check-pdf-runtime.sh', 'test -s scans; [[ "$PDF_SMOKE" == pass ]]');
+  }
   const result = spawnSync('bash', [builder], {
     cwd,
     env: {
       PATH: cwd + ':/usr/bin:/bin',
       RUNNER_TEMP: cwd,
-      GROUP: 'api',
+      GROUP: pdf ? 'pdf-render-worker' : 'api',
+      PDF_SMOKE: pdfSmoke ?? '',
       GITHUB_SHA: 'fixture',
       GITHUB_REPOSITORY: 'test/store',
       GITHUB_EVENT_NAME: event,
@@ -50,11 +57,11 @@ function exercise(t, event, fail = '') {
     timeout: 10000,
   });
   assert.ifError(result.error);
-  assert.equal(result.status, fail ? 1 : 0, result.stderr.toString());
+  assert.equal(result.status, fail || pdfSmoke === 'fail' ? 1 : 0, result.stderr.toString());
   const scans = readFileSync(join(cwd, 'scans'), 'utf8').trim().split('\n');
   assert.deepEqual(
     scans,
-    ['api', 'api-migrate'].map(
+    (pdf ? ['pdf-render-worker'] : ['api', 'api-migrate']).map(
       (name) =>
         'image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 iy-local/' +
         name +
@@ -89,4 +96,14 @@ test('successful main builds export both images with SBOMs and checksums', (t) =
       ['.cdx.json', '.sha256', '.tar.gz'].map((ext) => name + ext),
     ),
   );
+});
+
+
+test('PDF sandbox smoke must pass after scanning and before packaging', (t) => {
+  assert.deepEqual(exercise(t, 'workflow_run', '', 'fail'), ['pdf-render-worker.cdx.json']);
+  assert.deepEqual(exercise(t, 'workflow_run', '', 'pass'), [
+    'pdf-render-worker.cdx.json',
+    'pdf-render-worker.sha256',
+    'pdf-render-worker.tar.gz',
+  ]);
 });
