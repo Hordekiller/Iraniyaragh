@@ -1,0 +1,111 @@
+name: Isolated PDF Chromium rehearsal
+
+on:
+  push:
+    branches: [codex/pdf-chromium-rehearsal]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pdf-chromium-rehearsal
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [runtime-full, runtime]
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor 26ec1d0544606e68fc8c666ddaa857dfbffd2059 HEAD
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+        with:
+          cache-binary: false
+      - name: Build and scan the disposable image
+        run: |
+          set -euo pipefail
+          bash .github/scripts/tool.sh trivy
+          docker buildx build --platform linux/amd64 --provenance=false \
+            --target "$TARGET" -t "rehearsal:pdf-$TARGET" -f infrastructure/docker/pdf.Dockerfile \
+            --output type=docker --output "type=oci,dest=$RUNNER_TEMP/pdf.oci,compression=gzip,force-compression=true" .
+          mkdir evidence
+          "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx --output evidence/sbom.json "rehearsal:pdf-$TARGET"
+          "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "rehearsal:pdf-$TARGET"
+      - name: Render and measure using the production Chromium sandbox profile
+        run: |
+          set -euo pipefail
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          mkdir -m 0777 output
+          docker run --rm --network none \
+            --security-opt "seccomp=$PWD/infrastructure/docker/chromium-seccomp.json" \
+            --mount "type=bind,src=$PWD/.github/scripts/pdf-runtime-fixture.cjs,dst=/fixture.cjs,readonly" \
+            --mount "type=bind,src=$PWD/output,dst=/evidence" \
+            "rehearsal:pdf-$TARGET" node /fixture.cjs
+          pdfinfo output/invoice.pdf | grep -E '^(Pages|Page size):' > evidence/pages.txt
+          grep -q '(A4)' evidence/pages.txt
+          awk '/^Pages:/{if ($2 < 2) exit 1}' evidence/pages.txt
+          pdftotext -layout output/invoice.pdf evidence/invoice.txt
+          grep -q '9,007,199,254,741,062' evidence/invoice.txt
+          pdftoppm -r 96 -gray output/invoice.pdf output/page
+          (cd output && sha256sum page-*.pgm) > evidence/pixels.sha256
+          cp output/runtime.json evidence/runtime.json
+          docker inspect --format '{{json .Config}}' "rehearsal:pdf-$TARGET" |
+            jq '{User,WorkingDir,Entrypoint,Cmd,Env:(.Env|sort),Healthcheck,StopSignal}' > evidence/contract.json
+          export LOGICAL_BYTES
+          LOGICAL_BYTES=$(docker image inspect --format '{{.Size}}' "rehearsal:pdf-$TARGET")
+          python3 - <<'PY'
+          import json, os, tarfile
+          with tarfile.open(os.environ['RUNNER_TEMP'] + '/pdf.oci') as source:
+              def read(name):
+                  return json.load(source.extractfile(name))
+              manifest_ref, = read('index.json')['manifests']
+              manifest = read('blobs/' + manifest_ref['digest'].replace(':','/'))
+              result = {
+                  'logicalBytes': int(os.environ['LOGICAL_BYTES']),
+                  'compressedLayerBytes': sum(layer['size'] for layer in manifest['layers']),
+                  'layerCount': len(manifest['layers']),
+              }
+              with open('evidence/size.json', 'w') as output:
+                  json.dump(result, output)
+          PY
+          cat evidence/{size,runtime}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pdf-${{ matrix.target }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7
+
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: measure
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: pdf-*
+      - name: Require indistinguishable printed pages and smaller images
+        run: |
+          set -euo pipefail
+          for file in invoice.txt pages.txt pixels.sha256 contract.json; do
+            cmp "pdf-runtime-full/$file" "pdf-runtime/$file"
+          done
+          for dir in pdf-runtime-full pdf-runtime; do
+            printf '%s\n' "$dir" | tee -a "$GITHUB_STEP_SUMMARY"
+            jq -sc '.[0] + .[1]' "$dir/size.json" "$dir/runtime.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          jq -es '.[1].logicalBytes < .[0].logicalBytes and .[1].compressedLayerBytes < .[0].compressedLayerBytes' \
+            pdf-runtime-full/size.json pdf-runtime/size.json

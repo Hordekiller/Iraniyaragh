@@ -10,7 +10,7 @@ const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'ut
 test('the PDF worker base image matches the playwright package the API runs', () => {
   const version = JSON.parse(read('apps/api/package.json')).dependencies.playwright;
   assert.match(version, /^\d+\.\d+\.\d+$/, 'playwright must stay pinned to an exact version');
-  const base = read('infrastructure/docker/pdf.Dockerfile').match(/^FROM mcr\.microsoft\.com\/playwright:v([\d.]+)-noble@sha256:[0-9a-f]{64} AS runtime$/m);
+  const base = read('infrastructure/docker/pdf.Dockerfile').match(/^FROM mcr\.microsoft\.com\/playwright:v([\d.]+)-noble@sha256:[0-9a-f]{64} AS runtime-full$/m);
   assert.ok(base, 'the runtime stage must use a digest-pinned Playwright image');
   assert.equal(base[1], version);
 });
