@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { evaluate, metrics, pageSpeedEvidence, checkDestination } from '../performance/audit.mjs';
+import { evaluate, metrics, pageSpeedEvidence, checkDestination, evaluateLabNetwork, labNetwork } from '../performance/audit.mjs';
 import { REQUIRED } from './release-eligibility.mjs';
 import { images, validate } from './release-manifest.mjs';
 
@@ -43,6 +43,39 @@ test('median filters one outlier but sustained regressions fail independently', 
       assert.equal(evaluate([bad,good,bad], mode).pass, false);
     }
   }
+});
+
+test('lab transfer accounting includes scripts and images and identifies same-origin home RSC', () => {
+  const route = 'http://127.0.0.1:4173/catalog';
+  const requests = [
+    { url: route + '?_rsc=other', resourceType: 'Fetch', transferSize: 50 },
+    { url: new URL('/?_rsc=fixture', route).href, resourceType: 'Fetch', transferSize: 90 },
+    { url: 'https://example.org/?_rsc=foreign', resourceType: 'Fetch', transferSize: 100 },
+    { url: new URL('/app.js', route).href, resourceType: 'Script', transferSize: 230 },
+    { url: new URL('/test.webp', route).href, resourceType: 'Image', transferSize: 400 },
+    { url: new URL('/test.woff2', route).href, resourceType: 'Font', transferSize: 100 },
+  ];
+  const report = { audits: { 'network-requests': { details: { items: requests } } } };
+  assert.deepEqual(labNetwork(report, route), { scriptBytes: 230, imageBytes: 400, homeRscRequests: 1 });
+  assert.throws(() => labNetwork({}, route), /Missing network request/);
+  requests[3].transferSize = undefined;
+  assert.throws(() => labNetwork(report, route), /invalid network transfer/);
+  requests[3].transferSize = 0;
+  assert.throws(() => labNetwork(report, route), /Missing script or image/);
+});
+
+test('lab network budgets fail independent transfer regressions and repeat home prefetch', () => {
+  const home = { scriptBytes: 330049, imageBytes: 407878, homeRscRequests: 0 };
+  const catalog = { scriptBytes: 318434, imageBytes: 334020, homeRscRequests: 0 };
+  assert.equal(evaluateLabNetwork([home, home, home], '/').pass, true);
+  assert.equal(evaluateLabNetwork([catalog, catalog, catalog], '/catalog').pass, true);
+  for (const [key, value] of [['scriptBytes', 385001], ['imageBytes', 410001], ['homeRscRequests', 1]]) {
+    const bad = { ...catalog, [key]: value };
+    assert.equal(evaluateLabNetwork([catalog, catalog, bad], '/catalog').pass, true);
+    assert.equal(evaluateLabNetwork([catalog, bad, bad], '/catalog').pass, false);
+  }
+  assert.throws(() => evaluateLabNetwork([catalog, catalog], '/catalog'));
+  assert.throws(() => evaluateLabNetwork([{}, {}, {}], '/catalog'));
 });
 
 test('third-party actions use full commit pins and privileged workflows cannot build a PR', () => {
