@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const builder = fileURLToPath(new URL('./build-images.sh', import.meta.url));
 
-function exercise(t, event, fail = '') {
+function exercise(t, event, fail = '', inspect = 'valid') {
   const cwd = mkdtempSync(join(tmpdir(), 'image-check-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const stub = (name, script) =>
@@ -23,7 +23,22 @@ function exercise(t, event, fail = '') {
     });
   stub(
     'docker',
-    'case "$1" in buildx) exit 0 ;; save) echo "$2" ;; *) exit 2 ;; esac',
+    `
+    case "$1" in
+      buildx) exit 0 ;;
+      save) echo "$2" ;;
+      image)
+        [[ "$2" == inspect && "$3" == --format && "$4" == '{{.Size}}' ]]
+        if [[ "$INSPECT" == unavailable ]]; then exit 1; fi
+        if [[ "$INSPECT" == invalid ]]; then printf 'malformed data\\n'; exit 0; fi
+        case "$5" in
+          iy-local/api:fixture) echo 123456 ;;
+          iy-local/api-migrate:fixture) echo 234567 ;;
+          *) exit 2 ;;
+        esac ;;
+      *) exit 2 ;;
+    esac
+    `,
   );
   stub(
     'trivy',
@@ -46,6 +61,8 @@ function exercise(t, event, fail = '') {
       GITHUB_REPOSITORY: 'test/store',
       GITHUB_EVENT_NAME: event,
       FAIL: fail,
+      INSPECT: inspect,
+      GITHUB_STEP_SUMMARY: join(cwd, 'summary'),
     },
     timeout: 10000,
   });
@@ -61,6 +78,27 @@ function exercise(t, event, fail = '') {
         ':fixture',
     ),
   );
+  const summary = readFileSync(join(cwd, 'summary'), 'utf8');
+  if (inspect === 'valid') {
+    assert.equal(
+      summary,
+      [
+        '- api: 123456 bytes (Docker logical image size; includes shared layers)',
+        '- api-migrate: 234567 bytes (Docker logical image size; includes shared layers)',
+        '',
+      ].join('\n'),
+    );
+  } else {
+    assert.equal(
+      summary,
+      [
+        '- api: logical image size unavailable',
+        '- api-migrate: logical image size unavailable',
+        '',
+      ].join('\n'),
+    );
+    assert.match(result.stdout.toString(), /::warning::Image size measurement unavailable/);
+  }
   return readdirSync(join(cwd, 'bundle')).sort();
 }
 
@@ -90,3 +128,17 @@ test('successful main builds export both images with SBOMs and checksums', (t) =
     ),
   );
 });
+
+for (const inspect of ['unavailable', 'invalid']) {
+  test(
+    'advisory size telemetry ' + inspect + ' preserves both vulnerability scans and release artifacts',
+    (t) => {
+      assert.deepEqual(
+        exercise(t, 'workflow_run', '', inspect),
+        ['api-migrate', 'api'].flatMap((name) =>
+          ['.cdx.json', '.sha256', '.tar.gz'].map((ext) => name + ext),
+        ),
+      );
+    },
+  );
+}
