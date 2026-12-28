@@ -35,6 +35,29 @@ class NativeCheckoutContractTest {
         assertNull(MoneyDto("100","USD").nonnegativeRial())
     }
 
+    @Test fun loyaltySelectionKeepsTheExactServerKeyAndPayableInTheRetryJournal() {
+        val option = NativeRedemptionOption(5, "10", 1, "50", "1150", "a".repeat(64))
+        assertTrue(option.matchesPayable(1200))
+        assertFalse(option.copy(payableIrr = "1151").matchesPayable(1200))
+        assertFalse(option.copy(discountIrr = "1200", payableIrr = "0").matchesPayable(1200))
+        assertFalse(option.copy(key = "guess").matchesPayable(1200))
+        val attempt = NativeCheckoutAttempt("retry", input.copy(redemptionKey = option.key), "expiry", mapOf("black" to 2), 1150)
+        val wire = NetworkModule.json.encodeToString(NativeCheckoutInput.serializer(), attempt.input)
+        assertTrue(wire.contains(option.key))
+        assertFalse(wire.contains("1150"))
+        val saved = NetworkModule.json.encodeToString(NativeCheckoutAttempt.serializer(), attempt)
+        assertEquals(attempt, NetworkModule.json.decodeFromString(NativeCheckoutAttempt.serializer(), saved))
+        val legacy = NetworkModule.json.encodeToString(NativeCheckoutInput.serializer(), input)
+        assertFalse(legacy.contains("redemptionKey"))
+    }
+
+    @Test fun serverShippingDiscountMustBePartOfTheQuotedTotalDiscount() {
+        val inconsistent = shipping.copy(shippingDiscount = amount(121))
+        assertNull(preview.copy(shipping = listOf(inconsistent)).totalFor(inconsistent))
+        val incomplete = shipping.copy(promotionDiscount = null, shippingDiscount = amount(1))
+        assertNull(preview.copy(shipping = listOf(incomplete)).totalFor(incomplete))
+    }
+
     @Test fun quoteAvailabilityRejectsExpiredInvalidAndChangedCartIdentity() {
         val valid = shipping.copy(expiresAt = "2026-01-01T00:00:00.000Z")
         val current = preview.copy(shipping = listOf(valid))

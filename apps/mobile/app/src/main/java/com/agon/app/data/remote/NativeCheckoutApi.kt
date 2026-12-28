@@ -13,6 +13,7 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 internal const val NATIVE_LINE_LIMIT = 999_999
 internal val NATIVE_ORDER_ID = Regex("[A-Za-z0-9_-]{1,128}")
@@ -32,6 +33,15 @@ interface NativeCheckoutApi {
     @DELETE("cart/lines/{variant}")
     suspend fun remove(@Header("Authorization") bearer: String, @Header("Idempotency-Key") key: String,
         @Path("variant") variant: String): Envelope<NativeCartData>
+
+    @PUT("cart/coupon")
+    suspend fun applyCoupon(@Header("Authorization") bearer: String, @Body input: NativeCouponInput): Envelope<NativeCartData>
+
+    @DELETE("cart/coupon")
+    suspend fun removeCoupon(@Header("Authorization") bearer: String): Envelope<NativeCartData>
+
+    @GET("loyalty/me/redemption")
+    suspend fun redemption(@Header("Authorization") bearer: String, @Query("quoteId") quoteId: String): Envelope<NativeRedemptionOptions>
 
     @GET("checkout/destinations")
     suspend fun destinations(): Envelope<CheckoutGeography>
@@ -59,7 +69,24 @@ interface NativeCheckoutApi {
 @Serializable data class NativeCartLine(val variantId: String, val quantity: Int, val title: String, val sku: String,
     val unitPrice: MoneyDto, val lineTotal: MoneyDto, val available: Int)
 @Serializable data class NativeCartQuote(val subtotal: MoneyDto, val total: MoneyDto)
-@Serializable data class NativeCartPromotion(val itemDiscount: MoneyDto, val payable: MoneyDto)
+@Serializable data class NativeCouponInput(val code: String)
+@Serializable data class NativeCouponError(val code: String)
+@Serializable data class NativeCartPromotion(val itemDiscount: MoneyDto, val payable: MoneyDto,
+    val couponCode: String? = null, val couponError: NativeCouponError? = null)
+@Serializable data class NativeRedemptionOptions(val options: List<NativeRedemptionOption>)
+@Serializable data class NativeRedemptionOption(val percent: Int, val points: String, val version: Int,
+    val discountIrr: String, val payableIrr: String, val key: String)
+
+internal data class QuotedRedemptions(val quoteId: String, val options: List<NativeRedemptionOption>)
+
+private val redemptionKeyPattern = Regex("[a-f0-9]{64}")
+
+internal fun NativeRedemptionOption.matchesPayable(beforePoints: Long): Boolean {
+    val discount = MoneyDto(discountIrr, "IRR").nonnegativeRial() ?: return false
+    val payable = MoneyDto(payableIrr, "IRR").nonnegativeRial() ?: return false
+    return percent in 1..100 && version > 0 && MoneyDto(points, "IRR").nonnegativeRial()?.let { it > 0 } == true &&
+        redemptionKeyPattern.matches(key) && discount in 1 until beforePoints && payable == beforePoints - discount
+}
 @Serializable data class DeliveryCity(val id: String, val name: String, val county: String? = null) {
     internal fun selectionLabel(): String = county?.takeIf { it.isNotBlank() }?.let { "$name، شهرستان $it" } ?: name
 }
@@ -69,8 +96,12 @@ interface NativeCheckoutApi {
 @Serializable data class DeliveryAddress(val provinceCode: String, val city: String, val address: String, val postalCode: String,
     val recipient: String, val mobile: String, val destination: CheckoutDestination)
 @Serializable data class NativeCheckoutPreviewInput(val address: DeliveryAddress)
-@Serializable data class NativeCheckoutInput(val address: DeliveryAddress, val shippingQuoteId: String, val salesSource: String) {
-    init { require(salesSource == "ANDROID_APP" && shippingQuoteId.isNotBlank()) }
+@Serializable data class NativeCheckoutInput(val address: DeliveryAddress, val shippingQuoteId: String,
+    val salesSource: String, val redemptionKey: String? = null) {
+    init {
+        require(salesSource == "ANDROID_APP" && shippingQuoteId.isNotBlank())
+        require(redemptionKey == null || redemptionKeyPattern.matches(redemptionKey))
+    }
 }
 @Serializable data class NativeShippingQuote(val quoteId: String, val title: String, val amount: MoneyDto,
     val promotionDiscount: MoneyDto? = null, val shippingDiscount: MoneyDto? = null, val cartVersion: Int, val expiresAt: String)
@@ -135,8 +166,9 @@ internal fun NativeCheckoutPreview.totalFor(quote: NativeShippingQuote): MoneyDt
     val items = cart.quote.subtotal.nonnegativeRial() ?: return null
     val shippingCost = quote.amount.nonnegativeRial() ?: return null
     val discount = quote.promotionDiscount?.let { it.nonnegativeRial() ?: return null } ?: 0L
+    val shippingDiscount = quote.shippingDiscount?.let { it.nonnegativeRial() ?: return null } ?: 0L
     val sum = runCatching { Math.addExact(items, shippingCost) }.getOrNull() ?: return null
-    if (discount > sum) return null
+    if (discount > sum || shippingDiscount > minOf(discount, shippingCost)) return null
     return MoneyDto((sum - discount).toString(), "IRR")
 }
 

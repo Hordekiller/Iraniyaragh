@@ -300,6 +300,8 @@ fun OrderDetailScreen(
                                     )
                                 }
                             }
+                            order.shipmentCarrier?.let { Text("حامل: $it", style = MaterialTheme.typography.labelMedium) }
+                            order.shipmentDispatchedFa?.let { Text("زمان ارسال: $it", style = MaterialTheme.typography.labelMedium) }
                             if (order.trackingCode != null) {
                                 Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                                     Row(

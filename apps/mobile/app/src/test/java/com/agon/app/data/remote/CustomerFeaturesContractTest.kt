@@ -33,6 +33,33 @@ class CustomerFeaturesContractTest {
         assertFalse(wire.contains("mobile"))
         assertFalse(wire.contains("owner"))
     }
+    @Test fun deletingDefaultRequiresAChosenReplacementAndAllowsTheLastAddressToBeRemoved() {
+        assertTrue(runCatching { customer.removeAddress("private-a") }.isFailure)
+        val updated = customer.removeAddress("private-a", "private-b")
+        assertEquals("ب", updated.addresses.single().label)
+        assertTrue(updated.addresses.single().isDefault)
+        assertTrue(customer.copy(addresses = listOf(customer.addresses.first())).removeAddress("private-a").addresses.isEmpty())
+        assertTrue(customer.removeAddress("private-b").addresses.single().isDefault)
+    }
+
+    @Test fun marketingConsentUsesCurrentServerGenerationsAndAllowsWithdrawalWhenUnavailable() {
+        val sms = NewsletterPreference(available = true, verified = true, enabled = false, generation = 4)
+        val preferences = NewsletterPreferences("policy", NewsletterChannels(sms))
+        val optIn = requireNotNull(preferences.smsChange(true))
+        val wire = NetworkModule.json.encodeToString(NewsletterConsent.serializer(), optIn)
+        assertTrue(wire.contains("SMS"))
+        assertEquals(4, optIn.expectedGeneration)
+        assertNull(preferences.copy(channels = NewsletterChannels(sms.copy(verified = false))).smsChange(true))
+        val member = preferences.copy(channels = NewsletterChannels(sms.copy(enabled = true)))
+        val review = ReviewInvitationPreference("review-policy", true, false, 4, 7)
+        assertNull(preferences.copy(reviewInvitations = review).reviewChange(true))
+        assertNull(member.copy(reviewInvitations = review.copy(newsletterGeneration = 3)).reviewChange(true))
+        assertEquals(7, member.copy(reviewInvitations = review).reviewChange(true)?.expectedGeneration)
+        val unavailable = member.copy(channels = NewsletterChannels(sms.copy(enabled = true, available = false)))
+        assertEquals(false, unavailable.smsChange(false)?.enabled)
+        assertNull(unavailable.smsChange(false)?.expectedGeneration)
+    }
+
     @Test fun onlyCustomerRoutesCanBeOpenedFromInbox() {
         assertEquals("order_detail/Ab_12", notice.copy(href = "/orders/Ab_12").internalRoute())
         assertEquals("cart",notice.copy(href="/cart").internalRoute())

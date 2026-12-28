@@ -55,8 +55,10 @@ interface CustomerPurchaseApi {
     val variantTitle: String? = null, val quantity: Int, val unitPrice: MoneyDto, val lineTotal: MoneyDto)
 @Serializable data class PurchaseAddressDto(val city: String, val address: String)
 @Serializable data class PurchaseShippingDto(val title: String)
-@Serializable data class PurchaseShipmentDto(val trackingCode: String? = null)
-@Serializable data class PendingTrackingShipmentDto(val id: String)
+@Serializable data class PurchaseShipmentDto(val trackingCode: String? = null,
+    val carrier: String? = null, val dispatchedAt: String? = null)
+@Serializable data class PendingTrackingShipmentDto(val id: String,
+    val carrier: String? = null, val dispatchedAt: String? = null)
 @Serializable data class PurchaseTimelineDto(val domain: String, val to: String, val createdAt: String)
 @Serializable data class PurchaseTruncationDto(val items: Boolean, val timeline: Boolean)
 @Serializable data class PurchaseDto(
@@ -171,7 +173,11 @@ internal fun PurchaseDto.toCustomerOrder(expectedId: String? = null): Order {
                 exactLinePriceFa = line.lineTotal.purchaseLabel(), sku = line.sku)
         },
         subtotalToman = 0, discountToman = 0, shippingToman = 0, creditUsedToman = 0, totalPaidToman = 0,
-        paymentMethodFa = purchasePaymentLabel(payment.latestStatus), trackingCode = shipment?.trackingCode, trackingPending = pendingTrackingShipment != null,
+        paymentMethodFa = purchasePaymentLabel(payment.latestStatus),
+        trackingCode = shipment?.trackingCode?.takeIf(String::isNotBlank),
+        trackingPending = shipment == null && pendingTrackingShipment != null,
+        shipmentCarrier = (shipment?.carrier ?: pendingTrackingShipment?.carrier)?.takeIf(String::isNotBlank),
+        shipmentDispatchedFa = (shipment?.dispatchedAt ?: pendingTrackingShipment?.dispatchedAt)?.purchaseDate(),
         addressSummaryFa = address?.let { listOf(it.city, it.address).filter(String::isNotBlank).joinToString("، ") }.orEmpty(),
         shippingMethodFa = shippingMethod?.title.orEmpty(),
         timelineSteps = timeline.orEmpty().mapNotNull { event ->

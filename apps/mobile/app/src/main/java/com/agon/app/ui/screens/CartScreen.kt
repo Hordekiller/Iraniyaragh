@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -76,7 +75,6 @@ fun CartScreen(
         return
     }
     val brandColors = IraniyaraghTheme.brandColors
-    var couponInput by remember { mutableStateOf(vm.appliedCouponCode ?: "") }
     val isOffline = vm.networkStatus == NetworkStatus.OFFLINE
 
     Scaffold(
@@ -125,7 +123,7 @@ fun CartScreen(
                         Column {
                             Text("برآورد قیمت کالا:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
-                                text = formatToman(vm.cartFinalTotal()),
+                                text = formatToman(vm.cartSubtotal()),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -201,59 +199,7 @@ fun CartScreen(
                     )
                 }
 
-                // Coupon Entry
-                item {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, brandColors.cardBorder),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(IraniyaraghSpacing.md),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Outlined.LocalOffer, contentDescription = null, tint = brandColors.bronze, modifier = Modifier.size(18.dp))
-                                Text("کد تخفیف", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                OutlinedTextField(
-                                    value = couponInput,
-                                    onValueChange = { couponInput = it },
-                                    placeholder = { Text("کد تخفیف را وارد کنید") },
-                                    singleLine = true,
-                                    isError = vm.couponErrorFa != null,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (vm.appliedCouponCode != null) {
-                                    OutlinedButton(onClick = {
-                                        vm.removeCoupon()
-                                        couponInput = ""
-                                    }) {
-                                        Text("حذف")
-                                    }
-                                } else {
-                                    Button(onClick = { vm.applyCoupon(couponInput) }) {
-                                        Text("اعمال")
-                                    }
-                                }
-                            }
-                            if (vm.couponErrorFa != null) {
-                                Text(vm.couponErrorFa!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                            }
-                            if (vm.appliedCouponCode != null) {
-                                Text(
-                                    text = "تخفیف ${vm.appliedCouponCode} اعمال شد (${formatToman(vm.cartCouponDiscount())} کسر گردید)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = brandColors.success,
-                                )
-                            }
-                        }
-                    }
-                }
+                item { Text("برای استفاده از کد تخفیف، وارد حساب خود شوید.") }
 
                 // Financial Summary
                 item {
@@ -271,9 +217,6 @@ fun CartScreen(
                             CartCostRow("جمع کل کالاها", formatToman(vm.cartSubtotal()))
                             if (vm.cartProductSavings() > 0) {
                                 CartCostRow("سود شما از تخفیف کالاها", formatToman(vm.cartProductSavings()), valueColor = brandColors.success)
-                            }
-                            if (vm.cartCouponDiscount() > 0) {
-                                CartCostRow("تخفیف کد (${vm.appliedCouponCode})", "- ${formatToman(vm.cartCouponDiscount())}", valueColor = brandColors.success)
                             }
                             CartCostRow("هزینه ارسال", "پس از مشخص شدن نشانی در سایت")
                             HorizontalDivider()
@@ -484,10 +427,29 @@ private fun CustomerCartScreen(vm: AppViewModel, onShop: () -> Unit, onCheckout:
                 }
             }
             if (cart != null && cart.lines.isNotEmpty()) item {
+                CustomerCoupon(cart.promotion?.couponCode, cart.promotion?.couponError != null,
+                    !vm.serverCartBusy && vm.serverCartErrorFa == null, vm::changeOfficialCoupon)
                 Text("جمع کالاها: " + cart.quote.subtotal.purchaseLabel())
                 if (cart.promotion != null) Text("تخفیف کالا: " + cart.promotion.itemDiscount.purchaseLabel())
                 Text("هزینه ارسال با انتخاب نشانی و روش ارسال مشخص می‌شود.", style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+}
+
+@Composable
+private fun CustomerCoupon(activeCode: String?, rejected: Boolean, enabled: Boolean, onChange: (String?) -> Unit) {
+    var code by remember(activeCode) { mutableStateOf(activeCode.orEmpty()) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("کد تخفیف", style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(code, { code = it.take(64) }, Modifier.fillMaxWidth(),
+            enabled = enabled, singleLine = true, label = { Text("کد تخفیف") })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = enabled && code.isNotBlank() && code.trim() != activeCode,
+                onClick = { onChange(code) }) { Text("بررسی و اعمال") }
+            if (activeCode != null) OutlinedButton(enabled = enabled, onClick = { onChange(null) }) { Text("حذف کد") }
+        }
+        if (rejected) Text("شرایط استفاده از کد تخفیف برای این سبد برقرار نیست.", color = MaterialTheme.colorScheme.error)
+        else if (activeCode != null) Text("کد روی سبد حساب ثبت شده است.")
     }
 }

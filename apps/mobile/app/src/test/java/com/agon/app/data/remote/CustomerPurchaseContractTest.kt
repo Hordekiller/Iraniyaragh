@@ -63,6 +63,19 @@ class CustomerPurchaseContractTest {
         }
     }
 
+    @Test fun displaysDispatchFactsBeforeATrackingCodeExistsWithoutInventingOne() {
+        val pending = order.copy(fulfillmentStatus = "SHIPPED",
+            pendingTrackingShipment = PendingTrackingShipmentDto("shipment", "post", "2026-12-17T06:00:00.000Z"))
+            .toCustomerOrder(order.id)
+        assertEquals(OrderStatus.SHIPPED, pending.status)
+        assertEquals(true, pending.trackingPending)
+        assertNull(pending.trackingCode)
+        assertEquals("post", pending.shipmentCarrier)
+        val tracked = order.copy(shipment = PurchaseShipmentDto("TRACK-1", "post")).toCustomerOrder()
+        assertEquals(false, tracked.trackingPending)
+        assertEquals("TRACK-1", tracked.trackingCode)
+    }
+
     @Test fun checksPdfTypeHashAndExactByteCountBeforeSave() {
         val bytes = "%PDF-exact-test-data\n".encodeToByteArray()
         val sha = sha256(bytes)

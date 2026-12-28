@@ -18,7 +18,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
@@ -90,10 +92,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var cartItems by mutableStateOf<List<CartItem>>(emptyList())
         private set
 
-    var appliedCouponCode by mutableStateOf<String?>(null)
-        private set
-    var couponErrorFa by mutableStateOf<String?>(null)
-        private set
     var cartHasPriceOrStockWarning by mutableStateOf(false)
         private set
 
@@ -102,6 +100,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val checkoutJournal = CheckoutJournal(application)
     private var commerceOwner: String? = null
     private var commerceJob: Job? = null
+    internal var redemptionOptions by mutableStateOf<QuotedRedemptions?>(null)
+        private set
     internal var previewAddress by mutableStateOf<DeliveryAddress?>(null)
         private set
     var serverCart by mutableStateOf<NativeCart?>(null)
@@ -419,15 +419,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         cartItems = cartItems.filterNot { it.id == itemId }
     }
 
-    fun applyCoupon(code: String) {
-        couponErrorFa = if (code.isBlank()) "کد تخفیف را وارد کنید." else "بررسی کد تخفیف فعلاً از طریق سایت انجام می‌شود."
-    }
-
-    fun removeCoupon() {
-        appliedCouponCode = null
-        couponErrorFa = null
-    }
-
     fun acknowledgeCartWarnings() {
         cartHasPriceOrStockWarning = false
         cartItems = cartItems.map { it.copy(priceWarningFa = null, stockWarningFa = null) }
@@ -440,10 +431,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val prev = item.variant.previousPriceToman ?: item.variant.priceToman
         ((prev - item.variant.priceToman).coerceAtLeast(0L)) * item.quantity
     }
-
-    fun cartCouponDiscount(): Long = 0L
-    fun estimatedShipping(): Long = 0L
-    fun cartFinalTotal(includeCredit: Boolean = false): Long = cartSubtotal()
 
     fun openCategoryInShop(categoryId: String?) {
         shopCategoryId = categoryId
@@ -720,6 +707,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun resetQuoteAfterGuestMerge() {
+        redemptionOptions = null
         officialQuote = null
         previewAddress = null
         checkoutErrorFa = null
@@ -752,6 +740,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshOfficialCart() = commerceAction {
         serverCart = commerce.cart(it).data.cart
+    }
+
+    fun changeOfficialCoupon(rawCode: String?) = commerceAction { bearer ->
+        if (pendingCheckout || serverCart?.lines.isNullOrEmpty()) return@commerceAction
+        val code = rawCode?.trim()?.toAsciiDigits()
+        if (code != null && (code.length !in 1..64 || code.any(Char::isISOControl))) {
+            showMessage("کد تخفیف را بررسی کنید.")
+            return@commerceAction
+        }
+        // A lost response is reconciled by reloading the account cart.
+        resetQuoteAfterGuestMerge()
+        try {
+            val response = if (code == null) commerce.removeCoupon(bearer)
+                else commerce.applyCoupon(bearer, NativeCouponInput(code))
+            currentCoroutineContext().ensureActive()
+            serverCart = response.data.cart
+        } catch (e: HttpException) {
+            if (e.code() == 422) showMessage("کد تخفیف برای این سبد پذیرفته نشد.")
+            else throw e
+        }
     }
 
     fun addCustomerCartLine(variant: String, quantity: Int) = commerceAction { bearer ->
@@ -815,6 +823,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (serverCartBusy) return
         previewAddress = null
         officialQuote = null
+        redemptionOptions = null
         checkoutErrorFa = null
     }
 
@@ -823,6 +832,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         checkoutErrorFa = null
         previewAddress = null
         officialQuote = null
+        redemptionOptions = null
         try {
             val response = commerce.preview(bearer, NativeCheckoutPreviewInput(address)).data
             serverCart = response.cart
@@ -835,7 +845,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createNativeOrder(quote: NativeShippingQuote?, onOrder: (String) -> Unit) = commerceAction { bearer ->
+    internal fun loadRedemptionOptions(quote: NativeShippingQuote) = commerceAction { bearer ->
+        val preview = officialQuote ?: return@commerceAction
+        val now = System.currentTimeMillis()
+        if (pendingCheckout || !preview.isQuoteCurrent(quote, serverCart, now)) return@commerceAction
+        val beforePoints = preview.totalFor(quote)?.nonnegativeRial() ?: return@commerceAction
+        redemptionOptions = null
+        val options = try {
+            commerce.redemption(bearer, quote.quoteId).data.options
+        } catch (e: HttpException) {
+            if (e.code() == 404) emptyList() else throw e
+        }
+        currentCoroutineContext().ensureActive()
+        if (officialQuote == preview && preview.isQuoteCurrent(quote, serverCart, System.currentTimeMillis())) {
+            val eligible = options.filter { it.matchesPayable(beforePoints) }.distinctBy { it.key }
+            redemptionOptions = QuotedRedemptions(quote.quoteId, eligible)
+        }
+    }
+
+    fun createNativeOrder(quote: NativeShippingQuote?, onOrder: (String) -> Unit,
+        redemptionKey: String? = null) = commerceAction { bearer ->
         val owner = checkNotNull(commerceOwner)
         checkoutErrorFa = null
         val previous = checkoutJournal.pending(owner)
@@ -855,10 +884,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 return@commerceAction
             }
             val address = requireNotNull(previewAddress)
-            val prices = requireNotNull(preview.totalFor(chosen)?.nonnegativeRial())
+            val beforePoints = requireNotNull(preview.totalFor(chosen)?.nonnegativeRial())
+            val redemption = redemptionKey?.let { key ->
+                redemptionOptions?.takeIf { it.quoteId == chosen.quoteId }?.options
+                    ?.singleOrNull { it.key == key && it.matchesPayable(beforePoints) }
+                    ?: run {
+                        checkoutErrorFa = "تخفیف امتیازی تغییر کرده است؛ امتیازها را دوباره بررسی کنید."
+                        return@commerceAction
+                    }
+            }
+            val prices = redemption?.payableIrr?.toLong() ?: beforePoints
             val lines = preview.cart.lines.associate { it.variantId to it.quantity }
             check(lines.isNotEmpty() && lines.size == preview.cart.lines.size)
-            JournaledCheckout(NativeCheckoutAttempt(UUID.randomUUID().toString(), NativeCheckoutInput(address, chosen.quoteId, "ANDROID_APP"),
+            JournaledCheckout(NativeCheckoutAttempt(UUID.randomUUID().toString(), NativeCheckoutInput(address, chosen.quoteId, "ANDROID_APP", redemption?.key),
                 chosen.expiresAt, lines, prices), System.currentTimeMillis()).also {
                 checkoutJournal.record(owner, it)
                 pendingCheckout = true
@@ -873,6 +911,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             officialQuote = null
             previewAddress = null
             serverCart = null
+            redemptionOptions = null
             if (!created.matchesRequested(record.attempt)) {
                 showMessage("جزئیات ثبت با برآورد یکسان نیست. پیش از پرداخت سفارش را بررسی کنید.")
             }
@@ -1113,6 +1152,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         commerceJob?.cancel()
         commerceOwner = null
         serverCart = null
+        redemptionOptions = null
         serverCartBusy = false
         serverCartErrorFa = null
         deliveryGeography = null
