@@ -28,6 +28,12 @@ ids_for($retainedRefs) as $retainedIds |
 ([$releases[] | select(.release == $current) | .refs][0]) as $currentPins |
 [$currentPins | to_entries[] | select(IN(.key; roles[])) | . as $pin |
   select([$stack[] | select(.role == $pin.key) | .image] != ids_for([$pin.value])) | .key] as $runningMismatches |
+([
+    if ($unhealthy | length) > 0 then {reason:"missing-or-unhealthy-services", roles:$unhealthy} else empty end,
+    if ($currentMissing | length) > 0 or ($runningMismatches | length) > 0
+    then {reason:"current-release-unproven", roles:$runningMismatches} else empty end,
+    if ($rollbackMissing | length) > 0 then {reason:"rollback-images-incomplete"} else empty end
+  ]) as $blockers |
 {
   mode: "report-only",
   current: $current,
@@ -41,12 +47,7 @@ ids_for($retainedRefs) as $retainedIds |
     retainedPinnedImages: ($retainedIds | length),
     baleWorkerImages: [$stack[] | select(.role == "bale-support-worker") | .image]
   },
-  blockers: [
-    if ($unhealthy | length) > 0 then {reason:"missing-or-unhealthy-services", roles:$unhealthy} else empty end,
-    if ($currentMissing | length) > 0 or ($runningMismatches | length) > 0
-    then {reason:"current-release-unproven", roles:$runningMismatches} else empty end,
-    if ($rollbackMissing | length) > 0 then {reason:"rollback-images-incomplete"} else empty end
-  ],
+  blockers: $blockers,
   historicalImages: [
     $history[] as $ref |
     [$images[] | select(any((.refs // [])[]; . == $ref))] as $installed |
@@ -61,6 +62,7 @@ ids_for($retainedRefs) as $retainedIds |
         elif any(($image.tags // [])[]; . as $tag |
           all(($image.refs // [])[]; ((split("@")[0] + ":" + $historical) != $tag)))
         then "other-tag-reference"
+        elif ($blockers | length) > 0 then "blocked-by-incomplete-inventory"
         else "requires-off-host-proof-and-fresh-host-checks" end}
     end
   ]

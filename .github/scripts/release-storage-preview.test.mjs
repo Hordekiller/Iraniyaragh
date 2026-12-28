@@ -118,6 +118,8 @@ test('shows missing rollback image, current digest mismatch and health blockers'
     { reason: 'current-release-unproven', roles: ['api'] },
     { reason: 'rollback-images-incomplete' },
   ]);
+  assert.equal(report.historicalImages.find((item) => item.ref === historyRefs.web).status,
+    'blocked-by-incomplete-inventory');
 });
 
 test('refuses concurrent releases, invalid pins and missing locks without writing them', (t) => {
