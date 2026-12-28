@@ -207,3 +207,56 @@ it('offers contact while initially offline and checks availability when the conn
   expect(await screen.findByRole('button', { name: 'شروع گفت‌وگو' })).toBeVisible()
   expect(jsonRequest).toHaveBeenCalledTimes(1)
 })
+
+it('times out a response stalled after headers and allows a later refresh', async () => {
+  const real = await vi.importActual<typeof import('../../lib/auth/request')>('../../lib/auth/request')
+  vi.useFakeTimers()
+  try {
+    const fetch = vi.fn()
+      .mockImplementationOnce(async (_path, options: RequestInit) => ({
+        ok: true, status: 200,
+        json: () => new Promise((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+        }),
+      }))
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ data: { links, supportChatAvailable: true } }) })
+    vi.stubGlobal('fetch', fetch)
+    vi.mocked(jsonRequest).mockImplementation(real.jsonRequest)
+    render(<MemoryRouter><RuntimeLauncher /></MemoryRouter>)
+    fireEvent.click(launcher())
+    await act(async () => {})
+    expect(screen.getByRole('status')).toHaveTextContent('در حال بررسی')
+
+    await act(async () => vi.advanceTimersByTimeAsync(4000))
+    expect(screen.getByRole('status')).toHaveTextContent('بررسی دسترسی به گفت‌وگو ممکن نشد.')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    await act(async () => visibility())
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('button', { name: 'شروع گفت‌وگو' })).toBeVisible()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([
+  null,
+  'invalid',
+  { ...links[0], id: 12 },
+  { ...links[0], channel: 12 },
+  { ...links[0], channel: 'unknown' },
+  { ...links[0], label: 12 },
+  { ...links[0], value: 12 },
+])('keeps known-safe contacts and disables chat with a malformed contact row (%j)', async row => {
+  vi.mocked(jsonRequest).mockResolvedValueOnce(available)
+    .mockResolvedValueOnce({ data: { links: [row], supportChatAvailable: true } } as never)
+  render(<MemoryRouter><RuntimeLauncher /></MemoryRouter>)
+  const trigger = launcher()
+  fireEvent.click(trigger)
+  expect(await screen.findByRole('button', { name: 'شروع گفت‌وگو' })).toBeVisible()
+
+  await act(async () => visibility())
+  expect(launcher()).toBe(trigger)
+  expect(screen.getByRole('status')).toHaveTextContent(/بررسی دسترسی/)
+  expect(screen.getByRole('link', { name: 'تلفن' })).toHaveAttribute('href', 'tel:02112345678')
+  expect(screen.queryByRole('button', { name: 'شروع گفت‌وگو' })).toBeNull()
+})

@@ -17,6 +17,13 @@ const colors: Record<ContactChannel, string> = {
 const refreshIntervalMs = 60_000
 const requestTimeoutMs = 4_000
 
+function isContactLink(link: unknown): link is StorefrontContactLink {
+  if (!link || typeof link !== 'object') return false
+  const { id, channel, label, value } = link as Partial<StorefrontContactLink>
+  return typeof id === 'string' && typeof channel === 'string' && Object.hasOwn(icons, channel) &&
+    typeof label === 'string' && typeof value === 'string'
+}
+
 function contactHref(link: StorefrontContactLink) {
   if (link.channel === 'phone') return /^\+?[0-9]{7,15}$/.test(link.value) ? `tel:${link.value}` : null
   try { const url = new URL(link.value); return url.protocol === 'https:' ? url.href : null } catch { return null }
@@ -38,7 +45,7 @@ export function ContactLauncher({ supportPreview = false, allowLiveSupport = fal
 
   useEffect(() => {
     let alive = true
-    let pending = false
+    let pending: AbortController | null = null
     let disconnected = false
     let availableUntil = 0
     const isOffline = () => navigator.onLine === false
@@ -53,16 +60,19 @@ export function ContactLauncher({ supportPreview = false, allowLiveSupport = fal
         setAvailability('offline')
         return
       }
-      pending = true
+      const request = new AbortController()
+      pending = request
+      const deadline = window.setTimeout(() => request.abort(), requestTimeoutMs)
       disconnected = false
       try {
         const { data } = await jsonRequest<StorefrontContactsPublic>('/api/v1/catalog/storefront-contacts', {
-          credentials: 'omit', timeoutMs: requestTimeoutMs,
+          credentials: 'omit', timeoutMs: requestTimeoutMs, signal: request.signal,
         })
         if (!alive || disconnected) return
         availableUntil = 0
-        if (Array.isArray(data?.links)) setLinks(data.links)
-        if (!Array.isArray(data?.links) ||
+        const validLinks = Array.isArray(data?.links) && data.links.every(isContactLink)
+        if (validLinks) setLinks(data.links)
+        if (!validLinks ||
           (data.supportChatAvailable !== undefined && data.supportChatAvailable !== true)) {
           setAvailability('error')
         } else if (data.supportChatAvailable === true) {
@@ -77,7 +87,8 @@ export function ContactLauncher({ supportPreview = false, allowLiveSupport = fal
           setAvailability(isOffline() ? 'offline' : 'error')
         }
       } finally {
-        pending = false
+        window.clearTimeout(deadline)
+        pending = null
         // An earlier response cannot restore chat after the browser went offline.
         if (disconnected && !isOffline()) void refresh()
       }
@@ -99,6 +110,7 @@ export function ContactLauncher({ supportPreview = false, allowLiveSupport = fal
     window.addEventListener('offline', onOffline)
     return () => {
       alive = false
+      pending?.abort()
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', triggerRefresh)
       window.removeEventListener('online', onOnline)
