@@ -39,6 +39,12 @@ class CatalogVariantContractTest {
         assertFalse(cardWithoutPrice.isSpecialOffer)
         assertEquals(0, cardWithoutPrice.discountPercent)
         assertNull(cardWithoutPrice.defaultVariant.previousPriceToman)
+        val smallDiscount = ProductListItemDto(
+            id = "small-discount", startingPrice = MoneyDto("9950", "IRR"),
+            previousPrice = MoneyDto("10000", "IRR"),
+        ).toProduct(null, null)
+        assertTrue(smallDiscount.isSpecialOffer)
+        assertEquals(0, smallDiscount.discountPercent)
     }
 
     @Test fun refreshKeepsSelectedVariantIdentityAndItsOwnPrice() {

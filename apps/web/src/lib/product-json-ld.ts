@@ -118,7 +118,10 @@ export function productVariantGroup(product: CatalogProduct, url: string, descri
   const children = variants.map(variant => {
     const schema = productStructuredData(product, variantUrl(url, variant.id), excerpt, variant, sellerName)
     if (!schema) return null
-    const label = variant.title || variant.attributes.map(item => item.optionLabel).join(' / ') || variant.sku
+    const labels = variant.attributes
+      .filter(item => explicitAxes.length ? item.isVariantAxis : item.attributeCode === 'size')
+      .map(item => item.optionLabel)
+    const label = variant.title || labels.join(' / ') || variant.sku
     // The brand is shared by the group. Repeating it on each variant causes
     // Google's merchant parser to report a duplicate brand on ProductGroup.
     const variantSchema = { ...schema }

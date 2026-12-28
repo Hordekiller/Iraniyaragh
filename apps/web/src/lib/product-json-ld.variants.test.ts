@@ -36,6 +36,8 @@ describe('catalog-backed product markup', () => {
       expect(requestedCatalogVariant(product.variants, query.variant)?.sku).toBe(child!.sku)
     }
     expect(group?.hasVariant[0]?.offers.availability).toBe('https://schema.org/OutOfStock')
+    const unnamed = { ...product, variants: product.variants.map(item => ({ ...item, title: null })) }
+    expect(productVariantGroup(unnamed, url, '')?.hasVariant[0]?.name).toBe('ریل — سفید')
   })
   it('does not invent groups from duplicate SKU identifiers or missing axes', () => {
     expect(productVariantGroup({ ...product, variants: product.variants.map(item => ({ ...item, sku: 'same' })) }, url, '')).toBeNull()

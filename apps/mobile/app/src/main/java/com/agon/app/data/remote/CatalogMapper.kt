@@ -5,7 +5,6 @@ import com.agon.app.data.Brand
 import com.agon.app.data.Category
 import com.agon.app.data.Product
 import com.agon.app.data.ProductVariant
-import com.agon.app.data.verifiedDiscountPercent
 import com.agon.app.data.StockStatus
 import com.agon.app.data.TechnicalSpec
 import com.agon.app.data.unavailableProductVariant
@@ -112,7 +111,7 @@ internal fun ProductListItemDto.toProduct(
         ),
         isFeatured = false,
         isNewArrival = false,
-        isSpecialOffer = verifiedDiscountPercent(price, previous, startingPrice.toToman() != null) > 0,
+        isSpecialOffer = previous != null,
         isCachedOffline = false,
         imageUrls = listOfNotNull(primaryMedia.bestUrl(480)),
         stockStatus = status,
@@ -194,7 +193,7 @@ internal fun ProductDetailDto.toProduct(
         attributes = attributes,
         isFeatured = false,
         isNewArrival = false,
-        isSpecialOffer = price != null && verifiedDiscountPercent(price, previous, true) > 0,
+        isSpecialOffer = price != null && price > 0L && previous != null && previous > price,
         isCachedOffline = false,
         relatedProductIds = emptyList(),
         imageUrls = mediaUrls,
