@@ -1,0 +1,40 @@
+name: Isolated audit remediation rehearsal
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isolated-audit-remediations-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  upgrade-and-restore:
+    if: >-
+      github.repository == 'Hordekiller/Iraniyaragh' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'codex/705-confirmed-fixes' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.base.sha == 'c7d3978ce8d94eb9f3ebabae13ae8f025161c3ce'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: c7d3978ce8d94eb9f3ebabae13ae8f025161c3ce
+          path: .audit-remediations-base
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - run: pnpm --filter @iranyaragh/api prisma:generate
+      - name: Restore and test synthetic data over loopback
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/rehearsal/audit-remediations/run.sh
