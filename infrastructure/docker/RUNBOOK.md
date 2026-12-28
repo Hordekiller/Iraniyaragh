@@ -30,6 +30,12 @@ inspectable on a real host.
 It is not a deployment target: it publishes Postgres, Redis and the object store
 on host ports and ships dev-only credentials.
 
+## Storage inventory
+
+Use the [read-only resource preview and acceptance checklist](../../docs/RESOURCE_ACCEPTANCE.md)
+to compare deployed pins, active and stopped container images, and available
+filesystem space. Run it only during a stable operating window.
+
 ## Manual schema recovery (separate from ordinary rollback)
 
 The normal signed application-image rollback refuses a changed Prisma schema.
