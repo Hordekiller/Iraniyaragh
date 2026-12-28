@@ -5,6 +5,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { assertIsolatedTestDatabase } from '../../test/database-url.guard';
 import { AuditLogService } from '../audit/audit-log.service';
 import { CatalogService } from './catalog.service';
+import { createPublicCatalogEtag } from './public-catalog-cache.interceptor';
 import { CatalogIdempotencyService } from './catalog-idempotency.service';
 
 describe.sequential('CatalogService database integration', () => {
@@ -389,6 +390,65 @@ describe.sequential('CatalogService database integration', () => {
     await prisma.auditLog.deleteMany({
       where: { requestId: { startsWith: requestIdPrefix } },
     });
+  });
+
+  it('preserves a persisted Persian brand URL during metadata editing and corrects only the product relationship', async () => {
+    const legacy = await prisma.brand.create({ data: { name: 'برند آزمایشی', slug: `برند-${runId}` } });
+    const warehouse = await prisma.warehouse.create({ data: { name: 'Brand correction test', code: `brand-${runId}` } });
+    const location = await prisma.warehouseLocation.create({ data: { warehouseId: warehouse.id, code: 'test' } });
+    const row = await prisma.product.create({ data: {
+      name: 'Synthetic brand correction', slug: `brand-correction-${runId}`, status: 'ACTIVE', brandId: legacy.id, categoryId,
+      variants: { create: { sku: `BRAND-SKU-${runId}`, skuKey: `BRAND-SKU-${runId}`.toUpperCase(), combinationSignature: 'empty', salePrice: 125000n, costPrice: 100000n, status: 'ACTIVE', isActive: true } },
+    }, include: { variants: true } });
+    const variant = row.variants[0];
+    try {
+      const seo = await catalog.updateBrand(actorId, legacy.id, { seoTitle: 'محصولات برند آزمایشی', seoOgTitle: 'محصولات برند آزمایشی' });
+      expect(seo.data.brand).toMatchObject({ id: legacy.id, slug: legacy.slug, seoTitle: 'محصولات برند آزمایشی', seoOgTitle: 'محصولات برند آزمایشی' });
+      expect((await catalog.listBrands()).data.items).toContainEqual(expect.objectContaining({ id: legacy.id, slug: legacy.slug, productCount: 1 }));
+      await expect(catalog.updateBrand(actorId, legacy.id, { slug: 'new-url' })).rejects.toMatchObject({ response: { code: 'IMMUTABLE_PUBLIC_SLUG' } });
+
+      const balance = await prisma.inventoryBalance.create({ data: { warehouseId: warehouse.id, locationId: location.id, variantId: variant.id, onHand: 23, reserved: 0, available: 23 } });
+      const urls = await prisma.productUrlKey.findMany({ where: { productId: row.id }, orderBy: { key: 'asc' } });
+      expect(urls.some(url => url.key === row.slug)).toBe(true);
+      const initialPublic = await catalog.getPublicProduct(row.slug);
+      expect(initialPublic.data.product).toMatchObject({ brand: { id: legacy.id, slug: legacy.slug }, variants: [{ id: variant.id, sku: variant.sku, salePrice: { amount: '125000' } }] });
+
+      // A scheduled brand-specific promotion is still meaningful evidence.
+      const promotion = await prisma.promotion.create({ data: { name: 'Synthetic brand campaign', kind: 'PERCENTAGE', mode: 'AUTOMATIC', percentBp: 100, isActive: true, startsAt: new Date(Date.now() + 60_000), targets: { create: { type: 'BRAND', targetId: legacy.id, exclude: true } } } });
+      try {
+        await expect(catalog.updateProductBrand(actorId, key('brand-promotion-block'), row.id, { brandId: null, expectedVersion: row.version })).rejects.toBeInstanceOf(UnprocessableEntityException);
+        expect(await prisma.product.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ version: row.version, brandId: legacy.id });
+      } finally {
+        await prisma.promotion.delete({ where: { id: promotion.id } });
+      }
+
+      const clear = { brandId: null, expectedVersion: row.version };
+      const cleared = await catalog.updateProductBrand(actorId, key('brand-clear'), row.id, clear);
+      expect(cleared.data.product).toMatchObject({ id: row.id, slug: row.slug, brandId: null, brand: null, version: row.version + 1 });
+      expect(await catalog.updateProductBrand(actorId, key('brand-clear'), row.id, clear)).toEqual(cleared);
+      await expect(catalog.updateProductBrand(actorId, key('brand-clear'), row.id, { ...clear, brandId })).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_CONFLICT' } });
+      await expect(catalog.updateProductBrand(actorId, key('brand-stale'), row.id, { ...clear, brandId })).rejects.toMatchObject({ response: { code: 'STALE_VERSION' } });
+      await expect(catalog.updateProductBrand(actorId, key('brand-missing'), row.id, { brandId: `missing-${runId}`, expectedVersion: row.version + 1 })).rejects.toMatchObject({ response: { code: 'INVALID_REFERENCE' } });
+      const clearedPublic = await catalog.getPublicProduct(row.slug);
+      expect(clearedPublic.data.product.brand).toBeNull();
+      expect(createPublicCatalogEtag(clearedPublic)).not.toBe(createPublicCatalogEtag(initialPublic));
+      expect((await catalog.listPublicProducts({ brandId: legacy.id })).data.items).not.toContainEqual(expect.objectContaining({ id: row.id }));
+
+      const attached = await catalog.updateProductBrand(actorId, key('brand-attach'), row.id, { brandId, expectedVersion: row.version + 1 });
+      expect(attached.data.product).toMatchObject({ id: row.id, slug: row.slug, brandId, brand: { id: brandId }, version: row.version + 2 });
+      const same = await catalog.updateProductBrand(actorId, key('brand-same'), row.id, { brandId, expectedVersion: row.version + 2 });
+      expect(same.data.product.version).toBe(row.version + 2);
+      expect((await catalog.listPublicProducts({ brandId })).data.items).toContainEqual(expect.objectContaining({ id: row.id }));
+      expect(await prisma.productVariant.findUniqueOrThrow({ where: { id: variant.id } })).toEqual(variant);
+      expect(await prisma.inventoryBalance.findUniqueOrThrow({ where: { id: balance.id } })).toEqual(balance);
+      expect(await prisma.productUrlKey.findMany({ where: { productId: row.id }, orderBy: { key: 'asc' } })).toEqual(urls);
+      expect(await prisma.auditLog.count({ where: { entityId: row.id, action: 'catalog.product.brand_updated' } })).toBe(2);
+    } finally {
+      await prisma.auditLog.deleteMany({ where: { entityId: { in: [row.id, legacy.id] } } });
+      await prisma.warehouse.delete({ where: { id: warehouse.id } });
+      await prisma.product.delete({ where: { id: row.id } });
+      await prisma.brand.delete({ where: { id: legacy.id } });
+    }
   });
 
   it('writes an audit row when creating a category', async () => {

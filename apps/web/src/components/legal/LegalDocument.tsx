@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { ROUTES } from '../../lib/routes'
 import { toPersianDigits } from '../../lib/format'
 import { SITE_ADDRESS_LINE, SITE_EMAIL, SITE_MOBILE, SITE_NAME, SITE_PHONE, SITE_POSTAL_CODE } from '../../lib/site-config'
 
@@ -15,12 +17,12 @@ export function SupplierContactCard() {
       {SITE_ADDRESS_LINE !== null && <div><dt>نشانی تحویل حضوری</dt><dd>{SITE_ADDRESS_LINE}</dd></div>}
       {SITE_POSTAL_CODE !== null && <div><dt>کد پستی</dt><dd>{toPersianDigits(SITE_POSTAL_CODE)}</dd></div>}
     </dl>
-    {!configured && <p className="mt-4 text-sm leading-7 text-slate-600">اطلاعات تماس تأییدشدهٔ فروشگاه هنوز منتشر نشده است.</p>}
+    {!configured && <p className="mt-4 text-sm leading-7 text-slate-600">برای دسترسی به راهنمای خرید و پیگیری، از <Link to={ROUTES.help} className="font-bold underline">مرکز راهنمای مشتری</Link> استفاده کنید.</p>}
   </section>
 }
 
 export function PendingPolicyNote({ children }: { children: ReactNode }) {
-  return <p className="mt-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-amber-900"><strong>در انتظار اعلام فروشنده: </strong>{children}</p>
+  return <p className="mt-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-amber-900"><strong>توجه: </strong>{children}</p>
 }
 
 export function LegalDocument({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {

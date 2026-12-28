@@ -36,11 +36,68 @@ describe('catalog-backed product markup', () => {
       expect(requestedCatalogVariant(product.variants, query.variant)?.sku).toBe(child!.sku)
     }
     expect(group?.hasVariant[0]?.offers.availability).toBe('https://schema.org/OutOfStock')
+    const unnamed = { ...product, variants: product.variants.map(item => ({ ...item, title: null })) }
+    expect(productVariantGroup(unnamed, url, '')?.hasVariant[0]?.name).toBe('ریل — سفید')
   })
   it('does not invent groups from duplicate SKU identifiers or missing axes', () => {
     expect(productVariantGroup({ ...product, variants: product.variants.map(item => ({ ...item, sku: 'same' })) }, url, '')).toBeNull()
     expect(productVariantGroup({ ...product, variants: product.variants.map(item => ({ ...item, attributes: [] })) }, url, '')).toBeNull()
   })
+  it('describes legacy single-size variants by their complete real options, without changing catalog flags', () => {
+    const variants = Array.from({ length: 9 }, (_, n): CatalogVariant => {
+      const size = 20 + n * 5
+      return {
+        ...variant(`rail-${size}`, '', n === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK'),
+        title: n === 0 ? null : `${size} سانتی‌متر`,
+        price: { amount: String(100000 + size * 10000), currency: 'IRR' },
+        attributes: [{ attributeCode: 'size', attributeName: 'سایز/طول', optionCode: `rail-${size}-cm`, optionLabel: `${size} سانتی‌متر`, isVariantAxis: false }],
+      }
+    })
+    const legacy = { ...product, variants }
+    const before = JSON.stringify(legacy)
+    const group = productVariantGroup(legacy, url, 'طول‌های مختلف ریل')
+    expect(group).toMatchObject({ '@type': 'ProductGroup', variesBy: ['https://schema.org/size'], url, productGroupID: product.id })
+    expect(group?.hasVariant).toHaveLength(9)
+    for (const [index, child] of group!.hasVariant.entries()) {
+      const current = variants[index]
+      const option = current.attributes[0]
+      const query = Object.fromEntries(new URL(child!.url).searchParams)
+      expect(validVariantQuery(variants, query)).toBe(true)
+      expect(requestedCatalogVariant(variants, query.variant)).toEqual(current)
+      expect(child).toMatchObject({
+        sku: current.sku, size: option.optionLabel, name: `${legacy.name} — ${option.optionLabel}`,
+        url: `${url}?variant=${current.id}`, offers: {
+          url: `${url}?variant=${current.id}`, price: current.price.amount,
+          availability: index === 0 ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+        },
+      })
+    }
+    expect(JSON.stringify(legacy)).toBe(before)
+  })
+
+  it('fails closed for incomplete or ambiguous unflagged size choices', () => {
+    const size = { attributeCode: 'size', attributeName: 'سایز/طول', optionCode: '20', optionLabel: '۲۰ سانت', isVariantAxis: false }
+    const other = { ...size, optionCode: '30', optionLabel: '۳۰ سانت' }
+    const first = { ...product.variants[0], attributes: [size] }
+    const second = { ...product.variants[1], attributes: [other] }
+    for (const attributes of [
+      [],
+      [other, { ...other, attributeCode: 'material' }],
+      [{ ...other, attributeCode: 'load' }],
+      [{ ...other, isVariantAxis: true }],
+      [{ ...other, attributeName: ' ' }],
+      [{ ...other, optionCode: '' }],
+      [{ ...other, optionLabel: ' ' }],
+      [{ ...other, optionLabel: '۲۰   سانت' }],
+      [{ ...other, optionCode: size.optionCode }],
+    ]) {
+      expect(productVariantGroup({ ...product, variants: [first, { ...second, attributes }] }, url, '')).toBeNull()
+    }
+    expect(productVariantGroup({ ...product, variants: [first, { ...second, id: first.id }] }, url, '')).toBeNull()
+    expect(productVariantGroup({ ...product, variants: [first, { ...second, price: { amount: 'missing', currency: 'IRR' } }] }, url, '')).toBeNull()
+    expect(productVariantGroup({ ...product, variants: [first] }, url, '')).toBeNull()
+  })
+
   it('projects unique stable item IDs for overlength SKUs without changing variant URLs or the catalog', () => {
     const variants = Array.from({ length: 10 }, (_, n) => ({
       ...variant(`cvariant${n}`, `رنگ ${n}`, 'IN_STOCK'),

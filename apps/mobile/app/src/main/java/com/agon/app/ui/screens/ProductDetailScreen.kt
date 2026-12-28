@@ -301,9 +301,9 @@ fun ProductDetailScreen(
                                 .clickable { showZoomDialog = true },
                         )
                     }
-                    if (product.discountPercent > 0) {
+                    if (selectedVariant.discountPercent > 0) {
                         DiscountBadge(
-                            percent = product.discountPercent,
+                            percent = selectedVariant.discountPercent,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(14.dp),

@@ -1,7 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import { notFound, permanentRedirect } from 'next/navigation'
-import type { HighlightPublicGroup, BrandListResponse, BrandSummary, ProductComplementsResponse, ShopPublicConfig, ShopPublicResponse } from '@iranyaragh/contracts'
+import type { HighlightPublicGroup, HomepageBannerPublic, BrandListResponse, BrandSummary, ProductComplementsResponse, ShopPublicConfig, ShopPublicResponse } from '@iranyaragh/contracts'
 import { CatalogFixtureClient } from '../services/catalog/fixtures'
 import { fixtureAllProducts } from '../services/catalog/fixture-data'
 import type { CatalogApi, CatalogQuery } from '../services/catalog/types'
@@ -135,6 +135,17 @@ export const complementaryProducts = cache(async (slug: string) => {
     return [];
   }
 });
+
+/** The initial H1 and LCP image use the current published hero. A short bounded
+ * read runs alongside the required catalog, never waits for the normal 8s timeout,
+ * and never forwards identity. null distinguishes failure from an intentional []. */
+export const homeHero = cache(async (): Promise<HomepageBannerPublic[] | null> => {
+  if (isolatedFixture()) return null
+  try {
+    const api = new CatalogHttpClient({ baseUrl: apiOrigin(), fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(500) }) })
+    return await api.getHomepageHero()
+  } catch { return null }
+})
 
 /** Optional, bounded, uncached merchandising projection. Streamed independently
  * of required homepage catalog/metadata; never forwards customer identity. */

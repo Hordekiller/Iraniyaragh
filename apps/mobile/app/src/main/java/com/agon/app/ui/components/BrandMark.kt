@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.agon.app.data.NetworkStatus
+import com.agon.app.data.verifiedDiscountPercent
 import com.agon.app.data.formatToman
 import com.agon.app.data.toPersian
 import com.agon.app.ui.theme.IraniyaraghSpacing
@@ -171,7 +172,7 @@ fun PriceDisplay(
             )
             return@Column
         }
-        if (previousPriceToman != null && previousPriceToman > priceToman) {
+        if (previousPriceToman != null && verifiedDiscountPercent(priceToman, previousPriceToman, priceAvailable) > 0) {
             Text(
                 text = formatToman(previousPriceToman, includeSuffix = false),
                 style = MaterialTheme.typography.labelSmall.copy(

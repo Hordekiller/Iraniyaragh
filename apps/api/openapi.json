@@ -5624,6 +5624,305 @@
         ]
       }
     },
+    "/catalog/admin/products/{id}/brand": {
+      "patch": {
+        "operationId": "CatalogController_productBrand",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Stable 8-96 character key retained across ambiguous retries.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Existing product identifier.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductBrandUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The admin product with the corrected brand relationship and version. A replay returns the original response."
+          },
+          "400": {
+            "description": "Request body failed schema validation, or the Idempotency-Key header is missing or malformed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST",
+                        "VALIDATION_ERROR"
+                      ],
+                      "example": "INVALID_REQUEST"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Request validation failed."
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "Request correlation id, echoed from the x-request-id flow."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        400
+                      ],
+                      "example": 400
+                    }
+                  },
+                  "description": "Request body failed schema validation, or the Idempotency-Key header is missing or malformed."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired authentication, or stale fresh-auth window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "AUTH_SESSION_INVALID",
+                        "AUTH_REAUTHENTICATION_REQUIRED"
+                      ],
+                      "example": "AUTH_SESSION_INVALID"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Authentication is required."
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "Request correlation id, echoed from the x-request-id flow."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        401
+                      ],
+                      "example": 401
+                    }
+                  },
+                  "description": "Missing, invalid, revoked or expired authentication, or stale fresh-auth window."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated but lacking the required permission or authentication level.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "FORBIDDEN"
+                      ],
+                      "example": "FORBIDDEN"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Access denied."
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "Request correlation id, echoed from the x-request-id flow."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        403
+                      ],
+                      "example": 403
+                    }
+                  },
+                  "description": "Authenticated but lacking the required permission or authentication level."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "NOT_FOUND"
+                      ],
+                      "example": "NOT_FOUND"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Product not found."
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "Request correlation id, echoed from the x-request-id flow."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        404
+                      ],
+                      "example": 404
+                    }
+                  },
+                  "description": "The requested product does not exist."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The product version is stale, or an idempotency command conflicts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "STALE_VERSION",
+                        "IDEMPOTENCY_CONFLICT",
+                        "CONFLICT"
+                      ],
+                      "example": "STALE_VERSION"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "version conflict"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "Request correlation id, echoed from the x-request-id flow."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        409
+                      ],
+                      "example": 409
+                    }
+                  },
+                  "description": "The product version is stale, or an idempotency command conflicts."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The brand is unavailable, the product is archived, or an affected promotion requires review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REFERENCE",
+                        "UNPROCESSABLE"
+                      ],
+                      "example": "INVALID_REFERENCE"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Select an existing public brand."
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "Request correlation id, echoed from the x-request-id flow."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        422
+                      ],
+                      "example": 422
+                    }
+                  },
+                  "description": "The brand is unavailable, the product is archived, or an affected promotion requires review."
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/catalog/admin/products/{id}/seo": {
       "patch": {
         "operationId": "CatalogController_productSeo",
@@ -69556,6 +69855,35 @@
                               "type": "boolean"
                             }
                           }
+                        },
+                        "reviewInvitations": {
+                          "type": "object",
+                          "required": [
+                            "consentVersion",
+                            "available",
+                            "enabled",
+                            "newsletterGeneration",
+                            "generation"
+                          ],
+                          "properties": {
+                            "consentVersion": {
+                              "type": "string"
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "newsletterGeneration": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "generation": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
                         }
                       }
                     }
@@ -69793,6 +70121,197 @@
                               "type": "boolean"
                             }
                           }
+                        },
+                        "reviewInvitations": {
+                          "type": "object",
+                          "required": [
+                            "consentVersion",
+                            "available",
+                            "enabled",
+                            "newsletterGeneration",
+                            "generation"
+                          ],
+                          "properties": {
+                            "consentVersion": {
+                              "type": "string"
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "newsletterGeneration": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "generation": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "newsletter"
+        ]
+      }
+    },
+    "/notifications/newsletter/review-invitations": {
+      "get": {
+        "operationId": "NewsletterController_reviewInvitations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "consentVersion",
+                        "available",
+                        "enabled",
+                        "newsletterGeneration",
+                        "generation"
+                      ],
+                      "properties": {
+                        "consentVersion": {
+                          "type": "string"
+                        },
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "newsletterGeneration": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "generation": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "newsletter"
+        ]
+      },
+      "put": {
+        "operationId": "NewsletterController_updateReviewInvitations",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "enabled",
+                  "consentVersion"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "consentVersion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "expectedGeneration": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "expectedNewsletterGeneration": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "consentVersion",
+                        "available",
+                        "enabled",
+                        "newsletterGeneration",
+                        "generation"
+                      ],
+                      "properties": {
+                        "consentVersion": {
+                          "type": "string"
+                        },
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "newsletterGeneration": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "generation": {
+                          "type": "integer",
+                          "minimum": 0
                         }
                       }
                     }
@@ -70032,6 +70551,28 @@
                                 "PROMOTION_REVISION_CHANGED",
                                 "UNSUPPORTED_TERMS",
                                 "CAPACITY_EXHAUSTED"
+                              ]
+                            }
+                          }
+                        },
+                        "reviewInvitations": {
+                          "type": "object",
+                          "required": [
+                            "ready",
+                            "blockingReason"
+                          ],
+                          "properties": {
+                            "ready": {
+                              "type": "boolean"
+                            },
+                            "blockingReason": {
+                              "type": "string",
+                              "nullable": true,
+                              "enum": [
+                                "DISABLED",
+                                "SMS_NOT_READY",
+                                "POLICY_NOT_APPROVED",
+                                "INVALID_CUTOFF"
                               ]
                             }
                           }
@@ -85382,6 +85923,26 @@
         },
         "required": [
           "slug",
+          "expectedVersion"
+        ]
+      },
+      "ProductBrandUpdateDto": {
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_-]{1,128}$",
+            "description": "Existing public brand identifier; null explicitly clears an incorrect association."
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "brandId",
           "expectedVersion"
         ]
       },

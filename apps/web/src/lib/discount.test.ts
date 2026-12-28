@@ -12,7 +12,15 @@ describe('verifiedDiscountPercent', () => {
     expect(verifiedDiscountPercent({ price: money('1000'), oldPrice: money('1000') })).toBeNull()
     expect(verifiedDiscountPercent({ price: money('1200'), oldPrice: money('1000') })).toBeNull()
   })
-  it('rounds the real difference to a whole percent', () => {
+  it('floors the real difference to a conservative whole percent', () => {
     expect(verifiedDiscountPercent({ price: money('750'), oldPrice: money('1000') })).toBe(25)
+    expect(verifiedDiscountPercent({ price: money('751'), oldPrice: money('1000') })).toBe(24)
+    expect(verifiedDiscountPercent({ price: money('995'), oldPrice: money('1000') })).toBeNull()
+    expect(verifiedDiscountPercent({ price: money('1'), oldPrice: money('1000') })).toBe(99)
+    expect(verifiedDiscountPercent({ price: money('0x10'), oldPrice: money('1000') })).toBeNull()
+    expect(verifiedDiscountPercent({ price: { amount: '750', currency: 'USD' } as never, oldPrice: money('1000') })).toBeNull()
+    expect(verifiedDiscountPercent({ price: money('750'), oldPrice: { amount: '1000', currency: 'USD' } as never })).toBeNull()
+    expect(verifiedDiscountPercent({ price: money('1000'), oldPrice: money('0x1000') })).toBeNull()
+    expect(verifiedDiscountPercent({ price: money('0'), oldPrice: money('1000') })).toBeNull()
   })
 })

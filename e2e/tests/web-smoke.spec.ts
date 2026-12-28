@@ -77,7 +77,7 @@ test.describe('web: storefront shell', () => {
     await expect(page.getByRole('heading', { name: 'دسته‌بندی کالاها' })).toBeVisible();
     const categoryCarousels = page.locator('section[aria-labelledby^="home-category-"]');
     await expect(categoryCarousels.first()).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'خبرنامه هنوز فعال نیست' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /خبرنامه/ })).toHaveCount(0);
 
     const footer = await openStorefrontFooter(page);
     // Unconfirmed contact and business claims must not reach the storefront.

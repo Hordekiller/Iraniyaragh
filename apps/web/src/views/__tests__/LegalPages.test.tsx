@@ -16,7 +16,7 @@ describe('restored legal pages', () => {
     expect(screen.getByRole('link', { name: 'حساب کاربری' })).toHaveAttribute('href', '/account')
     expect(screen.getByText(/بستن دائمی حساب در حال حاضر فراهم نیست/)).toBeInTheDocument()
     expect(document.querySelector('a[href^="tel:"]')).toBeNull()
-    expect(screen.getByText(/اطلاعات تماس تأییدشدهٔ فروشگاه هنوز منتشر نشده/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'مرکز راهنمای مشتری' })).toHaveAttribute('href', '/help')
   })
   it('shows the enabled pickup process separately from the online statutory right', async () => {
     returns.answer = () => Promise.resolve({ data: { enabled: true } })
@@ -42,7 +42,8 @@ describe('restored legal pages', () => {
     render(<MemoryRouter><TermsPage /></MemoryRouter>)
     expect(screen.getByText(/در صورت فعال بودن درگاه/)).toBeInTheDocument()
     expect(screen.getByText(/ثبت سفارش به معنی پرداخت نیست/)).toBeInTheDocument()
-    expect(screen.getAllByText(/در انتظار اعلام فروشنده/)).toHaveLength(2)
+    expect(screen.getByText(/مدت زمانی که قیمت و موجودی اعلام‌شده/)).toBeInTheDocument()
+    expect(screen.getByText(/رویهٔ جداگانهٔ لغو اختیاری/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'حریم خصوصی' })).toHaveAttribute('href', '/policies/privacy')
   })
 })

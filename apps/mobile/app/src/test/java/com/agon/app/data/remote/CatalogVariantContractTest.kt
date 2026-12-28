@@ -22,6 +22,31 @@ class CatalogVariantContractTest {
     )
     private val surfaceStock = mapOf("white" to "IN_STOCK", "black" to "IN_STOCK")
 
+    @Test fun discountUsesSelectedSkuAndNeverClaimsAnUnavailablePriceOrOverstatesSavings() {
+        val detail = ProductDetailDto(id = "product", variants = listOf(white, black))
+            .toProduct(null, null, surfaceStock)
+        assertEquals(20, detail.variantForSelection("white").discountPercent)
+        assertEquals(0, detail.variantForSelection("black").discountPercent)
+        assertEquals(0, detail.variantForSelection("missing").discountPercent)
+        val first = detail.variantForSelection("white")
+        assertEquals(0, first.copy(priceAvailable = false).discountPercent)
+        assertEquals(0, first.copy(priceToman = 0L).discountPercent)
+        assertEquals(24, first.copy(priceToman = 751L, previousPriceToman = 1000L).discountPercent)
+        assertEquals(0, first.copy(priceToman = 995L, previousPriceToman = 1000L).discountPercent)
+        assertEquals(99, first.copy(priceToman = 1L, previousPriceToman = Long.MAX_VALUE).discountPercent)
+        val cardWithoutPrice = ProductListItemDto(id = "product", previousPrice = white.previousPrice)
+            .toProduct(null, null)
+        assertFalse(cardWithoutPrice.isSpecialOffer)
+        assertEquals(0, cardWithoutPrice.discountPercent)
+        assertNull(cardWithoutPrice.defaultVariant.previousPriceToman)
+        val smallDiscount = ProductListItemDto(
+            id = "small-discount", startingPrice = MoneyDto("9950", "IRR"),
+            previousPrice = MoneyDto("10000", "IRR"),
+        ).toProduct(null, null)
+        assertTrue(smallDiscount.isSpecialOffer)
+        assertEquals(0, smallDiscount.discountPercent)
+    }
+
     @Test fun refreshKeepsSelectedVariantIdentityAndItsOwnPrice() {
         val initial = ProductDetailDto(id = "product", variants = listOf(white, black),
             startingPrice = white.salePrice).toProduct(null, null, surfaceStock)

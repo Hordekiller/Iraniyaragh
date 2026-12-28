@@ -250,6 +250,7 @@ model User {
   supportConversation SupportConversation?
   campaignConsent InboxCampaignConsent?
   newsletterConsents NewsletterConsent[]
+  reviewInvitationConsent ReviewInvitationConsent?
   newsletterDeliveries NewsletterDelivery[]
   commerceAlertPreference CommerceAlertPreference?
   commerceWatches CommerceWatch[]
@@ -3686,6 +3687,18 @@ enum NewsletterDeliveryStatus {
   SUPPRESSED
 }
 
+/// Separate, explicit post-delivery review invitation permission. Its effect
+/// is bound to the current underlying SMS newsletter generation.
+model ReviewInvitationConsent {
+  userId String @id
+  optedInAt DateTime?
+  policyVersion String @db.VarChar(40)
+  newsletterGeneration Int
+  version Int @default(1)
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 /// Durable, channel-specific outbound delivery evidence. No recipient address is duplicated.
 model NewsletterDelivery {
   id String @id @default(cuid())
@@ -3695,6 +3708,8 @@ model NewsletterDelivery {
   channel NewsletterChannel
   status NewsletterDeliveryStatus @default(PENDING)
   consentGeneration Int
+  reviewConsentGeneration Int?
+  reviewOrderId String?
   content String @db.VarChar(200)
   expiresAt DateTime
   createdAt DateTime @default(now())
@@ -3715,6 +3730,7 @@ model NewsletterDelivery {
   campaign InboxCampaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
 
   @@unique([userId, channel, sourceKey])
+  @@unique([userId, channel, reviewOrderId])
   @@index([status, expiresAt, createdAt])
   @@index([channel, claimedAt, userId])
   @@index([campaignId, status])
@@ -3950,11 +3966,21 @@ model SupportChatMessage {
   balePanelContactGeneration String? @db.VarChar(64)
   baleOperatorStatus SupportChatBaleOperatorStatus? @relation("BaleStatusSource")
   baleReplyCopy SupportChatBaleOperatorStatus? @relation("BaleStatusReply")
+  image          SupportChatImage?
   notices        SupportChatNotice[]
 
   @@unique([conversationId, clientKey])
   @@index([conversationId, createdAt, id])
   @@index([conversationId, balePanelContactGeneration, createdAt, id], map: "SupportChatMessage_panel_scope_created_idx")
+}
+
+model SupportChatImage {
+  messageId    String             @id
+  message      SupportChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  bytes        Bytes
+  uploadDigest String             @db.VarChar(64)
+  width        Int
+  height       Int
 }
 
 model SupportChatNotice {

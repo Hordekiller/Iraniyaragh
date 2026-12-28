@@ -80,13 +80,33 @@ export function productStructuredData(product: CatalogProduct, url: string, desc
   }
 }
 
+/**
+ * Older imported products can have one real, customer-selectable size per SKU
+ * without the merchandising axis flag. This is evidence for the SEO group,
+ * not permission to mutate the catalog or its variant-generation rules.
+ * Restrict the fallback to complete, unambiguous, single-property size choices.
+ */
+function legacySingleSizeAxis(variants: CatalogProduct['variants']) {
+  if (!variants.every(variant => {
+    const [size] = variant.attributes
+    return variant.attributes.length === 1 && size.attributeCode === 'size' &&
+      size.isVariantAxis === false && size.attributeName.trim() !== '' &&
+      size.optionCode.trim() !== '' && size.optionLabel.trim() !== ''
+  })) return []
+  const sizes = variants.map(variant => variant.attributes[0])
+  const labels = sizes.map(size => size.optionLabel.normalize('NFKC').replace(/\s+/gu, ' ').trim())
+  if (new Set(labels).size !== variants.length) return []
+  return [sizes[0]]
+}
+
 /** Single-page variant group: URLs select the same SKU the offer describes. */
 export function productVariantGroup(product: CatalogProduct, url: string, description: string, sellerName = SITE_NAME, reviews: PublicReviewList | null = null) {
   const variants = product.variants
-  if (variants.length < 2 || new Set(variants.map(item => item.sku)).size !== variants.length) return null
+  if (variants.length < 2 || new Set(variants.map(item => item.sku)).size !== variants.length || new Set(variants.map(item => item.id)).size !== variants.length) return null
   const merchantSkus = variants.map(merchantSku)
   if (merchantSkus.some(sku => !sku) || new Set(merchantSkus).size !== variants.length) return null
-  const axes = variants[0].attributes.filter(attribute => attribute.isVariantAxis && variants.every(variant => variant.attributes.some(item => item.isVariantAxis && item.attributeCode === attribute.attributeCode)))
+  const explicitAxes = variants[0].attributes.filter(attribute => attribute.isVariantAxis && variants.every(variant => variant.attributes.some(item => item.isVariantAxis && item.attributeCode === attribute.attributeCode)))
+  const axes = explicitAxes.length ? explicitAxes : legacySingleSizeAxis(variants)
   if (!axes.length) return null
   const signatures = variants.map(variant => JSON.stringify(axes.map(axis => variant.attributes.find(item => item.attributeCode === axis.attributeCode)?.optionCode)))
   if (new Set(signatures).size !== variants.length) return null
@@ -98,7 +118,10 @@ export function productVariantGroup(product: CatalogProduct, url: string, descri
   const children = variants.map(variant => {
     const schema = productStructuredData(product, variantUrl(url, variant.id), excerpt, variant, sellerName)
     if (!schema) return null
-    const label = variant.title || variant.attributes.filter(item => item.isVariantAxis).map(item => item.optionLabel).join(' / ') || variant.sku
+    const labels = variant.attributes
+      .filter(item => explicitAxes.length ? item.isVariantAxis : item.attributeCode === 'size')
+      .map(item => item.optionLabel)
+    const label = variant.title || labels.join(' / ') || variant.sku
     // The brand is shared by the group. Repeating it on each variant causes
     // Google's merchant parser to report a duplicate brand on ProductGroup.
     const variantSchema = { ...schema }

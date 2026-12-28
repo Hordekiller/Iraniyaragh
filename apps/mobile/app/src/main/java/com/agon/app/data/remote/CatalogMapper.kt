@@ -69,7 +69,7 @@ internal fun ProductListItemDto.toProduct(
 ): Product {
     val status = stockStatus.toStockStatus()
     val price = startingPrice.toToman() ?: 0L
-    val previous = previousPrice.toToman()
+    val previous = previousPrice.toToman()?.takeIf { price > 0L && it > price }
     val fallbackVariant = ProductVariant(
         id = "",
         labelFa = "مدل را در صفحهٔ کالا انتخاب کنید",
@@ -111,7 +111,7 @@ internal fun ProductListItemDto.toProduct(
         ),
         isFeatured = false,
         isNewArrival = false,
-        isSpecialOffer = previous != null && previous > price,
+        isSpecialOffer = previous != null,
         isCachedOffline = false,
         imageUrls = listOfNotNull(primaryMedia.bestUrl(480)),
         stockStatus = status,
@@ -193,7 +193,7 @@ internal fun ProductDetailDto.toProduct(
         attributes = attributes,
         isFeatured = false,
         isNewArrival = false,
-        isSpecialOffer = previous != null && price != null && previous > price,
+        isSpecialOffer = price != null && price > 0L && previous != null && previous > price,
         isCachedOffline = false,
         relatedProductIds = emptyList(),
         imageUrls = mediaUrls,
@@ -228,7 +228,7 @@ private fun VariantDto.toVariant(availability: Map<String, String>): ProductVari
     val label = title?.trim()?.takeIf(String::isNotBlank)
         ?: labels.joinToString(" • ").ifBlank { exactSku ?: "مدل بدون عنوان ثبت‌شده" }
     val exactPrice = (salePrice ?: price).toToman()
-    val previous = previousPrice.toToman()?.takeIf { exactPrice != null && it > exactPrice }
+    val previous = previousPrice.toToman()?.takeIf { exactPrice != null && exactPrice > 0L && it > exactPrice }
 
     return ProductVariant(
         id = id,

@@ -6,11 +6,12 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { apiFetch } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { getAccessToken } from '@/lib/auth/token-store';
+import { PrivateSupportImage } from './PrivateSupportImage';
 
 const base = '/support-chat/admin';
 type Thread = { id: string; latestAt: string };
 type Contact = { name: string; mobile: string };
-type Message = { id: string; content: string; createdAt: string; sender: 'CUSTOMER' | 'OPERATOR' };
+type Message = { id: string; content: string; createdAt: string; sender: 'CUSTOMER' | 'OPERATOR'; hasImage?: boolean };
 
 export function SupportChatStaffView() {
   const { user, isRestoring } = useAuth();
@@ -120,6 +121,11 @@ function StaffThread({ id, replyAllowed }: { id: string; replyAllowed: boolean }
     <Stack component="ul" spacing={1} aria-label="پیام‌های گفتگو">
       {messages?.map(message => <Box component="li" key={message.id} sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
         <strong>{message.sender === 'CUSTOMER' ? 'مشتری: ' : 'پشتیبانی: '}</strong>{message.content}
+        {message.hasImage && <PrivateSupportImage load={async () => {
+          const token = getAccessToken();
+          if (!token) throw Error();
+          return (await apiFetch<{ mime: string; imageBase64: string }>(path + '/images/' + encodeURIComponent(message.id), { token })).data;
+        }} />}
       </Box>)}
     </Stack>
     {replyAllowed && <Stack component="form" gap={1} onSubmit={send}>

@@ -19,10 +19,10 @@ export type Conversation = {
 }
 export type Inbox = { threads: Conversation[]; nextCursor: string | null }
 export type Message = {
-  id: string; createdAt: string; sender: 'CUSTOMER' | 'OPERATOR'; operatorSlot: Slot | null; text: string;
+  id: string; createdAt: string; sender: 'CUSTOMER' | 'OPERATOR'; operatorSlot: Slot | null; text: string; hasImage?: boolean;
 }
 export type Thread = {
   id: string; name: string | null; mobile: string | null; revision: string; generation: string;
-  peerTyping: boolean; messages: Message[]; nextBefore: string | null
+  peerTyping: boolean; messages: Message[]; nextBefore: string | null; imagesAvailable?: true
 }
 export type FetchPanel = <T>(path: string, method?: 'GET' | 'POST' | 'DELETE', body?: object) => Promise<T>

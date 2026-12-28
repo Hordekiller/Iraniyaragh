@@ -281,6 +281,29 @@ describe('private operator panel', () => {
     await screen.findByText(/دسترسی تأیید نشد/)
     expect(root.textContent).not.toContain('سفارش O-1000')
   })
+  it('loads a private image only on click and clears the canvas on revocation', async () => {
+    const withImage: Thread = { ...thread, imagesAvailable: true, messages: [{ ...thread.messages[0], hasImage: true }] }
+    mock.mockImplementation(url => url === base + '/support/t1' ? Promise.resolve(json(withImage))
+      : url === base + '/support/t1/images/m1' ? Promise.resolve(json({ mime: 'image/jpeg', imageBase64: 'YWJj' })) : serve(url))
+    const close = vi.fn()
+    const drawImage = vi.fn()
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 20, height: 15, close }))
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
+    try {
+      await open()
+      expect(mock.mock.calls.some(([url]) => url.includes('/images/'))).toBe(false)
+      click('مشاهده تصویر خصوصی')
+      await screen.findByRole('img', { name: 'تصویر خصوصی مشتری' })
+      expect(drawImage).toHaveBeenCalledTimes(1)
+      expect(close).toHaveBeenCalledTimes(1)
+      expect(root.innerHTML).not.toContain('YWJj')
+      expect(root.querySelector('.log img')).toBeNull()
+      const imageCall = mock.mock.calls.find(([url]) => url.endsWith('/images/m1'))
+      expect(imageCall?.[1]).toMatchObject({ credentials: 'omit', cache: 'no-store' })
+      window.dispatchEvent(new Event('pagehide'))
+      expect(root.querySelector('canvas')).toBeNull()
+    } finally { context.mockRestore() }
+  })
   it('locks and revokes immediately on pagehide, clearing unsent drafts', async () => {
     const area = await open()
     fireEvent.input(area, { target: { value: 'پاسخ من' } })

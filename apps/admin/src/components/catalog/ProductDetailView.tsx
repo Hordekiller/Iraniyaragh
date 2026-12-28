@@ -41,6 +41,7 @@ import { ProductDescriptionEditor, ProductDescriptionPreview } from './ProductDe
 import { ProductStatusActions } from './ProductStatusActions';
 import { ProductSeoCard } from '@/components/seo/ProductSeoCard';
 import { ProductSlugCard } from './ProductSlugCard';
+import { ProductBrandEditor } from './ProductBrandEditor';
 import { ProductComplementsCard } from './ProductComplementsCard';
 import { VariantGenerateDialog } from './VariantGenerateDialog';
 import { VariantRowActions } from './VariantRowActions';
@@ -109,7 +110,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
         loading={loading}
         title={product?.name ?? 'کالا'}
         eyebrow="کاتالوگ"
-        description="جزئیات کالا: ویژگی‌ها، تنوع‌ها، قیمت‌ها و توضیحات غنی. نام، برند و دسته‌بندی در این نسخه از طریق «واردات» یا بازآفرینی کاتالوگ ویرایش می‌شود."
+        description="جزئیات کالا: ویژگی‌ها، تنوع‌ها، قیمت‌ها و توضیحات غنی. اصلاح برند بدون ایجاد دوبارهٔ کالا یا تغییر تنوع‌ها امکان‌پذیر است."
         breadcrumbs={[
           { label: 'کالا و انبار' },
           { label: 'کالا و SKU', href: '/catalog' },
@@ -151,6 +152,16 @@ export function ProductDetailView({ productId }: { productId: string }) {
                     برند
                   </Typography>
                   <Typography variant="body2">{product.brand?.name ?? '—'}</Typography>
+                  <ProductBrandEditor
+                    key={product.id}
+                    product={product}
+                    canWrite={canWrite && product.status !== 'ARCHIVED'}
+                    onServerProduct={current => setProduct(previous => {
+                      // A late refresh must not replace a different product or a newer version.
+                      if (previous?.id !== current.id || current.version === undefined) return previous;
+                      return (previous.version ?? 0) > current.version ? previous : current;
+                    })}
+                  />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                   <Typography variant="caption" color="text.secondary">

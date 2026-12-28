@@ -6,6 +6,9 @@ import { newsletterSmsPolicy, type NewsletterSmsPolicy } from './newsletter-poli
 import { newsletterAutomaticAlertCutoff, newsletterCampaignCutoff, newsletterSmsSendWindow } from './newsletter-sms-guard';
 import { newsletterWelcomeSmsApproved, readNewsletterWelcomeSmsText } from './newsletter-welcome-coupon';
 
+import { readReviewInvitationSmsText } from './review-invitation';
+
+vi.mock('./review-invitation', () => ({ readReviewInvitationSmsText: vi.fn() }));
 vi.mock('./newsletter-welcome-coupon', () => ({ newsletterWelcomeSmsApproved: vi.fn(), readNewsletterWelcomeSmsText: vi.fn() }));
 vi.mock('./newsletter-sms-guard', async original => ({
   ...await original<typeof import('./newsletter-sms-guard')>(),
@@ -255,5 +258,41 @@ describe('CRM SMS delivery guards', () => {
     await service.dispatch(now);
     expect(send).not.toHaveBeenCalled();
     expect(db.newsletterDelivery.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('review invitation claim uses the dedicated proof', () => {
+  beforeEach(() => {
+    vi.mocked(newsletterSmsPolicy).mockReturnValue(policy);
+    vi.mocked(newsletterCampaignCutoff).mockReturnValue(null);
+    vi.mocked(newsletterSmsSendWindow).mockReturnValue(true);
+    vi.stubEnv('NEWSLETTER_REVIEW_INVITATIONS_ENABLED', 'true');
+    vi.stubEnv('NEWSLETTER_REVIEW_INVITATIONS_APPROVED_POLICY_VERSION', '20261227-v1');
+    vi.stubEnv('NEWSLETTER_REVIEW_INVITATIONS_NOT_BEFORE', now.toISOString());
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('does not claim a review invitation during quiet hours', async () => {
+    const { db, service, send } = harness();
+    vi.mocked(newsletterSmsSendWindow).mockReturnValueOnce(true).mockReturnValue(false);
+    await service.dispatch(now);
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([null, 'ثبت نظر:\nhttps://iraniyaragh.com/products/hinge#reviews'])('sends only a currently approved link %#', async text => {
+    const { db, service, send } = harness();
+    const invite = { ...row, sourceKey: 'review-invitation:p' };
+    vi.mocked(readReviewInvitationSmsText).mockResolvedValueOnce(text);
+    db.$queryRaw.mockResolvedValueOnce([invite]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([eligible]);
+    await service.dispatch(now);
+    expect(readReviewInvitationSmsText).toHaveBeenCalledWith(db, invite, expect.any(Date));
+    if (text) {
+      expect(send).toHaveBeenCalledOnce();
+      expect(send.mock.calls[0]![1]).toContain(text);
+    } else {
+      expect(send).not.toHaveBeenCalled();
+      expect(db.newsletterDelivery.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SUPPRESSED', resultReason: 'SOURCE_CHANGED' }) }));
+    }
   });
 });

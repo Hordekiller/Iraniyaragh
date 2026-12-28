@@ -147,6 +147,27 @@ describe('truthful server structured data', () => {
     }
     expect(schema.hasVariant.map(child => child?.sku)).toEqual(['TEST-S', 'TEST-L'])
   })
+  it('keeps one identical canonical ProductGroup on the base and each selected legacy size URL', () => {
+    setup()
+    const axis = (code: string) => [{ attributeCode: 'size', attributeName: 'سایز/طول', optionCode: code, optionLabel: code, isVariantAxis: false }]
+    const variants = [
+      { ...item.variants[0], id: 'legacy-small', sku: 'LEGACY-S', attributes: axis('۲۰ سانت'), stockStatus: 'IN_STOCK' as const },
+      { ...item.variants[0], id: 'legacy-large', sku: 'LEGACY-L', attributes: axis('۶۰ سانت'), stockStatus: 'OUT_OF_STOCK' as const },
+    ]
+    const grouped = { ...item, variants }
+    const schema = productJsonLd(grouped)
+    const canonical = origin + '/products/' + item.slug
+    expect(schema).toMatchObject({
+      '@type': 'ProductGroup', url: canonical, variesBy: ['https://schema.org/size'],
+      hasVariant: [
+        { sku: 'LEGACY-S', url: canonical + '?variant=legacy-small', offers: { availability: 'https://schema.org/InStock' } },
+        { sku: 'LEGACY-L', url: canonical + '?variant=legacy-large', offers: { availability: 'https://schema.org/OutOfStock' } },
+      ],
+    })
+    expect(productJsonLd(grouped, null, 'legacy-small')).toEqual(schema)
+    expect(productJsonLd(grouped, null, 'legacy-large')).toEqual(schema)
+    expect(schema).not.toHaveProperty('offers')
+  })
   it('keeps merchant descriptions present and bounded for empty and long product copy', () => {
     setup()
     const axis = (code: string) => [{ attributeCode: 'size', attributeName: 'اندازه', optionCode: code, optionLabel: code, isVariantAxis: true }]

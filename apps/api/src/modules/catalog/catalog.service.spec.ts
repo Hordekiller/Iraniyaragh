@@ -35,14 +35,18 @@ function createFakeClient(overrides: Record<string, unknown> = {}) {
       count: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
     },
+    promotionTarget: { findFirst: vi.fn().mockResolvedValue(null) },
     productMedia: { count: vi.fn().mockResolvedValue(1) },
     brand: {
       create: vi.fn(),
       update: vi.fn(),
       findMany: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
     category: {
       create: vi.fn(),
@@ -128,6 +132,58 @@ describe('CatalogService', () => {
     expect(result.data.items.map(item => item.id)).toEqual(['product-2', 'product-1']);
     expect(ctx.prisma.$queryRaw).toHaveBeenCalledOnce();
     expect(ctx.prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ['product-2', 'product-1'] } } }));
+  });
+
+  describe('brand-only product correction', () => {
+    const current = { brandId: brandRow.id, version: 3, status: ProductStatus.ACTIVE };
+    const nextBrand = { ...brandRow, id: 'brand-2', name: 'Verified Brand', slug: 'verified-brand' };
+    beforeEach(() => {
+      ctx.tx.product.findFirst.mockResolvedValue(current);
+      ctx.tx.product.updateMany.mockResolvedValue({ count: 1 });
+      ctx.tx.brand.findFirst.mockResolvedValue({ id: nextBrand.id });
+      ctx.tx.product.findUniqueOrThrow.mockResolvedValue({ ...productRow, brandId: nextBrand.id, brand: nextBrand, version: 4 });
+    });
+
+    it('changes only brandId and version, with an audited per-product command', async () => {
+      const response = await ctx.service.updateProductBrand('actor-1', 'brand-correction-key', productRow.id, { brandId: nextBrand.id, expectedVersion: 3 });
+      expect(ctx.tx.$queryRaw).toHaveBeenCalledOnce();
+      expect(ctx.tx.brand.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: nextBrand.id }) }));
+      expect(ctx.tx.promotionTarget.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ type: 'BRAND', targetId: { in: [brandRow.id, nextBrand.id] }, promotion: expect.objectContaining({ isActive: true }) }) }));
+      expect(ctx.tx.product.updateMany).toHaveBeenCalledExactlyOnceWith({ where: { id: productRow.id, version: 3 }, data: { brandId: nextBrand.id, version: { increment: 1 } } });
+      expect(ctx.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'catalog.product.brand_updated', entityId: productRow.id, before: { brandId: brandRow.id, version: 3 }, after: { brandId: nextBrand.id, version: 4 } }), ctx.tx);
+      expect(response.data.product).toMatchObject({ id: productRow.id, slug: productRow.slug, brandId: nextBrand.id, version: 4, variants: [{ id: variant.id, sku: variant.sku, salePrice: { amount: '125000' } }] });
+    });
+
+    it('allows an explicit null without inventing a replacement brand and treats a same-brand command as a no-op', async () => {
+      ctx.tx.product.findUniqueOrThrow.mockResolvedValue({ ...productRow, brand: null, brandId: null, version: 4 });
+      expect((await ctx.service.updateProductBrand('actor-1', 'remove-brand-key', productRow.id, { brandId: null, expectedVersion: 3 })).data.product.brand).toBeNull();
+      expect(ctx.tx.brand.findFirst).not.toHaveBeenCalled();
+      expect(ctx.tx.product.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { brandId: null, version: { increment: 1 } } }));
+      vi.clearAllMocks();
+      await ctx.service.updateProductBrand('actor-1', 'same-brand-key', productRow.id, { brandId: brandRow.id, expectedVersion: 3 });
+      expect(ctx.tx.product.updateMany).not.toHaveBeenCalled();
+      expect(ctx.tx.promotionTarget.findFirst).not.toHaveBeenCalled();
+      expect(ctx.audit.record).not.toHaveBeenCalled();
+    });
+
+    it('rejects missing, stale, archived, hidden/missing brands and active brand-linked promotions without a write', async () => {
+      const command = () => ctx.service.updateProductBrand('actor-1', 'brand-correction-key', productRow.id, { brandId: nextBrand.id, expectedVersion: 3 });
+      ctx.tx.product.findFirst.mockResolvedValueOnce(null);
+      await expect(command()).rejects.toBeInstanceOf(NotFoundException);
+      ctx.tx.product.findFirst.mockResolvedValueOnce({ ...current, version: 4 });
+      await expect(command()).rejects.toMatchObject({ response: { code: 'STALE_VERSION' } });
+      ctx.tx.product.findFirst.mockResolvedValueOnce({ ...current, status: ProductStatus.ARCHIVED });
+      await expect(command()).rejects.toBeInstanceOf(UnprocessableEntityException);
+      ctx.tx.brand.findFirst.mockResolvedValueOnce(null);
+      await expect(command()).rejects.toMatchObject({ response: { code: 'INVALID_REFERENCE' } });
+      ctx.tx.promotionTarget.findFirst.mockResolvedValueOnce({ id: 'brand-campaign' });
+      await expect(command()).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(ctx.tx.product.updateMany).not.toHaveBeenCalled();
+      expect(ctx.audit.record).not.toHaveBeenCalled();
+      ctx.tx.product.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(command()).rejects.toMatchObject({ response: { code: 'STALE_VERSION' } });
+      expect(ctx.audit.record).not.toHaveBeenCalled();
+    });
   });
 
   describe('public product detail', () => {

@@ -26,7 +26,7 @@ export type HomeCatalog = {
 const fixtureCatalogEnabled = process.env.NEXT_PUBLIC_FIXTURE_CATALOG === 'true'
 const HOME_PRODUCT_LIMIT = 8
 
-export function HomePage({ initialCatalog, latestArticles = [], highlightsSlot }: { initialCatalog?: HomeCatalog; latestArticles?: BlogPublicSummary[]; highlightsSlot?: ReactNode } = {}) {
+export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [], highlightsSlot }: { initialCatalog?: HomeCatalog; initialHeroSlides?: HomepageBannerPublic[] | null; latestArticles?: BlogPublicSummary[]; highlightsSlot?: ReactNode } = {}) {
   const api = useCatalogApi()
   const navigate = useNavigate()
   const location = useLocation()
@@ -36,17 +36,20 @@ export function HomePage({ initialCatalog, latestArticles = [], highlightsSlot }
   const [loading, setLoading] = useState(!initialCatalog)
   const [attempt, setAttempt] = useState(0)
   const [banners, setBanners] = useState<HomepageBannerPublic[] | null>(api.getHomepageBanners ? null : [])
-  const [heroSlides, setHeroSlides] = useState<HomepageBannerPublic[] | null>(null)
-
+  const [clientHeroSlides, setClientHeroSlides] = useState<HomepageBannerPublic[] | null>(null)
+  // undefined: legacy client entry has not received a server snapshot. null:
+  // the server attempted the read and the bundled fallback must stay in place.
+  // [] is an explicitly empty published configuration; do not resurrect slides.
+  const heroSlides = initialHeroSlides === undefined ? clientHeroSlides : initialHeroSlides
 
   useEffect(() => {
-    if (!api.getHomepageHero) return
+    if (initialHeroSlides !== undefined || !api.getHomepageHero) return
     let cancelled = false
     void api.getHomepageHero()
-      .then(items => { if (!cancelled) setHeroSlides(items) })
+      .then(items => { if (!cancelled) setClientHeroSlides(items) })
       .catch(() => { /* keep the bundled cabinet-hardware slides available */ })
     return () => { cancelled = true }
-  }, [api])
+  }, [api, initialHeroSlides])
 
   useEffect(() => {
     if (!api.getHomepageBanners) return
