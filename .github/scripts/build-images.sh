@@ -2,6 +2,29 @@
 set -Eeuo pipefail
 mkdir bundle
 scan_failed=0
+
+# Record exact local image sizes while the already-built image is available.
+# Docker Size counts its logical layers (including shared layers), not unique
+# host disk allocation, compressed registry bytes, or reclaimable space.
+# Measurements are advisory: lack of telemetry must not bypass or block the
+# independently enforced vulnerability scans and release evidence.
+report_image_size() {
+  local name=$1 tag=$2 size line
+  if size=$(timeout 10s docker image inspect --format '{{.Size}}' "$tag" 2>/dev/null) &&
+     [[ "$size" =~ ^[1-9][0-9]{0,19}$ ]]; then
+    line="$name: $size bytes (Docker logical image size; includes shared layers)"
+  else
+    line="$name: logical image size unavailable"
+    echo "::warning::Image size measurement unavailable for $name"
+  fi
+  printf '%s\n' "$line"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    if ! printf -- '- %s\n' "$line" >> "$GITHUB_STEP_SUMMARY"; then
+      echo "::warning::Unable to append image size measurement for $name"
+    fi
+  fi
+}
+
 build() {
   local name=$1 file=$2
   shift 2
@@ -10,6 +33,7 @@ build() {
     --label "org.opencontainers.image.revision=$GITHUB_SHA" \
     --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
     -f "infrastructure/docker/$file.Dockerfile" -t "$tag" "$@" .
+  report_image_size "$name" "$tag"
   "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx --output "bundle/$name.cdx.json" "$tag"
   # Complete the other API target even if this scan fails. Never package a
   # failed scan or allow any failed target to pass the job.
