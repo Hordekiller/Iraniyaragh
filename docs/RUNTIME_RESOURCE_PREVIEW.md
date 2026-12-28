@@ -12,7 +12,7 @@ The script checks the default local Unix socket and captures the running
 containers matching the Compose project, with a maximum of 64 containers and a
 timeout for every Docker CLI query. It checks resource configuration before and
 after one non-streaming Docker stats sample. A changed inventory, restart,
-invalid output or unavailable measurement means **no report** rather than
+paused container, invalid output or unavailable measurement means **no report** rather than
 plausible-looking partial figures. The sample does not read logs, environment
 variables, files in containers, database rows, network endpoints, or customer
 data; it does not change services, volumes, daemon settings, or host limits.

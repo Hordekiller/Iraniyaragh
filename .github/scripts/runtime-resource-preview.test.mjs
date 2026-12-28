@@ -41,7 +41,7 @@ function fixture(t) {
     '  if (mode === "inspect-failed") { console.error("not-for-output"); process.exit(1); }',
     '  for (const [id, service] of [[idA,"api"],[idB,"postgres"]]) {',
     '    print({id,project:mode === "wrong-project" ? "elsewhere":"iranyaragh",',
-    '      service:mode === "invalid-service" ? ["api"]:service,running:true,',
+    '      service:mode === "invalid-service" ? ["api"]:service,state:mode === "paused" || (mode === "paused-after" && seen.includes("I")) ? "paused":"running",',
     '      startedAt:mode === "restarted" && seen.includes("I") ? "2026-01-01T00:01:00Z":"2026-01-01T00:00:00.123456789Z",',
     '      restartCount:0,memoryBytes:service==="api" ? 0:536870912,nanoCpus:0,cpuQuota:0,cpuPeriod:0,pidsLimit:null,',
     '      private:"not-for-output"});',
@@ -50,7 +50,7 @@ function fixture(t) {
     '  if (!args.includes("--no-stream") || !args.includes("--no-trunc") || !args.includes(idA) || !args.includes(idB)) process.exit(13);',
     '  for (const id of [idB, idA]) print({',
     '    id:mode==="duplicate"?idA:id,cpu:mode==="malformed"?"not-for-output":"105.25%",memory:"23.6MiB / 512MiB",',
-    '    memoryPercent:"4.61%",blockIO:"10.2MB / 1.3GB",pids:"7",private:"not-for-output"});',
+    '    memoryPercent:"4.61%",blockIO:"61.4kB / 65.5kB",pids:"7",private:"not-for-output"});',
     '} else process.exit(14);',
   ].join('\n');
   writeFileSync(docker, dockerStub, { mode: 0o700 });
@@ -88,7 +88,7 @@ test('reports only scoped limits and a single bounded Docker stats observation',
     service: 'postgres',
     restartCount: 0,
     configuredLimits: { memoryBytes: 536870912, nanoCpus: 0, cpuQuota: 0, cpuPeriod: 0, pidsLimit: null },
-    observed: { cpuPercent: '105.25%', memoryUsageAndLimit: '23.6MiB / 512MiB', memoryPercent: '4.61%', cumulativeBlockIO: '10.2MB / 1.3GB', pids: 7 },
+    observed: { cpuPercent: '105.25%', memoryUsageAndLimit: '23.6MiB / 512MiB', memoryPercent: '4.61%', cumulativeBlockIO: '61.4kB / 65.5kB', pids: 7 },
   });
   assert.equal(report.services[0].configuredLimits.memoryBytes, 0);
   assert.deepEqual(result.commands.map((cmd) => cmd.slice(2,4).join(' ')), [
@@ -115,6 +115,8 @@ test('rejects incomplete, mismatched, inconsistent or malformed data without lea
     ['wrong-project','resource configuration'],
     ['invalid-service','resource configuration'],
     ['inspect-failed','resource configuration'],
+    ['paused','resource configuration'],
+    ['paused-after','resource configuration'],
     ['duplicate','resource measurements'],
     ['malformed','resource measurements'],
     ['changed','inventory changed'],

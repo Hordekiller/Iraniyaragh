@@ -5,7 +5,7 @@ const idPattern = /^[a-f0-9]{64}$/;
 const namePattern = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 const projectPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const percentPattern = /^[0-9]{1,10}(?:\.[0-9]{1,8})?%$/;
-const size = '[0-9]{1,18}(?:\\.[0-9]{1,8})?\\s?(?:B|[KMGTPE]i?B)';
+const size = '[0-9]{1,18}(?:\\.[0-9]{1,8})?\\s?(?:B|kB|[KMGTPE]i?B)';
 const sizePairPattern = new RegExp('^' + size + ' / ' + size + '$');
 const pidPattern = /^[0-9]{1,12}$/;
 const startPattern = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/;
@@ -62,7 +62,7 @@ function rows(output, ids, reason) {
 const inspectFormat =
   '{"id":{{json .Id}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},' +
   '"service":{{json (index .Config.Labels "com.docker.compose.service")}},' +
-  '"running":{{json .State.Running}},"startedAt":{{json .State.StartedAt}},"restartCount":{{json .RestartCount}},' +
+  '"state":{{json .State.Status}},"startedAt":{{json .State.StartedAt}},"restartCount":{{json .RestartCount}},' +
   '"memoryBytes":{{json .HostConfig.Memory}},"nanoCpus":{{json .HostConfig.NanoCpus}},' +
   '"cpuQuota":{{json .HostConfig.CpuQuota}},"cpuPeriod":{{json .HostConfig.CpuPeriod}},' +
   '"pidsLimit":{{json .HostConfig.PidsLimit}}}';
@@ -72,7 +72,7 @@ function inspect(project, ids) {
   return rows(engine(['container', 'inspect', '--format', inspectFormat, ...ids], reason), ids, reason)
     .map((row) => {
       requireValid(
-        row.project === project && typeof row.service === 'string' && namePattern.test(row.service) && row.running === true &&
+        row.project === project && typeof row.service === 'string' && namePattern.test(row.service) && row.state === 'running' &&
           typeof row.startedAt === 'string' && startPattern.test(row.startedAt) &&
           integer(row.restartCount) && integer(row.memoryBytes) && integer(row.nanoCpus) &&
           integer(row.cpuQuota, -1) && integer(row.cpuPeriod) &&
