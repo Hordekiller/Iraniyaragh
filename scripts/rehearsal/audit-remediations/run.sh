@@ -11,7 +11,7 @@ node -e '
 const pr = require(process.env.GITHUB_EVENT_PATH).pull_request;
 const repo = "Hordekiller/Iraniyaragh";
 const [base, head] = process.argv.slice(1);
-if (pr?.head?.repo?.full_name !== repo || pr?.base?.repo?.full_name !== repo ||
+if (pr?.number !== 746 || pr.head?.repo?.full_name !== repo || pr?.base?.repo?.full_name !== repo ||
     pr.head.ref !== "codex/705-confirmed-fixes" || pr.base.ref !== "main" ||
     pr.base.sha !== base || pr.head.sha !== head || process.env.EXPECTED_HEAD !== head) {
   throw new Error("Rehearsal requires the approved same-repository candidate and baseline");

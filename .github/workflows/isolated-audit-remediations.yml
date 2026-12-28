@@ -16,6 +16,7 @@ jobs:
   upgrade-and-restore:
     if: >-
       github.repository == 'Hordekiller/Iraniyaragh' &&
+      github.event.pull_request.number == 746 &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.ref == 'codex/705-confirmed-fixes' &&
       github.event.pull_request.base.ref == 'main' &&
