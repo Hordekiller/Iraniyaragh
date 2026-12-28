@@ -31,6 +31,14 @@ internal class CustomerHub(private val scope: CoroutineScope, private val auth: 
         private set
     var inboxFailed by mutableStateOf(false)
         private set
+    var loyalty by mutableStateOf<CustomerLoyalty?>(null)
+        private set
+    var newsletter by mutableStateOf<NewsletterPreferences?>(null)
+        private set
+    var newsletterBusy by mutableStateOf(false)
+        private set
+    var newsletterError by mutableStateOf<String?>(null)
+        private set
     private var generation = 0
     private val tasks = mutableMapOf<String,Job>()
     private val keys = mutableMapOf<String,Pair<Any,String>>()
@@ -56,6 +64,10 @@ internal class CustomerHub(private val scope: CoroutineScope, private val auth: 
         inboxBusy = false
         inboxFailed = false
         profileBusy = false
+        loyalty = null
+        newsletter = null
+        newsletterBusy = false
+        newsletterError = null
     }
 
     fun bind(value: CustomerAccountDto) {
@@ -135,6 +147,56 @@ internal class CustomerHub(private val scope: CoroutineScope, private val auth: 
                 notify(if (change.enabled) "به علاقه‌مندی‌های حساب اضافه شد" else "از علاقه‌مندی‌های حساب حذف شد")
             }
         }
+    }
+
+    fun loadLoyalty() {
+        run("loyalty", {}, {}, { loyalty = null }) { token ->
+            val result = api.loyalty(token).data
+            currentCoroutineContext().ensureActive()
+            require(Regex("-?[0-9]{1,24}").matches(result.balance))
+            loyalty = result
+        }
+    }
+
+    fun loadNewsletter() = newsletterAction { token ->
+        val result = api.newsletter(token).data
+        currentCoroutineContext().ensureActive()
+        newsletter = result
+    }
+
+    fun setNewsletter(enable: Boolean) {
+        val input = newsletter?.smsChange(enable) ?: return
+        newsletterAction { token ->
+            val result = api.updateNewsletter(token, key("newsletter", input), input).data
+            currentCoroutineContext().ensureActive()
+            newsletter = result
+            keys.remove("newsletter")
+            if (result.channels.sms.enabled != enable) newsletterError = "وضعیت عضویت تأیید نشد. تنظیمات را دوباره دریافت کنید."
+        }
+    }
+
+    fun setReviewInvitations(enable: Boolean) {
+        val input = newsletter?.reviewChange(enable) ?: return
+        newsletterAction { token ->
+            api.updateReviewInvitations(token, key("newsletter", input), input)
+            currentCoroutineContext().ensureActive()
+            val result = api.newsletter(token).data
+            currentCoroutineContext().ensureActive()
+            newsletter = result
+            keys.remove("newsletter")
+            if ((result.reviewInvitations?.enabled ?: false) != enable) {
+                newsletterError = "وضعیت دعوت ثبت نظر تأیید نشد. تنظیمات را دوباره دریافت کنید."
+            }
+        }
+    }
+
+    private fun newsletterAction(request: suspend (String) -> Unit) {
+        run("newsletter", { newsletterBusy = true; newsletterError = null }, { newsletterBusy = false }, { error ->
+            // A write can have succeeded before an ambiguous error or lost follow-up read.
+            newsletter = null
+            newsletterError = if ((error as? HttpException)?.code() == 404) "تنظیمات پیامکی در دسترس نیست."
+                else "وضعیت پیامک تأیید نشد. ابتدا تنظیمات تازه را دریافت کنید."
+        }, request)
     }
 
     fun loadInbox(more: Boolean = false) {

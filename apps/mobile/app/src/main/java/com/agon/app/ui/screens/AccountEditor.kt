@@ -14,11 +14,20 @@ import kotlinx.coroutines.CancellationException
 @Composable
 internal fun AccountEditor(vm: AppViewModel, customer: CustomerAccountDto) {
     val hub = vm.hub
-    var first by remember { mutableStateOf(customer.firstName.orEmpty()) }
-    var last by remember { mutableStateOf(customer.lastName.orEmpty()) }
-    var editing by remember { mutableStateOf<String?>(null) }
+    var first by remember(customer.id) { mutableStateOf(customer.firstName.orEmpty()) }
+    var last by remember(customer.id) { mutableStateOf(customer.lastName.orEmpty()) }
+    var editing by remember(customer.id) { mutableStateOf<String?>(null) }
+    var deleting by remember(customer.id, customer.version) { mutableStateOf<String?>(null) }
     val editable = !hub.profileBusy && !hub.requiresReload
     val hasNameChange = first.trim() != customer.firstName.orEmpty() || last.trim() != customer.lastName.orEmpty()
+    deleting?.let { id ->
+        customer.addresses.singleOrNull { it.id == id }?.let { addr ->
+            DeleteAddressDialog(customer, addr, editable, onClose = { deleting = null }) { book ->
+                hub.saveAddresses(book)
+                deleting = null
+            }
+        }
+    }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), Arrangement.spacedBy(10.dp)) {
             Text("مشخصات حساب", style = MaterialTheme.typography.titleMedium)
@@ -40,6 +49,8 @@ internal fun AccountEditor(vm: AppViewModel, customer: CustomerAccountDto) {
                 Text("${addr.receiverName}، ${addr.city}، ${addr.addressLine}")
                 TextButton(enabled = editable && !hasNameChange && editing == null,
                     onClick = { editing = addr.id }) { Text("ویرایش ${addr.label}") }
+                TextButton(enabled = editable && !hasNameChange && editing == null,
+                    onClick = { deleting = addr.id }) { Text("حذف ${addr.label}") }
             }
             if (editing == null && customer.addresses.size < 20) OutlinedButton(
                 enabled = editable && !hasNameChange, onClick = { editing = "" }) { Text("افزودن نشانی") }
@@ -120,4 +131,30 @@ private fun EditAddress(account: CustomerAccountDto, original: CustomerAddressDt
         Button(onClick = { book?.let(send) }, enabled = enabled && book != null) { Text("ذخیره نشانی") }
         TextButton(onClick = close, enabled = enabled) { Text("انصراف") }
     }
+}
+
+@Composable
+private fun DeleteAddressDialog(account: CustomerAccountDto, address: CustomerAddressDto, enabled: Boolean,
+    onClose: () -> Unit, onDelete: (AddressBook) -> Unit) {
+    val alternatives = account.addresses.filterNot { it.id == address.id }
+    val needsDefault = address.isDefault && alternatives.isNotEmpty()
+    var replacement by remember(address.id) { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("حذف نشانی ذخیره‌شده") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("نشانی «${address.label}» از حساب حذف شود؟")
+                if (needsDefault) {
+                    SelectionRow("نشانی پیش‌فرض جدید", alternatives.singleOrNull { it.id == replacement }?.label,
+                        alternatives.map { it.id to it.label }, enabled) { replacement = it }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = enabled && (!needsDefault || replacement != null),
+                onClick = { onDelete(account.removeAddress(address.id, replacement)) }) { Text("تأیید حذف") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("انصراف") } },
+    )
 }

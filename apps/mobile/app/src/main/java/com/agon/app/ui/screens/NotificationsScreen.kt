@@ -30,13 +30,19 @@ fun NotificationsScreen(vm: AppViewModel, onBack: () -> Unit, onDeepLink: (Strin
     val hub = vm.hub
     val current = hub.inbox
     val signedIn = vm.userProfile.isLoggedIn
-    LaunchedEffect(signedIn) { if (signedIn) hub.loadInbox() }
+    LaunchedEffect(hub.customer?.id) {
+        if (signedIn) {
+            hub.loadInbox()
+            hub.loadNewsletter()
+        }
+    }
     CustomerPanel("اعلان‌های حساب", onBack) {
         if (!signedIn) {
             item { Text("برای مشاهده اعلان‌ها وارد حساب خود شوید.") }
             item { Button(onClick = { onDeepLink("auth") }) { Text("ورود به حساب") } }
             return@CustomerPanel
         }
+        item { SmsPreferences(hub) }
         item {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 TextButton(enabled = !hub.inboxBusy, onClick = { hub.loadInbox() }) { Text("تازه‌سازی") }
@@ -65,6 +71,37 @@ fun NotificationsScreen(vm: AppViewModel, onBack: () -> Unit, onDeepLink: (Strin
             }
             if (current.nextCursor != null) item {
                 OutlinedButton(enabled = !hub.inboxBusy, onClick = { hub.loadInbox(true) }) { Text("اعلان‌های بیشتر") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmsPreferences(hub: com.agon.app.viewmodel.CustomerHub) {
+    val preference = hub.newsletter
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), Arrangement.spacedBy(6.dp)) {
+            Text("تنظیمات پیامک اختیاری", style = MaterialTheme.typography.titleMedium)
+            if (hub.newsletterBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            hub.newsletterError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (preference == null) {
+                TextButton(enabled = !hub.newsletterBusy, onClick = hub::loadNewsletter) { Text("دریافت تنظیمات پیامک") }
+            } else {
+                val sms = preference.channels.sms
+                Text("عضویت خبرنامه برای دریافت خبر محصولات و پیشنهادهای فروشگاه اختیاری است.")
+                if (sms.enabled || sms.available && sms.verified) {
+                    TextButton(enabled = !hub.newsletterBusy, onClick = { hub.setNewsletter(!sms.enabled) }) {
+                        Text(if (sms.enabled) "لغو عضویت خبرنامه پیامکی" else "عضویت در خبرنامه پیامکی")
+                    }
+                } else {
+                    Text("عضویت پیامکی برای این حساب در دسترس نیست.")
+                }
+                preference.reviewInvitations?.takeIf { it.enabled || sms.enabled && it.available }?.let { review ->
+                    Text("دعوت ثبت نظر پس از تحویل سفارش، اجازه‌ای جداگانه است.")
+                    TextButton(enabled = !hub.newsletterBusy, onClick = { hub.setReviewInvitations(!review.enabled) }) {
+                        Text(if (review.enabled) "لغو دعوت پیامکی ثبت نظر" else "اجازهٔ دعوت پیامکی ثبت نظر")
+                    }
+                }
             }
         }
     }

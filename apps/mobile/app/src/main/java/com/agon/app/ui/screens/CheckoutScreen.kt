@@ -43,6 +43,9 @@ import com.agon.app.data.remote.purchaseLabel
 import com.agon.app.data.remote.totalFor
 import com.agon.app.data.remote.isQuoteCurrent
 import com.agon.app.data.remote.nextExpiryCheckMillis
+import com.agon.app.data.remote.MoneyDto
+import com.agon.app.data.remote.NativeRedemptionOption
+import com.agon.app.data.remote.nonnegativeRial
 import com.agon.app.data.toPersian
 import com.agon.app.data.toPersianDigits
 import com.agon.app.ui.theme.IraniyaraghSpacing
@@ -82,6 +85,8 @@ fun CheckoutScreen(vm: AppViewModel, onBack: () -> Unit, onNavigateToAuth: () ->
     var localError by remember(checkoutAccount) { mutableStateOf<String?>(null) }
     val province = geography?.provinces?.singleOrNull { it.id == provinceId }
     val quote = current?.shipping?.singleOrNull { it.quoteId == quoteId }
+    val redemptions = vm.redemptionOptions?.takeIf { it.quoteId == quoteId }?.options
+    var selectedRedemption by remember(checkoutAccount, current, quoteId, redemptions) { mutableStateOf<String?>(null) }
     val locked = vm.serverCartBusy || vm.pendingCheckout
 
     Scaffold(topBar = {
@@ -202,20 +207,35 @@ fun CheckoutScreen(vm: AppViewModel, onBack: () -> Unit, onNavigateToAuth: () ->
                     }
                 }
                 if (quote != null) item {
-                    val exact = current.totalFor(quote)
+                    val currentQuote = current.isQuoteCurrent(quote, serverCart, nowMillis)
+                    val beforePoints = current.totalFor(quote)
+                    val usePoints = redemptions?.singleOrNull { it.key == selectedRedemption }
+                    val exact = usePoints?.let { MoneyDto(it.payableIrr, "IRR") } ?: beforePoints
+                    if (currentQuote && beforePoints != null && redemptions == null) {
+                        TextButton(enabled = !locked, onClick = { vm.loadRedemptionOptions(quote) }) {
+                            Text("بررسی تخفیف با امتیاز باشگاه")
+                        }
+                    }
+                    if (currentQuote && redemptions != null) {
+                        CheckoutRedemptionPicker(redemptions, selectedRedemption, !locked) { selectedRedemption = it }
+                    }
                     val brand = IraniyaraghTheme.brandColors
                     Surface(shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, brand.cardBorder)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("جمع کالاها: " + current.cart.quote.subtotal.purchaseLabel())
                             Text("تعرفه ارسال: " + quote.amount.purchaseLabel())
-                            if (quote.promotionDiscount != null) Text("تخفیف: " + quote.promotionDiscount.purchaseLabel())
+                            if (quote.promotionDiscount != null) Text("تخفیف کالا و ارسال: " + quote.promotionDiscount.purchaseLabel())
+                            if ((quote.shippingDiscount?.nonnegativeRial() ?: 0L) > 0L) {
+                                Text("سهم ارسال از تخفیف: " + quote.shippingDiscount?.purchaseLabel())
+                            }
+                            if (usePoints != null) Text("تخفیف امتیازی: " + MoneyDto(usePoints.discountIrr, "IRR").purchaseLabel())
                             Text("جمع قابل پرداخت: " + (exact?.purchaseLabel() ?: "دریافت نشد"),
                                 fontWeight = FontWeight.Bold)
                         }
                     }
-                    Button(enabled = !locked && exact != null && current.isQuoteCurrent(quote, serverCart, nowMillis),
+                    Button(enabled = !locked && exact != null && currentQuote,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        onClick = { vm.createNativeOrder(quote, onOrderCreated) }) { Text("تأیید و ثبت سفارش") }
+                        onClick = { vm.createNativeOrder(quote, onOrderCreated, usePoints?.key) }) { Text("تأیید و ثبت سفارش") }
                     Text("در گام بعد، پرداخت را جداگانه از صفحهٔ همین سفارش آغاز می‌کنید.", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -242,4 +262,18 @@ internal fun SelectionRow(label: String, selected: String?, options: List<Pair<S
             }
         }
     }
+}
+
+@Composable
+private fun CheckoutRedemptionPicker(options: List<NativeRedemptionOption>,
+    selected: String?, enabled: Boolean, onSelect: (String?) -> Unit) {
+    if (options.isEmpty()) {
+        Text("برای این برآورد، تخفیف امتیازی در دسترس نیست.")
+        return
+    }
+    SelectionRow("تخفیف امتیازی", options.singleOrNull { it.key == selected }?.let {
+        MoneyDto(it.discountIrr, "IRR").purchaseLabel()
+    } ?: "بدون مصرف امتیاز", listOf("" to "بدون مصرف امتیاز") + options.map {
+        it.key to "${it.points.toPersianDigits()} امتیاز · ${MoneyDto(it.discountIrr, "IRR").purchaseLabel()}"
+    }, enabled) { onSelect(it.takeIf(String::isNotEmpty)) }
 }

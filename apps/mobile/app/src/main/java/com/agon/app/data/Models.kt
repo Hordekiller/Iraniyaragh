@@ -209,6 +209,8 @@ data class Order(
     val exactShippingFa: String = formatToman(shippingToman),
     val itemsTruncated: Boolean = false,
     val trackingPending: Boolean = false,
+    val shipmentCarrier: String? = null,
+    val shipmentDispatchedFa: String? = null,
     val orderState: String = "",
     val lastPaymentState: String? = null,
     val paymentAttemptCount: Int = 0,

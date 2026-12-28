@@ -81,8 +81,9 @@ fun AccountScreen(
     onNavigateToStatement: () -> Unit,
 ) {
     val brandColors = IraniyaraghTheme.brandColors
-    androidx.compose.runtime.LaunchedEffect(vm.userProfile.isLoggedIn) {
+    androidx.compose.runtime.LaunchedEffect(vm.hub.customer?.id) {
         if (vm.userProfile.isLoggedIn) {
+            vm.hub.loadLoyalty()
             vm.loadOrders(reset = true)
             vm.doors.loadHistory()
             vm.loadPublishedInvoices(reset = true)
@@ -182,6 +183,13 @@ fun AccountScreen(
         }
 
         // Orders & Purchases Section
+        vm.hub.loyalty?.let { points ->
+            item {
+                Text("امتیاز باشگاه: ${points.balance.toPersianDigits()}", style = MaterialTheme.typography.titleSmall)
+                points.displayTier?.label?.takeIf(String::isNotBlank)?.let { Text(it) }
+            }
+        }
+
         item {
             AccountSectionCard(
                 title = "سفارش‌ها و خریدها",

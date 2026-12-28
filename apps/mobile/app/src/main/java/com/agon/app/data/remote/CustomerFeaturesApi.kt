@@ -15,6 +15,20 @@ internal interface CustomerFeaturesApi {
     @PUT("wishlist")
     suspend fun setWish(@Header("Authorization") auth: String, @Header("Idempotency-Key") key: String,
         @Body change: ChangeWish): Envelope<WishList>
+    @GET("loyalty/me")
+    suspend fun loyalty(@Header("Authorization") auth: String): Envelope<CustomerLoyalty>
+
+    @GET("notifications/newsletter/me")
+    suspend fun newsletter(@Header("Authorization") auth: String): Envelope<NewsletterPreferences>
+
+    @PUT("notifications/newsletter/me")
+    suspend fun updateNewsletter(@Header("Authorization") auth: String, @Header("Idempotency-Key") key: String,
+        @Body input: NewsletterConsent): Envelope<NewsletterPreferences>
+
+    @PUT("notifications/newsletter/review-invitations")
+    suspend fun updateReviewInvitations(@Header("Authorization") auth: String, @Header("Idempotency-Key") key: String,
+        @Body input: ReviewInvitationConsent): Envelope<ReviewInvitationPreference>
+
     @GET("notifications/me")
     suspend fun inbox(@Header("Authorization") auth: String, @Query("cursor") cursor: String?): Envelope<InboxPage>
     @GET("notifications/me/unread-count")
@@ -35,6 +49,36 @@ internal interface CustomerFeaturesApi {
         @Path("id") id: String, @Body review: ReviewWrite): Envelope<OwnResult>
 }
 
+@Serializable internal data class CustomerLoyalty(val balance: String, val displayTier: CustomerLoyaltyTier? = null)
+@Serializable internal data class CustomerLoyaltyTier(val label: String)
+@Serializable internal data class NewsletterPreferences(val consentVersion: String, val channels: NewsletterChannels,
+    val reviewInvitations: ReviewInvitationPreference? = null)
+@Serializable internal data class NewsletterChannels(val sms: NewsletterPreference)
+@Serializable internal data class NewsletterPreference(val available: Boolean, val verified: Boolean, val enabled: Boolean,
+    val generation: Int)
+@Serializable internal data class ReviewInvitationPreference(val consentVersion: String, val available: Boolean,
+    val enabled: Boolean, val newsletterGeneration: Int, val generation: Int)
+@Serializable internal data class NewsletterConsent(val enabled: Boolean, val consentVersion: String,
+    val expectedGeneration: Int? = null, val channel: String)
+@Serializable internal data class ReviewInvitationConsent(val enabled: Boolean, val consentVersion: String,
+    val expectedNewsletterGeneration: Int? = null, val expectedGeneration: Int? = null)
+
+internal fun NewsletterPreferences.smsChange(enable: Boolean): NewsletterConsent? {
+    val sms = channels.sms
+    if (consentVersion.length !in 1..40 || sms.enabled == enable) return null
+    if (enable && (!sms.available || !sms.verified || sms.generation < 0)) return null
+    return NewsletterConsent(enable, consentVersion, sms.generation.takeIf { enable }, "SMS")
+}
+
+internal fun NewsletterPreferences.reviewChange(enable: Boolean): ReviewInvitationConsent? {
+    val review = reviewInvitations ?: return null
+    if (review.consentVersion.length !in 1..40 || review.enabled == enable) return null
+    if (enable && (!channels.sms.enabled || !review.available || review.generation < 0 ||
+        review.newsletterGeneration < 0 || review.newsletterGeneration != channels.sms.generation)) return null
+    return ReviewInvitationConsent(enable, review.consentVersion,
+        review.newsletterGeneration.takeIf { enable }, review.generation.takeIf { enable })
+}
+
 @Serializable internal data class NameChange(val expectedVersion: Int, val firstName: String, val lastName: String) {
     init { require(expectedVersion >= 0 && firstName.isNotBlank() && lastName.isNotBlank() && firstName.length <= 100 && lastName.length <= 100) }
 }
@@ -42,7 +86,8 @@ internal interface CustomerFeaturesApi {
     val provinceCode: String, val city: String, val addressLine: String, val postalCode: String?, val isDefault: Boolean)
 @Serializable internal data class AddressBook(val expectedVersion: Int, val addresses: List<SavedAddressInput>) {
     init {
-        require(expectedVersion >= 0 && addresses.size in 1..20 && addresses.count { it.isDefault } == 1)
+        require(expectedVersion >= 0 && addresses.size <= 20 &&
+            (addresses.isEmpty() || addresses.count { it.isDefault } == 1))
         require(addresses.all { it.label.isNotBlank() && it.label.length <= 60 && it.receiverName.length in 1..120 &&
             it.addressLine.isNotBlank() && it.addressLine.length <= 400 && it.provinceCode.length in 1..32 &&
             it.city.length in 1..100 && it.mobile.isNotBlank() && (it.postalCode?.length ?: 0) <= 20 })
@@ -55,12 +100,26 @@ internal fun CustomerAccountDto.replaceAddress(id: String?, value: SavedAddressI
     val index = if (id == null) addresses.size else addresses.indexOfFirst { it.id == id }.also { require(it >= 0) }
     val makeDefault = value.isDefault || addresses.isEmpty() || addresses.getOrNull(index)?.isDefault == true
     val entries = addresses.map { old ->
-        SavedAddressInput(old.label, old.receiverName, old.mobile, old.provinceCode, old.city, old.addressLine,
-            old.postalCode, !makeDefault && old.isDefault)
+        old.asInput(!makeDefault && old.isDefault)
     }.toMutableList()
     val next = value.copy(isDefault = makeDefault)
     if (id == null) entries.add(next) else entries[index] = next
     return AddressBook(version, entries)
+}
+
+private fun CustomerAddressDto.asInput(default: Boolean) = SavedAddressInput(
+    label, receiverName, mobile, provinceCode, city, addressLine, postalCode, default,
+)
+
+internal fun CustomerAccountDto.removeAddress(id: String, replacementDefaultId: String? = null): AddressBook {
+    require(addresses.distinctBy { it.id }.size == addresses.size)
+    val removed = addresses.single { it.id == id }
+    val remaining = addresses.filterNot { it.id == id }
+    val keepDefault = if (removed.isDefault && remaining.isNotEmpty()) {
+        require(remaining.any { it.id == replacementDefaultId })
+        replacementDefaultId
+    } else remaining.singleOrNull { it.isDefault }?.id
+    return AddressBook(version, remaining.map { it.asInput(it.id == keepDefault) })
 }
 
 @Serializable internal data class WishItem(val id: String, val slug: String)
