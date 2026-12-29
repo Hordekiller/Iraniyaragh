@@ -28,7 +28,8 @@ describe('contact page social link', () => {
 
 it('links to payment troubleshooting and order status before another payment', () => {
   render(<MemoryRouter><ContactPage /></MemoryRouter>)
-  expect(screen.getByText(/دوباره پرداخت نکنید/)).toBeInTheDocument()
+  expect(screen.getByText(/دوباره پرداخت نکنید/)).toHaveTextContent('برای بررسی وضعیت سفارش وارد بخش «سفارش‌های من» شوید')
+  expect(screen.queryByRole('link', { name: /مرجوعی/ })).toBeNull()
   expect(screen.getByRole('link', { name: 'راهنمای بررسی پرداخت' })).toHaveAttribute('href', '/help/payment')
   expect(screen.getByRole('link', { name: 'بررسی وضعیت سفارش' })).toHaveAttribute('href', '/orders')
 })
