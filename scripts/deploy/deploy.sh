@@ -127,8 +127,8 @@ application_release() {
   "$SCRIPT_DIR/application-release.sh" "$1" "$ENV_FILE" "$COMPOSE_FILE" "$NEW_TAG" "$RELEASE_OVERRIDE" "$panel"
 }
 mkdir -p "$BACKUP_DIR"
-available=$(df -Pk "$BACKUP_DIR" | awk 'NR == 2 {print $4}')
-[[ "$available" =~ ^[0-9]+$ && "$available" -ge "${MIN_FREE_KIB:-10485760}" ]] || fail "insufficient backup space"
+source "$SCRIPT_DIR/release-space.sh"
+release_space preflight "$BACKUP_DIR" || fail "unknown or insufficient backup or image storage"
 # A stopped proxy does not prove the data tier is empty.
 postgres_id=$(IMAGE_TAG="$NEW_TAG" compose ps -aq postgres) || fail "cannot determine database state"
 if [[ $existing == true ]]; then
@@ -142,6 +142,7 @@ else
   [[ "${CONFIRM_EMPTY_FIRST_DEPLOY:-}" == "$NEW_TAG" ]] || fail "Confirm an empty installation with CONFIRM_EMPTY_FIRST_DEPLOY set to the exact SHA."
 fi
 
+release_space pre-pull "$BACKUP_DIR" || fail "unknown or insufficient storage before pull"
 log "Pulling missing images for ${NEW_TAG}"
 if [[ $existing == true ]]; then
   application_release pull
@@ -157,6 +158,7 @@ TLS_DIR_PATH="$(grep -E '^TLS_DIR=' "${ENV_FILE}" | cut -d= -f2- || true)"
 TLS_DIR_PATH="${TLS_DIR_PATH:-/srv/iranyaragh/tls}"
 [[ -f "${TLS_DIR_PATH}/fullchain.pem" && -f "${TLS_DIR_PATH}/privkey.pem" ]] || fail "no TLS certificate in ${TLS_DIR_PATH}. Run scripts/deploy/ensure-certificate.sh (add --staging first to test against the Let's Encrypt staging CA)."
 
+release_space pre-migrate "$BACKUP_DIR" || fail "unknown or insufficient storage before migrations"
 log "Running migrations"
 if [[ $existing == true ]]; then
   application_release migrate
