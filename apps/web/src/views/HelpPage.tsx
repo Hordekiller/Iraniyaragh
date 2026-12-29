@@ -1,5 +1,6 @@
 'use client'
 
+import { IntroText } from '../components/legal/PublishedIntro'
 import { useRef, useState } from 'react'
 import { searchHelp } from '../lib/help-search'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -68,7 +69,7 @@ export function HelpPage() {
       <h1 className="flex items-center gap-3 text-xl font-black text-slate-950 lg:text-2xl">
         <BookOpen className="shrink-0 text-brand-800" aria-hidden="true" />مرکز راهنمای مشتری
       </h1>
-      <p className="mt-2 text-sm leading-7 text-slate-700">از انتخاب کالا تا پیگیری سفارش، موضوع را جست‌وجو کنید یا یکی از راهنماهای پایین صفحه را باز کنید.</p>
+      <p className="mt-2 text-sm leading-7 text-slate-700 [overflow-wrap:anywhere]"><IntroText fallback="از انتخاب کالا تا پیگیری سفارش، موضوع را جست‌وجو کنید یا یکی از راهنماهای پایین صفحه را باز کنید." /></p>
       <div role="search" aria-label="مرکز راهنما" className="mt-4">
         <label htmlFor="help-search" className="sr-only">جست‌وجو در راهنما</label>
         <div className="mt-2 flex items-center gap-3 rounded-2xl border border-slate-300 bg-white px-4 focus-within:ring-2 focus-within:ring-brand-700">
@@ -146,7 +147,7 @@ export function HelpTopicPage({ slug: slugProp }: { slug?: string } = {}) {
     <header className="mt-4">
       <p className="text-xs font-bold text-brand-800">راهنمای {(index + 1).toLocaleString('fa-IR')} از {HELP_TOPICS.length.toLocaleString('fa-IR')}</p>
       <h1 className="mt-1 text-xl font-black text-slate-900 lg:text-2xl">{topic.title}</h1>
-      <p className="mt-3 text-sm leading-7 text-slate-600">{topic.summary}</p>
+      <p className="mt-3 text-sm leading-7 text-slate-600 [overflow-wrap:anywhere]"><IntroText fallback={topic.summary} /></p>
       {tour && <div className="mt-4 rounded-3xl border border-brand-200 bg-brand-50 p-4">
         <p className="text-sm font-black text-brand-950">راهنمای روی صفحه</p>
         <p className="mt-1 text-sm leading-7 text-brand-950">راهنما جای هر دکمه را در فروشگاه نشان می‌دهد. انتخاب و ثبت هر مرحله با شماست.</p>

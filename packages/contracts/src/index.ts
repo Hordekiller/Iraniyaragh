@@ -72,3 +72,4 @@ export * from './shipping-packages';
 export type { ShippingQuoteV2, ShippingNoticeV2 } from './shipping-quote-v2';
 
 export * from './inventory-receipt-evidence';
+export * from './page-intro';

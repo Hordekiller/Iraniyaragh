@@ -1,3 +1,4 @@
+import { PageIntroService } from './page-intro.service';
 import { ProductComplementsController } from './product-complements.controller';
 import { ProductComplementsService } from './product-complements.service';
 import { SearchAdminService } from '../search/search-admin.service';
@@ -33,5 +34,5 @@ import { SeoAuditService } from './seo-audit.service';
 import { SeoBulkController } from './seo-bulk.controller';
 import { SeoBulkService } from './seo-bulk.service';
 
-@Module({ imports: [AuditModule, AuthModule], controllers: [ProductComplementsController, SearchController, WishlistController, ShopController, CatalogController, SeoPagesController, SeoAuditController, SeoBulkController, HomepageCollectionsController, HomepageBannersController, HomepageHighlightsController, HomepageHeroController, StorefrontHelperController, StorefrontContactsController], providers: [ProductComplementsService, SearchAdminService, SearchEngine, WishlistService, ShopService, CatalogService, SeoPagesService, SeoAuditService, SeoBulkService, CatalogIdempotencyService, CatalogImportService, HomepageCollectionsService, HomepageBannersService, HomepageHighlightsService, HomepageHeroService, StorefrontHelperService, StorefrontContactsService], exports: [HomepageHighlightsService, CatalogService, CatalogImportService, CatalogIdempotencyService] })
+@Module({ imports: [AuditModule, AuthModule], controllers: [ProductComplementsController, SearchController, WishlistController, ShopController, CatalogController, SeoPagesController, SeoAuditController, SeoBulkController, HomepageCollectionsController, HomepageBannersController, HomepageHighlightsController, HomepageHeroController, StorefrontHelperController, StorefrontContactsController], providers: [PageIntroService, ProductComplementsService, SearchAdminService, SearchEngine, WishlistService, ShopService, CatalogService, SeoPagesService, SeoAuditService, SeoBulkService, CatalogIdempotencyService, CatalogImportService, HomepageCollectionsService, HomepageBannersService, HomepageHighlightsService, HomepageHeroService, StorefrontHelperService, StorefrontContactsService], exports: [HomepageHighlightsService, CatalogService, CatalogImportService, CatalogIdempotencyService] })
 export class CatalogModule {}

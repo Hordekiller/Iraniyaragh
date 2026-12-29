@@ -4428,3 +4428,17 @@ model InventoryCostPosting {
   createdAt DateTime @default(now())
   @@unique([balanceId, sequence])
 }
+
+/// Append-only snapshots of editorial introductions. Null selects the built-in text.
+model PageIntroRevision {
+  page        String   @db.VarChar(32)
+  version     Int
+  action      String   @db.VarChar(12)
+  draft       String?  @db.VarChar(300)
+  published   String?  @db.VarChar(300)
+  commandHash String   @db.Char(64)
+  createdAt   DateTime @default(now())
+
+  @@id([page, version])
+  @@index([page, action, version])
+}
