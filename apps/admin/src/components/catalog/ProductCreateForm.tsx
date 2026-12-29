@@ -23,6 +23,7 @@ import { ArrowRight, Lock, Plus, Trash2 } from 'lucide-react';
 import type { BrandSummary, CategorySummary, ProductCreateRequest } from '@iranyaragh/contracts';
 import { PRODUCT_DESCRIPTION_HTML_LIMIT } from '@/lib/catalog/product-description-draft';
 import { ApiAbortError, ApiClientError, ApiNetworkError } from '@/lib/api/client';
+import { uncertainWriteMessage } from './uncertain-write';
 import {
   createIdempotencyKey,
   createProduct,
@@ -205,7 +206,7 @@ export function ProductCreateForm() {
         setFormError(error.message);
       } else {
         setUncertain(true);
-        setFormError('نتیجهٔ ثبت مشخص نیست. اطلاعات حفظ شده است؛ برای پیگیری، همان درخواست ثبت را دوباره ارسال کنید.');
+        setFormError(uncertainWriteMessage('نتیجهٔ ثبت مشخص نیست. اطلاعات حفظ شده است؛ برای پیگیری، همان درخواست ثبت را دوباره ارسال کنید.', error));
       }
     } finally {
       submittingRef.current = false;
