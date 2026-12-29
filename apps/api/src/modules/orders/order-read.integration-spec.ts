@@ -459,6 +459,21 @@ describe.sequential('OrderReadService database integration', () => {
       expect(send).toHaveBeenCalledTimes(1);
       await prisma.outboxEvent.create({data:{topic:'PAYMENT_VERIFIED',aggregateType:'payment',aggregateId:paymentId,
         payload:{}, deduplicationKey:paymentId}});
+      // A revocation locks the grant before cascading to its contexts. A worker
+      // must yield rather than hold a child row while waiting on that grant.
+      let pass: Promise<void> | undefined;
+      try {
+        await prisma.$transaction(async tx => {
+          await tx.$queryRaw`SELECT digest FROM "Ga4FunnelConsent" WHERE digest = ${digest} FOR UPDATE`;
+          pass = funnel.sweep();
+          await pass;
+          const retained = await tx.$queryRaw`SELECT 1 FROM "Ga4FunnelContext" WHERE "orderId" = ${ownerOrderId} FOR UPDATE NOWAIT`;
+          expect(retained).toHaveLength(1);
+        }, { timeout: 3000 });
+      } finally {
+        await pass;
+      }
+      expect(send).toHaveBeenCalledTimes(1);
       vi.spyOn(service,'getCustomerOrder').mockRejectedValueOnce(new Error('read timeout'));
       await funnel.sweep();
       expect(send).toHaveBeenCalledTimes(1);

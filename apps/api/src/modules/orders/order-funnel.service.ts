@@ -170,9 +170,15 @@ export class OrderFunnelService {
     // PostgreSQL rolls the context deletion back if the durable insert fails.
     // Concurrent sweeps race only here, never at the provider.
     const claimed = input.event === 'purchase' ? await this.prisma.$executeRaw`
-      WITH consumed AS (
+      -- Match revocation's parent-before-child lock order. Skip a busy
+      -- grant entirely so its pending deletion cannot race a dispatch.
+      WITH active_grant AS MATERIALIZED (
+        SELECT digest FROM "Ga4FunnelConsent"
+        WHERE digest = ${consentDigest} AND version = ${FUNNEL_POLICY} AND "expiresAt" > clock_timestamp()
+        FOR KEY SHARE SKIP LOCKED
+      ), consumed AS (
         DELETE FROM "Ga4FunnelContext" c
-        WHERE c."orderId" = ${order.id} AND c."consentDigest" = ${consentDigest}
+        WHERE c."orderId" = ${order.id} AND c."consentDigest" = (SELECT digest FROM active_grant)
           AND c."expiresAt" > clock_timestamp() AND EXISTS (
             SELECT 1 FROM "Order" o
             JOIN "Payment" p ON p."orderId" = o.id AND p.status = 'PAID' AND p.amount = o."grandTotal"
@@ -183,9 +189,7 @@ export class OrderFunnelService {
         RETURNING c."consentDigest"
       )
       INSERT INTO "Ga4FunnelDelivery" ("key")
-      SELECT ${key} FROM consumed JOIN "Ga4FunnelConsent" g ON g."digest" = consumed."consentDigest"
-      WHERE g."version" = ${FUNNEL_POLICY} AND g."expiresAt" > clock_timestamp()
-      FOR KEY SHARE OF g
+      SELECT ${key} FROM consumed
       ON CONFLICT ("key") DO NOTHING
     ` : await this.prisma.$executeRaw`
       INSERT INTO "Ga4FunnelDelivery" ("key")
