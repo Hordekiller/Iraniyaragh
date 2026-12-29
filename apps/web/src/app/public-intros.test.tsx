@@ -50,3 +50,12 @@ it('fails back to protected terms without touching indexing or metadata', async 
   }
   expect(await generateMetadata(props('terms'))).toMatchObject({ title: 'عنوان', path: '/policies/terms', indexable: false })
 })
+
+it('keeps the privacy page outside the editable policy slot', async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const html = renderToStaticMarkup(<MemoryRouter>{await Policy(props('privacy'))}</MemoryRouter>)
+  expect(html).toContain('حریم خصوصی')
+  expect(html).not.toContain(PAGE_INTROS.terms)
+  expect(fetch).not.toHaveBeenCalled()
+})

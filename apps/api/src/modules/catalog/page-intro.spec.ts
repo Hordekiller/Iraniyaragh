@@ -51,3 +51,16 @@ describe('editorial boundaries', () => {
     }
   });
 });
+
+it('forwards the authenticated actor and exact version and keeps staff reads separate', async () => {
+  const state = { version: 2, draft: 'پیش‌نویس', published: null, history: [] };
+  const read = vi.fn().mockResolvedValue(state);
+  const write = vi.fn().mockResolvedValue({ version: 3 });
+  const controller = new SeoPagesController({} as never, { read, write } as never);
+  expect(await controller.introduction('terms')).toEqual({ data: state });
+  expect(read).toHaveBeenCalledWith('terms');
+  const body = { action: 'publish', expectedVersion: 2 } as const;
+  expect(await controller.editIntroduction({ userId: 'operator' } as never, 'terms', body))
+    .toEqual({ data: { version: 3 } });
+  expect(write).toHaveBeenCalledWith('terms', 'operator', body);
+});

@@ -1,5 +1,6 @@
+import { ApiClientError } from '@/lib/api/client';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import PublicContentRoute from '../../app/(dashboard)/settings/public-content/page';
 import { PAGE_INTROS } from '@iranyaragh/contracts';
 
@@ -50,4 +51,57 @@ it('hides the editor and does not load content without settings access', () => {
   render(<PublicContentRoute />);
   expect(screen.queryByRole('combobox')).toBeNull();
   expect(request).not.toHaveBeenCalled();
+});
+
+beforeEach(() => {
+  auth.user.permissions = ['settings.manage'];
+  auth.isRestoring = false;
+  request.mockReset();
+});
+
+it('waits for session restoration before reading protected copy', () => {
+  auth.isRestoring = true;
+  render(<PublicContentRoute />);
+  expect(screen.getByRole('status')).toHaveTextContent('در حال بررسی نشست');
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('recovers from a failed read and stages the default without publishing it', async () => {
+  const data = { version: 4, draft: 'معرفی', published: 'معرفی', history: [] };
+  request.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ data })
+    .mockResolvedValueOnce({ data: { version: 5 } })
+    .mockResolvedValueOnce({ data: { ...data, draft: null, version: 5 } });
+  render(<PublicContentRoute />);
+  fireEvent.mouseDown(screen.getByRole('combobox'));
+  fireEvent.click(await screen.findByRole('option', { name: 'راهنمای پرداخت' }));
+  await screen.findByText('بارگیری متن ناموفق بود.');
+  fireEvent.click(screen.getByText('بازخوانی نسخهٔ سرور'));
+  fireEvent.click(await screen.findByText('انتخاب متن پیش‌فرض'));
+  expect(screen.getByRole('textbox')).toHaveValue(PAGE_INTROS['help-payment']);
+  fireEvent.click(screen.getByText('ذخیرهٔ پیش‌نویس'));
+  await waitFor(() => expect(screen.getByText('انتشار پیش‌نویس')).toBeEnabled());
+  expect(request.mock.calls[2]![1].body).toEqual({ action: 'draft', expectedVersion: 4, text: null });
+  expect(screen.getByText('معرفی')).toBeInTheDocument();
+});
+
+it.each([
+  ['STALE_VERSION', /نسخه تغییر کرده است/],
+  ['AUTH_REAUTHENTICATION_REQUIRED', /ابتدا هویت خود/],
+  ['INVALID_REQUEST', /متن فارسی کوتاه/],
+  ['', /نتیجه تأیید نشد/],
+] as const)('preserves the edited draft and shows a safe message on %s', async (code, message) => {
+  const failure = code ? Object.assign(Object.create(ApiClientError.prototype), { code }) : new Error('offline');
+  request.mockResolvedValueOnce({ data: { version: 0, draft: null, published: null, history: [] } })
+    .mockRejectedValueOnce(failure);
+  render(<PublicContentRoute />);
+  fireEvent.mouseDown(screen.getByRole('combobox'));
+  fireEvent.click(await screen.findByRole('option', { name: 'راهنمای پرداخت' }));
+  const field = await screen.findByRole('textbox');
+  fireEvent.change(field, { target: { value: 'س'.repeat(301) } });
+  expect(screen.getByText('ذخیرهٔ پیش‌نویس')).toBeDisabled();
+  fireEvent.change(field, { target: { value: 'متن تازه' } });
+  fireEvent.click(screen.getByText('ذخیرهٔ پیش‌نویس'));
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(field).toHaveValue('متن تازه');
+  expect(request).toHaveBeenCalledTimes(2);
 });
