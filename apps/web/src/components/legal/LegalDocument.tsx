@@ -1,3 +1,4 @@
+import { IntroText } from './PublishedIntro'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ROUTES } from '../../lib/routes'
@@ -27,7 +28,7 @@ export function PendingPolicyNote({ children }: { children: ReactNode }) {
 
 export function LegalDocument({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
   return <article className="mx-auto max-w-[860px] px-4 py-12 lg:px-6 lg:py-16">
-    <header><h1 className="text-xl font-black text-slate-900 lg:text-2xl">{title}</h1><p className="mt-3 text-sm leading-7 text-slate-600">{intro}</p></header>
+    <header><h1 className="text-xl font-black text-slate-900 lg:text-2xl">{title}</h1><p className="mt-3 text-sm leading-7 text-slate-600 [overflow-wrap:anywhere]"><IntroText fallback={intro} /></p></header>
     <div className="mt-8 grid gap-8 [&_h2]:text-base [&_h2]:font-black [&_h2]:text-slate-900 [&_p]:mt-2 [&_p]:text-sm [&_p]:leading-7 [&_ul]:mt-2 [&_ul]:grid [&_ul]:gap-2 [&_ul]:text-sm [&_ul]:leading-7 [&_li]:flex [&_li]:gap-2">{children}</div>
     <div className="mt-10"><SupplierContactCard /></div>
   </article>

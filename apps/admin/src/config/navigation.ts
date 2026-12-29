@@ -165,6 +165,7 @@ export const navigation: NavigationGroup[] = [
       { label: 'بنرهای تبلیغاتی', href: '/settings/banners', icon: Settings2, permission: 'settings.manage' },
       { label: 'استوری و هایلایت', href: '/settings/highlights', icon: Settings2, permission: 'settings.manage' },
       { label: 'اسلایدر بالای صفحه', href: '/settings/hero', icon: Settings2, permission: 'settings.manage' },
+      { label: 'متن صفحه‌های عمومی', href: '/settings/public-content', icon: Settings2, permission: 'settings.manage' },
       { label: 'راهنمای تعاملی مشتری', href: '/settings/customer-helper', icon: Settings2, permission: 'settings.manage' },
       { label: 'راه‌های ارتباطی شناور', href: '/settings/contacts', icon: Settings2, permission: 'settings.manage' },
       { label: 'نشست‌ها و دستگاه‌ها', href: '/settings/sessions', icon: MonitorSmartphone },
