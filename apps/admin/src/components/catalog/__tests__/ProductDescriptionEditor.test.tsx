@@ -139,6 +139,27 @@ describe('ProductDescriptionEditor', () => {
     );
   });
 
+  it.each([
+    ['4b726377-1092-45d5-b652-2f4f135176aa', true],
+    ['private-marker@example.invalid', false],
+    ['4b726377-1092-45d5-b652-2f4f135176aa\nprivate-marker', false],
+    ['12345678901234567890123456789012', false],
+    ['', false],
+  ] as const)('limits uncertain save diagnostics to an opaque reference (%#)', async (requestId, valid) => {
+    vi.mocked(updateProductDescription).mockRejectedValueOnce(new ApiClientError({
+      code: 'INTERNAL_ERROR', message: 'private-marker', statusCode: 503, requestId,
+    }));
+    renderEditor({ description: null });
+    typeContent('<p>متن</p>');
+    fireEvent.click(screen.getByTestId('description-save'));
+    const error = await screen.findByTestId('description-error');
+    expect(error).not.toHaveTextContent('private-marker');
+    expect(error).toHaveTextContent('نتیجهٔ ذخیره مشخص نیست');
+    expect(error.textContent?.includes('کد پیگیری')).toBe(valid);
+    if (valid) expect(error).toHaveTextContent(requestId);
+    expect(screen.getByTestId('description-retry')).toBeInTheDocument();
+  });
+
   it('replays an ambiguous failure with the same idempotency key', async () => {
     vi.mocked(updateProductDescription)
       .mockRejectedValueOnce(new ApiNetworkError('قطع ارتباط با سرویس'))

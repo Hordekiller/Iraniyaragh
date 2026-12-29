@@ -9,6 +9,7 @@ not live GitHub or VPS status. Preserve their recorded history.
 [ADR-0034](adr/0034-v1-dependency-upgrade-freeze.md) records the current dependency
 freeze. SECURITY.md and FOUNDATION.md retain domain/data-safety invariants.
 Older sprint, ownership and parallel-agent plans are historical context.
+See the [December 2026 historical commerce and audit evidence](COMMERCE_AUDIT_HISTORY.md).
 
 1. `FOUNDATION.md` — existing architecture and money/inventory/order safety invariants.
 2. `ARCHITECTURE.md` — system shape, domains and scale path.
