@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import { ContactPage } from '../StoreInfoPages'
+import { AboutPage, ContactPage } from '../StoreInfoPages'
 
 const contact = vi.hoisted(() => ({ instagram: null as string | null }))
 
@@ -24,4 +24,17 @@ describe('contact page social link', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     expect(screen.getByRole('link', { name: 'سفارش‌های من' })).toHaveAttribute('href', '/orders')
   })
+})
+
+it('links to payment troubleshooting and order status before another payment', () => {
+  render(<MemoryRouter><ContactPage /></MemoryRouter>)
+  expect(screen.getByText(/دوباره پرداخت نکنید/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'راهنمای بررسی پرداخت' })).toHaveAttribute('href', '/help/payment')
+  expect(screen.getByRole('link', { name: 'بررسی وضعیت سفارش' })).toHaveAttribute('href', '/orders')
+})
+
+it('links from the about page to shopping guidance and orders', () => {
+  render(<MemoryRouter><AboutPage /></MemoryRouter>)
+  expect(screen.getByRole('link', { name: 'راهنمای خرید' })).toHaveAttribute('href', '/help')
+  expect(screen.getByRole('link', { name: 'سفارش‌های من' })).toHaveAttribute('href', '/orders')
 })
