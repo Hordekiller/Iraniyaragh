@@ -1,5 +1,5 @@
-import { setHelperEnabled } from '../../lib/help-tour-state'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { setHelperEnabled, startTour, stopTour } from '../../lib/help-tour-state'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../feedback/Toast'
@@ -142,7 +142,12 @@ describe('AppLayout', () => {
         </MemoryRouter>,
       )
       expect(screen.getByRole('button', { name: 'راهنمای این صفحه' })).toBeVisible()
+      act(() => startTour('shopping'))
+      expect(screen.getByRole('region', { name: 'راهنمای تعاملی' })).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: 'بستن راهنما' }))
+      expect(screen.getByRole('button', { name: 'راهنمای این صفحه' })).toBeVisible()
     } finally {
+      stopTour()
       setHelperEnabled(null)
     }
   })

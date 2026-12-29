@@ -25,7 +25,7 @@ export function RedemptionOptions({ quoteId, selected, disabled, onSelect }: Pro
     return () => { current = false }
   }, [request, quoteId])
   if (!items.length) return null
-  return <fieldset className="my-4 min-w-0 rounded-xl border border-slate-200 bg-white p-4 text-right text-sm text-slate-900" disabled={disabled}>
+  return <fieldset data-help="redemption-options" className="my-4 min-w-0 rounded-xl border border-slate-200 bg-white p-4 text-right text-sm text-slate-900" disabled={disabled}>
     <legend className="rounded bg-white px-2 font-bold">تخفیف با امتیاز</legend>
     {onSelect ? <label className="flex min-h-11 items-center gap-2">
       <input type="radio" name="redeem" checked={!selected} onChange={() => onSelect()} />بدون استفاده از امتیاز

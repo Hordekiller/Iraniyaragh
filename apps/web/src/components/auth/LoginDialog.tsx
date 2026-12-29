@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, KeyRound, Loader2, Smartphone, X } from 'lucide-react'
 import { normalizeIranianMobile } from '../../lib/auth/normalize'
+import { getServerTourState, getTourState, subscribeTour } from '../../lib/help-tour-state'
+import { useHelperEnabled } from '../../lib/use-helper-enabled'
 import { useAuth } from '../../state/auth-context'
 import { MOBILE_PLACEHOLDER } from '../../lib/site-config'
 import { StoreBrandLogo } from '../brand/StoreBrandLogo'
@@ -49,6 +51,8 @@ function SessionExpiredPanel({ expiredReason, onRetry }: SessionExpiredPanelProp
 
 export function LoginDialog({ open, onClose, onExitComplete }: LoginDialogProps) {
   const { state, controller } = useAuth()
+  const tour = useSyncExternalStore(subscribeTour, getTourState, getServerTourState)
+  const guideLogin = useHelperEnabled() && tour?.id === 'login'
   const [nowMs, setNowMs] = useState(() => Date.now())
   const dialogRef = useRef<HTMLDivElement>(null)
   const reduceMotion = useReducedMotion()
@@ -199,7 +203,7 @@ export function LoginDialog({ open, onClose, onExitComplete }: LoginDialogProps)
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.97 }}
             transition={{ duration: reduceMotion ? 0 : 0.2 }}
-            className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden"
+            className="w-full max-w-md bg-white rounded-3xl shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto"
             onClick={e => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -239,6 +243,11 @@ export function LoginDialog({ open, onClose, onExitComplete }: LoginDialogProps)
                 </p>
               </div>
 
+              {guideLogin && !sessionExpired && <p className="mb-4 rounded-xl bg-brand-50 p-3 text-sm leading-6 text-brand-950" aria-live="polite">
+                {state.phase === 'code'
+                  ? 'کد ۶ رقمی را فقط اینجا وارد کنید و به کسی نگویید. اگر پیامک نرسید، پس از پایان شمارش «ارسال مجدد کد» را بزنید.'
+                  : 'شمارهٔ ۱۱ رقمی موبایل را بنویسید و «دریافت کد تایید» را بزنید. نیازی به ثبت‌نام جداگانه نیست.'}
+              </p>}
               {state.error && (
                 <div
                   id="login-dialog-error"

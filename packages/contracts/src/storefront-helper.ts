@@ -11,6 +11,7 @@ export type StorefrontHelperAdminResponse = ApiSuccess<{ config: StorefrontHelpe
 /** Canonical public help routes shared by the storefront and discovery sitemap. */
 export const HELP_TOPIC_SLUGS = [
   'login', 'find-products', 'cart', 'checkout', 'payment', 'orders',
+  'compare-wishlist', 'projects', 'trade', 'loyalty-discounts', 'notifications-reviews',
   'custom-doors', 'account', 'invoices-credit', 'returns-support', 'troubleshooting',
 ] as const;
 export type HelpTopicSlug = typeof HELP_TOPIC_SLUGS[number];

@@ -64,6 +64,17 @@ describe('PageHelper', () => {
     expect(screen.queryByTestId('helper-spotlight')).toBeNull()
   })
 
+  it('points guests to the cart login control before checkout', async () => {
+    visible('data-help', 'cart-continue')
+    mount('/cart', 'anonymous', 1)
+    fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
+    for (let index = 1; index < guideForPath('/cart').items.length; index++) {
+      fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    }
+    expect(await screen.findByText(/از دکمهٔ ورود در خود سبد/)).toBeVisible()
+    expect(screen.queryByText(/به مرحلهٔ نشانی و ارسال/)).toBeNull()
+  })
+
   it('explains the next stage without navigating around the cart’s real Continue control', async () => {
     const nativeContinue = visible('data-help', 'cart-continue', 'a')
     nativeContinue.setAttribute('href', '/checkout')
@@ -71,7 +82,7 @@ describe('PageHelper', () => {
     nativeContinue.addEventListener('click', nativeClick)
     mount('/cart', 'authenticated', 2)
     fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
-    for (const step of ['تعداد هر کالا', 'برداشتن کالا از سبد', 'بررسی جمع فعلی', 'ادامهٔ خرید']) {
+    for (const step of ['تعداد هر کالا', 'برداشتن کالا از سبد', 'بررسی جمع فعلی', 'کد تخفیف', 'ادامهٔ خرید']) {
       fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
       expect(screen.getByText(new RegExp(`· ${step}`))).toBeInTheDocument()
     }
@@ -248,7 +259,8 @@ describe('contextual help', () => {
     link.setAttribute('aria-disabled', 'true')
     mount('/cart', 'authenticated', 2)
     fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
-    for (let index = 0; index < 4; index++) fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    for (let index = 0; index < 5; index++) fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    expect(screen.getByText(/· ادامهٔ خرید/)).toBeVisible()
     expect(screen.queryByRole('button', { name: /مرحلهٔ بعد: نشانی و ارسال/ })).toBeNull()
   })
 
@@ -319,6 +331,21 @@ describe('quiet access', () => {
     expect(screen.getByTestId('helper-compact')).toHaveTextContent('افزودن به سبد خرید')
     fireEvent.click(screen.getByRole('button', { name: 'بزرگ کردن راهنما' }))
     expect(screen.getByRole('heading', { name: 'صفحهٔ کالا' })).toBeInTheDocument()
+  })
+
+  it('lets a field hint replace the task menu, compact view or an active tour', () => {
+    render(<AuthContext.Provider value={auth('anonymous')}><CartContext.Provider value={cart(0)}><MemoryRouter initialEntries={['/custom-doors']}><PageHelper /><HelpHint target="door-height" label="ارتفاع" /></MemoryRouter></CartContext.Provider></AuthContext.Provider>)
+    const hint = screen.getByRole('button', { name: 'راهنما: ارتفاع' })
+    fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
+    fireEvent.click(screen.getByRole('button', { name: 'راهنمای کارهای دیگر' }))
+    fireEvent.click(hint)
+    expect(screen.getByText(/· ارتفاع/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'کوچک کردن راهنما' }))
+    fireEvent.click(hint)
+    expect(screen.getByText(/· ارتفاع/)).toBeVisible()
+    act(() => startTour('custom-door'))
+    fireEvent.click(hint)
+    expect(screen.getByText(/· ارتفاع/)).toBeVisible()
   })
 
   it('opens on the exact field when its "?" hint is pressed, even from the closed state', () => {

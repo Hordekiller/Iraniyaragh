@@ -629,7 +629,7 @@ function Configurator() {
                       : `ویرایش درب ${editing + 1}`}{" "}
                     — {model.title}
                   </h3>
-                  <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <div data-help="door-materials" className="mt-5 grid gap-4 sm:grid-cols-2">
                     {model.configuration.slots.map((slot) => (
                       <label key={slot.key} className="text-sm font-bold">
                         {slot.title}
@@ -888,6 +888,7 @@ function Configurator() {
                       </button>
                       <button
                         type="button"
+                        data-help="door-mirror"
                         aria-label={`افزودن قرینه درب ${index + 1}`}
                         disabled={busy || uncertain || items.length >= 50 || !item.manufacturing}
                         onClick={() => {

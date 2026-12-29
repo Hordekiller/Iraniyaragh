@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Box, Button, Card, CardContent, MenuItem, Select, Stack, Typography } from '@mui/material';
-import type { SeoPageRecord } from '@iranyaragh/contracts';
+import { HELP_TOPIC_SLUGS, type SeoPageRecord } from '@iranyaragh/contracts';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { listSeoPages, updateSeoPage } from '@/lib/seo/seo-api';
@@ -24,8 +24,7 @@ const staticPages: Array<{ key: string; label: string; path: string }> = [
   { key: 'privacy', label: 'حریم خصوصی (بدون نمایه‌سازی)', path: '/policies/privacy' },
   { key: 'terms', label: 'قوانین فروش (بدون نمایه‌سازی)', path: '/policies/terms' },
 ];
-const helpSlugs = ['login', 'find-products', 'cart', 'checkout', 'payment', 'orders', 'custom-doors', 'account', 'invoices-credit', 'returns-support', 'troubleshooting'];
-const pages = [...staticPages, ...helpSlugs.map(slug => ({ key: `help-${slug}`, label: `راهنمای ${slug}`, path: `/help/${slug}` }))];
+const pages = [...staticPages, ...HELP_TOPIC_SLUGS.map(slug => ({ key: `help-${slug}`, label: `راهنمای ${slug}`, path: `/help/${slug}` }))];
 
 export function SeoManagerPage() {
   const { user } = useAuth();

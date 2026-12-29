@@ -32,7 +32,7 @@ export function PrintableProforma({ cart, quote, currentCart }: Readonly<{ cart:
   }
 
   return <>
-    <button ref={trigger} type="button" className="mt-4 min-h-11 w-full rounded-xl border border-white/40 px-4 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+    <button data-help="checkout-proforma" ref={trigger} type="button" className="mt-4 min-h-11 w-full rounded-xl border border-white/40 px-4 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
       onClick={() => withCurrentQuote(() => setOpen(true))}>مشاهده پیش‌فاکتور</button>
     {expired && !open && <p role="alert" className="mt-2 text-sm text-amber-200">قیمت یا مهلت پیش‌نمایش تغییر کرده است. هزینهٔ ارسال را دوباره محاسبه کنید.</p>}
     {open && createPortal(<dialog id="checkout-proforma" ref={dialog} onClose={close} aria-labelledby="checkout-proforma-title"
