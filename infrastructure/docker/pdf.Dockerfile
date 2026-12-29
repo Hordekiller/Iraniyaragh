@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.19.0@sha256:b6afd42430b15f2d2a4c5a02b919e98a525b785b1aaff16747d2f623364e39b6
 #
 # Dedicated invoice PDF render worker image (ADR-0030).
 #
@@ -72,7 +72,7 @@ RUN set -eu; \
 # The digest resolves a single linux/amd64 manifest, which is the only platform
 # this deployment publishes for, so the browser runtime cannot shift underneath
 # the pinned playwright JavaScript package.
-FROM mcr.microsoft.com/playwright:v1.64.1-noble@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0 AS runtime
+FROM mcr.microsoft.com/playwright:v1.64.1-noble@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0 AS runtime-full
 
 # tini reaps zombie browser processes and forwards SIGTERM so an in-flight
 # render can settle before close. The base image ships no init, so add it while
@@ -118,5 +118,22 @@ RUN --network=none set -eu; \
     "$chrome" --version; \
     node -e "require('sharp'); require('argon2'); require('@prisma/client')"
 
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["node", "dist/src/pdf-render-worker.js"]
+
+# The worker requires Chromium and its matching headless shell, not Firefox or
+# WebKit. Copy the pinned runtime filesystem without those browser directories
+# so the two inherited payloads are absent from the exported layer graph.
+FROM scratch AS runtime
+COPY --from=runtime-full --exclude=ms-playwright/firefox-* --exclude=ms-playwright/webkit-* / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    LANG=C.UTF-8 LC_ALL=C.UTF-8 PLAYWRIGHT_BROWSERS_PATH=/ms-playwright NODE_ENV=production
+WORKDIR /app
+USER pwuser
+RUN --network=none set -eu; \
+    chrome="$(node -p "require('playwright').chromium.executablePath()")"; \
+    test -u "$(dirname "$chrome")/chrome_sandbox"; \
+    test -z "$(find /ms-playwright -maxdepth 1 \( -name 'firefox-*' -o -name 'webkit-*' \) -print)"; \
+    "$chrome" --version
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "dist/src/pdf-render-worker.js"]

@@ -547,6 +547,15 @@ Use the merged main commit's full SHA and successful Publish Images run. The VPS
 pulls CI images and does not build application artifacts. Its compose service is
 `migrate`; `api-migrate` is the image repository name, not a compose service.
 
+The Image checks and Publish Images build-job summaries report the local Docker
+logical size in bytes for each built target, including shared layers, without a
+second build or image export. Compare matching targets across exact commits and
+the same platform to establish a size baseline before approving a regression
+threshold. The values are not compressed registry sizes, unique VPS disk
+allocation, or bytes reclaimable by deleting an image; do not sum them for a
+host-capacity decision. An unavailable measurement is explicitly reported and
+does not alter vulnerability scanning, release signatures, or deployment gates.
+
 If a successful scheduled CodeQL run is the only change to the signed evidence,
 review its two jobs and compare all other run IDs and attempts with the original
 signed manifest. On the same current main SHA, manually dispatch **Publish Images**

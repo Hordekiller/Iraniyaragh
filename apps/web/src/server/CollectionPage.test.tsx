@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CollectionPage } from './CollectionPage'
 import * as catalog from './catalog'
 
-const categories = ['concealed-cabinet-hinges', 'drawer-slides', 'cabinet-handles', 'cabinet-legs', 'adhesives', 'cabinet-magnets', 'cabinet-gas-springs', 'cabinet-drawer-locks'].map(slug => ({ id: slug, slug, name: slug, parentId: null }))
+const categories = ['concealed-cabinet-hinges', 'drawer-slides', 'cabinet-handles', 'cabinet-legs', 'adhesives', 'cabinet-magnets', 'cabinet-gas-springs', 'cabinet-drawer-locks'].map(slug => ({ id: slug, slug, name: slug, parentId: slug === 'drawer-slides' ? 'cabinet-handles' : null }))
 const brand = { id: 'brand', slug: 'brand', name: 'Brand' }
 
 vi.mock('./catalog', () => ({
@@ -33,6 +33,17 @@ it('limits category brands to eligible products and keeps a selected zero-count 
   expect(await render('adhesives')).toContain('BLUM')
   const catalog = renderToStaticMarkup(await CollectionPage({ kind: 'catalog', query: {} }))
   expect(catalog).toContain('BLUM')
+})
+
+it('keeps the home breadcrumb crawlable and retains the category trail', async () => {
+  const parser = new DOMParser()
+  const catalogHtml = renderToStaticMarkup(await CollectionPage({ kind: 'catalog', query: {} }))
+  const catalogNav = parser.parseFromString(catalogHtml, 'text/html').querySelector('nav[aria-label="مسیر صفحه"]')!
+  expect(Array.from(catalogNav.querySelectorAll('a')).map(link => link.getAttribute('href'))).toEqual(['/'])
+  expect(catalogNav.querySelector('[aria-current="page"]')?.textContent).toBe('همهٔ کالاها')
+
+  const categoryNav = parser.parseFromString(await render('drawer-slides'), 'text/html').querySelector('nav[aria-label="مسیر صفحه"]')!
+  expect(Array.from(categoryNav.querySelectorAll('a')).map(link => link.getAttribute('href'))).toEqual(['/', '/categories', '/categories/cabinet-handles'])
 })
 
 describe('category guide links', () => {

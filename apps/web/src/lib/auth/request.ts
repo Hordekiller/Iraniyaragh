@@ -12,6 +12,8 @@ export type RequestOptions = {
   formData?: FormData;
   method?: 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
   timeoutMs?: number;
+  /** Caller-owned deadline or cancellation that also covers the response body. */
+  signal?: AbortSignal;
   /** Optional for small same-origin requests allowed to finish during navigation. */
   keepalive?: boolean;
   /** Send credentialed (cookies) so refresh/CSRF cookies and CORS apply. */
@@ -43,14 +45,15 @@ export async function jsonRequest<T>(
     formData,
     method = json === undefined ? 'GET' : 'POST',
     timeoutMs = DEFAULT_TIMEOUT_MS,
+    signal,
     credentials = 'same-origin',
     headers,
     allowNoContent = false,
     keepalive,
   } = options;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const controller = signal ? undefined : new AbortController();
+  const timer = controller && setTimeout(() => controller.abort(), timeoutMs);
 
   let response: Response;
   try {
@@ -58,7 +61,7 @@ export async function jsonRequest<T>(
       method,
       credentials,
       ...(keepalive ? { keepalive: true } : {}),
-      signal: controller.signal,
+      signal: signal ?? controller?.signal,
       headers: {
         ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
