@@ -13,6 +13,8 @@ on:
       - '.github/scripts/build-images.sh'
       - '.github/scripts/build-images.test.mjs'
       - '.github/scripts/check-migration-image.sh'
+      - '.github/scripts/check-pdf-runtime.sh'
+      - '.github/scripts/pdf-runtime-fixture.cjs'
       - 'apps/api/prisma/**'
       - 'apps/api/prisma.config.mjs'
       - '.github/scripts/tool.sh'

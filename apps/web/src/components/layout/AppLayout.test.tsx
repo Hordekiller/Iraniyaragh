@@ -49,17 +49,15 @@ describe('AppLayout', () => {
       if (path !== '/') expect(screen.getByRole('link', { name: 'بازگشت به سایت اصلی' })).toBeVisible()
       const trigger = await screen.findByRole('button', { name: 'راه‌های ارتباط با فروشگاه' })
       expect(screen.getAllByRole('button', { name: 'راه‌های ارتباط با فروشگاه' })).toHaveLength(1)
+      expect(trigger.querySelector('img')).toHaveAttribute('src', '/support-chat.webp')
+      if (path.startsWith('/product')) expect(trigger.closest('.contact-launcher-product')).not.toBeNull()
+      fireEvent.click(trigger)
       if (available) {
-        expect(trigger.querySelector('img')).toHaveAttribute('src', '/support-chat.webp')
-        if (path.startsWith('/product')) expect(trigger.closest('.contact-launcher-product')).not.toBeNull()
-        fireEvent.click(trigger)
-        fireEvent.click(screen.getByRole('button', { name: 'شروع گفت‌وگو' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'شروع گفت‌وگو' }))
         expect(screen.getByText('برای گفت‌وگو وارد حساب شوید')).toBeVisible()
         expect(screen.queryByRole('textbox', { name: 'پیام پشتیبانی' })).not.toBeInTheDocument()
       } else {
-        expect(trigger.querySelector('img')).toBeNull()
-        fireEvent.click(trigger)
-        expect(screen.getByRole('link', { name: 'شماره پشتیبانی آزمایشی' })).toHaveAttribute('href', 'tel:0000000000')
+        expect(await screen.findByRole('link', { name: 'شماره پشتیبانی آزمایشی' })).toHaveAttribute('href', 'tel:0000000000')
         expect(screen.queryByRole('button', { name: 'شروع گفت‌وگو' })).not.toBeInTheDocument()
       }
       expect(get.mock.calls.filter(([url]) => url === contacts)).toHaveLength(1)

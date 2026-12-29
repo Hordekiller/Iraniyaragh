@@ -23,6 +23,47 @@ export function evaluate(samples, strategy) {
     cls <= 0.1 && tbt <= (mobile ? 600 : 350) && bytes <= 4 * 1024 * 1024 };
 }
 
+// Cold fixture Lighthouse samples at main 26ec1d05. The transfer limits
+// allow roughly 20–25% headroom over the larger mobile or desktop baseline.
+const transferBudgets = {
+  '/': { scriptBytes: 400_000, imageBytes: 500_000 },
+  '/catalog': { scriptBytes: 385_000, imageBytes: 410_000 },
+};
+
+export function labNetwork(report, requested) {
+  const requests = report.audits?.['network-requests']?.details?.items;
+  if (!Array.isArray(requests) || requests.length === 0) throw Error('Missing network request data');
+  const target = new URL(requested);
+  const values = { scriptBytes: 0, imageBytes: 0, homeRscRequests: 0 };
+  for (const request of requests) {
+    const url = new URL(request.url);
+    if (url.origin === target.origin && url.pathname === '/' && url.searchParams.has('_rsc'))
+      values.homeRscRequests++;
+    if (request.resourceType !== 'Script' && request.resourceType !== 'Image') continue;
+    if (!Number.isSafeInteger(request.transferSize) || request.transferSize < 0)
+      throw Error('Missing or invalid network transfer data');
+    if (request.resourceType === 'Script') values.scriptBytes += request.transferSize;
+    else values.imageBytes += request.transferSize;
+  }
+  if (!values.scriptBytes || !values.imageBytes) throw Error('Missing script or image transfer');
+  return values;
+}
+
+export function evaluateLabNetwork(samples, route) {
+  if (samples.length !== 3 || !Object.hasOwn(transferBudgets, route))
+    throw Error('Invalid network sample set');
+  const limits = { ...transferBudgets[route], ...(route === '/catalog' && { homeRscRequests: 0 }) };
+  const medians = {};
+  for (const metric of ['scriptBytes', 'imageBytes', 'homeRscRequests']) {
+    const values = samples.map(sample => sample[metric]);
+    if (!values.every(value => Number.isSafeInteger(value) && value >= 0))
+      throw Error('Invalid network metric ' + metric);
+    medians[metric] = values.sort((a, b) => a - b)[1];
+  }
+  const pass = Object.entries(limits).every(([metric, limit]) => medians[metric] <= limit);
+  return { medians, pass };
+}
+
 // Keep network strings, URLs and diagnostics out of persisted evidence.
 export function pageSpeedEvidence(data, url, strategy) {
   const report = data?.lighthouseResult;
@@ -87,9 +128,11 @@ async function main() {
   log('|Page|Device|Speed|LCP ms|CLS|TBT ms|Bytes|Status|');
   log('|---|---|---:|---:|---:|---:|---:|---|');
   const liveRows = [];
+  const networkRows = [];
   for (const route of ['/', '/catalog']) for (const strategy of ['mobile','desktop']) {
     const url = base + route;
     const samples = [];
+    const networkSamples = [];
     try {
       for (let i = 0; i < (live ? 1 : 3); i++) {
         const file = 'reports/' + (route.slice(1) || 'home') + '-' + strategy + '-' + i;
@@ -109,6 +152,7 @@ async function main() {
           report = JSON.parse(data);
           checkDestination(report, url);
           writeFileSync(file + '.json', data);
+          networkSamples.push(labNetwork(report, url));
         }
 
         samples.push(metrics(report));
@@ -116,11 +160,22 @@ async function main() {
       const {medians, pass} = live ? {medians: samples[0], pass: true} : evaluate(samples, strategy);
       log('|' + [route, strategy, ...medians.map(v => Number(v.toFixed(3))), live ? 'monitor' : pass ? 'pass' : 'fail'].join('|') + '|');
       if (!pass) process.exitCode = 1;
+      if (!live) {
+        const result = evaluateLabNetwork(networkSamples, route);
+        const { scriptBytes, imageBytes, homeRscRequests } = result.medians;
+        networkRows.push([route, strategy, scriptBytes, imageBytes, homeRscRequests, result.pass ? 'pass' : 'fail']);
+        if (!result.pass) process.exitCode = 1;
+      }
     } catch (error) {
       log('|' + [route, strategy, '—', '—', '—', '—', '—', 'error'].join('|') + '|');
       console.error(route, strategy, error.message.slice(0, 250));
       process.exitCode = 1;
     }
+  }
+  if (networkRows.length) {
+    log('\n|Cold fixture|Device|JS bytes|Image bytes|Home RSC requests|Status|');
+    log('|---|---|---:|---:|---:|---|');
+    for (const values of networkRows) log('|' + values.join('|') + '|');
   }
   if (liveRows.length) {
     log('\n|Page|Device|Accessibility|Best practices|SEO|');
