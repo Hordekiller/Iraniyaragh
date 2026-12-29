@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+import { vi } from 'vitest';
+import { OrderFunnelService } from './order-funnel.service';
+import { FUNNEL_POLICY, digestFunnelToken } from './funnel-consent';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -424,6 +428,69 @@ describe.sequential('OrderReadService database integration', () => {
       timeline: false,
       audit: false,
     });
+  });
+
+  it('keeps verified context across a pre-claim read timeout but never retries ambiguous transport', async () => {
+    vi.stubEnv('GA4_FUNNEL_ENABLED', 'true');
+    vi.stubEnv('GA4_FUNNEL_PRIVACY_APPROVED', 'true');
+    vi.stubEnv('GA4_FUNNEL_ORIGIN', 'https://store.example');
+    vi.stubEnv('GA4_FUNNEL_STAGING_MODE', 'true');
+    vi.stubEnv('GA4_FUNNEL_MEASUREMENT_ID', 'G-TEST123456');
+    vi.stubEnv('GA4_FUNNEL_API_SECRET', 'fake-test-credential-only');
+    const send = vi.fn().mockRejectedValue(new Error('timeout'));
+    vi.stubGlobal('fetch', send);
+    const funnel = new OrderFunnelService(prisma, service);
+    const paymentId = 'order_read_payment_' + runId;
+    const hash = createHash('sha256').update('iraniyaragh:ga4:order:v1:' + ownerOrderId).digest('hex');
+    let digest: string | undefined;
+    try {
+      digest = digestFunnelToken((await funnel.grant())!);
+      const signal = { event:'begin_checkout', consent:FUNNEL_POLICY, clientId:'123.456', sessionId:789 };
+      await prisma.$executeRaw`UPDATE "Ga4FunnelConsent" SET "expiresAt" = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE digest = ${digest}`;
+      await funnel.record(ownerUserId, ownerOrderId, signal, digest);
+      await funnel.sweep();
+      expect(send).not.toHaveBeenCalled();
+      digest = digestFunnelToken((await funnel.grant())!);
+      await funnel.record(ownerUserId, ownerOrderId, signal, digest);
+      await funnel.record(ownerUserId, ownerOrderId, signal, digest);
+      await prisma.order.update({where:{id:ownerOrderId},data:{status:'PAID'}});
+      await prisma.payment.update({where:{id:paymentId},data:{status:'PAID'}});
+      await funnel.sweep();
+      expect(send).toHaveBeenCalledTimes(1);
+      await prisma.outboxEvent.create({data:{topic:'PAYMENT_VERIFIED',aggregateType:'payment',aggregateId:paymentId,
+        payload:{}, deduplicationKey:paymentId}});
+      // A revocation locks the grant before cascading to its contexts. A worker
+      // must yield rather than hold a child row while waiting on that grant.
+      let pass: Promise<void> | undefined;
+      try {
+        await prisma.$transaction(async tx => {
+          await tx.$queryRaw`SELECT digest FROM "Ga4FunnelConsent" WHERE digest = ${digest} FOR UPDATE`;
+          pass = funnel.sweep();
+          await pass;
+          const retained = await tx.$queryRaw`SELECT 1 FROM "Ga4FunnelContext" WHERE "orderId" = ${ownerOrderId} FOR UPDATE NOWAIT`;
+          expect(retained).toHaveLength(1);
+        }, { timeout: 3000 });
+      } finally {
+        await pass;
+      }
+      expect(send).toHaveBeenCalledTimes(1);
+      vi.spyOn(service,'getCustomerOrder').mockRejectedValueOnce(new Error('read timeout'));
+      await funnel.sweep();
+      expect(send).toHaveBeenCalledTimes(1);
+      await Promise.all([funnel.sweep(),funnel.sweep()]);
+      await funnel.sweep();
+      expect(send.mock.calls.map(([,init]) => JSON.parse(init.body).events[0].name)).toEqual(['begin_checkout','purchase']);
+      const rows = await prisma.$queryRaw<{state:string}[]>`SELECT state FROM "Ga4FunnelDelivery" WHERE "key" = ${'purchase:'+hash}`;
+      expect(rows).toEqual([{state:'UNCONFIRMED'}]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      await funnel.revoke(digest);
+      await prisma.$executeRaw`DELETE FROM "Ga4FunnelDelivery" WHERE "key" IN (${'purchase:'+hash},${'begin_checkout:'+hash})`;
+      await prisma.outboxEvent.deleteMany({where:{deduplicationKey:paymentId}});
+      await prisma.payment.update({where:{id:paymentId},data:{status:'FAILED'}});
+      await prisma.order.update({where:{id:ownerOrderId},data:{status:'PENDING_PAYMENT'}});
+    }
   });
 
   async function createOrder(input: {

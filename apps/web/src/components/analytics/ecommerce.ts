@@ -113,15 +113,24 @@ export function viewFunnelItem(variantId: string): boolean {
 }
 
 export async function reportFunnelOrderSignal(request: AuthenticatedJsonRequest, orderId: string, event: Signal) {
-  if (!hasFunnelConsent() || !/^[a-z0-9_-]{16,128}$/i.test(orderId)) return
+  if (!funnelEnabled() || !/^[a-z0-9_-]{16,128}$/i.test(orderId)) return
+  // Local browser diagnostics only. Never send a diagnostic request, even on rejection.
+  if (!hasFunnelConsent()) return console.count('funnel:consent_suppressed')
+  let submitting = false
   try {
     const value = JSON.parse(sessionStorage.getItem(sessionKey) ?? 'null')
-    if (!value || typeof value.client !== 'string' || !/^\d{1,20}\.\d{1,20}$/.test(value.client) ||
+    if (!value) return console.count('funnel:session_missing')
+    if (typeof value.client !== 'string' || !/^\d{1,20}\.\d{1,20}$/.test(value.client) ||
         !Number.isSafeInteger(value.session) || value.session < 1 || !Number.isSafeInteger(value.at) ||
-        value.at > Date.now() || Date.now() - value.at > maxAge || !hasFunnelConsent()) return
+        value.at > Date.now()) return console.count('funnel:session_invalid')
+    if (Date.now() - value.at >= maxAge) return console.count('funnel:session_expired')
+    if (!hasFunnelConsent()) return
+    submitting = true
     await request.forCurrentPrincipal()('/api/v1/orders/' + encodeURIComponent(orderId) + '/analytics', {
       method: 'POST', keepalive: true, timeoutMs: 4_000,
       json: { event, consent: funnelPolicy, clientId: value.client, sessionId: value.session },
     })
-  } catch { /* Telemetry does not control checkout or payment. */ }
+  } catch {
+    console.count(submitting ? 'funnel:submission_failed' : 'funnel:session_unavailable')
+  }
 }

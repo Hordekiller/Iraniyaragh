@@ -125,3 +125,30 @@ it('keeps production defaults and never bootstraps the production tag in staging
   expect(analyticsRuntimeConfig({ ...qa, GA4_FUNNEL_PRIVACY_APPROVED: 'false' }).loadTag).toBe(false)
   expect(analyticsRuntimeConfig(qa)).toEqual({ funnel: true, measurementId: 'G-TEST123456', loadTag: true })
 })
+
+it('keeps missing, malformed, expired and failed session diagnostics local and identifier-free', async () => {
+  const count = vi.spyOn(console, 'count').mockImplementation(() => {})
+  const req = requestMock()
+  const submit = () => reportFunnelOrderSignal(req, 'verified-order-123456789', 'begin_checkout')
+  const key = 'iraniyaragh_ga4_funnel_session_v1'
+  try {
+    window.gtag = undefined
+    capturePublicFunnelSession()
+    await submit()
+    sessionStorage.setItem(key, '{')
+    await submit()
+    sessionStorage.setItem(key, '{}')
+    await submit()
+    sessionStorage.setItem(key, JSON.stringify({client:'123.456',session:789,at:Date.now()-1_800_000}))
+    await submit()
+    expect(req).not.toHaveBeenCalled()
+    sessionStorage.setItem(key, JSON.stringify({client:'123.456',session:789,at:Date.now()}))
+    vi.mocked(req).mockRejectedValueOnce(new Error('private'))
+    await submit()
+    localStorage.setItem(CONSENT_KEY,'rejected')
+    await submit()
+    expect(req).toHaveBeenCalledTimes(1)
+    expect(count.mock.calls.flat()).toEqual(['funnel:session_missing','funnel:session_unavailable',
+      'funnel:session_invalid','funnel:session_expired','funnel:submission_failed','funnel:consent_suppressed'])
+  } finally { count.mockRestore() }
+})

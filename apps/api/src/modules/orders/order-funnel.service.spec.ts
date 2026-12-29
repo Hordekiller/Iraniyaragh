@@ -132,12 +132,15 @@ describe('GA4 first-party receipt', () => {
     const item = { orderId: paid.id, userId: 'owner', clientId: '123.456', consentDigest: consent, sessionId: '789' };
     query.mockResolvedValueOnce([{ ...item, orderId: 'other-order-123456789' }, item]);
     read.mockRejectedValueOnce(new Error('server-only failure'));
+    vi.useFakeTimers();
     const log = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       await service.sweep();
       expect(fetch).toHaveBeenCalledTimes(1);
-      expect(log).toHaveBeenCalledWith('GA4 dispatch suppressed after internal error: 1 candidate(s).\n');
-    } finally { log.mockRestore(); }
+      vi.advanceTimersByTime(60_000);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('"preclaim_failed":1'));
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/server-only|123456789|owner|123\.456/);
+    } finally { log.mockRestore(); vi.useRealTimers(); }
   });
 
   it('counts a successfully created pending checkout but does not claim a purchase', async () => {

@@ -32,6 +32,25 @@ export function funnelConfig(env: NodeJS.ProcessEnv) {
 
 @Injectable()
 export class OrderFunnelService {
+  // Process-local totals only. No labels from requests, orders or providers.
+  private readonly counts = {
+    consent_missing: 0, grant_inactive: 0, grants_expired: 0, invalid_session: 0,
+    internal_error: 0, staged: 0, preclaim_failed: 0, evidence_rejected: 0, revoked: 0,
+    checkout_unconfirmed: 0, purchase_unconfirmed: 0,
+  };
+  private reportQueued = false;
+
+  private count(reason: keyof typeof this.counts, n = 1) {
+    if (!n) return;
+    this.counts[reason] += n;
+    if (this.reportQueued) return;
+    this.reportQueued = true;
+    setTimeout(() => {
+      this.reportQueued = false;
+      process.stderr.write('GA4 funnel cumulative ' + JSON.stringify(this.counts) + '\n');
+    }, 60_000).unref();
+  }
+
   constructor(private readonly prisma: PrismaService, private readonly orders: OrderReadService) {}
 
   async grant(existing?: string): Promise<string | undefined> {
@@ -64,7 +83,9 @@ export class OrderFunnelService {
     const destination = funnelConfig(process.env);
     if (!destination) throw new NotFoundException();
     const input = funnelInput(body);
-    if (!consentDigest || !input || input.event !== 'begin_checkout' || !/^[a-z0-9_-]{16,128}$/i.test(id)) return;
+    if (!consentDigest) return this.count('consent_missing');
+    if (!input) return this.count('invalid_session');
+    if (input.event !== 'begin_checkout' || !/^[a-z0-9_-]{16,128}$/i.test(id)) return;
     const { data: { order } } = await this.orders.getCustomerOrder(userId, id);
     if (input.event !== 'begin_checkout' || order.status !== 'PENDING_PAYMENT') return;
     // Commit the short-lived consent context before any provider request.
@@ -78,24 +99,29 @@ export class OrderFunnelService {
       FOR KEY SHARE OF g
       ON CONFLICT ("orderId") DO NOTHING
     `;
-    if (staged === 1) await this.deliver(destination, order, input, consentDigest);
+    if (staged === 1) {
+      this.count('staged');
+      await this.deliver(destination, order, input, consentDigest);
+    } else if (!await this.grantActive(consentDigest)) this.count('grant_inactive');
   }
 
   /** Observes the authoritative, existing payment outbox without altering it. */
   async sweep(): Promise<void> {
     const destination = funnelConfig(process.env);
     if (!destination) return;
-    await this.prisma.$executeRaw`
+    const expired = await this.prisma.$executeRaw`
       DELETE FROM "Ga4FunnelConsent" WHERE "digest" IN (
         SELECT "digest" FROM "Ga4FunnelConsent"
         WHERE "expiresAt" <= CURRENT_TIMESTAMP ORDER BY "expiresAt" LIMIT 200
       )
     `;
+    this.count('grants_expired', expired);
+    // Selection is advisory. Preserve context until validation succeeds and
+    // the purchase key is claimed, even if the worker dies during the read.
     const candidates = await this.prisma.$queryRaw<{
       orderId: string; userId: string; consentDigest: string; clientId: string; sessionId: string;
     }[]>`
-      WITH due AS (
-        SELECT c."orderId", buyer."userId" FROM "Ga4FunnelContext" c
+        SELECT c."orderId", buyer."userId", c."consentDigest", c."clientId", c."sessionId" FROM "Ga4FunnelContext" c
         JOIN "Order" o ON o.id = c."orderId" AND o.status = 'PAID'
         JOIN "Customer" buyer ON buyer.id = o."customerId"
         WHERE c."expiresAt" > CURRENT_TIMESTAMP AND EXISTS (
@@ -104,30 +130,31 @@ export class OrderFunnelService {
           WHERE p."orderId" = o.id AND p.status = 'PAID' AND p.amount = o."grandTotal"
             AND e.topic = 'PAYMENT_VERIFIED' AND e."createdAt" >= c."createdAt"
         )
-        ORDER BY c."expiresAt", c."orderId" LIMIT 10 FOR UPDATE OF c SKIP LOCKED
-      )
-      DELETE FROM "Ga4FunnelContext" c USING due
-      WHERE c."orderId" = due."orderId"
-      RETURNING c."orderId", due."userId", c."consentDigest", c."clientId", c."sessionId"
+        -- A batch of unreadable orders must not monopolize every pass.
+        ORDER BY random() LIMIT 10
     `;
     let internalFailures = 0;
     for (const item of candidates) {
       try {
         const input = funnelInput({ event: 'purchase', consent: FUNNEL_POLICY, clientId: item.clientId, sessionId: Number(item.sessionId) });
-        if (!input) continue;
-        const { data: { order } } = await this.orders.getCustomerOrder(item.userId, item.orderId);
-        // Re-check state after claiming; a refund/cancellation might have followed
+        if (!input) { this.count('invalid_session'); continue; }
+        const { data: { order } } = await this.orders.getCustomerOrder(item.userId, item.orderId)
+          .catch(error => { this.count('preclaim_failed'); throw error; });
+        // Re-check state before claiming; a refund/cancellation might have followed
         // the payment event. Emit from current verified data, never its payload.
         if (order.status !== 'PAID' || order.payment.latestStatus !== 'PAID' ||
             !order.payments.some(p => p.status === 'PAID' && p.amount.currency === order.totals.total.currency &&
-              p.amount.amount === order.totals.total.amount)) continue;
+              p.amount.amount === order.totals.total.amount)) {
+          this.count('evidence_rejected');
+          continue;
+        }
         await this.deliver(destination, order, input, item.consentDigest);
       } catch {
         internalFailures++;
       }
     }
     // These failures are analytics-only; never log identities, keys or URLs.
-    if (internalFailures) process.stderr.write(`GA4 dispatch suppressed after internal error: ${internalFailures} candidate(s).\n`);
+    if (internalFailures) this.count('internal_error', internalFailures);
   }
 
   private async deliver(destination: URL, order: OrderDetail, input: Input, consentDigest: string): Promise<void> {
@@ -140,7 +167,31 @@ export class OrderFunnelService {
     // Atomic durable claim: service restarts, callbacks and parallel tabs cannot
     // send the same event twice. Never retry uncertain transmission; a crashed
     // delivery can remain CLAIMED for operator reconciliation, not auto replay.
-    const claimed = await this.prisma.$executeRaw`
+    // PostgreSQL rolls the context deletion back if the durable insert fails.
+    // Concurrent sweeps race only here, never at the provider.
+    const claimed = input.event === 'purchase' ? await this.prisma.$executeRaw`
+      -- Match revocation's parent-before-child lock order. Skip a busy
+      -- grant entirely so its pending deletion cannot race a dispatch.
+      WITH active_grant AS MATERIALIZED (
+        SELECT digest FROM "Ga4FunnelConsent"
+        WHERE digest = ${consentDigest} AND version = ${FUNNEL_POLICY} AND "expiresAt" > clock_timestamp()
+        FOR KEY SHARE SKIP LOCKED
+      ), consumed AS (
+        DELETE FROM "Ga4FunnelContext" c
+        WHERE c."orderId" = ${order.id} AND c."consentDigest" = (SELECT digest FROM active_grant)
+          AND c."expiresAt" > clock_timestamp() AND EXISTS (
+            SELECT 1 FROM "Order" o
+            JOIN "Payment" p ON p."orderId" = o.id AND p.status = 'PAID' AND p.amount = o."grandTotal"
+            JOIN "OutboxEvent" e ON e."aggregateType" = 'payment' AND e."aggregateId" = p.id
+            WHERE o.id = c."orderId" AND o.status = 'PAID'
+              AND e.topic = 'PAYMENT_VERIFIED' AND e."createdAt" >= c."createdAt"
+          )
+        RETURNING c."consentDigest"
+      )
+      INSERT INTO "Ga4FunnelDelivery" ("key")
+      SELECT ${key} FROM consumed
+      ON CONFLICT ("key") DO NOTHING
+    ` : await this.prisma.$executeRaw`
       INSERT INTO "Ga4FunnelDelivery" ("key")
       SELECT ${key} FROM "Ga4FunnelConsent" g
       WHERE g."digest" = ${consentDigest} AND g."version" = ${FUNNEL_POLICY} AND g."expiresAt" > clock_timestamp()
@@ -151,6 +202,7 @@ export class OrderFunnelService {
     // No lock is held across network I/O. A fresh read immediately before
     // fetch suppresses revocation acknowledged after the atomic dispatch claim.
     if (!await this.grantActive(consentDigest)) {
+      this.count('revoked');
       await this.prisma.$executeRaw`
         UPDATE "Ga4FunnelDelivery" SET "state" = 'SUPPRESSED', "completedAt" = CURRENT_TIMESTAMP WHERE "key" = ${key}
       `;
@@ -176,6 +228,7 @@ export class OrderFunnelService {
       // Do not expose the caller's identifiers, the provider body, or its URL
       // (the API secret is a query parameter in the official protocol).
     }
+    if (result === 'UNCONFIRMED') this.count(input.event === 'purchase' ? 'purchase_unconfirmed' : 'checkout_unconfirmed');
     await this.prisma.$executeRaw`
       UPDATE "Ga4FunnelDelivery" SET "state" = ${result}, "completedAt" = CURRENT_TIMESTAMP
       WHERE "key" = ${key}
