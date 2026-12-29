@@ -460,7 +460,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       malware-scanner:
-        image: clamav/clamav:1.5.4-debian13-slim@sha256:9bb8712a50f0e75166e936c452cd82dd5e5be0b85586598930b5bbb84a99a578
+        image: clamav/clamav:1.5.5-debian13-slim@sha256:e5e9d956ed5e67841bb82c082f65ffd0057b15d70cbcf3a4524ce2f2ce8fd72e
         env:
           CLAMD_CONF_ConcurrentDatabaseReload: 'no'
           CLAMD_CONF_MaxThreads: '2'
