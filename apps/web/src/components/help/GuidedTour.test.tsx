@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../../state/auth-context'
-import { setHelperEnabled, startTour, stopTour } from '../../lib/help-tour-state'
+import { getTourState, setHelperEnabled, startTour, stopTour } from '../../lib/help-tour-state'
 import { TOURS } from '../../lib/help-tours'
 import { GuidedTour } from './GuidedTour'
 
@@ -51,6 +51,35 @@ describe('GuidedTour', () => {
     act(() => { vi.advanceTimersByTime(300) })
     vi.useRealTimers()
     expect(await screen.findByRole('heading', { name: 'شمارهٔ موبایل' })).toBeInTheDocument()
+  })
+
+  it('does not measure, scroll or advance an unconfirmed tour and clears it on disable', () => {
+    const button = visibleButton('account-button')
+    button.getBoundingClientRect = () => new DOMRect(50, 1300, 80, 44)
+    setHelperEnabled(null)
+    startTour('login')
+    mount()
+    fireEvent.click(button)
+    expect(getTourState()?.index).toBe(0)
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+    act(() => setHelperEnabled(true))
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce()
+    act(() => setHelperEnabled(false))
+    expect(getTourState()).toBeNull()
+    expect(screen.queryByRole('region')).toBeNull()
+  })
+
+  it('cannot reopen a dismissed tour after a click on its target', () => {
+    const button = visibleButton('account-button')
+    mount()
+    act(() => startTour('login'))
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(button)
+      fireEvent.click(screen.getByRole('button', { name: 'بستن راهنما' }))
+      act(() => vi.advanceTimersByTime(300))
+      expect(getTourState()).toBeNull()
+    } finally { vi.useRealTimers() }
   })
 
   it('says honestly when the element is not on screen instead of pretending', async () => {

@@ -61,7 +61,7 @@ export function ProductAlertControls({ variantId, outOfStock }: Readonly<{ varia
   const showStock = watched('STOCK') || (outOfStock && preferences.enabled.stock)
   const showPrice = watched('PRICE') || preferences.enabled.price
   if (!showStock && !showPrice) return null
-  return <div className="mt-3 flex flex-wrap gap-2">
+  return <div data-help="product-alerts" className="mt-3 flex flex-wrap gap-2">
     {showStock && <button type="button" aria-pressed={watched('STOCK')} className={buttonClass} disabled={busy} onClick={() => toggle('STOCK')}>{watched('STOCK') ? 'لغو اعلان موجودی' : 'موجود شد خبرم کن'}</button>}
     {showPrice && <button type="button" aria-pressed={watched('PRICE')} className={buttonClass} disabled={busy} onClick={() => toggle('PRICE')}>{watched('PRICE') ? 'لغو اعلان قیمت' : 'قیمت کم شد خبرم کن'}</button>}
     <p className="w-full text-xs leading-5 text-slate-600">اعلان در حساب کاربری شما ثبت می‌شود. در صورت فعال بودن سرویس و رضایت جداگانه برای خبرنامهٔ پیامکی، ممکن است پیامک هم دریافت کنید.</p>

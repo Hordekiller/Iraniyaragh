@@ -20,7 +20,7 @@ export function DoorManufacturingFields({
   const maximum = heightMm > 0 ? (heightMm / 10).toLocaleString("fa-IR") : null;
   return (
     <fieldset className="mt-6 rounded-2xl border border-slate-200 p-4">
-      <legend className="px-2 font-black">
+      <legend data-help="door-hardware" className="px-2 font-black">
         پروفیل، دستگیره و محل گازور / لولا
       </legend>
       <div className="grid gap-4 sm:grid-cols-3">

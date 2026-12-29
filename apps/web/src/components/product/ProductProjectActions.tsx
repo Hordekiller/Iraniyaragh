@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Ellipsis, ListChecks, Ruler, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { MAX_CART_LINE_QUANTITY, type CreateCustomerProject, type CustomerProject, type CustomerProjectResponse, type CustomerProjectsResponse, type UpdateCustomerProject } from '@iranyaragh/contracts'
+import { useHelperEnabled } from '../../lib/use-helper-enabled'
 import { getHelperOpen, getServerHelperOpen, subscribeHelper } from '../../lib/help-tour-state'
 import { AuthApiError } from '../../lib/auth/errors'
 import { toPersianDigits } from '../../lib/format'
@@ -146,6 +147,7 @@ function ProjectActions({ productName, productSlug, productImage, variantId, qua
   }
 
   const helpOpen = useSyncExternalStore(subscribeHelper, getHelperOpen, getServerHelperOpen)
+  const helpEnabled = useHelperEnabled()
   const close = () => { if (!busy) { dialog.current?.close(); setPanel(null) } }
 
   return <>
@@ -158,7 +160,7 @@ function ProjectActions({ productName, productSlug, productImage, variantId, qua
         <h2 id={heading} className="font-black">{panel === 'lists' ? 'افزودن به لیست خرید' : 'گزینه‌های محصول'}</h2>
         <button type="button" aria-label="بستن" onClick={close} disabled={busy} className={action}><X size={18} aria-hidden="true" /></button>
       </div>
-      {helpOpen && (!saved || panel === 'actions') && <ol className="mb-3 list-decimal space-y-1 rounded-xl bg-brand-50 py-3 ps-7 pe-3 text-xs leading-6 text-brand-950" aria-label="مراحل ذخیرهٔ این کالا">
+      {helpEnabled && helpOpen && (!saved || panel === 'actions') && <ol className="mb-3 list-decimal space-y-1 rounded-xl bg-brand-50 py-3 ps-7 pe-3 text-xs leading-6 text-brand-950" aria-label="مراحل ذخیرهٔ این کالا">
         {panel === 'actions' ? <li>برای نگه داشتن همین مدل و تعداد، «افزودن به لیست خرید» را بزنید. اگر خواست ابتدا وارد حساب شوید.</li> : <>
           <li>مدل و تعداد بالای فرم را بررسی کنید.</li>
           <li>یک لیست انتخاب کنید یا «ایجاد لیست جدید» و نام مورد نظر را وارد کنید.</li>

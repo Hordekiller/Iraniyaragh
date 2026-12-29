@@ -1,5 +1,6 @@
 import { ArrowLeft, BookOpen, ChevronLeft, Headphones, House, MessageCircle, PackageSearch, Phone, RotateCcw, Search, X } from 'lucide-react'
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { ROUTES } from '../../lib/routes'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 export type ChatAvailability = 'loading' | 'offline' | 'error' | 'unavailable' | 'available'
 const chatStatusText = {
@@ -30,8 +31,15 @@ export function SupportHub({ close, chatStatus, panel, channels }: { close: () =
   const search = useRef<HTMLInputElement>(null)
   const title = useId()
   const main = useRef<HTMLDivElement>(null)
+  const [help, setHelp] = useState<typeof import('../../lib/help-search') | null>(null)
+  const [unavailable, setUnavailable] = useState(false)
+  useEffect(() => {
+    if (section !== 'guides' || help) return
+    void import('../../lib/help-search').then(setHelp).catch(() => setUnavailable(true))
+  }, [section, help])
   const statusText = chatStatus === 'available' ? null : chatStatusText[chatStatus]
   const matched = guides.filter(guide => normalize(guide.title + ' ' + guide.summary).includes(normalize(query)))
+  const topics = (help?.searchHelp(query) ?? []).filter(topic => !matched.some(link => link.href === ROUTES.helpTopic(topic.slug)))
   function select(next: Section, focusSearch = false) {
     if (next === 'messages') setHasOpenedMessages(true)
     setSection(next)
@@ -56,7 +64,7 @@ export function SupportHub({ close, chatStatus, panel, channels }: { close: () =
         <div className="support-hub-home">
           <h3>دسترسی سریع</h3>
           <a className="support-hub-card" href="/orders"><span className="support-hub-icon"><PackageSearch size={20} aria-hidden="true" /></span><span><strong>پیگیری سفارش</strong><small>وضعیت خرید و ارسال</small></span><ChevronLeft size={18} aria-hidden="true" /></a>
-          <button className="support-hub-card" type="button" onClick={() => select('guides', true)}><span className="support-hub-icon"><Search size={20} aria-hidden="true" /></span><span><strong>جست‌وجو در راهنما</strong><small>سفارش، مرجوعی و تماس</small></span><ChevronLeft size={18} aria-hidden="true" /></button>
+          <button className="support-hub-card" type="button" onClick={() => select('guides', true)}><span className="support-hub-icon"><Search size={20} aria-hidden="true" /></span><span><strong>جست‌وجو در راهنما</strong><small>جست‌وجو در همهٔ موضوع‌ها</small></span><ChevronLeft size={18} aria-hidden="true" /></button>
           {channels}
         </div>
       </>}
@@ -68,10 +76,17 @@ export function SupportHub({ close, chatStatus, panel, channels }: { close: () =
         <a className="support-hub-card" href="/contact"><span className="support-hub-icon"><Phone size={20} aria-hidden="true" /></span><span><strong>تماس با فروشگاه</strong><small>اگر گفت‌وگو در دسترس نیست، از راه‌های ارتباطی فروشگاه استفاده کنید.</small></span><ChevronLeft size={18} aria-hidden="true" /></a>
       </div>}
       {section === 'guides' && <div className="support-hub-guides">
-        <label className="support-hub-search"><Search size={20} aria-hidden="true" /><input ref={search} value={query} type="search" aria-label="جست‌وجو در راهنما" placeholder="مثلاً مرجوعی یا سفارش…" onChange={event => setQuery(event.target.value)} /></label>
+        <label className="support-hub-search"><Search size={20} aria-hidden="true" /><input ref={search} value={query} type="search" maxLength={120} aria-label="جست‌وجو در راهنما" placeholder="مثلاً مرجوعی یا سفارش…" onChange={event => setQuery(event.target.value)} /></label>
         <h3>موضوع‌های راهنما</h3>
         {matched.map(guide => <a className="support-hub-card" key={guide.href} href={guide.href}><span className="support-hub-icon"><guide.icon size={20} aria-hidden="true" /></span><span><strong>{guide.title}</strong><small>{guide.summary}</small></span><ChevronLeft size={18} aria-hidden="true" /></a>)}
-        {!matched.length && <p role="status" className="support-hub-empty">نتیجه‌ای پیدا نشد. عبارت دیگه‌ای جست‌وجو کنید.</p>}
+        {topics.map(topic => {
+          return <a className="support-hub-card" key={topic.slug} href={ROUTES.helpTopic(topic.slug)}>
+            <span className="support-hub-icon"><BookOpen size={20} aria-hidden="true" /></span>
+            <span><strong>{topic.title}</strong><small>{topic.summary}</small></span><ChevronLeft size={18} aria-hidden="true" />
+          </a>
+        })}
+        {!help && <p role="status" className="support-hub-empty">{unavailable ? 'فهرست بارگیری نشد. مرکز راهنمای مشتری را باز کنید.' : 'در حال دریافت راهنماها…'}</p>}
+        {help && !matched.length && !topics.length && <p role="status" className="support-hub-empty">نتیجه‌ای پیدا نشد. عبارت دیگه‌ای جست‌وجو کنید.</p>}
         <a className="support-hub-help-link" href="/help">مرکز راهنمای مشتری <ChevronLeft size={16} aria-hidden="true" /></a>
       </div>}
     </div>

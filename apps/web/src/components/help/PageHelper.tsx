@@ -48,28 +48,35 @@ export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) 
   const closeButton = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
   const wasSuspended = useRef(suspended)
-  const [handledRequest, setHandledRequest] = useState(0)
+  const [handledRequest, setHandledRequest] = useState(helpRequest?.nonce ?? 0)
   const tourActive = useSyncExternalStore(subscribeTour, getTourState, getServerTourState) !== null
   const enabled = useHelperEnabled()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const auth = useAuth()
   const { state: cart } = useCart()
-  const loginPhase = useLoginPhase(suspended)
+  const loginPhase = useLoginPhase(suspended || !enabled || !open || tourActive)
   const ctx: HelpContext = { signedIn: auth.state.phase === 'authenticated', cartCount: cart.cart.lines.reduce((sum, line) => sum + line.quantity, 0) }
 
   const guide: PageGuide = loginPhase ? LOGIN_GUIDES[loginPhase] : guideForPath(pathname)
   const isProductPage = /^\/products?\//u.test(pathname)
   const dockProperty = isProductPage ? '--product-dock-height' : '--mobile-nav-height'
-  const dockHeight = `var(${dockProperty}, ${isProductPage ? '14rem' : '0px'})`
+  // A tall purchase dock must leave usable space for help in landscape.
+  const dockHeight = isProductPage
+    ? `min(var(--product-dock-height, 14rem), max(0px, calc(100dvh - ${MIN_PANEL_HEIGHT}px - 2rem)))`
+    : 'var(--mobile-nav-height, 0px)'
   const helperBottom = `calc(${dockHeight} + max(8px, env(safe-area-inset-bottom)))`
   const guideKey = loginPhase ? guide.id : pathname
   const [cursor, setCursor] = useState<{ id: string; index: number }>({ id: guideKey, index: 0 })
   // A "?" hint asked for a specific element: jump to that item (derived during render, no effect needed).
-  if (helpRequest && helpRequest.nonce !== handledRequest) {
+  if (open && helpRequest && helpRequest.nonce !== handledRequest) {
     setHandledRequest(helpRequest.nonce)
+    setShowTasks(false)
     const wanted = guide.items.findIndex(entry => entry.target?.includes(`"${helpRequest.target}"`))
     setCursor({ id: guideKey, index: Math.max(wanted, 0) })
+  } else if (cursor.id !== guideKey) {
+    setCursor({ id: guideKey, index: 0 })
+    setShowTasks(false)
   }
   const index = cursor.id === guideKey ? Math.min(cursor.index, Math.max(guide.items.length - 1, 0)) : 0
   const item: GuideItem | undefined = guide.items[index]
@@ -88,6 +95,10 @@ export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) 
       launcher.current?.focus({ preventScroll: true })
     }
   }, [open, compact, enabled, suspended, tourActive])
+  useEffect(() => {
+    if (panel.current) panel.current.scrollTop = 0
+  }, [guideKey, index, showTasks, compact, handledRequest])
+
   const close = () => {
     restoreFocus.current = true
     setShowTasks(false)
@@ -155,7 +166,7 @@ export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) 
           {STAGES.map((stage, i) => <li key={stage.id} aria-current={i === stageIndex ? 'step' : undefined}
             className={`rounded-full px-2 py-1 ${i === stageIndex ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-700'}`}>{stage.label}</li>)}
         </ol>
-        <button type="button" onClick={() => setHelperCompact(true)} aria-label="کوچک کردن راهنما" className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"><Minimize2 size={17} aria-hidden="true" /></button>
+        <button type="button" onClick={() => { setShowTasks(false); setHelperCompact(true) }} aria-label="کوچک کردن راهنما" className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"><Minimize2 size={17} aria-hidden="true" /></button>
         <button type="button" ref={closeButton} onClick={close} aria-label="بستن راهنما" className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"><X size={18} aria-hidden="true" /></button>
       </div>
       <h2 className="mt-3 text-base font-black">{guide.title}</h2>
@@ -176,7 +187,7 @@ export function PageHelper({ suspended = false }: { suspended?: boolean } = {}) 
         {(last || guide.items.length === 0) && next && <button type="button" onClick={() => navigate(next.to)} className="min-h-11 rounded-full bg-brand-700 px-5 text-sm font-black text-white hover:bg-brand-800">مرحلهٔ بعد: {next.label}</button>}
         {(last || guide.items.length === 0) && !next && <button type="button" onClick={close} className="min-h-11 rounded-full bg-brand-700 px-6 text-sm font-black text-white hover:bg-brand-800">متوجه شدم</button>}
       </div>}
-      <p className="mt-3 text-xs leading-6 text-slate-500">با رفتن به صفحهٔ بعد، راهنما همان صفحه را توضیح می‌دهد. راهنما به‌جای شما کلیک یا ثبت نمی‌کند. <Link to={ROUTES.help} className="font-bold underline">مرکز راهنما</Link></p>
+      <p className="mt-3 text-xs leading-6 text-slate-500">با رفتن به صفحهٔ بعد، راهنما همان صفحه را توضیح می‌دهد. راهنما به‌جای شما کلیک یا ثبت نمی‌کند. <Link to={ROUTES.help} onClick={close} className="font-bold underline">مرکز راهنما</Link></p>
     </section>
   </>
 }
