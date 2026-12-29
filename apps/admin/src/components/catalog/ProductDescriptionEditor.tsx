@@ -13,6 +13,7 @@ import {
 import { RefreshCw } from 'lucide-react';
 import type { ProductDetail } from '@iranyaragh/contracts';
 import { ApiAbortError, ApiClientError, ApiNetworkError } from '@/lib/api/client';
+import { uncertainWriteMessage } from './uncertain-write';
 import {
   createIdempotencyKey,
   getProduct,
@@ -257,10 +258,12 @@ export function ProductDescriptionEditor({
           );
           return;
         }
-        const retryable =
-          err instanceof ApiNetworkError ||
-          err instanceof ApiAbortError ||
-          (err instanceof ApiClientError && err.statusCode >= 500);
+        if (err instanceof ApiClientError && err.statusCode >= 500) {
+          setStatus('error');
+          setErrorMessage(uncertainWriteMessage('نتیجهٔ ذخیره مشخص نیست. برای پیگیری، همان درخواست را دوباره ارسال کنید.', err));
+          return;
+        }
+        const retryable = err instanceof ApiNetworkError || err instanceof ApiAbortError;
         setStatus('error');
         setErrorMessage(
           err instanceof ApiClientError && err.statusCode === 413

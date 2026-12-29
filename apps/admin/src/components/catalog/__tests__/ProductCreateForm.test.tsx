@@ -147,6 +147,23 @@ describe('ProductCreateForm', () => {
     expect(mocks.replace).toHaveBeenCalledWith('/catalog/products/p9');
   }, 15_000);
 
+  it('keeps creation uncertain and offers only a safe server reference', async () => {
+    mocks.listBrands.mockResolvedValue([]);
+    mocks.listCategories.mockResolvedValue([]);
+    const requestId = '4b726377-1092-45d5-b652-2f4f135176aa';
+    mocks.createProduct.mockRejectedValueOnce(new ApiClientError({
+      code: 'INTERNAL_ERROR', message: 'private-marker', requestId, statusCode: 500,
+    }));
+    renderForm();
+    await screen.findByText('مشخصات پایه');
+    await fillRequiredFields();
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت کالا' }));
+    const error = await screen.findByText(/نتیجهٔ ثبت مشخص نیست/);
+    expect(error).toHaveTextContent(requestId);
+    expect(error).not.toHaveTextContent('private-marker');
+    expect(mocks.replace).not.toHaveBeenCalled();
+  }, 15_000);
+
   it('surfaces the API error reply', async () => {
     mocks.listBrands.mockResolvedValue([]);
     mocks.listCategories.mockResolvedValue([]);
