@@ -91,3 +91,37 @@ or turn on flags in a mere draft PR. Anonymous issuance uses the existing keyed-
 Redis limiter in its own budget (no reuse of the sign-in bucket). Revocation
 does not depend on that limiter. Remove query strings from any external HTTP
 instrumentation/proxy tracing; Google authenticates using a query secret.
+
+## Investigating a missing purchase (#621)
+
+A synthetic pending checkout followed by verified payment reproduced a gap.
+A worker order-read timeout used to discard the context before any delivery
+claim. Selection is now advisory. Consumption and the durable purchase claim
+commit together. A failed read can be reconsidered only during the original
+grant, while payment still qualifies. Concurrent sweeps may read the same
+candidate. Only the successful claim can dispatch. Never replay historical
+orders, CLAIMED or UNCONFIRMED deliveries.
+
+On a synthetic browser journey, inspect the local console counters prefixed
+with `funnel:`. Consent suppression, missing attribution (including blocked
+tags or a different tab), invalid, unavailable or expired session data and
+failed first-party submission are distinct. These counters stay in the tab.
+A missing session alone cannot distinguish blockers from a new tab.
+
+API and worker logs report fixed cumulative counts per process at most once
+per minute of activity. Compare deltas within a process lifetime. Missing
+cookies and inactive grants differ from invalid inputs. Expired grants count
+cleanup, not missed purchases. Preclaim read failures are a subset of internal
+errors. Evidence rejection, postclaim revocation and unconfirmed transport
+are distinct. None of these totals identifies an order. Absence of a retained
+context proves neither a refusal nor prior consent. Compare aggregate durable
+claim states separately from GA reporting. A transport timeout after claim
+must never lead to another send.
+
+Repeat the isolated order-read integration suite with a synthetic database
+and mocked transport. Expect no purchase before verification, one purchase
+attempt after a transient read error and concurrent sweeps, and no further
+attempt after a timeout. Repeat payment redirect checks at mobile and desktop
+widths with sandbox navigation intercepted. Roll back by disabling collection
+on all runtimes, following the purge procedure above and preserving the
+delivery ledger. No migration or payment rollback is needed.

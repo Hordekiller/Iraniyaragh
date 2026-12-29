@@ -110,6 +110,37 @@ describe('PaymentPage', () => {
     expect(initiatePayment).not.toHaveBeenCalled()
   })
 
+  it('keeps the consented checkout signal alive without blocking a sandbox redirect', async () => {
+    const order = { ...ORDER, id: 'synthetic-order-1234567' }
+    const api = commerceStub({
+      getOrder: async () => order,
+      initiatePayment: async () => ({
+        paymentId: 'payment-1', status: 'PENDING', provider: 'zarinpal', amount: order.totals.total,
+        authority: 'fixture', redirectUrl: 'https://sandbox.zarinpal.com/pg/StartPay/fixture',
+      }),
+    })
+    const auth = testAuthContext()
+    const send = vi.fn(() => new Promise<never>(() => {}))
+    const bind = vi.spyOn(auth.request, 'forCurrentPrincipal').mockReturnValue(Object.assign(send, auth.request))
+    const key = 'iraniyaragh_ga4_funnel_session_v1'
+    document.body.dataset.analyticsFunnel = 'enabled'
+    localStorage.setItem('iraniyaragh_analytics_consent', 'accepted-funnel-v2')
+    sessionStorage.setItem(key, JSON.stringify({ client:'123.456', session:789, at:Date.now() }))
+    try {
+      render(sessionPage(auth, api))
+      fireEvent.click(await screen.findByRole('button', { name: /پرداخت با زرین‌پال/ }))
+      await waitFor(() => expect(gateway.redirect).toHaveBeenCalledOnce())
+      expect(bind).toHaveBeenCalledOnce()
+      expect(send).toHaveBeenCalledWith('/api/v1/orders/' + order.id + '/analytics', expect.objectContaining({
+        keepalive:true, json:{event:'begin_checkout', consent:'accepted-funnel-v2',clientId:'123.456',sessionId:789},
+      }))
+    } finally {
+      sessionStorage.removeItem(key)
+      localStorage.removeItem('iraniyaragh_analytics_consent')
+      delete document.body.dataset.analyticsFunnel
+    }
+  })
+
   it('initiates once and redirects only to the validated provider URL', async () => {
     const initiatePayment = vi.fn(async () => ({
       paymentId: 'payment-1',
