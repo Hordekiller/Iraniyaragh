@@ -1,0 +1,70 @@
+name: Production approval probe (no deployment)
+run-name: Production approval probe (no deployment)
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  claims:
+    if: github.repository == 'Hordekiller/Iraniyaragh' && github.ref == 'refs/heads/main'
+    permissions:
+      id-token: write
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify signed run identity without a deployment
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { createPublicKey, verify } from 'node:crypto'
+          const env = process.env
+          const issuer = 'https://token.actions.githubusercontent.com'
+          const audience = 'urn:iraniyaragh:production-approval-probe-only:v1'
+          async function read(url, headers = {}) {
+            const result = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(8000) })
+            assert.equal(result.status, 200)
+            return result.json()
+          }
+          try {
+            const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL)
+            assert.equal(url.protocol, 'https:')
+            url.searchParams.set('audience', audience)
+            const { value } = await read(url, { Authorization: 'Bearer ' + env.ACTIONS_ID_TOKEN_REQUEST_TOKEN })
+            assert(value.length <= 16384 && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value))
+            const [header, payload, signature] = value.split('.')
+            const decode = part => JSON.parse(Buffer.from(part, 'base64url').toString())
+            const { alg, kid, crit } = decode(header)
+            assert(alg === 'RS256' && typeof kid === 'string' && kid && !crit)
+            const { keys } = await read(issuer + '/.well-known/jwks')
+            const matches = keys.filter(k => k.kid === kid && k.kty === 'RSA' && k.use === 'sig')
+            assert.equal(matches.length, 1)
+            const key = createPublicKey({ key: matches[0], format: 'jwk' })
+            assert(verify('RSA-SHA256', Buffer.from(header + '.' + payload), key, Buffer.from(signature, 'base64url')))
+            const claims = decode(payload)
+            const { iat, nbf, exp } = claims
+            const now = Math.floor(Date.now() / 1000)
+            assert([iat, nbf, exp].every(Number.isSafeInteger))
+            assert(now - 300 <= iat && iat <= now + 15 && iat - 360 <= nbf && nbf <= now + 15 && now < exp && exp <= iat + 360)
+            assert(typeof claims.jti === 'string' && claims.jti.length > 0)
+            const expected = {
+              iss: issuer, aud: audience, repository: 'Hordekiller/Iraniyaragh',
+              ref: 'refs/heads/main', sha: env.GITHUB_SHA, workflow_sha: env.GITHUB_SHA,
+              workflow_ref: 'Hordekiller/Iraniyaragh/.github/workflows/production-approval-probe.yml@refs/heads/main',
+              event_name: 'workflow_dispatch', runner_environment: 'github-hosted', environment: 'production',
+            }
+            for (const [name, expectedValue] of Object.entries(expected)) {
+              assert(expectedValue && claims[name] === expectedValue)
+            }
+            for (const name of ['repository_id', 'repository_owner_id', 'run_id', 'run_attempt']) {
+              assert(env['GITHUB_' + name.toUpperCase()] && String(claims[name]) === env['GITHUB_' + name.toUpperCase()])
+            }
+            console.log('PRODUCTION_APPROVAL_IDENTITY_VERIFIED_NO_DEPLOY')
+            for (const name of ['repository_id','repository_owner_id','run_id','run_attempt','check_run_id','iat','nbf','exp','jti','ref_protected']) {
+              console.log(name, typeof claims[name])
+            }
+          } catch {
+            console.error('Identity verification failed')
+            process.exitCode = 1
+          }
+          NODE
