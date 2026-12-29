@@ -11,9 +11,11 @@ export function useHelperEnabled(): boolean {
 export function useHelperSwitchSync() {
   useEffect(() => {
     let alive = true
+    let latest = 0
     const refresh = () => {
+      const request = ++latest
       void jsonRequest<{ enabled: boolean }>('/api/v1/catalog/storefront-helper')
-        .then(response => { if (alive && typeof response.data.enabled === 'boolean') setHelperEnabled(response.data.enabled) })
+        .then(response => { if (alive && request === latest && typeof response.data.enabled === 'boolean') setHelperEnabled(response.data.enabled) })
         .catch(() => { /* keep the last known value; unknown stays hidden */ })
     }
     refresh()

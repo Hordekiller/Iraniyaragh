@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { HELP_TOPICS, helpTopic } from '../../lib/help-content'
@@ -12,6 +12,27 @@ describe('customer help center', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'مرکز راهنمای مشتری' })).toBeInTheDocument()
     for (const topic of HELP_TOPICS) expect(screen.getByRole('link', { name: new RegExp(topic.title) })).toHaveAttribute('href', `/help/${topic.slug}`)
     expect(document.querySelector('a[href^="tel:"]')).toBeNull()
+  })
+
+  it('groups each guide once and searches across groups with a keyboard-accessible reset', () => {
+    render(<MemoryRouter><HelpPage /></MemoryRouter>)
+    const filters = screen.getByRole('group', { name: 'دسته‌بندی راهنماها' })
+    const results = screen.getByRole('navigation', { name: 'موضوع‌های راهنما' })
+    const destinations = within(filters).getAllByRole('button').slice(1).flatMap(button => {
+      fireEvent.click(button)
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      return within(results).getAllByRole('link').map(link => link.getAttribute('href'))
+    })
+    expect(destinations.sort()).toEqual(HELP_TOPICS.map(topic => '/help/' + topic.slug).sort())
+    const search = screen.getByRole('searchbox', { name: 'جست‌وجو در راهنما' })
+    fireEvent.change(search, { target: { value: 'گارانتي' } })
+    expect(within(results).getByRole('link', { name: /شرایط مرجوعی/ })).toHaveAttribute('href', '/help/returns-support')
+    fireEvent.change(search, { target: { value: 'ناموجودآزمایشی' } })
+    expect(screen.getByRole('status')).toHaveTextContent('موضوعی پیدا نشد')
+    expect(within(results).queryAllByRole('link')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'پاک کردن جست‌وجو' }))
+    expect(search).toHaveFocus()
+    expect(within(results).getAllByRole('link')).toHaveLength(HELP_TOPICS.length)
   })
 
   it('keeps slugs unique and cross-references valid', () => {
@@ -29,6 +50,9 @@ describe('customer help center', () => {
       expect(screen.getByRole('heading', { level: 1, name: topic.title })).toBeInTheDocument()
       expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(topic.sections.length - 1)
       expect(screen.queryByText(/در انتظار اعلام فروشنده|شمارهٔ ساختگی/)).toBeNull()
+      for (const link of document.querySelectorAll('a[href^="#"]')) {
+        expect(document.getElementById(link.getAttribute('href')!.slice(1))).toBeInTheDocument()
+      }
       unmount()
     }
   })

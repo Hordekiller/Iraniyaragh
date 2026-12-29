@@ -53,7 +53,7 @@ export function CouponBox({ authenticated, promotion }: { authenticated: boolean
   }
 
   return (
-    <section aria-labelledby={`${inputId}-title`} className="mt-5 rounded-2xl bg-white/5 p-4">
+    <section data-help="cart-coupon" aria-labelledby={`${inputId}-title`} className="mt-5 rounded-2xl bg-white/5 p-4">
       <h3 id={`${inputId}-title`} className="flex items-center gap-2 text-sm font-black text-white">
         <BadgePercent size={16} className="text-amber-400" aria-hidden="true" />
         کد تخفیف

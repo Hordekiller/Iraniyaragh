@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setHelperOpen } from '../../lib/help-tour-state'
+import { setHelperEnabled, setHelperOpen } from '../../lib/help-tour-state'
 import { AuthContext, type AuthContextValue } from '../../state/auth-context'
 import { ProductProjectActions } from './ProductProjectActions'
 
@@ -33,6 +33,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  setHelperEnabled(null)
   setHelperOpen(false)
   for (const [index, key] of ['showModal', 'close'].entries()) {
     const original = originals[index]
@@ -44,6 +45,7 @@ afterEach(() => {
 describe('save an exact product variant in a project', () => {
   it('creates a named list without adding the item to the cart', async () => {
     const req = vi.fn().mockResolvedValueOnce({ data: { projects: [] } }).mockResolvedValueOnce({ data: { project: { ...base, title: 'کابینت', items: [desired] } } })
+    setHelperEnabled(true)
     setHelperOpen(true)
     mount('authenticated', req)
     expect(screen.getByRole('list', { name: 'مراحل ذخیرهٔ این کالا' })).toHaveTextContent('ذخیره در لیست')

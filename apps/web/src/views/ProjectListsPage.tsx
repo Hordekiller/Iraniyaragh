@@ -227,7 +227,7 @@ function ProjectLists({ request }: { request: AuthenticatedJsonRequest }) {
               onClick={() => setReviewId(value => value === project.id ? null : project.id)}>بررسی برای خرید مجدد</button>
             <span className="self-center text-xs text-slate-600">قیمت و موجودی در سبد بررسی می‌شود؛ لیست بعد از خرید باقی می‌ماند.</span>
             <button type="button" className={button} disabled={frozen} data-help="project-edit" onClick={() => { setRemoving(null); setDuplicate(null); setEditing(project) }}>ویرایش لیست</button>
-            <button type="button" className={button} disabled={frozen} onClick={() => { setRemoving(null); setDuplicate({ id: project.id, title: '' }) }}>تکثیر لیست</button>
+            <button type="button" data-help="project-duplicate" className={button} disabled={frozen} onClick={() => { setRemoving(null); setDuplicate({ id: project.id, title: '' }) }}>تکثیر لیست</button>
             <button type="button" className={button} disabled={frozen} onClick={() => { setDuplicate(null); setRemoving(project) }}>حذف لیست</button>
           </div>
           {reviewId === project.id && <section data-help="project-quote" aria-label="بررسی خرید مجدد" className="space-y-2 rounded-xl border border-blue-100 bg-blue-50 p-3">

@@ -12,7 +12,7 @@ function hydrate() {
   try {
     const raw = window.sessionStorage.getItem(KEY)
     const parsed = raw ? JSON.parse(raw) as Partial<TourState> : null
-    if (parsed && typeof parsed.id === 'string' && Number.isInteger(parsed.index)) state = { id: parsed.id, index: parsed.index as number }
+    if (parsed && typeof parsed.id === 'string' && typeof parsed.index === 'number' && Number.isSafeInteger(parsed.index) && parsed.index >= 0) state = { id: parsed.id, index: parsed.index }
   } catch { /* storage may be blocked; the tour then lives in memory only */ }
 }
 
@@ -34,7 +34,11 @@ export function subscribeTour(listener: () => void) {
   return () => { listeners.delete(listener) }
 }
 
-export const startTour = (id: string) => setTourState({ id, index: 0 })
+export function startTour(id: string) {
+  setHelperOpen(false)
+  setHelperCompact(false)
+  setTourState({ id, index: 0 })
+}
 export const stopTour = () => setTourState(null)
 
 /** Whether the always-available page helper panel is open (kept across navigation). */
@@ -93,6 +97,8 @@ const requestListeners = new Set<() => void>()
 export const getHelpRequest = () => request
 export const getServerHelpRequest = (): HelpRequest | null => null
 export function requestHelp(target: string) {
+  stopTour()
+  setHelperCompact(false)
   request = { target, nonce: (request?.nonce ?? 0) + 1 }
   setHelperOpen(true)
   requestListeners.forEach(listener => listener())
@@ -113,6 +119,11 @@ export const getServerHelperEnabled = (): boolean | null => null
 export function setHelperEnabled(value: boolean | null) {
   if (helperEnabled === value) return
   helperEnabled = value
+  if (value === false && typeof window !== 'undefined') {
+    stopTour()
+    setHelperOpen(false)
+    setHelperCompact(false)
+  }
   enabledListeners.forEach(listener => listener())
 }
 export function subscribeEnabled(listener: () => void) {
