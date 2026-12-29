@@ -4,7 +4,7 @@ import { SupportHub } from './SupportHub'
 
 describe('SupportHub contact fallback', () => {
   it('searches all written topics and avoids duplicate quick links', async () => {
-    render(<SupportHub close={vi.fn()} panel={null} channels={null} />)
+    render(<SupportHub chatStatus="unavailable" close={vi.fn()} panel={null} channels={null} />)
     fireEvent.click(screen.getByRole('button', { name: 'راهنما' }))
     const search = screen.getByRole('searchbox')
     fireEvent.change(search, { target: { value: 'كد معرف' } })
