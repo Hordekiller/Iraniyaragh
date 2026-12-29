@@ -1,8 +1,14 @@
 # Order returns (policy `returns-v2`)
 
-Status: implemented in source (migration `20261109120000_order_returns`). Not
-deployed or accepted: see [Acceptance](#acceptance-still-required). This document
-is the contract for general returns of **paid orders**. Credit-sale returns remain
+Source migration `20261109120000_order_returns`. The [15 December 2026 audit](COMMERCE_AUDIT_HISTORY.md)
+recorded [#617](https://github.com/Hordekiller/Iraniyaragh/pull/617) and public
+[returns guidance](../apps/web/src/lib/help-content.ts) at `/help/returns-support`.
+The [Terms page](../apps/web/src/views/TermsPage.tsx) links to this guidance
+independently of the staff switch. For operational evidence see
+[#348](https://github.com/Hordekiller/Iraniyaragh/issues/348) and
+[acceptance](#acceptance-still-required).
+
+This document is the contract for general returns of **paid orders**. Credit-sale returns remain
 a separate flow ([ADR-0023](adr/0023-customer-credit-and-receivable-ledger.md)).
 
 A return records **goods received back**. It never moves money. The refund is
@@ -126,8 +132,8 @@ break them:
    or other-city. Unclassified methods block returns on purpose.
 4. In **Settings → return window**, enter the official holidays.
 5. Turn returns **on** in the same page only after the steps above and after the
-   acceptance below; until then new returns stay blocked and the storefront does
-   not advertise the policy.
+   acceptance below. While disabled, new returns stay blocked and Terms hides
+   the supplementary pickup window. Public rights guidance remains accessible.
 
 ## Acceptance still required
 
