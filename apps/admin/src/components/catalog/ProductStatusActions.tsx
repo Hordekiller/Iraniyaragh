@@ -7,6 +7,7 @@ import type { ProductListItem } from '@iranyaragh/contracts';
 import { ApiClientError } from '@/lib/api/client';
 import { changeProductStatus, createIdempotencyKey } from '@/lib/catalog/catalog-api';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
+import { uncertainWriteMessage } from './uncertain-write';
 
 type StatusAction = {
   action: 'publish' | 'unpublish' | 'archive';
@@ -60,7 +61,9 @@ export function ProductStatusActions({ product, onChanged, inline = false }: Pro
       delete idempotencyKeys.current[action];
     } catch (error) {
       const message = error instanceof ApiClientError
-        ? error.code === 'MEDIA_PRIMARY_REQUIRED' ? 'برای انتشار، در «مدیریت رسانه» یک تصویر اصلی بارگذاری کنید و منتظر وضعیت آماده بمانید.'
+        ? error.statusCode >= 500 && error.statusCode < 600
+          ? uncertainWriteMessage('نتیجهٔ تغییر وضعیت مشخص نیست. پیش از تلاش دوباره، وضعیت فعلی کالا را بررسی کنید.', error)
+          : error.code === 'MEDIA_PRIMARY_REQUIRED' ? 'برای انتشار، در «مدیریت رسانه» یک تصویر اصلی بارگذاری کنید و منتظر وضعیت آماده بمانید.'
           : error.code === 'ATTRIBUTE_OPTION_INVALID' ? 'مقادیر ویژگی‌های اجباری را برای تمام SKUهای فعال ذخیره کنید.'
           : error.code === 'UNPROCESSABLE' ? 'برای انتشار، حداقل یک SKU فعال لازم است.' : error.message
         : 'تغییر وضعیت ناموفق بود؛ دوباره تلاش کنید.';
