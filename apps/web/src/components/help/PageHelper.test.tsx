@@ -64,6 +64,17 @@ describe('PageHelper', () => {
     expect(screen.queryByTestId('helper-spotlight')).toBeNull()
   })
 
+  it('points guests to the cart login control before checkout', async () => {
+    visible('data-help', 'cart-continue')
+    mount('/cart', 'anonymous', 1)
+    fireEvent.click(screen.getByRole('button', { name: 'راهنمای این صفحه' }))
+    for (let index = 1; index < guideForPath('/cart').items.length; index++) {
+      fireEvent.click(screen.getByRole('button', { name: 'بعدی' }))
+    }
+    expect(await screen.findByText(/از دکمهٔ ورود در خود سبد/)).toBeVisible()
+    expect(screen.queryByText(/به مرحلهٔ نشانی و ارسال/)).toBeNull()
+  })
+
   it('explains the next stage without navigating around the cart’s real Continue control', async () => {
     const nativeContinue = visible('data-help', 'cart-continue', 'a')
     nativeContinue.setAttribute('href', '/checkout')
