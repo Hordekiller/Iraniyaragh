@@ -2,6 +2,8 @@
 // Never follows a redirect, never resolves the public domain via DNS, never
 // calls OTP or payment. All assertion failures omit bodies/credentials.
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { checkScanner } from './clamav-probe.mjs';
 import https from 'node:https';
 import tls from 'node:tls';
 import { readFileSync } from 'node:fs';
@@ -30,8 +32,12 @@ async function status(path,expected,options) {
   assert.equal(r.status,expected,'unexpected status at '+path);
   return r;
 }
-let stage='TLS and Nginx';
+let stage='isolated ClamD INSTREAM';
 try {
+  const { scanClamd } = createRequire(import.meta.url)('./dist/src/modules/media/malware-scanner.port.js');
+  await checkScanner(scanClamd);
+  console.log('Isolated ClamD INSTREAM passed clean, EICAR and clean controls.');
+  stage='TLS and Nginx';
   assert.equal((await status('/nginx-health',200)).text.trim(),'ok');
   stage='API readiness';
   assert.equal(JSON.parse((await status('/api/v1/health/ready',200)).text).status,'ready');
