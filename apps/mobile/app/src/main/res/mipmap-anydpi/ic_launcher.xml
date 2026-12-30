@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-    android:src="@drawable/iraniyaragh_mark"
+    android:src="@drawable/iraniyaragh_launcher"
     android:gravity="fill"
     android:filter="true" />

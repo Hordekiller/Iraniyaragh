@@ -84,7 +84,7 @@ private val redemptionKeyPattern = Regex("[a-f0-9]{64}")
 internal fun NativeRedemptionOption.matchesPayable(beforePoints: Long): Boolean {
     val discount = MoneyDto(discountIrr, "IRR").nonnegativeRial() ?: return false
     val payable = MoneyDto(payableIrr, "IRR").nonnegativeRial() ?: return false
-    return percent in 1..100 && version > 0 && MoneyDto(points, "IRR").nonnegativeRial()?.let { it > 0 } == true &&
+    return percent in 1..10 && version > 0 && MoneyDto(points, "IRR").nonnegativeRial()?.let { it > 0 } == true &&
         redemptionKeyPattern.matches(key) && discount in 1 until beforePoints && payable == beforePoints - discount
 }
 @Serializable data class DeliveryCity(val id: String, val name: String, val county: String? = null) {
