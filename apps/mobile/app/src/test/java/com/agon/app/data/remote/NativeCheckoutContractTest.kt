@@ -35,6 +35,16 @@ class NativeCheckoutContractTest {
         assertNull(MoneyDto("100","USD").nonnegativeRial())
     }
 
+    @Test fun loyaltyOptionsRespectTheApiTierRangeEvenWhenThePayableBalances() {
+        // A monetary cap can make different tiers yield the same discount.
+        val option = NativeRedemptionOption(1, "10", 1, "10", "1190", "a".repeat(64))
+        assertTrue(option.matchesPayable(1200))
+        assertTrue(option.copy(percent = 10).matchesPayable(1200))
+        assertFalse(option.copy(percent = 0).matchesPayable(1200))
+        assertFalse(option.copy(percent = 11).matchesPayable(1200))
+        assertFalse(option.copy(percent = 100).matchesPayable(1200))
+    }
+
     @Test fun loyaltySelectionKeepsTheExactServerKeyAndPayableInTheRetryJournal() {
         val option = NativeRedemptionOption(5, "10", 1, "50", "1150", "a".repeat(64))
         assertTrue(option.matchesPayable(1200))
