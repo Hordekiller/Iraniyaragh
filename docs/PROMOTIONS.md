@@ -41,6 +41,21 @@ Stacking: stackable promotions apply in `(priority, id)` order on the remaining 
 
 A shipping notice is separate from the product-discount badge and does not change checkout. The public projection advertises only currently active, unexpired, automatic, store-wide free-shipping offers with a positive minimum order and no private, redemption, item, method, quantity or maximum-amount restrictions. It supports nationwide rules and current-reference rules with one to three exact included cities and no province or exclusion rules. Other or stale rules fail closed. Only public city labels and the exact minimum in IRR are projected; revision IDs, rule IDs and customer conditions are not disclosed as shipping terms. The card presents the destination and purchase floor together, only for available products. The storefront shares a single campaign feed across cards and removes expired notices even when the page stays open; checkout still determines whether the specific cart and delivery address qualify.
 
+### Destination review and thresholds (2026-12-29)
+
+For a city-only offer, select the exact cities and leave the province list empty.
+The [engine](../apps/api/src/modules/promotions/promotion-engine.ts) matches either
+included list, so adding a province broadens eligibility. The [Admin minimum](../apps/admin/src/components/promotions/PromotionForm.tsx)
+is **inclusive, in integer IRR**. For a strict “above N whole toman” condition,
+the first eligible rial is `10 × N + 1`. The [December example](COMMERCE_AUDIT_HISTORY.md)
+is historical.
+
+After a destination revision, stale rules cannot match the new reference.
+Review the selected IDs in [Admin](../apps/admin/src/components/promotions/ShippingGeographyFields.tsx),
+confirm the new version (تأیید نسخهٔ تازه) and save. Changing geography, including
+the revision, [deactivates the promotion](../apps/api/src/modules/promotions/promotion-admin.service.ts).
+Explicit reactivation requires a valid current reference.
+
 ## Permissions
 Dedicated canonical permissions (group `promotions`) are in `apps/api/prisma/rbac-baseline.mjs`:
 

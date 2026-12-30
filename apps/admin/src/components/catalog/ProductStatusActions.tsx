@@ -7,6 +7,7 @@ import type { ProductListItem } from '@iranyaragh/contracts';
 import { ApiClientError } from '@/lib/api/client';
 import { changeProductStatus, createIdempotencyKey } from '@/lib/catalog/catalog-api';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
+import { uncertainWriteMessage } from './uncertain-write';
 
 type StatusAction = {
   action: 'publish' | 'unpublish' | 'archive';
@@ -26,6 +27,23 @@ const STATUS_LABEL: Record<StatusAction['action'], string> = {
   unpublish: 'پیش‌نویس',
   archive: 'بایگانی‌شده',
 };
+
+function statusFailureMessage(error: unknown): string {
+  if (!(error instanceof ApiClientError)) return 'تغییر وضعیت ناموفق بود؛ دوباره تلاش کنید.';
+  if (error.statusCode >= 500 && error.statusCode < 600) {
+    return uncertainWriteMessage('نتیجهٔ تغییر وضعیت مشخص نیست. پیش از تلاش دوباره، وضعیت فعلی کالا را بررسی کنید.', error);
+  }
+  switch (error.code) {
+    case 'MEDIA_PRIMARY_REQUIRED':
+      return 'برای انتشار، در «مدیریت رسانه» یک تصویر اصلی بارگذاری کنید و منتظر وضعیت آماده بمانید.';
+    case 'ATTRIBUTE_OPTION_INVALID':
+      return 'مقادیر ویژگی‌های اجباری را برای تمام SKUهای فعال ذخیره کنید.';
+    case 'UNPROCESSABLE':
+      return 'برای انتشار، حداقل یک SKU فعال لازم است.';
+    default:
+      return error.message;
+  }
+}
 
 export function ProductStatusActions({ product, onChanged, inline = false }: ProductStatusActionsProps) {
   const feedback = useFeedback();
@@ -59,11 +77,7 @@ export function ProductStatusActions({ product, onChanged, inline = false }: Pro
       onChanged();
       delete idempotencyKeys.current[action];
     } catch (error) {
-      const message = error instanceof ApiClientError
-        ? error.code === 'MEDIA_PRIMARY_REQUIRED' ? 'برای انتشار، در «مدیریت رسانه» یک تصویر اصلی بارگذاری کنید و منتظر وضعیت آماده بمانید.'
-          : error.code === 'ATTRIBUTE_OPTION_INVALID' ? 'مقادیر ویژگی‌های اجباری را برای تمام SKUهای فعال ذخیره کنید.'
-          : error.code === 'UNPROCESSABLE' ? 'برای انتشار، حداقل یک SKU فعال لازم است.' : error.message
-        : 'تغییر وضعیت ناموفق بود؛ دوباره تلاش کنید.';
+      const message = statusFailureMessage(error);
       setErrorMessage(message);
       feedback.error(message);
     } finally {
