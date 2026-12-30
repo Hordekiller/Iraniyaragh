@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Extend the supplied blue backdrop to the edge of wider launcher masks. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#0042BC"
+        android:centerColor="#00217A" android:endColor="@color/launcher_blue" />
+</shape>
