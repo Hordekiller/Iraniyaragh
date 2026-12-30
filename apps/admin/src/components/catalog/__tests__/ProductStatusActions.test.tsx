@@ -101,6 +101,30 @@ describe('ProductStatusActions', () => {
     expect(onChanged).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['MEDIA_PRIMARY_REQUIRED', 'برای انتشار، در «مدیریت رسانه» یک تصویر اصلی بارگذاری کنید و منتظر وضعیت آماده بمانید.'],
+    ['ATTRIBUTE_OPTION_INVALID', 'مقادیر ویژگی‌های اجباری را برای تمام SKUهای فعال ذخیره کنید.'],
+    ['UNPROCESSABLE', 'برای انتشار، حداقل یک SKU فعال لازم است.'],
+  ] as const)('shows actionable guidance in both alerts when publishing is rejected with %s', async (code, guidance) => {
+    const onChanged = vi.fn();
+    vi.mocked(changeProductStatus).mockRejectedValueOnce(new ApiClientError({
+      statusCode: 422, code, message: 'Server validation detail', requestId: '12345678-1234-4abc-8def-123456789abc',
+    }));
+    render(
+      <FeedbackProvider>
+        <ProductStatusActions inline product={{ ...baseProduct, status: 'DRAFT' }} onChanged={onChanged} />
+      </FeedbackProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'انتشار' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(guidance);
+    expect((await screen.findByRole('status')).textContent).toBe(guidance);
+    expect(changeProductStatus).toHaveBeenCalledTimes(1);
+    expect(changeProductStatus).toHaveBeenCalledWith('p1', 'publish', expect.any(String));
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
   it('shows the API error message and does not refresh on failure', async () => {
     const onChanged = vi.fn();
     vi.mocked(changeProductStatus).mockRejectedValue(
