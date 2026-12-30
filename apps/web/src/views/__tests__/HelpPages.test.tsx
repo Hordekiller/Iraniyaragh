@@ -50,6 +50,9 @@ describe('customer help center', () => {
       expect(screen.getByRole('heading', { level: 1, name: topic.title })).toBeInTheDocument()
       expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(topic.sections.length - 1)
       expect(screen.queryByText(/در انتظار اعلام فروشنده|شمارهٔ ساختگی/)).toBeNull()
+      if (topic.slug === 'checkout') {
+        expect(screen.getByText(/کنار روش ارسال عبارت «ارسال رایگان»/)).toHaveTextContent('در صفحهٔ تسویه‌حساب، پیش از ثبت سفارش و پرداخت')
+      }
       for (const link of document.querySelectorAll('a[href^="#"]')) {
         expect(document.getElementById(link.getAttribute('href')!.slice(1))).toBeInTheDocument()
       }

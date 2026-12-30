@@ -1,8 +1,9 @@
 # Current implementation and release boundaries
 
-Reviewed against the SEO release source on **2026-11-07**. This is the current
-capability entry point; older dated status/issue registers preserve historical
-checkpoints. The user's current instructions determine scope and priority.
+The 2026-11-07 SEO review remains a historical checkpoint. This **2026-12-29**
+commerce update covers [main at 04c2501f](https://github.com/Hordekiller/Iraniyaragh/tree/04c2501f556b316491593adb8a0ee49077520c21).
+See [December evidence](COMMERCE_AUDIT_HISTORY.md) for the 13 December #607 and
+15 December #617 checkpoints and the separate acceptance issues #620–625.
 
 ## Evidence levels
 
@@ -10,7 +11,8 @@ checkpoints. The user's current instructions determine scope and priority.
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Local source / open PR                  | A candidate exists; merge, runtime and provider outcomes remain unproven                                  |
 | Required PR checks                      | The exact head passed its configured automated checks                                                     |
-| Merged main + Publish Images            | Exact-SHA release artifacts exist when publication succeeds                                               |
+| Merged main                             | The source exists at the identified commit                                                                |
+| Signed publication                      | Verify the successful Publish Images run, signed manifest and image digests for that exact commit          |
 | VPS deployment verification             | Selected/running image SHA, migrations, readiness and real HTTPS were checked                             |
 | Controlled operator/provider acceptance | Real authentication, external delivery/payment and reconciliation were exercised with authorized evidence |
 
@@ -31,9 +33,11 @@ passes: the container context must include build-time test imports.
 | Blog               | Draft/review/publication/archive, scheduling, revisions, redirects, protected editor, real image metadata, RSS, public structured data and conditional header/drawer/home/footer discovery links; [contract](BLOG.md)                                                            |
 | SEO                | Canonicals, Organization/WebSite, Product/Offer, collection/breadcrumb/article data, image metadata, dynamic sitemaps and page/discovery checkers; [plan and implemented slices](SEO_GEO_AI_DISCOVERY_PLAN.md)                                                                   |
 | Commerce/inventory | Existing server-priced checkout, immutable stock/financial movements, verified provider reconciliation and owned order/invoice/report surfaces; domain contracts remain authoritative                                                                                            |
-| Order returns      | Staff-recorded returns of paid orders: only in-person handover, within 2 business days from invoice issuance; shipped orders are ineligible under `returns-v2`. Existing `returns-v1` records retain settlement; manual refund recording, database-enforced invariants, admin on/off switch (off by default); **source only, not deployed or accepted**; [contract](RETURNS.md) |
+| Order returns      | Staff-recorded returns of paid orders: only in-person handover, within 2 business days from invoice issuance; shipped orders are ineligible under `returns-v2`. Existing `returns-v1` records retain settlement; manual refund recording, database-enforced invariants, admin on/off switch (off by default); [contract and acceptance](RETURNS.md) |
 | Automatic invoices | Default-off setting: paid orders (earlier and new) get their store invoice issued and published to the customer by the existing audited commands; customer copy and PDF layout v4 show no tax; **source only until deployed and enabled by an operator**; [ADR-0036](adr/0036-automatic-invoice-issuance.md) |
-| Newsletter         | Unavailable UI only. Backend subscription, verified consent, delivery and welcome-coupon workflow are [planned](NEWSLETTER_PLAN_FA.md)                                                                                                                                           |
+| Newsletter         | [SMS subscriptions](../apps/api/src/modules/notifications/newsletter.service.ts) require a verified mobile number and current consent. Email is unavailable. The [welcome coupon](NEWSLETTER_WELCOME_COUPON_FOUNDATION.md) is separately gated and off by default. |
+| Public introductions | [#766](https://github.com/Hordekiller/Iraniyaragh/pull/766) adds draft, publish and restore at `/settings/public-content` for [seven introductions](../packages/contracts/src/page-intro.ts) only. These cover Terms, About, Contact, Help, checkout Help, payment Help and returns Help. |
+| Android and GA4    | [Android payment return](ANDROID_PAYMENT_RETURN.md) still requires authenticated server verification. The [GA4 funnel](GA4_FUNNEL_ROLLOUT.md) requires consent and verified settlement for purchases. Device testing and Google receipt require separate evidence. |
 
 No first article is automatically authored. An empty blog is deliberately a real
 404 with no footer/sitemap listing; the feed can return an empty RSS document.
@@ -71,9 +75,11 @@ Changing indexing does not prove or replace real payment/SMS acceptance.
   audit only after that full audit passes; an unset variable means it is inactive.
 - Exercise the editorial workflow with a real authorized operator before claiming
   production authoring acceptance. The public test article remains a plan.
-- Newsletter: decide channel, consent flow, offer constraints and send budget;
-  implement and verify the real backend/provider flow before enabling the UI.
-- Paid-order returns exist in source ([RETURNS.md](RETURNS.md)) but need deployment and operator acceptance. Linked invoice corrections, remaining Merchant/feed
+- Verify approved SMS settings, budget, opt-in, withdrawal and provider delivery
+  separately. A saved preference alone cannot establish delivery.
+- Track staff return acceptance under [#348](https://github.com/Hordekiller/Iraniyaragh/issues/348).
+  Public guidance alone establishes neither activation nor a completed refund.
+- Linked invoice corrections, remaining Merchant/feed
   and IndexNow/content-lifecycle work and applicable field/provider acceptance
   remain separate from the delivered foundations.
 - Local/unmerged work, including files in another agent's worktree, is not main

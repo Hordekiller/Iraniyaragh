@@ -30,7 +30,7 @@ overrides:
 
   # Patch the current tooling chains without the deferred framework-major train.
   fast-uri@3: 3.1.9
-  brace-expansion@5: 5.0.12
+  brace-expansion@5: 5.1.6
 
   # Patched collection bounds in the existing Zod 4 tooling dependency.
   zod@4: 4.6.6
@@ -38,8 +38,8 @@ overrides:
   # GHSA-g3hv-75wg-m249: upgrade glob together with its matcher API.
   # Keep ExcelJS's archive major: newer stream normalization breaks StreamBuf.
   'archiver-utils>glob': 14.0.6
-  'readdir-glob@1>minimatch': 11.0.10
-  'minimatch@11': 11.0.10
+  'readdir-glob@1>minimatch': 11.0.25
+  'minimatch@11': 11.0.25
   'cross-spawn@7': 7.1.2
   'terser@5': 5.51.3
   'exceljs>unzipper': 0.12.5
@@ -50,7 +50,7 @@ overrides:
 
   # Audit the CI toolchain as well as production dependencies.
   '@nestjs/cli>glob': 14.0.6
-  '@typescript-eslint/typescript-estree>minimatch': 11.0.10
+  '@typescript-eslint/typescript-estree>minimatch': 11.0.25
   'jsdom>ws': 8.23.0
   # GHSA-wp8c-jm64-5g84: use the patched parser in the jsdom 26 test environment.
   'jsdom@26.1.0>parse5': 8.1.1
