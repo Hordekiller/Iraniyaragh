@@ -7,6 +7,13 @@ retention or application rollback to replace a scanner.
 
 ## Offline proof before a window
 
+* In #771 the hosted offline-scanner-recovery job uses only the pinned images
+  and Docker-created volumes. It stops 1.5.4 and makes two separately verified
+  copies of its bundled databases for 1.5.5 and 1.5.4. All three use no network
+  and no updater. The browser job also runs the real API adapter against its
+  private test fixture with the updater disabled. Neither proves a live refresh,
+  an operational backup, or recovery of existing customer infrastructure.
+  The full isolated staging workflow remains restricted to its original PR.
 * Review the exact merged rehearsal tree with the four #771 pins. The probe alone
   on main tests 1.5.4. Confirm the 1.5.5-debian13-slim index digest
   `sha256:e5e9d956ed5e67841bb82c082f65ffd0057b15d70cbcf3a4524ce2f2ce8fd72e`,
