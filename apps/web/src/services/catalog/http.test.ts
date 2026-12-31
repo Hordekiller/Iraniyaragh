@@ -93,6 +93,47 @@ describe('CatalogHttpClient', () => {
     expect(result.items[0]).toMatchObject({ rating: null, reviews: 0 })
   })
 
+  it('batches only home shelf ratings, deduplicating IDs while keeping each listing and its order', async () => {
+    const product = (id: string, amount: string) => ({ id, name: id, slug: id, startingPrice: { amount, currency: 'IRR' }, stockStatus: 'IN_STOCK' })
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'https://example.test')
+      if (url.pathname.endsWith('/reviews/summaries')) {
+        expect(url.searchParams.get('ids')).toBe('a,b,c')
+        return response({ data: { items: [{ productId: 'a', average: 4.5, count: 2 }] } })
+      }
+      const first = url.searchParams.get('categoryId') === 'one'
+      return response({ data: { items: first ? [product('a', '1000'), product('b', '2000')] : [product('c', '3000'), product('a', '1100')], meta: { page: 1, perPage: 8, total: 2, pages: 1 } } })
+    })
+    const client = new CatalogHttpClient({ fetch: fetcher })
+    const shelves = await client.listHomepageProductShelves([{ categoryId: 'one', perPage: 8 }, { categoryId: 'two', perPage: 8 }])
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(shelves.map(shelf => shelf.items.map(item => [item.id, item.price.amount, item.rating, item.reviews]))).toEqual([
+      [['a','1000',4.5,2],['b','2000',null,0]], [['c','3000',null,0],['a','1100',4.5,2]],
+    ])
+    expect(await client.listHomepageProductShelves([])).toEqual([])
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
+  it('bounds review batches and still returns all shelf rows if a rating batch fails', async () => {
+    const reviewSizes: number[] = []
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'https://example.test')
+      if (url.pathname.endsWith('/reviews/summaries')) {
+        reviewSizes.push((url.searchParams.get('ids') ?? '').split(',').length)
+        return response({}, 503)
+      }
+      const categoryId = url.searchParams.get('categoryId')
+      return response({ data: { items: Array.from({ length: 8 }, (_, i) => ({ id: categoryId + '-' + i, name: 'test', slug: 'test-' + i, startingPrice: { amount: '1000', currency: 'IRR' } })), meta: { page: 1, perPage: 8, total: 8, pages: 1 } } })
+    })
+    const client = new CatalogHttpClient({ fetch: fetcher })
+    const shelves = await client.listHomepageProductShelves(Array.from({ length: 8 }, (_, i) => ({ categoryId: 'category-' + i, perPage: 8 })))
+    expect(reviewSizes.sort((a,b) => a-b)).toEqual([14,50])
+    expect(fetcher).toHaveBeenCalledTimes(10)
+    expect(shelves).toHaveLength(8)
+    expect(shelves.flatMap(shelf => shelf.items)).toHaveLength(64)
+    expect(shelves.every(shelf => shelf.items.every(item => item.rating === null && item.reviews === 0))).toBe(true)
+  })
+
   it('bounds curated catalog reads to the requested page size', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('perPage=8')
