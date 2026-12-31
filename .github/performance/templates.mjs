@@ -29,7 +29,12 @@ try {
         });
         const response = await page.goto(origin + path, {waitUntil: 'networkidle2', timeout: 30000});
         assert.equal(response?.status(), 200);
-        await page.waitForSelector('[role="dialog"][aria-label="انتخاب آمار بازدید"]:not([inert]) button', {visible:true, timeout:12000});
+        // A labelled section has the implicit region role. The SSR preview is inert.
+        const notice = 'section[aria-label="انتخاب آمار بازدید"]:not([inert])';
+        await page.waitForSelector(`${notice} button:enabled`, {visible:true, timeout:12000});
+        const choices = await page.$$eval(`${notice} button:enabled`, buttons =>
+          buttons.filter(button => button.checkVisibility({visibilityProperty:true})).map(button => button.textContent.trim()));
+        assert.deepEqual(choices, ['می‌پذیرم', 'رد می‌کنم'], 'Both analytics choices must be available');
         assert.equal(new URL(page.url()).pathname, path, 'Unexpected redirect');
         assert.equal(external.size, 0, 'Unexpected third party before consent');
         const values = await page.evaluate(async () => {
