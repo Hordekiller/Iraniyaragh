@@ -106,6 +106,24 @@ export class CatalogHttpClient implements CatalogApi {
   }
 
   async listProducts(query: CatalogQuery = {}): Promise<CatalogListResult> {
+    const result = await this.readProducts(query)
+    return { ...result, items: await this.withRatings(result.items) }
+  }
+
+  /** Home SSR reads at most eight admin-configured shelves; deduplicate public
+   * review lookups across them without caching or substituting commerce data.
+   * Smaller batches bound the URL even for the API's maximum-length IDs. */
+  async listHomepageProductShelves(queries: readonly CatalogQuery[]): Promise<CatalogListResult[]> {
+    const results = await Promise.all(queries.map(query => this.readProducts(query)))
+    const unique = [...new Map(results.flatMap(result => result.items).map(item => [item.id, item])).values()]
+    const batches: CatalogProduct[][] = []
+    for (let offset = 0; offset < unique.length; offset += 50) batches.push(unique.slice(offset, offset + 50))
+    const ratings = new Map((await Promise.all(batches.map(batch => this.withRatings(batch)))).flat()
+      .map(item => [item.id, { rating: item.rating, reviews: item.reviews }]))
+    return results.map(result => ({ ...result, items: result.items.map(item => ({ ...item, ...ratings.get(item.id) })) }))
+  }
+
+  private async readProducts(query: CatalogQuery): Promise<CatalogListResult> {
     const perPage = Number.isInteger(query.perPage)
       ? Math.max(1, Math.min(100, query.perPage!))
       : 100
@@ -148,7 +166,7 @@ export class CatalogHttpClient implements CatalogApi {
       `/api/v1/${query.search?.trim() ? 'search/products' : 'catalog/products'}?${params}`, query.signal,
     )
     const items = response.data.items.map((item) => this.mapProduct(item))
-    return { items: await this.withRatings(items), meta: response.data.meta }
+    return { items, meta: response.data.meta }
   }
 
   /**
