@@ -15499,10 +15499,11 @@
                                 "type": "string",
                                 "enum": [
                                   "FIFO",
-                                  "MOVING_WEIGHTED_AVERAGE"
+                                  "MOVING_WEIGHTED_AVERAGE",
+                                  null
                                 ],
                                 "nullable": true,
-                                "description": "Null means undecided. Selection alone never enables valuation."
+                                "description": "Null means no reconciled cost evidence is available for this balance."
                               },
                               "policyVersion": {
                                 "type": "integer",

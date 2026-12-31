@@ -3,6 +3,7 @@ import { Module, VersioningType } from '@nestjs/common';
 import { APP_GUARD, NestFactory, type INestApplication } from '@nestjs/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFoundationModule } from '../../common/api-foundation.module';
+import type { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { AuthPrincipalService, type AuthPrincipalContext } from '../auth/auth-principal.service';
@@ -14,14 +15,30 @@ const principal = (level: 'CUSTOMER_OTP' | 'STAFF_MFA', permissions: string[], s
   userId: 'operator', sessionId: 'test-session', tokenId: 'test-token', authenticationLevel: level, permissions: new Set(permissions),
   authenticatedAt: new Date(Date.now() - (stale ? 600000 : 1000)), accessExpiresAt: new Date(Date.now() + 600000),
 });
+const coveragePermissions = ['settings.manage', 'reports.read', 'inventory.read', 'pricing.read'];
 const principals = { staff: principal('STAFF_MFA', ['settings.manage']), stale: principal('STAFF_MFA', ['settings.manage'], true),
+  coverageStaff: principal('STAFF_MFA', coveragePermissions),
+  missingReports: principal('STAFF_MFA', coveragePermissions.filter(p => p !== 'reports.read')),
+  missingInventory: principal('STAFF_MFA', coveragePermissions.filter(p => p !== 'inventory.read')),
+  missingPricing: principal('STAFF_MFA', coveragePermissions.filter(p => p !== 'pricing.read')),
+  missingSettings: principal('STAFF_MFA', coveragePermissions.filter(p => p !== 'settings.manage')),
   customer: principal('CUSTOMER_OTP', ['settings.manage']), unprivileged: principal('STAFF_MFA', []) };
 const resolver = { resolveBearerToken: vi.fn(async (authorization?: string) => {
   const token = authorization?.replace('Bearer ', '') as keyof typeof principals;
   if (token in principals) return principals[token];
   throw new AuthSessionException('AUTH_SESSION_INVALID');
 }) };
-const service = { read: vi.fn(async () => ({ policy: null, valuationEnabled: false, activationGate: 'COST_LEDGER_ACCEPTANCE_REQUIRED', missingCostTreatment: 'REQUIRE_EVIDENCE' })), revise: vi.fn(async () => ({ policy: { id: 'revision-test', version: 1, method: null }, valuationEnabled: false })), posting: vi.fn(async () => ({state:'DISABLED',posted:null,approval:null})), history: vi.fn(async () => ({ items: [], latestSequence: null })), coverage: vi.fn(async () => ({ items: [], valuationEnabled: false })) };
+// The coverage handler calls the real service: mock only its database snapshot
+// and audit dependency. A denied request must not reach a database transaction.
+const coverageTx = { inventoryBalance: {
+  findMany: vi.fn(async () => [{ id: 'balance', warehouseId: 'wh', locationId: 'loc', variantId: 'var', onHand: 3,
+    location: { code: 'shelf' }, variant: { sku: 'sku', inventoryUnit: 'PIECE', product: { name: 'Fixture' } } }]),
+  findUnique: vi.fn(async () => null),
+} };
+const coverageDb = { $transaction: vi.fn(async (work: (tx: typeof coverageTx) => Promise<unknown>) => work(coverageTx)) };
+const coverageAudit = { record: vi.fn() };
+const coverageService = new InventoryCostPolicyService(coverageDb as unknown as PrismaService, coverageAudit as unknown as AuditLogService);
+const service = { read: vi.fn(async () => ({ policy: null, valuationEnabled: false, activationGate: 'COST_LEDGER_ACCEPTANCE_REQUIRED', missingCostTreatment: 'REQUIRE_EVIDENCE' })), revise: vi.fn(async () => ({ policy: { id: 'revision-test', version: 1, method: null }, valuationEnabled: false })), posting: vi.fn(async () => ({state:'DISABLED',posted:null,approval:null})), history: vi.fn(async () => ({ items: [], latestSequence: null })), coverage: vi.fn(coverageService.coverage.bind(coverageService)) };
 @Module({ imports: [ApiFoundationModule], controllers: [InventoryCostPolicyController], providers: [
   { provide: InventoryCostPolicyService, useValue: service }, { provide: AuthPrincipalService, useValue: resolver },
   { provide: APP_GUARD, useValue: new AuthGuard(resolver as unknown as AuthPrincipalService, { record: vi.fn(async () => undefined) } as unknown as AuditLogService) },
@@ -89,10 +106,20 @@ describe('Inventory cost configuration authoritative HTTP guards', () => {
     expect((await get('unprivileged')).status).toBe(403);
     expect((await get('stale')).status).toBe(401);
     expect(service.coverage).not.toHaveBeenCalled();
-    const response = await get('staff');
+    for (const token of ['staff', 'missingReports', 'missingInventory', 'missingPricing', 'missingSettings']) {
+      expect((await get(token)).status).toBe(403);
+    }
+    expect(coverageDb.$transaction).not.toHaveBeenCalled();
+    const response = await get('coverageStaff');
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(service.coverage).toHaveBeenCalledWith(principals.staff, { warehouseId: 'wh', variantId: 'var' }, expect.any(String));
+    expect(service.coverage).toHaveBeenCalledWith(principals.coverageStaff, { warehouseId: 'wh', variantId: 'var' }, expect.any(String));
+    expect(coverageDb.$transaction).toHaveBeenCalledTimes(1);
+    expect(await response.json()).toMatchObject({ data: { valuationEnabled: false, items: [{
+      status: 'EVIDENCE_REQUIRED', onHand: 3, knownQuantity: 0, unvaluedQuantity: 3,
+      remainingIrr: null, method: null, policyVersion: null,
+    }] } });
+    expect(coverageAudit.record).not.toHaveBeenCalled();
   });
   it('requires a bounded idempotency header', async () => {
     expect((await call('PUT', 'staff', input, '')).status).toBe(400);

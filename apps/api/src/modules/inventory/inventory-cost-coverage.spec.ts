@@ -4,6 +4,7 @@ import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import type { AuditLogService } from '../audit/audit-log.service';
 import { costCoverageQuery, projectCoverage, readCostCoverage } from './inventory-cost-coverage';
 import { costPosting } from './inventory-cost-posting';
+import { costPolicySchemas } from './inventory-cost-policy.openapi';
 
 vi.mock('./inventory-cost-posting', () => ({ costPosting: vi.fn() }));
 const principal = { authenticationLevel: 'STAFF_MFA', permissions: new Set(['settings.manage','reports.read','inventory.read','pricing.read']) } as AuthPrincipalContext;
@@ -32,6 +33,12 @@ describe('Private current inventory cost coverage', () => {
     {...scope, size:100}, null])('rejects unsafe or unbounded query %j', (query) => {
       expect(() => costCoverageQuery(principal, query as Record<string,unknown>)).toThrow();
     });
+  it('documents the actual null method of an unvalued coverage item', () => {
+    expect(costPolicySchemas.coverage).toMatchObject({ properties: { data: { properties: { items: { items: {
+      properties: { method: { nullable: true, enum: ['FIFO', 'MOVING_WEIGHTED_AVERAGE', null] } },
+    } } } } } });
+    expect(projectCoverage(row(),unknown).method).toBeNull();
+  });
   it('recognizes a current immutable posting and a separate verified WAC preview', () => {
     expect(projectCoverage(row(),current)).toMatchObject({status:'POSTED_CURRENT',knownQuantity:3,unvaluedQuantity:0,
       remainingIrr:posted.remainingIrr,method:'FIFO',policyVersion:1,reason:null});

@@ -23,7 +23,7 @@ export const costPolicySchemas = {
       balanceId: { type: 'string' }, locationId: { type: 'string' }, locationCode: { type: 'string' }, variantId: { type: 'string' },
       sku: { type: 'string' }, productName: { type: 'string' }, inventoryUnit: { type: 'string' }, onHand: quantity,
       knownQuantity: quantity, unvaluedQuantity: quantity, status: { type: 'string', enum: ['POSTED_CURRENT','VERIFIED_PREVIEW','EVIDENCE_REQUIRED'] },
-      remainingIrr: { ...amount, nullable: true }, method, policyVersion: { ...sequence, nullable: true }, reason: { type: 'string', nullable: true },
+      remainingIrr: { ...amount, nullable: true }, method: { ...method, enum: ['FIFO', 'MOVING_WEIGHTED_AVERAGE', null], description: 'Null means no reconciled cost evidence is available for this balance.' }, policyVersion: { ...sequence, nullable: true }, reason: { type: 'string', nullable: true },
     }) },
     nextAfterBalanceId: { type: 'string', nullable: true },
   }) }),
