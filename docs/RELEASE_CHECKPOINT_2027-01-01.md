@@ -66,9 +66,11 @@ without merge. #421 stays open. Counts before this docs PR: 56 open issues,
 and not completion percentages. Dependency upgrades, provider acceptance, and
 security maintenance retain their exact blockers and checks.
 
-The GitHub Delivery board had stale and incomplete membership. Correct
-contradictions, map real outstanding work, and add missing issues without
-removing history. Review milestone exit criteria individually—no automatic
+The GitHub Delivery board had stale and incomplete membership. On January 1,
+45 missing open issues were added in two confirmed imports; the filtered
+open-issue import then returned no items to add, reconciling all 56 open issues
+without removing history. The remaining status-field mapping must be confirmed
+against the reconciled labels, not inferred from the import's default Todo. Review milestone exit criteria individually—no automatic
 closure of V1 milestones or blanket claim that the business is fully accepted.
 The owner reports real storefront orders and ongoing administration; this
 does not independently prove every payment, SMS, return, accounting or
