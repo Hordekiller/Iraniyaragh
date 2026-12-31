@@ -87,13 +87,18 @@ export const eligibility = cache(async (kind: 'products' | 'categories' | 'brand
 export const homeCatalog = cache(async () => {
   const api = catalogApi()
   const [allCategories, settings] = await Promise.all([categories(), api.getHomepageCollections()])
-  const collections = await Promise.all(settings.sections.map(async section => {
+  const sections = settings.sections.flatMap(section => {
     const category = allCategories.find(item => item.id === section.categoryId)
-    if (!category) return null
-    const result = await api.listProducts({ categoryId: category.id, sortBy: section.sortBy === 'BESTSELLING' ? 'popular' : 'newest', perPage: 8 })
-    return { category, sortBy: section.sortBy, products: result.items }
+    return category ? [{ category, sortBy: section.sortBy }] : []
+  })
+  const queries: CatalogQuery[] = sections.map(section => ({
+    categoryId: section.category.id, sortBy: section.sortBy === 'BESTSELLING' ? 'popular' : 'newest', perPage: 8,
   }))
-  return { categories: homepageRootCategories(allCategories), categoryCollections: collections.filter(item => item !== null), ...(settings.benefits !== undefined ? { benefits: settings.benefits } : {}) }
+  const results = api.listHomepageProductShelves
+    ? await api.listHomepageProductShelves(queries)
+    : await Promise.all(queries.map(query => api.listProducts(query)))
+  const collections = sections.map((section, index) => ({ ...section, products: results[index]!.items }))
+  return { categories: homepageRootCategories(allCategories), categoryCollections: collections, ...(settings.benefits !== undefined ? { benefits: settings.benefits } : {}) }
 })
 
 export const shopConfig = cache(async (): Promise<ShopPublicConfig> => {
