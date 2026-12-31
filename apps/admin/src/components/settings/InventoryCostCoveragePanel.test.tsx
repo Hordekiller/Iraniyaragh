@@ -80,9 +80,12 @@ describe('Admin private cost coverage panel',()=>{
   });
   it('keeps posted weighted-average costs distinct and loads a subsequent empty page',async()=>{
     vi.mocked(costCoverage).mockResolvedValueOnce({...fixture,postedPageSubtotalIrr:'80',previewPageSubtotalIrr:null,
-      nextAfterBalanceId:'b',items:[{...fixture.items[0],status:'POSTED_CURRENT',remainingIrr:'80',method:'MOVING_WEIGHTED_AVERAGE'},
-        {...fixture.items[1],reason:null}]})
-      .mockResolvedValueOnce({...fixture,items:[],nextAfterBalanceId:null});
+      evidenceRequiredPageCount:4,nextAfterBalanceId:'e',items:[
+        {...fixture.items[0],status:'POSTED_CURRENT',remainingIrr:'80',method:'MOVING_WEIGHTED_AVERAGE'},
+        {...fixture.items[1],reason:'PREVIEW_UNAVAILABLE'},
+        ...['c','d','e'].map(id=>({...fixture.items[1],balanceId:id,variantId:'v-'+id,sku:'sku-'+id,productName:'Unknown '+id})),
+      ]})
+      .mockResolvedValueOnce({...fixture,postedPageSubtotalIrr:null,previewPageSubtotalIrr:null,evidenceRequiredPageCount:0,items:[],nextAfterBalanceId:null});
     render(<InventoryCostCoveragePanel/>); await chooseWarehouse();
     fireEvent.click(screen.getByRole('button',{name:'بررسی هزینه‌های این انبار'}));
     expect(await screen.findByText('ثبت قطعی تطبیق‌شده')).toBeInTheDocument();
@@ -90,7 +93,7 @@ describe('Admin private cost coverage panel',()=>{
     expect(screen.getByText('برای بررسی جزئیات، از فرم دفتر هزینه استفاده کنید.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button',{name:'ردیف‌های بعدی'}));
     expect(await screen.findByText('مانده موجودی در این دامنه یافت نشد.')).toBeInTheDocument();
-    expect(costCoverage).toHaveBeenLastCalledWith({warehouseId:'w'},expect.any(AbortSignal),'b');
+    expect(costCoverage).toHaveBeenLastCalledWith({warehouseId:'w'},expect.any(AbortSignal),'e');
   });
   it('blocks an invalid variant identifier and shows the fresh MFA requirement without private error details',async()=>{
     render(<InventoryCostCoveragePanel/>); await chooseWarehouse();
@@ -100,8 +103,9 @@ describe('Admin private cost coverage panel',()=>{
     expect(submit).toBeDisabled();
     expect(costCoverage).not.toHaveBeenCalled();
     fireEvent.change(field,{target:{value:'v'}});
-    vi.mocked(costCoverage).mockRejectedValueOnce(new ApiClientError({code:'AUTH_REAUTHENTICATION_REQUIRED',message:'private',requestId:'test',statusCode:403}));
+    vi.mocked(costCoverage).mockRejectedValueOnce(new ApiClientError({code:'AUTH_REAUTHENTICATION_REQUIRED',message:'private',requestId:'test',statusCode:401}));
     fireEvent.click(submit);
     expect(await screen.findByText('برای مشاهده هزینه‌های داخلی، تأیید تازه رمز و کد دومرحله‌ای لازم است.')).toBeInTheDocument();
+    expect(screen.queryByText('private')).not.toBeInTheDocument();
   });
 });
