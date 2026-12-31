@@ -236,7 +236,7 @@ export function ProductCard({ product, variant = 'default', homeQuickAdd = false
         ) : (
           <div className="flex flex-1 flex-col lg:hidden">
             <div className={`mt-2 flex items-center justify-center gap-1 text-[10px] font-bold ${STOCK_CLASS[product.stockStatus].split(' ').find(c => c.startsWith('text-'))}`}><span className={`size-2 rounded-full ${soldOut || product.stockStatus === 'UNKNOWN' ? 'bg-slate-400' : product.stockStatus === 'LOW_STOCK' ? 'bg-amber-500' : 'bg-emerald-600'}`} aria-hidden="true" />{STOCK_LABEL[product.stockStatus]}</div>
-            <div className="mt-2 text-center"><strong className="block text-[15px] font-black text-slate-900">{shownPrice}</strong>{oldToman != null && <span className="text-xs text-slate-500 line-through">{formatToman(oldToman)}</span>}</div>
+            <div className="mt-2 text-center"><strong className="block text-[15px] font-black text-slate-900">{shownPrice}</strong>{oldToman != null && <span className={`text-xs line-through ${homeQuickAdd ? 'text-[#475569]' : 'text-slate-500'}`}>{formatToman(oldToman)}</span>}</div>
             {!homeQuickAdd && (fallbackPurchase ? <div className="mt-auto pt-2"><Link to={href} className="flex min-h-11 items-center justify-center rounded-xl bg-brand-700 px-2 text-center text-[11px] font-black text-white hover:bg-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">مشاهده محصول</Link></div> : <PurchaseButtons product={product} />)}
           </div>
         )}

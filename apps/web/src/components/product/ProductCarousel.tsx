@@ -85,6 +85,7 @@ export function ProductCarousel({
         <div className="flex shrink-0 items-center gap-1 lg:gap-2">
           {moreHref && <Link
             to={moreHref}
+            aria-label={homeQuickAdd ? `مشاهده همهٔ ${title}` : undefined}
             className={`rounded-xl px-3 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 sm:text-sm ${offer ? "bg-white text-brand-800 hover:bg-brand-50" : "text-brand-800 hover:bg-brand-50"}`}
           >
             مشاهده همه

@@ -82,10 +82,26 @@ describe("ProductCarousel", () => {
     expect(home?.parentElement).toHaveClass("w-[72%]", "sm:w-[42%]", "lg:w-[calc(25%-12px)]");
     expect(within(home!).getByRole("button", { name: `افزودن به سبد خرید: ${product.name}` })).toHaveClass("min-h-11");
     expect(within(home!).getByText(/۳۳٪ تخفیف/)).toBeInTheDocument();
+    expect(home.querySelector("span.line-through")).toHaveClass("text-[#475569]");
+    expect(regular.querySelector("span.line-through")).toHaveClass("text-slate-500");
+    expect(home.querySelector("span.line-through")?.textContent).toEqual(regular.querySelector("span.line-through")?.textContent);
     expect(within(home!).getByRole("button", { name: /افزودن به مقایسه/ })).toBeInTheDocument();
     const details = within(home!).getByRole("link", { name: `دیدن محصول: ${product.name}` });
     expect(details).toHaveAttribute("href", "/products/hinge");
     expect(details).toHaveClass("home-product-card-details", "min-h-11", "bg-white", "text-brand-800", "border-brand-700", "hover:bg-brand-50", "focus-visible:outline-brand-700");
+  });
+
+  it("labels both homepage view-all links by shelf while preserving their visible text and destination", () => {
+    render(<MemoryRouter><ProductCarousel id="home" homeQuickAdd showEndMoreLink title="یراق" products={[product]} moreHref="/categories/cabinet" />
+      <ProductCarousel id="other" homeQuickAdd showEndMoreLink title="نورپردازی" products={[product]} moreHref="/categories/lighting" /></MemoryRouter>);
+    for (const [name, href] of [["یراق", "/categories/cabinet"], ["نورپردازی", "/categories/lighting"]]) {
+      const links = screen.getAllByRole("link", { name: `مشاهده همهٔ ${name}` });
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        expect(link).toHaveAttribute("href", href);
+        expect(link).toHaveTextContent("مشاهده همه");
+      }
+    }
   });
 
   it("appends a separate destination after all real cards when enabled", () => {

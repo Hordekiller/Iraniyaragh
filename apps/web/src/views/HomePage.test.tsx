@@ -186,11 +186,16 @@ describe('HomePage', () => {
     expect(screen.getByRole('region', { name: 'پیشنهادهای ویژه' })).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /^کالای منتشرشده$/ })).toHaveLength(9)
     for (const [index, slug] of slugs.entries()) {
-      const link = screen.getByRole('link', { name: 'مشاهده همهٔ جدیدترین دسته ' + index })
-      expect(link).toHaveAttribute('href', '/categories/' + slug)
-      expect(link.closest('li')).toBe(link.closest('ul')?.lastElementChild)
+      const links = screen.getAllByRole('link', { name: 'مشاهده همهٔ جدیدترین دسته ' + index })
+      expect(links).toHaveLength(2)
+      for (const link of links) expect(link).toHaveAttribute('href', '/categories/' + slug)
+      const endLink = links.find(link => link.closest('ul'))
+      expect(endLink).toBeDefined()
+      expect(endLink!.closest('li')).toBe(endLink!.closest('ul')?.lastElementChild)
     }
-    expect(screen.getByRole('link', { name: 'مشاهده همهٔ پیشنهادهای ویژه' })).toHaveAttribute('href', '/search')
+    const offerLinks = screen.getAllByRole('link', { name: 'مشاهده همهٔ پیشنهادهای ویژه' })
+    expect(offerLinks).toHaveLength(2)
+    for (const link of offerLinks) expect(link).toHaveAttribute('href', '/search')
   })
 
   it('renders SSR highlights independently even when the category request fails', async () => {
