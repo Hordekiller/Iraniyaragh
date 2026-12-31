@@ -19,6 +19,7 @@ overrides:
   # Patch-only pins for production audit advisories published on 2026-09-29.
   'brace-expansion@1': 1.1.21
   'brace-expansion@2': 2.1.7
+  'js-yaml@4': 4.3.3
   'js-yaml@5': 5.4.1
   # Patch releases required by the production audit on 2026-10-07.
   # GHSA-jqcg-44mw-7w3h: preserve Express's trusted-proxy IP validation.
@@ -37,9 +38,9 @@ overrides:
 
   # GHSA-g3hv-75wg-m249: upgrade glob together with its matcher API.
   # Keep ExcelJS's archive major: newer stream normalization breaks StreamBuf.
-  'archiver-utils>glob': 14.0.6
-  'readdir-glob@1>minimatch': 11.0.25
-  'minimatch@11': 11.0.25
+  'archiver-utils>glob': 15.0.14
+  'readdir-glob@1>minimatch': 11.0.26
+  'minimatch@11': 11.0.26
   'cross-spawn@7': 7.1.2
   'terser@5': 5.51.3
   'exceljs>unzipper': 0.12.5
@@ -49,9 +50,9 @@ overrides:
   'semver@7': 7.8.6
 
   # Audit the CI toolchain as well as production dependencies.
-  '@nestjs/cli>glob': 14.0.6
-  '@typescript-eslint/typescript-estree>minimatch': 11.0.25
-  'jsdom>ws': 8.23.0
+  '@nestjs/cli>glob': 15.0.14
+  '@typescript-eslint/typescript-estree>minimatch': 11.0.26
+  'jsdom>ws': 8.23.4
   # GHSA-wp8c-jm64-5g84: use the patched parser in the jsdom 26 test environment.
   'jsdom@26.1.0>parse5': 8.1.1
   # CVE-2026-145164 / CVE-2026-145165 and companion DOM serializer security fixes.
