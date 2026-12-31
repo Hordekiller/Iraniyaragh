@@ -23,6 +23,15 @@ describe('homepage banners', () => {
     expect(() => validateBanners({ expectedVersion: 0, banners: [banner({ href: 'javascript:1' })] })).toThrow();
     expect(() => validateBanners({ expectedVersion: 0, banners: [banner({ publishAt: '2026-11-05T00:00:00Z', unpublishAt: '2026-11-04T00:00:00Z' })] })).toThrow();
   });
+  it('allows two dedicated homepage placements while keeping hero and shop at four ordinary slots', () => {
+    const ordinary = Array.from({ length: 4 }, (_, i) => banner({ id: `b-${i}` }));
+    const placed = [banner({ id: 'project', placement: 'AFTER_RAILS' }), banner({ id: 'door', placement: 'AFTER_SCREWS' })];
+    expect(validateBanners({ expectedVersion: 0, banners: [...ordinary, ...placed] }, true)).toHaveLength(6);
+    expect(() => validateBanners({ expectedVersion: 0, banners: placed })).toThrow();
+    expect(() => validateBanners({ expectedVersion: 0, banners: [...ordinary, banner({ id: 'fifth' })] }, true)).toThrow();
+    expect(() => validateBanners({ expectedVersion: 0, banners: [placed[0]!, banner({ id: 'dup', placement: 'AFTER_RAILS' })] }, true)).toThrow();
+    expect(() => validateBanners({ expectedVersion: 0, banners: [banner({ placement: 'INVALID' as never })] }, true)).toThrow();
+  });
   it('honours enable flag and schedule', () => {
     const now = new Date('2026-11-04T12:00:00Z');
     expect(isLive(banner(), now)).toBe(true);
@@ -65,16 +74,17 @@ describe('HomepageBannersService', () => {
       expect.objectContaining({ id: 'm1', productName: 'P' }),
     ]));
   });
-  it('provides four cabinet hardware banners before custom settings are saved', async () => {
+  it('preserves the four default cabinet banner images plus two separately placed banners', async () => {
     const { service } = fixture([], 0);
     const { banners } = await service.readPublic();
-    expect(banners).toHaveLength(4);
-    expect(banners.map(item => item.desktopImage.url)).toEqual([
+    expect(banners).toHaveLength(6);
+    expect(banners.filter(item => !item.placement).map(item => item.desktopImage.url)).toEqual([
       '/images/cabinet-hinge-hero.webp',
       '/images/cabinet-drawer-hero.webp',
       '/images/cabinet-handle-hero.webp',
       '/images/cabinet-lift-hero.webp',
     ]);
+    expect(banners.filter(item => item.placement)).toMatchObject([{ placement: 'AFTER_RAILS', href: '/help' }, { placement: 'AFTER_SCREWS', href: '/custom-doors' }]);
   });
   it('saves with version bump, audit and idempotency record', async () => {
     const { service, audit, tx } = fixture([banner()], 1);

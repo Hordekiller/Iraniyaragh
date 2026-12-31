@@ -1,8 +1,11 @@
 'use client'
 
-import type { BlogPublicSummary } from '@iranyaragh/contracts'
+import type { BlogPublicSummary, HomepageBenefit } from '@iranyaragh/contracts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { HomeMobileSearch } from '../components/search/HomeMobileSearch'
+import { HomeBenefits } from '../components/content/HomeBenefits'
+import { homepageRootCategories } from '../services/catalog/homepage-categories'
 import { CategoryGrid } from '../components/catalog/CategoryGrid'
 import { HomeHighlightsFeed } from '../components/content/HomeHighlights'
 import { HomeBanners } from '../components/content/HomeBanners'
@@ -22,6 +25,7 @@ type HomeCategoryCollection = { category: CatalogCategory; sortBy: 'NEWEST' | 'B
 export type HomeCatalog = {
   categories: CatalogCategory[] | null
   categoryCollections: HomeCategoryCollection[]
+  benefits?: HomepageBenefit[]
 }
 const fixtureCatalogEnabled = process.env.NEXT_PUBLIC_FIXTURE_CATALOG === 'true'
 const HOME_PRODUCT_LIMIT = 8
@@ -83,7 +87,7 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
         if (cancelled || current !== request) return
 
         const categories = categoriesResult.status === 'fulfilled'
-          ? categoriesResult.value.filter(category => category.parentId === null)
+          ? homepageRootCategories(categoriesResult.value)
           : null
         const settings = collectionsResult.status === 'fulfilled' ? collectionsResult.value : null
         const configuredSections = settings?.sections ?? []
@@ -100,7 +104,7 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
         }))
         if (cancelled || current !== request) return
 
-        setCatalog({ categories, categoryCollections: categoryCollections.filter((item): item is HomeCategoryCollection => item !== null) })
+        setCatalog({ categories, categoryCollections: categoryCollections.filter((item): item is HomeCategoryCollection => item !== null), benefits: settings?.benefits })
         setError(categories === null || settings === null || categoryCollections.some(collection => collection?.products === null || collection === null))
         setLoading(false)
       })
@@ -126,7 +130,12 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
   // Genuine promotions only: products whose catalog price is verifiably below their recorded previous price.
   const offerProducts = [...new Map((catalog?.categoryCollections ?? []).flatMap(item => item.products ?? [])
     .filter(product => verifiedDiscountPercent(product) !== null).map(product => [product.id, product])).values()]
-  const bannerBlock = <HomeBanners key="home-banners" banners={banners ?? []} loading={banners === null} />
+  const bannerBlock = <HomeBanners key="home-banners" banners={(banners ?? []).filter(banner => banner.placement === undefined)} loading={banners === null} />
+  const placedBanners = (banners ?? []).filter(banner => banner.placement === 'AFTER_RAILS' || banner.placement === 'AFTER_SCREWS')
+  // Anchor to existing category slugs, not array indices or names. If the
+  // operator removes the corresponding carousel, keep the enabled banner at the end.
+  const categorySlugForBanner = (banner: HomepageBannerPublic) => banner.placement === 'AFTER_RAILS' ? 'drawer-slides' : 'screws-and-wall-plugs'
+  const bannerFor = (banner: HomepageBannerPublic) => <HomeBanners key={`home-placed-${banner.id}`} banners={[banner]} standalone />
   const offersBlock = offerProducts.length > 0 ? (
     <ProductCarousel homeQuickAdd key="home-offers" id="home-offers" variant="offer" title="پیشنهادهای ویژه" description="کالاهایی که قیمت فعلی‌شان از قیمت قبلی ثبت‌شده کمتر است" products={offerProducts} moreHref={ROUTES.search} />
   ) : null
@@ -140,11 +149,12 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
           </p>
         </div>
       )}
+      <HomeMobileSearch />
       <section className="max-w-[1280px] mx-auto px-4 lg:px-6 pt-4 lg:pt-6">
         <HeroSlider banners={heroSlides ?? undefined} />
       </section>
 
-      {highlightsSlot ?? <HomeHighlightsFeed />}
+      {catalog?.benefits && <HomeBenefits benefits={catalog.benefits} />}
 
       {error && (
         <div className="max-w-[1280px] mx-auto px-4 lg:px-6 mt-8" role="alert">
@@ -157,7 +167,6 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
       {loading && !catalog && <p className="max-w-[1280px] mx-auto px-4 lg:px-6 mt-8 text-slate-600" role="status">در حال دریافت کاتالوگ...</p>}
 
       {catalog && (
-        <>
           <section id={SECTION_IDS.categories} className="max-w-[1280px] mx-auto px-4 lg:px-6 mt-6 lg:mt-10" aria-labelledby="home-categories-title">
             <h2 id="home-categories-title" className="text-lg lg:text-2xl font-black text-slate-900">دسته‌بندی کالاها</h2>
             {catalog.categories === null ? (
@@ -165,10 +174,14 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
             ) : rootCategories.length === 0 ? (
               <p className="mt-4 text-sm text-slate-500">هنوز دسته‌بندی منتشرشده‌ای وجود ندارد.</p>
             ) : (
-              <CategoryGrid categories={rootCategories} />
+              <CategoryGrid categories={rootCategories} compact />
             )}
           </section>
+      )}
 
+      {highlightsSlot ?? <HomeHighlightsFeed />}
+
+      {catalog && (
           <div className="max-w-[1280px] mx-auto px-4 lg:px-6 pb-10 lg:pb-16">
             {catalog.categoryCollections.flatMap(({ category, sortBy, products }, index) => [products === null ? (
               <section key={category.id} className="mt-10 rounded-2xl border border-slate-200 bg-white p-5" aria-label={`محصولات ${category.name}`}>
@@ -177,10 +190,11 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
               </section>
             ) : products.length === 0 ? null : (
               <ProductCarousel homeQuickAdd key={category.id} id={`home-category-${category.slug}`} title={sortBy === 'BESTSELLING' ? `پرفروش‌های ${category.name}` : `جدیدترین ${category.name}`} description={sortBy === 'BESTSELLING' ? 'بر پایهٔ فروش ثبت‌شده و منهای مرجوعی‌های ثبت‌شده' : 'جدیدترین کالاهای منتشرشده در این دسته'} products={products} moreHref={ROUTES.category(category.slug)} />
-            ), ...(index === 0 ? [bannerBlock, offersBlock] : [])])}
+            ), ...(index === 0 ? [bannerBlock, offersBlock] : []),
+              ...placedBanners.filter(banner => categorySlugForBanner(banner) === category.slug).map(bannerFor)])}
             {catalog.categoryCollections.length === 0 && <>{bannerBlock}{offersBlock}</>}
+            {placedBanners.filter(banner => !catalog.categoryCollections.some(({ category }) => category.slug === categorySlugForBanner(banner))).map(bannerFor)}
           </div>
-        </>
       )}
       <HomeBlogSection posts={latestArticles} />
       <NewsletterStatus />

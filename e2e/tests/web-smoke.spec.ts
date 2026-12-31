@@ -237,6 +237,22 @@ test.describe('web: storefront shell', () => {
     await expect(page).toHaveURL(/q=%D8%AF%D8%B1%DB%8C%D9%84/);
   });
 
+  test('homepage: visible mobile search works and the desktop header search is unchanged', async ({ page }) => {
+    await page.goto('/');
+    const homeSearch = page.locator('#site-search-home-mobile');
+    if (isMobile(page)) {
+      await expect(homeSearch).toBeVisible();
+      await homeSearch.fill('دریل');
+      await expect(page.getByRole('listbox', { name: 'پیشنهادهای کالا' })).toContainText('دریل');
+      await homeSearch.press('Enter');
+      await expect(page).toHaveURL(/\/search\?q=/);
+      await expect(page.locator('#site-search-home-mobile')).toHaveCount(0);
+    } else {
+      await expect(homeSearch).not.toBeVisible();
+      await expect(page.locator('header input#site-search-desktop')).toBeVisible();
+    }
+  });
+
   test('mobile: floating bottom navigation and search toggle work', async ({ page }) => {
     test.skip(!isMobile(page), 'mobile-only');
 

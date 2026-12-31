@@ -31,6 +31,40 @@ describe('homepage category carousel settings', () => {
     expect(saveHomepageCollections).toHaveBeenCalledWith({ expectedVersion: 2, sections: config.sections }, expect.stringMatching(/^homepage-collections-/));
   });
 
+  it('edits and saves benefits through the same versioned settings command', async () => {
+    const benefits = [
+  {
+    "id": "consultation",
+    "title": "مشاوره تخصصی",
+    "subtitle": "راهنمای انتخاب یراق",
+    "href": "/help",
+    "enabled": true
+  },
+  {
+    "id": "local-online",
+    "title": "خرید حضوری و آنلاین",
+    "subtitle": "فروشگاه ایرانی یراق در کرج",
+    "href": "/about",
+    "enabled": true
+  },
+  {
+    "id": "project",
+    "title": "تأمین پروژه‌ای",
+    "subtitle": "برای همکاران و کابینت‌سازان",
+    "href": "/help",
+    "enabled": true
+  }
+] as import('@iranyaragh/contracts').HomepageBenefit[];
+    vi.mocked(readHomepageCollections).mockResolvedValue({ config: { ...config, benefits }, categories: categoryRows });
+    vi.mocked(saveHomepageCollections).mockResolvedValue({ ...config, benefits, version: 3 });
+    render(<HomepageCollectionsPage />);
+    const titles = await screen.findAllByLabelText(/^عنوان مزیت/);
+    fireEvent.change(titles[0]!, { target: { value: 'راهنمای انتخاب' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ چیدمان' }));
+    await screen.findByText('چیدمان صفحهٔ اصلی ذخیره شد.');
+    expect(saveHomepageCollections).toHaveBeenCalledWith({ expectedVersion: 2, sections: config.sections, benefits: [{ ...benefits[0], title: 'راهنمای انتخاب' }, ...benefits.slice(1)] }, expect.stringMatching(/^homepage-collections-/));
+  });
+
   it('does not read or write settings when the operator lacks settings.manage', () => {
     auth.user.permissions = [];
     render(<HomepageCollectionsPage />);

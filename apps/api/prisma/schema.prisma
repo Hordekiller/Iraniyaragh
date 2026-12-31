@@ -1623,11 +1623,12 @@ model ShippingMethodMutation {
 }
 
 /// Singleton, versioned configuration for category-based storefront carousels.
-/// It contains only category IDs and a truthful sales/newness sort choice.
+/// Contains category IDs, a truthful sales/newness sort choice and editable benefit tiles.
 model HomepageCollectionConfig {
   id        String   @id @default("storefront") @db.VarChar(32)
   version   Int      @default(0)
   sections  Json     @default("[]")
+  benefits  Json?
   updatedAt DateTime @updatedAt
 }
 

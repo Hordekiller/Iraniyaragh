@@ -8,7 +8,7 @@ function BannerLink({ href, className, children, label }: { href: string; classN
 }
 
 /** 2×2 promotional grid. Renders only admin-published banners; nothing when none are live. */
-export function HomeBanners({ banners, loading = false }: { banners: HomepageBannerPublic[]; loading?: boolean }) {
+export function HomeBanners({ banners, loading = false, standalone = false }: { banners: HomepageBannerPublic[]; loading?: boolean; standalone?: boolean }) {
   if (loading) {
     return (
       <div className="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:mt-14" role="status" aria-label="در حال دریافت بنرها">
@@ -18,14 +18,14 @@ export function HomeBanners({ banners, loading = false }: { banners: HomepageBan
   }
   if (banners.length === 0) return null
   return (
-    <section className="mt-10 lg:mt-14" aria-label="پیشنهادهای ویژه فروشگاه">
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+    <section className="mt-10 lg:mt-14" aria-label={standalone ? banners[0]?.title : "پیشنهادهای ویژه فروشگاه"}>
+      <ul className={standalone ? "grid grid-cols-1" : "grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4"}>
         {banners.map((banner, index) => (
           <li key={banner.id} data-shop-promotion={banner.id}>
             <BannerLink
               href={banner.href}
               label={`${banner.title}؛ ${banner.ctaLabel}`}
-              className="group relative block aspect-[16/9] overflow-hidden rounded-2xl bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2 sm:aspect-[2/1]"
+              className={`group relative block aspect-[16/9] overflow-hidden rounded-2xl bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2 ${standalone ? 'min-h-52 sm:aspect-[3/1]' : 'sm:aspect-[2/1]'}`}
             >
               <picture>
                 {banner.mobileImage && <source media="(max-width: 639px)" srcSet={banner.mobileImage.url} />}
@@ -34,7 +34,7 @@ export function HomeBanners({ banners, loading = false }: { banners: HomepageBan
                   alt={banner.imageAlt}
                   width={banner.desktopImage.width}
                   height={banner.desktopImage.height}
-                  loading={index < 2 ? 'eager' : 'lazy'}
+                  loading={!standalone && index < 2 ? 'eager' : 'lazy'}
                   decoding="async"
                   className="h-full w-full object-cover transition duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                 />

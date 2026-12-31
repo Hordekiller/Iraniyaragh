@@ -8,6 +8,7 @@ import type { CatalogApi, CatalogQuery } from '../services/catalog/types'
 import { appendProductFilters, CatalogHttpClient } from '../services/catalog/http'
 import { CatalogError } from '../services/catalog/errors'
 import { requestedCatalogVariant, variantUrl } from '../services/catalog/variants'
+import { homepageRootCategories } from '../services/catalog/homepage-categories'
 import { decodedRouteSlug, entityPath, validSlug, type SearchParams } from './policy'
 
 export function apiOrigin() {
@@ -85,7 +86,7 @@ export const homeCatalog = cache(async () => {
     const result = await api.listProducts({ categoryId: category.id, sortBy: section.sortBy === 'BESTSELLING' ? 'popular' : 'newest', perPage: 8 })
     return { category, sortBy: section.sortBy, products: result.items }
   }))
-  return { categories: allCategories.filter(item => item.parentId === null), categoryCollections: collections.filter(item => item !== null) }
+  return { categories: homepageRootCategories(allCategories), categoryCollections: collections.filter(item => item !== null), ...(settings.benefits !== undefined ? { benefits: settings.benefits } : {}) }
 })
 
 export const shopConfig = cache(async (): Promise<ShopPublicConfig> => {

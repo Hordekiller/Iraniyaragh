@@ -9074,6 +9074,7 @@
                           "required": [
                             "version",
                             "sections",
+                            "benefits",
                             "updatedAt"
                           ],
                           "properties": {
@@ -9103,6 +9104,53 @@
                                       "NEWEST",
                                       "BESTSELLING"
                                     ]
+                                  }
+                                }
+                              }
+                            },
+                            "benefits": {
+                              "type": "array",
+                              "minItems": 3,
+                              "maxItems": 3,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "subtitle",
+                                  "href",
+                                  "enabled"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "enum": [
+                                      "consultation",
+                                      "local-online",
+                                      "project"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 60
+                                  },
+                                  "subtitle": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "href": {
+                                    "type": "string",
+                                    "enum": [
+                                      "/help",
+                                      "/about",
+                                      "/contact"
+                                    ]
+                                  },
+                                  "enabled": {
+                                    "type": "boolean"
                                   }
                                 }
                               }
@@ -9154,6 +9202,7 @@
                           "required": [
                             "version",
                             "sections",
+                            "benefits",
                             "updatedAt"
                           ],
                           "properties": {
@@ -9183,6 +9232,53 @@
                                       "NEWEST",
                                       "BESTSELLING"
                                     ]
+                                  }
+                                }
+                              }
+                            },
+                            "benefits": {
+                              "type": "array",
+                              "minItems": 3,
+                              "maxItems": 3,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "subtitle",
+                                  "href",
+                                  "enabled"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "enum": [
+                                      "consultation",
+                                      "local-online",
+                                      "project"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 60
+                                  },
+                                  "subtitle": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "href": {
+                                    "type": "string",
+                                    "enum": [
+                                      "/help",
+                                      "/about",
+                                      "/contact"
+                                    ]
+                                  },
+                                  "enabled": {
+                                    "type": "boolean"
                                   }
                                 }
                               }
@@ -9337,6 +9433,53 @@
                         }
                       }
                     }
+                  },
+                  "benefits": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "title",
+                        "subtitle",
+                        "href",
+                        "enabled"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "enum": [
+                            "consultation",
+                            "local-online",
+                            "project"
+                          ]
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "subtitle": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "href": {
+                          "type": "string",
+                          "enum": [
+                            "/help",
+                            "/about",
+                            "/contact"
+                          ]
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -9365,6 +9508,7 @@
                           "required": [
                             "version",
                             "sections",
+                            "benefits",
                             "updatedAt"
                           ],
                           "properties": {
@@ -9394,6 +9538,53 @@
                                       "NEWEST",
                                       "BESTSELLING"
                                     ]
+                                  }
+                                }
+                              }
+                            },
+                            "benefits": {
+                              "type": "array",
+                              "minItems": 3,
+                              "maxItems": 3,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "subtitle",
+                                  "href",
+                                  "enabled"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "enum": [
+                                      "consultation",
+                                      "local-online",
+                                      "project"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 60
+                                  },
+                                  "subtitle": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "href": {
+                                    "type": "string",
+                                    "enum": [
+                                      "/help",
+                                      "/about",
+                                      "/contact"
+                                    ]
+                                  },
+                                  "enabled": {
+                                    "type": "boolean"
                                   }
                                 }
                               }

@@ -29,12 +29,13 @@ describe('homepage banner settings', () => {
     expect(saveHomepageBanners).toHaveBeenCalledWith({ expectedVersion: 4, banners: [{ ...banner, title: 'ریل کشو' }] }, expect.stringMatching(/^homepage-banners-/));
   });
 
-  it('caps the grid at four banners and allows disabling individually', async () => {
+  it('caps the four original plus two standalone banner slots and allows disabling individually', async () => {
     render(<HomepageBannersPage />);
     await screen.findByLabelText(/^عنوان/);
-    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByRole('button', { name: 'افزودن بنر' }));
+    for (let i = 0; i < 5; i += 1) fireEvent.click(screen.getByRole('button', { name: 'افزودن بنر' }));
     expect(screen.getByRole('button', { name: 'افزودن بنر' })).toBeDisabled();
-    expect(screen.getAllByRole('switch', { name: 'فعال' })).toHaveLength(4);
+    expect(screen.getAllByRole('switch', { name: 'فعال' })).toHaveLength(6);
+    expect(screen.getAllByRole('combobox', { name: 'جایگاه بنر' })[0]!.closest('fieldset')).toBeTruthy();
   });
 
   it('does not read or write without settings.manage', () => {

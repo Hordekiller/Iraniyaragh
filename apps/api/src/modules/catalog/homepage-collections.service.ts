@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 import { Prisma, type HomepageCollectionConfig } from '@prisma/client';
 import { createHash } from 'node:crypto';
-import type { HomepageCollectionSection, HomepageCollectionsConfig, HomepageCollectionsUpdate } from '@iranyaragh/contracts';
+import type { HomepageBenefit, HomepageCollectionSection, HomepageCollectionsConfig, HomepageCollectionsUpdate } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
 
@@ -9,11 +9,50 @@ const CONFIG_ID = 'storefront';
 const MAX_SECTIONS = 8;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const EMPTY: HomepageCollectionSection[] = [];
+// Initial editable defaults; the migration seeds them for existing rows.
+export const DEFAULT_HOMEPAGE_BENEFITS: HomepageBenefit[] = [
+  {
+    "id": "consultation",
+    "title": "مشاوره تخصصی",
+    "subtitle": "راهنمای انتخاب یراق",
+    "href": "/help",
+    "enabled": true
+  },
+  {
+    "id": "local-online",
+    "title": "خرید حضوری و آنلاین",
+    "subtitle": "فروشگاه ایرانی یراق در کرج",
+    "href": "/about",
+    "enabled": true
+  },
+  {
+    "id": "project",
+    "title": "تأمین پروژه‌ای",
+    "subtitle": "برای همکاران و کابینت‌سازان",
+    "href": "/help",
+    "enabled": true
+  }
+];
+const benefitIds = new Set(['consultation', 'local-online', 'project']);
+const benefitHrefs = new Set(['/help', '/about', '/contact']);
+
+function validateBenefits(benefits: HomepageBenefit[] | undefined): HomepageBenefit[] | undefined {
+  if (benefits === undefined) return undefined;
+  const text = (value: unknown, max: number) => typeof value === 'string' && value.trim().length > 0 && value.length <= max && ![...value].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127);
+  if (!Array.isArray(benefits) || benefits.length !== benefitIds.size ||
+    new Set(benefits.map(item => item?.id)).size !== benefitIds.size ||
+    !benefits.every(item => item && benefitIds.has(item.id) && benefitHrefs.has(item.href) &&
+      text(item.title, 60) && text(item.subtitle, 100) && typeof item.enabled === 'boolean')) {
+    throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Choose three unique benefit tiles with valid text and a supported internal link.' });
+  }
+  return benefits.map(item => ({ id: item.id, title: item.title.trim(), subtitle: item.subtitle.trim(), href: item.href, enabled: item.enabled }));
+}
 
 function project(row: HomepageCollectionConfig | null): HomepageCollectionsConfig {
   return {
     version: row?.version ?? 0,
     sections: (row?.sections ?? EMPTY) as unknown as HomepageCollectionSection[],
+    benefits: (row?.benefits ?? DEFAULT_HOMEPAGE_BENEFITS) as unknown as HomepageBenefit[],
     updatedAt: row?.updatedAt.toISOString() ?? null,
   };
 }
@@ -39,8 +78,9 @@ export class HomepageCollectionsService {
 
   async update(actorId: string, requestId: string, raw: HomepageCollectionsUpdate, idempotencyKey: string): Promise<HomepageCollectionsConfig> {
     const sections = validate(raw);
+    const benefits = validateBenefits(raw.benefits);
     const keyHash = digest(idempotencyKey);
-    const payloadHash = digest(JSON.stringify({ expectedVersion: raw.expectedVersion, sections }));
+    const payloadHash = digest(JSON.stringify({ expectedVersion: raw.expectedVersion, sections, ...(benefits !== undefined ? { benefits } : {}) }));
     return this.prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(1752064112, 1935892595)`;
       const replay = await tx.homepageCollectionCommand.findUnique({ where: { actorId_keyHash: { actorId, keyHash } } });
@@ -56,9 +96,12 @@ export class HomepageCollectionsService {
         if (categories.length !== sections.length) throw new BadRequestException({ code: 'INVALID_CATEGORY', message: 'One or more selected categories no longer exist.' });
       }
       const nextVersion = (current?.version ?? 0) + 1;
+      const data = { version: nextVersion, sections: sections as unknown as Prisma.InputJsonValue,
+        ...(benefits !== undefined ? { benefits: benefits as unknown as Prisma.InputJsonValue } : {}) };
+      // Older clients can still edit carousel order without resetting benefit settings.
       const row = current
-        ? await tx.homepageCollectionConfig.update({ where: { id: CONFIG_ID }, data: { version: nextVersion, sections: sections as unknown as Prisma.InputJsonValue } })
-        : await tx.homepageCollectionConfig.create({ data: { id: CONFIG_ID, version: nextVersion, sections: sections as unknown as Prisma.InputJsonValue } });
+        ? await tx.homepageCollectionConfig.update({ where: { id: CONFIG_ID }, data })
+        : await tx.homepageCollectionConfig.create({ data: { id: CONFIG_ID, ...data, benefits: (benefits ?? DEFAULT_HOMEPAGE_BENEFITS) as unknown as Prisma.InputJsonValue } });
       const result = project(row);
       await this.audit.record({ actorId, requestId, action: 'storefront.homepage_collections.updated', entityType: 'homepage_collection_config', entityId: CONFIG_ID,
         before: current ? project(current) : project(null), after: result }, tx);

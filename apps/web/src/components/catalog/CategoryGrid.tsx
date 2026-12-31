@@ -1,11 +1,21 @@
 'use client'
 
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, LayoutGrid } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { ROUTES } from '../../lib/routes'
 import type { CatalogCategory } from '../../services/catalog/types'
 
-export function CategoryGrid({ categories }: { categories: CatalogCategory[] }) {
+export function CategoryGrid({ categories, compact = false }: { categories: CatalogCategory[]; compact?: boolean }) {
+  if (compact) return (
+    <div className="mt-4 grid grid-cols-3 gap-2 min-[360px]:grid-cols-4 sm:grid-cols-5 lg:grid-cols-8 lg:gap-3">
+      {categories.map(category => (
+        <Link key={category.id} to={ROUTES.category(category.slug)} className="flex min-h-24 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-center hover:border-brand-700/40 focus-visible:outline-2 focus-visible:outline-brand-700">
+          {category.image ? <img src={category.image} width={56} height={56} alt="" className="size-12 rounded-lg object-contain" loading="lazy" decoding="async" /> : <LayoutGrid aria-hidden="true" size={28} className="text-brand-700" />}
+          <span className="text-xs font-bold leading-5 text-slate-900 [overflow-wrap:anywhere] lg:text-sm">{category.name}</span>
+        </Link>
+      ))}
+    </div>
+  )
   return (
     <div className="mt-5 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 lg:gap-4">
       {categories.map(category => (
