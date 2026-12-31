@@ -124,6 +124,8 @@ export interface CatalogApi {
   getHomepageHero?(): Promise<HomepageBannerPublic[]>
   getHomepageHighlights?(signal?: AbortSignal): Promise<HighlightPublicGroup[]>
   listProducts(query?: CatalogQuery): Promise<CatalogListResult>
+  /** Optional batched ratings for the public homepage's configured shelves. */
+  listHomepageProductShelves?(queries: readonly CatalogQuery[]): Promise<CatalogListResult[]>
   getProductBySlug(slug: string): Promise<CatalogProduct>
 }
 
