@@ -126,7 +126,10 @@ describe('server public catalog SEO boundary', () => {
   it('loads only configured home sections and drops missing categories and complements', async () => {
     const fetcher = installFetch()
     expect(await products({ perPage: 8 })).toMatchObject({ items: [{ id: item.id }] })
+    const before = fetcher.mock.calls.length
     const home = await homeCatalog()
+    const homeRequests = fetcher.mock.calls.slice(before).map(([url]) => new URL(String(url)))
+    expect(homeRequests.filter(url => url.pathname.endsWith('/reviews/summaries')).map(url => url.searchParams.get('ids'))).toEqual([item.id])
     expect(home.categories).toMatchObject([root])
     expect(home.categoryCollections).toMatchObject([{ category: root, sortBy: 'BESTSELLING', products: [{ id: item.id }] }, { category: child, sortBy: 'NEWEST', products: [{ id: item.id }] }])
     expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('sortBy=popular'), expect.anything())
