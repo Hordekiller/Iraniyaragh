@@ -1,8 +1,8 @@
 import { Body, Controller, Get, Header, Headers, Inject, Put, ValidationPipe } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiHeader, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsString, Matches, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import type { HomepageCollectionsConfig, HomepageCollectionsResponse } from '@iranyaragh/contracts';
+import type { HomepageBenefit, HomepageCollectionsConfig, HomepageCollectionsResponse } from '@iranyaragh/contracts';
 import { getRequestId } from '../../common/request-context';
 import { normalizeIdempotencyKey } from '../../common/idempotency-key';
 import { CurrentPrincipal, RequireAuthentication, RequireFreshAuthentication, RequirePermission } from '../auth/auth.guard';
@@ -15,9 +15,18 @@ class HomepageCollectionSectionDto {
   @IsIn(['NEWEST', 'BESTSELLING']) sortBy!: 'NEWEST' | 'BESTSELLING';
 }
 
+class HomepageBenefitDto implements HomepageBenefit {
+  @IsIn(['consultation', 'local-online', 'project']) id!: HomepageBenefit['id'];
+  @IsString() @MaxLength(60) title!: string;
+  @IsString() @MaxLength(100) subtitle!: string;
+  @IsIn(['/help', '/about', '/contact']) href!: HomepageBenefit['href'];
+  @IsBoolean() enabled!: boolean;
+}
+
 class HomepageCollectionsUpdateDto {
   @IsInt() @Min(0) expectedVersion!: number;
   @IsArray() @ArrayMaxSize(8) @ArrayUnique(section => section.categoryId) @ValidateNested({ each: true }) @Type(() => HomepageCollectionSectionDto) sections!: HomepageCollectionSectionDto[];
+  @ValidateIf((_, value) => value !== undefined) @IsArray() @ArrayMinSize(3) @ArrayMaxSize(3) @ArrayUnique(item => item?.id) @ValidateNested({ each: true }) @Type(() => HomepageBenefitDto) benefits?: HomepageBenefitDto[];
 }
 
 @ApiTags('homepage-collections')

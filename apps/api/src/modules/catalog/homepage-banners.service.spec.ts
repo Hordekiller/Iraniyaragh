@@ -23,6 +23,15 @@ describe('homepage banners', () => {
     expect(() => validateBanners({ expectedVersion: 0, banners: [banner({ href: 'javascript:1' })] })).toThrow();
     expect(() => validateBanners({ expectedVersion: 0, banners: [banner({ publishAt: '2026-11-05T00:00:00Z', unpublishAt: '2026-11-04T00:00:00Z' })] })).toThrow();
   });
+  it('allows two dedicated homepage placements while keeping hero and shop at four ordinary slots', () => {
+    const ordinary = Array.from({ length: 4 }, (_, i) => banner({ id: `b-${i}` }));
+    const placed = [banner({ id: 'project', placement: 'AFTER_RAILS' }), banner({ id: 'door', placement: 'AFTER_SCREWS' })];
+    expect(validateBanners({ expectedVersion: 0, banners: [...ordinary, ...placed] }, true)).toHaveLength(6);
+    expect(() => validateBanners({ expectedVersion: 0, banners: placed })).toThrow();
+    expect(() => validateBanners({ expectedVersion: 0, banners: [...ordinary, banner({ id: 'fifth' })] }, true)).toThrow();
+    expect(() => validateBanners({ expectedVersion: 0, banners: [placed[0]!, banner({ id: 'dup', placement: 'AFTER_RAILS' })] }, true)).toThrow();
+    expect(() => validateBanners({ expectedVersion: 0, banners: [banner({ placement: 'INVALID' as never })] }, true)).toThrow();
+  });
   it('honours enable flag and schedule', () => {
     const now = new Date('2026-11-04T12:00:00Z');
     expect(isLive(banner(), now)).toBe(true);
@@ -57,6 +66,21 @@ describe('HomepageBannersService', () => {
     expect(banners.map(b => b.id)).toEqual(['on']);
     expect(banners[0]!.desktopImage.url).toBe('https://cdn.test/products/p/a.webp');
   });
+  it('keeps positioned promotions outside the four legacy slots', async () => {
+    const { service, tx } = fixture();
+    const placed = banner({ id: 'project', placement: 'AFTER_RAILS' });
+    const result = await service.update('a', 'r', { expectedVersion: 1, banners: [banner(), placed] }, 'key-12345678');
+    expect(tx.homepageBannerConfig.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { version: 2, banners: [banner()], placedBanners: [placed] },
+    }));
+    expect(result.banners.map(item => item.id)).toEqual(['b1', 'project']);
+  });
+  it.each(['constructor', '__proto__', 'toString'])('requires real media for %s', async id => {
+    const { service, tx } = fixture();
+    tx.productMedia.findMany.mockResolvedValue([]);
+    await expect(service.update('a', 'r', { expectedVersion: 1, banners: [banner({ desktopMediaId: id })] }, 'key-12345678')).rejects.toMatchObject({ status: 400 });
+    expect(tx.homepageBannerConfig.update).not.toHaveBeenCalled();
+  });
   it('lists media options', async () => {
     const { service } = fixture();
     const options = await service.mediaOptions();
@@ -65,16 +89,17 @@ describe('HomepageBannersService', () => {
       expect.objectContaining({ id: 'm1', productName: 'P' }),
     ]));
   });
-  it('provides four cabinet hardware banners before custom settings are saved', async () => {
+  it('preserves the four default cabinet banner images plus two separately placed banners', async () => {
     const { service } = fixture([], 0);
     const { banners } = await service.readPublic();
-    expect(banners).toHaveLength(4);
-    expect(banners.map(item => item.desktopImage.url)).toEqual([
+    expect(banners).toHaveLength(6);
+    expect(banners.filter(item => !item.placement).map(item => item.desktopImage.url)).toEqual([
       '/images/cabinet-hinge-hero.webp',
       '/images/cabinet-drawer-hero.webp',
       '/images/cabinet-handle-hero.webp',
       '/images/cabinet-lift-hero.webp',
     ]);
+    expect(banners.filter(item => item.placement)).toMatchObject([{ placement: 'AFTER_RAILS', href: '/help' }, { placement: 'AFTER_SCREWS', href: '/custom-doors' }]);
   });
   it('saves with version bump, audit and idempotency record', async () => {
     const { service, audit, tx } = fixture([banner()], 1);

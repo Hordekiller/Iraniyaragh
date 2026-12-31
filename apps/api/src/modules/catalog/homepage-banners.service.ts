@@ -14,6 +14,8 @@ import { widestRenditionProjection } from '../media/media-url';
 const CONFIG_ID = 'storefront';
 // Value imports from the unbuilt contracts package crash compiled Node; keep in sync with HOMEPAGE_BANNER_SLOTS.
 const HOMEPAGE_BANNER_SLOTS = 4;
+const HOMEPAGE_PROMO_BANNER_SLOTS = 6;
+const PLACEMENTS = new Set(['AFTER_RAILS', 'AFTER_SCREWS']);
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 const MEDIA_ID = /^[A-Za-z0-9_-]{1,128}$/u;
@@ -28,6 +30,36 @@ const DEFAULT_BANNERS: HomepageBannerInput[] = [
   { id: 'cabinet-drawers', title: 'ریل کشو', subtitle: 'حرکت نرم و دسترسی آسان به کشوها', ctaLabel: 'مشاهده ریل‌ها', href: '/search?q=%D8%B1%DB%8C%D9%84%20%DA%A9%D8%B4%D9%88', desktopMediaId: 'cabinet-drawer-hero', mobileMediaId: null, imageAlt: 'ریل فلزی کشوی کابینت', enabled: true, publishAt: null, unpublishAt: null },
   { id: 'cabinet-handles', title: 'دستگیره کابینت', subtitle: 'جزئیاتی که ظاهر کابینت را کامل می‌کنند', ctaLabel: 'مشاهده دستگیره‌ها', href: '/search?q=%D8%AF%D8%B3%D8%AA%DA%AF%DB%8C%D8%B1%D9%87', desktopMediaId: 'cabinet-handle-hero', mobileMediaId: null, imageAlt: 'دستگیره‌های کابینت چوبی', enabled: true, publishAt: null, unpublishAt: null },
   { id: 'cabinet-lifts', title: 'جک درب کابینت', subtitle: 'راهکار باز شدن راحت درب‌های بالایی', ctaLabel: 'مشاهده جک‌ها', href: '/search?q=%D8%AC%DA%A9%20%DA%A9%D8%A7%D8%A8%DB%8C%D9%86%D8%AA', desktopMediaId: 'cabinet-lift-hero', mobileMediaId: null, imageAlt: 'جک فلزی درب کابینت چوبی', enabled: true, publishAt: null, unpublishAt: null },
+  ...([
+  {
+    "id": "home-project-buying-v2",
+    "placement": "AFTER_RAILS",
+    "title": "قیمت همکار و خرید پروژه‌ای",
+    "subtitle": "برای تأمین یراق چند کابینت یا خرید عمده، با فروشگاه درباره شرایط همکاری و انتخاب کالا هماهنگ کنید.",
+    "ctaLabel": "مشاوره خرید همکار",
+    "href": "/help",
+    "desktopMediaId": "cabinet-drawer-hero",
+    "mobileMediaId": null,
+    "imageAlt": "ریل کشوی کابینت",
+    "enabled": true,
+    "publishAt": null,
+    "unpublishAt": null
+  },
+  {
+    "id": "home-custom-doors-v2",
+    "placement": "AFTER_SCREWS",
+    "title": "تولید درب سفارشی دکوفیکس",
+    "subtitle": "مدل، پروفیل، شیشه و مشخصات دلخواه درب را در مسیر سفارش اختصاصی انتخاب کنید.",
+    "ctaLabel": "سفارش ساخت درب",
+    "href": "/custom-doors",
+    "desktopMediaId": "cabinet-handle-hero",
+    "mobileMediaId": null,
+    "imageAlt": "دستگیره کابینت چوبی",
+    "enabled": true,
+    "publishAt": null,
+    "unpublishAt": null
+  }
+] as HomepageBannerInput[]),
 ];
 
 export function isSafeBannerHref(href: string): boolean {
@@ -39,18 +71,21 @@ export function isSafeBannerHref(href: string): boolean {
 const text = (value: unknown, max: number, min = 0): value is string => typeof value === 'string' && value.trim().length >= min && value.length <= max;
 const date = (value: unknown): value is string | null => value === null || (typeof value === 'string' && !Number.isNaN(Date.parse(value)));
 
-export function validateBanners(input: HomepageBannersUpdate): HomepageBannerInput[] {
+export function validateBanners(input: HomepageBannersUpdate, allowHomepagePlacements = false): HomepageBannerInput[] {
   const banners = input?.banners;
-  const ok = Number.isSafeInteger(input?.expectedVersion) && input.expectedVersion >= 0 && Array.isArray(banners) && banners.length <= HOMEPAGE_BANNER_SLOTS &&
+  const ok = Number.isSafeInteger(input?.expectedVersion) && input.expectedVersion >= 0 && Array.isArray(banners) && banners.length <= (allowHomepagePlacements ? HOMEPAGE_PROMO_BANNER_SLOTS : HOMEPAGE_BANNER_SLOTS) &&
+    banners.filter(b => b?.placement === undefined).length <= HOMEPAGE_BANNER_SLOTS &&
+    banners.every(b => b?.placement === undefined || (allowHomepagePlacements && PLACEMENTS.has(b.placement))) &&
+    (['AFTER_RAILS', 'AFTER_SCREWS'] as const).every(placement => banners.filter(b => b?.placement === placement).length <= 1) &&
     new Set(banners.map(b => b?.id)).size === banners.length &&
     banners.every(b => b && typeof b.id === 'string' && ID.test(b.id) && text(b.title, 80, 1) && (b.subtitle === null || text(b.subtitle, 160)) &&
       text(b.ctaLabel, 40, 1) && typeof b.href === 'string' && isSafeBannerHref(b.href) && typeof b.desktopMediaId === 'string' && MEDIA_ID.test(b.desktopMediaId) &&
       (b.mobileMediaId === null || (typeof b.mobileMediaId === 'string' && MEDIA_ID.test(b.mobileMediaId))) && text(b.imageAlt, 200, 1) &&
       typeof b.enabled === 'boolean' && date(b.publishAt) && date(b.unpublishAt) &&
       !(b.publishAt && b.unpublishAt && Date.parse(b.unpublishAt) <= Date.parse(b.publishAt)));
-  if (!ok) throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Banner fields are incomplete, unsafe or exceed four slots.' });
+  if (!ok) throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Banner fields are incomplete, unsafe or exceed the available slots.' });
   return banners.map(b => ({
-    id: b.id, title: b.title.trim(), subtitle: b.subtitle?.trim() || null, ctaLabel: b.ctaLabel.trim(), href: b.href, desktopMediaId: b.desktopMediaId,
+    id: b.id, ...(b.placement !== undefined ? { placement: b.placement } : {}), title: b.title.trim(), subtitle: b.subtitle?.trim() || null, ctaLabel: b.ctaLabel.trim(), href: b.href, desktopMediaId: b.desktopMediaId,
     mobileMediaId: b.mobileMediaId, imageAlt: b.imageAlt.trim(), enabled: b.enabled,
     publishAt: b.publishAt ? new Date(b.publishAt).toISOString() : null, unpublishAt: b.unpublishAt ? new Date(b.unpublishAt).toISOString() : null,
   }));
@@ -71,13 +106,13 @@ export class HomepageBannersService {
   private get origin(): string { return this.config?.get('PUBLIC_MEDIA_ORIGIN', { infer: true }) ?? 'http://localhost:9000/products'; }
 
   private builtinImage(id: string): HomepageBannerImage | undefined {
-    const asset = CABINET_MEDIA[id];
+    const asset = Object.hasOwn(CABINET_MEDIA, id) ? CABINET_MEDIA[id] : undefined;
     if (!asset) return undefined;
     return { url: asset.path, width: 1672, height: 941 };
   }
 
   private async images(ids: string[], client: Pick<PrismaService, 'productMedia'> = this.prisma): Promise<Map<string, HomepageBannerImage>> {
-    const productIds = ids.filter(id => !CABINET_MEDIA[id]);
+    const productIds = ids.filter(id => !Object.hasOwn(CABINET_MEDIA, id));
     const rows = productIds.length ? await client.productMedia.findMany({ where: { id: { in: productIds }, assetScope: 'PRODUCT', state: 'READY', kind: 'IMAGE' }, include: { renditions: true } }) : [];
     const map = new Map<string, HomepageBannerImage>();
     for (const id of ids) { const image = this.builtinImage(id); if (image) map.set(id, image); }
@@ -86,7 +121,9 @@ export class HomepageBannersService {
   }
 
   private async project(row: HomepageBannerConfig | null): Promise<HomepageBannersAdminConfig> {
-    const stored = (row?.banners ?? DEFAULT_BANNERS) as unknown as HomepageBannerInput[];
+    const ordinary = (row?.banners ?? DEFAULT_BANNERS) as unknown as HomepageBannerInput[];
+    const placed = (row?.placedBanners ?? []) as unknown as HomepageBannerInput[];
+    const stored = [...ordinary, ...placed.filter(item => !ordinary.some(other => other.id === item.id))];
     const images = await this.images(stored.flatMap(b => b.mobileMediaId ? [b.desktopMediaId, b.mobileMediaId] : [b.desktopMediaId]));
     const banners: HomepageBannerAdmin[] = stored.map(b => ({ ...b, desktopImage: images.get(b.desktopMediaId) ?? null, mobileImage: b.mobileMediaId ? images.get(b.mobileMediaId) ?? null : null }));
     return { version: row?.version ?? 0, banners, updatedAt: row?.updatedAt.toISOString() ?? null };
@@ -100,7 +137,7 @@ export class HomepageBannersService {
   async readPublic(now = new Date()): Promise<HomepageBannersPublicConfig> {
     const config = await this.readAdmin();
     return { banners: config.banners.flatMap(b => !isLive(b, now) || !b.desktopImage ? [] : [{
-      id: b.id, title: b.title, subtitle: b.subtitle, ctaLabel: b.ctaLabel, href: b.href, imageAlt: b.imageAlt, desktopImage: b.desktopImage, mobileImage: b.mobileImage,
+      id: b.id, ...(b.placement !== undefined ? { placement: b.placement } : {}), title: b.title, subtitle: b.subtitle, ctaLabel: b.ctaLabel, href: b.href, imageAlt: b.imageAlt, desktopImage: b.desktopImage, mobileImage: b.mobileImage,
     }]) };
   }
 
@@ -115,7 +152,7 @@ export class HomepageBannersService {
   }
 
   async update(actorId: string, requestId: string, raw: HomepageBannersUpdate, idempotencyKey: string): Promise<HomepageBannersAdminConfig> {
-    const banners = validateBanners(raw);
+    const banners = validateBanners(raw, true);
     const keyHash = digest(idempotencyKey);
     const payloadHash = digest(JSON.stringify({ expectedVersion: raw.expectedVersion, banners }));
     return this.prisma.$transaction(async tx => {
@@ -131,11 +168,14 @@ export class HomepageBannersService {
       const images = await this.images(ids, tx);
       if (ids.some(id => !images.has(id))) throw new BadRequestException({ code: 'INVALID_MEDIA', message: 'Every banner image must be a ready, processed image.' });
       const before = await this.project(current);
-      const data = banners as unknown as Prisma.InputJsonValue;
+      const data = {
+        banners: banners.filter(item => item.placement === undefined) as unknown as Prisma.InputJsonValue,
+        placedBanners: banners.filter(item => item.placement !== undefined) as unknown as Prisma.InputJsonValue,
+      };
       const nextVersion = (current?.version ?? 0) + 1;
       const row = current
-        ? await tx.homepageBannerConfig.update({ where: { id: CONFIG_ID }, data: { version: nextVersion, banners: data } })
-        : await tx.homepageBannerConfig.create({ data: { id: CONFIG_ID, version: nextVersion, banners: data } });
+        ? await tx.homepageBannerConfig.update({ where: { id: CONFIG_ID }, data: { version: nextVersion, ...data } })
+        : await tx.homepageBannerConfig.create({ data: { id: CONFIG_ID, version: nextVersion, ...data } });
       const result = await this.project(row);
       await this.audit.record({ actorId, requestId, action: 'storefront.homepage_banners.updated', entityType: 'homepage_banner_config', entityId: CONFIG_ID, before, after: result }, tx);
       await tx.homepageBannerCommand.create({ data: { actorId, keyHash, payloadHash, response: result as unknown as Prisma.InputJsonObject } });

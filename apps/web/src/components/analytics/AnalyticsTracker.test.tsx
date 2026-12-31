@@ -62,7 +62,7 @@ describe('AnalyticsTracker consent', () => {
 
   it('loads no remote tag before consent or after rejection', async () => {
     render(<AnalyticsTracker />)
-    expect(await screen.findByRole('dialog', { name: 'انتخاب آمار بازدید' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'انتخاب آمار بازدید' })).toBeInTheDocument()
     expect(document.getElementById('iraniyaragh-ga4')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'رد می‌کنم' }))
     expect(window.localStorage.getItem(CONSENT_KEY)).toBe('rejected')
@@ -150,7 +150,7 @@ it('asks for expanded consent without silently widening a public-only choice', a
   document.body.dataset.analyticsFunnel = 'enabled'
   try {
     render(<AnalyticsTracker funnel />)
-    expect(await screen.findByRole('dialog', { name: 'انتخاب آمار بازدید' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'انتخاب آمار بازدید' })).toBeInTheDocument()
     expect(document.getElementById('iraniyaragh-ga4')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'رد می‌کنم' }))
     expect(window.localStorage.getItem(CONSENT_KEY)).toBe('rejected')
@@ -248,8 +248,11 @@ it('focuses the in-flow choice when reopened and makes both decisions available 
   window.localStorage.setItem(CONSENT_KEY, 'rejected')
   render(<AnalyticsTracker />)
   act(() => openAnalyticsSettings())
-  const choice = await screen.findByRole('dialog', { name: 'انتخاب آمار بازدید' })
+  const choice = await screen.findByRole('region', { name: 'انتخاب آمار بازدید' })
   await waitFor(() => expect(choice).toHaveFocus())
+  expect(choice.tagName).toBe('SECTION')
+  expect(choice).not.toHaveAttribute('aria-modal')
+  expect(screen.queryByRole('dialog', { name: 'انتخاب آمار بازدید' })).toBeNull()
   expect(choice.querySelector('details')).not.toHaveAttribute('open')
   expect(screen.getByRole('button', { name: 'می‌پذیرم' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'رد می‌کنم' })).toBeVisible()

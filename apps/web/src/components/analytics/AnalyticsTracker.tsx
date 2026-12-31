@@ -61,9 +61,9 @@ export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
   const pathname = usePathname()
   const choice = useSyncExternalStore(subscribe, getChoice, () => 'loading')
   const [configured, setConfigured] = useState(false)
-  const dialog = useRef<HTMLElement>(null)
+  const notice = useRef<HTMLElement>(null)
   useEffect(() => {
-    const focusSettings = () => window.requestAnimationFrame(() => dialog.current?.focus())
+    const focusSettings = () => window.requestAnimationFrame(() => notice.current?.focus())
     window.addEventListener(SETTINGS_EVENT, focusSettings)
     return () => window.removeEventListener(SETTINGS_EVENT, focusSettings)
   }, [])
@@ -189,9 +189,9 @@ export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
 
   return <>
     {consentNotice && <p role="status" dir="rtl" className="mx-auto max-w-2xl rounded-xl bg-white p-3 text-sm shadow">{consentNotice}</p>}
-    {(choice === 'loading' || choice === 'pending' || (choice === 'accepted' && renewalRequired)) && <aside
-      ref={dialog} tabIndex={-1} data-consent-preview={choice === 'loading' ? '' : undefined}
-      inert={choice === 'loading'} role="dialog" aria-label="انتخاب آمار بازدید" className="mx-auto max-w-2xl border-b border-slate-200 bg-white px-3 py-2 text-right text-sm leading-6 text-slate-800" dir="rtl">
+    {(choice === 'loading' || choice === 'pending' || (choice === 'accepted' && renewalRequired)) && <section
+      ref={notice} tabIndex={-1} data-consent-preview={choice === 'loading' ? '' : undefined}
+      inert={choice === 'loading'} aria-label="انتخاب آمار بازدید" className="mx-auto max-w-2xl border-b border-slate-200 bg-white px-3 py-2 text-right text-sm leading-6 text-slate-800" dir="rtl">
       <p>آیا با سنجش بازدیدهای عمومی{funnel && ' و رویدادهای خرید'} در Google Analytics موافقید؟</p>
       <details>
         <summary className="cursor-pointer font-medium text-brand-800 underline">جزئیات حریم خصوصی</summary>
@@ -202,6 +202,6 @@ export function AnalyticsTracker({ funnel = false }: { funnel?: boolean }) {
         <button type="button" onClick={() => saveChoice('accepted')} className="min-h-11 rounded-lg border border-slate-400 px-2 py-2 font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-600">می‌پذیرم</button>
         <button type="button" onClick={() => saveChoice('rejected')} className="min-h-11 rounded-lg border border-slate-400 px-2 py-2 font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-600">رد می‌کنم</button>
       </div>
-    </aside>}
+    </section>}
   </>
 }

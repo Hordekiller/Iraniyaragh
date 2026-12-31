@@ -19,6 +19,7 @@ type ProductCarouselProps = {
   status?: "ready" | "loading" | "error";
   onRetry?: () => void;
   homeQuickAdd?: boolean;
+  showEndMoreLink?: boolean;
 };
 
 export function ProductCarousel({
@@ -31,6 +32,7 @@ export function ProductCarousel({
   status = "ready",
   onRetry,
   homeQuickAdd = false,
+  showEndMoreLink = false,
 }: ProductCarouselProps) {
   const offer = variant === "offer";
   const listRef = useRef<HTMLUListElement>(null);
@@ -155,6 +157,20 @@ export function ProductCarousel({
               <ProductCard product={product} variant={variant} homeQuickAdd={homeQuickAdd} />
             </li>
           ))}
+          {showEndMoreLink && moreHref && (
+            <li className="w-[72%] shrink-0 snap-start sm:w-[42%] lg:w-[calc(25%-12px)]">
+              <Link
+                to={moreHref}
+                aria-label={`مشاهده همهٔ ${title}`}
+                className={`group flex h-full min-h-44 flex-col items-center justify-center gap-4 rounded-2xl text-base font-bold focus-visible:outline-2 focus-visible:-outline-offset-4 ${offer ? "text-white focus-visible:outline-white" : "text-brand-800 focus-visible:outline-brand-800"}`}
+              >
+                <span className={`grid size-20 place-items-center rounded-full border-2 border-current lg:size-24 ${offer ? "group-hover:bg-white/15" : "group-hover:bg-brand-50"}`}>
+                  <ArrowLeft aria-hidden="true" className="size-9 lg:size-11" />
+                </span>
+                مشاهده همه
+              </Link>
+            </li>
+          )}
         </ul>
       )}
     </section>

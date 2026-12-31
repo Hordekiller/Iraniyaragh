@@ -116,6 +116,13 @@ describe('server public catalog SEO boundary', () => {
     await expect(publicJson('/api/v1/unavailable')).rejects.toThrow('Public catalog unavailable')
   })
 
+  it('preserves the configured benefits in the server snapshot even without carousels', async () => {
+    const benefits = [{ id: 'project', title: 'پروژه', subtitle: 'راهنما', enabled: true, href: '/contact' }]
+    installFetch(url => url.pathname.endsWith('/homepage-collections')
+      ? data({ config: { version: 2, sections: [], benefits } }) : undefined)
+    expect(await homeCatalog()).toMatchObject({ benefits, categories: [root], categoryCollections: [] })
+  })
+
   it('loads only configured home sections and drops missing categories and complements', async () => {
     const fetcher = installFetch()
     expect(await products({ perPage: 8 })).toMatchObject({ items: [{ id: item.id }] })

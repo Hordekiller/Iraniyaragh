@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Alert, Box, Button, FormControl, InputLabel, MenuItem, Paper, Select, Stack, Typography } from '@mui/material';
-import type { CategorySummary, HomepageCollectionSection, HomepageCollectionsConfig, HomepageCollectionsUpdate } from '@iranyaragh/contracts';
+import { Alert, Box, Button, FormControl, FormControlLabel, InputLabel, MenuItem, Paper, Select, Stack, Switch, TextField, Typography } from '@mui/material';
+import type { CategorySummary, HomepageBenefit, HomepageCollectionSection, HomepageCollectionsConfig, HomepageCollectionsUpdate } from '@iranyaragh/contracts';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { canManageSettings } from '@/lib/settings/settings-permissions';
@@ -43,6 +43,7 @@ function HomepageCollectionsEditor() {
   const [config, setConfig] = useState<HomepageCollectionsConfig | null>(null);
   const [categories, setCategories] = useState<CategorySummary[]>([]);
   const [sections, setSections] = useState<HomepageCollectionSection[]>([]);
+  const [benefits, setBenefits] = useState<HomepageBenefit[] | undefined>();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [error, setError] = useState<unknown>(null);
@@ -60,7 +61,7 @@ function HomepageCollectionsEditor() {
       const result = await readHomepageCollections(request.signal);
       if (!life.current.alive) return;
       setConfig(result.config); setCategories(result.categories);
-      if (!pending.current) setSections(result.config.sections);
+      if (!pending.current) { setSections(result.config.sections); setBenefits(result.config.benefits); }
       setStale(false);
     } catch (cause) {
       if (life.current.alive && !(cause instanceof ApiAbortError)) setLoadError(cause);
@@ -78,6 +79,11 @@ function HomepageCollectionsEditor() {
 
   function replaceSection(index: number, patch: Partial<HomepageCollectionSection>) {
     setSections(current => current.map((section, currentIndex) => currentIndex === index ? { ...section, ...patch } : section));
+    setSaved(false); setError(null); pending.current = null;
+  }
+
+  function replaceBenefit(id: HomepageBenefit['id'], patch: Partial<HomepageBenefit>) {
+    setBenefits(current => current?.map(item => item.id === id ? { ...item, ...patch } : item));
     setSaved(false); setError(null); pending.current = null;
   }
 
@@ -106,7 +112,7 @@ function HomepageCollectionsEditor() {
     try {
       const result = await saveHomepageCollections(request.body, request.key);
       if (!life.current.alive) return;
-      pending.current = null; setConfig(result); setSections(result.sections); setUncertain(false); setStale(false); setSaved(true); setError(null);
+      pending.current = null; setConfig(result); setSections(result.sections); setBenefits(result.benefits); setUncertain(false); setStale(false); setSaved(true); setError(null);
       void load();
     } catch (cause) {
       if (!life.current.alive) return;
@@ -123,7 +129,7 @@ function HomepageCollectionsEditor() {
     if (sections.length > 8 || new Set(sections.map(section => section.categoryId)).size !== sections.length) {
       setError(new ApiClientError({ code: 'INVALID_REQUEST', statusCode: 400, message: '', requestId: '' })); return;
     }
-    pending.current = { body: { expectedVersion: config.version, sections }, key: `homepage-collections-${randomUuid()}` };
+    pending.current = { body: { expectedVersion: config.version, sections, ...(benefits !== undefined ? { benefits } : {}) }, key: `homepage-collections-${randomUuid()}` };
     life.current.flight = true; setBusy(true); setError(null); setSaved(false);
     try { await execute(); } finally { life.current.flight = false; if (life.current.alive) setBusy(false); }
   }
@@ -174,6 +180,26 @@ function HomepageCollectionsEditor() {
               </Stack>
             </Paper>
           ))}
+          {benefits && <Paper variant="outlined" sx={{ p: 2 }} component="section" aria-label="مزیت‌های صفحهٔ اصلی">
+            <Stack gap={2}>
+              <Typography fontWeight={800}>مزیت‌های صفحهٔ اصلی</Typography>
+              <Typography variant="caption" color="text.secondary">عنوان، توضیح کوتاه و مقصد هر مزیت قابل تغییر است؛ موارد غیرفعال در فروشگاه نمایش داده نمی‌شوند.</Typography>
+              {benefits.map((benefit, index) => <Paper key={benefit.id} variant="outlined" sx={{ p: 1.5 }} component="fieldset" aria-label={`مزیت ${index + 1}`}>
+                <Stack gap={1.5}>
+                  <FormControlLabel label="فعال" control={<Switch checked={benefit.enabled} disabled={locked} onChange={event => replaceBenefit(benefit.id, { enabled: event.target.checked })} />} />
+                  <Stack direction={{ xs: 'column', md: 'row' }} gap={1.5}>
+                    <TextField size="small" required fullWidth label="عنوان مزیت" value={benefit.title} disabled={locked} inputProps={{ maxLength: 60 }} onChange={event => replaceBenefit(benefit.id, { title: event.target.value })} />
+                    <TextField size="small" required fullWidth label="توضیح مزیت" value={benefit.subtitle} disabled={locked} inputProps={{ maxLength: 100 }} onChange={event => replaceBenefit(benefit.id, { subtitle: event.target.value })} />
+                    <TextField select size="small" fullWidth label="مقصد مزیت" value={benefit.href} disabled={locked} onChange={event => replaceBenefit(benefit.id, { href: event.target.value as HomepageBenefit['href'] })}>
+                      <MenuItem value="/help">راهنما و پشتیبانی</MenuItem>
+                      <MenuItem value="/about">درباره فروشگاه</MenuItem>
+                      <MenuItem value="/contact">ارتباط با فروشگاه</MenuItem>
+                    </TextField>
+                  </Stack>
+                </Stack>
+              </Paper>)}
+            </Stack>
+          </Paper>}
           <Stack direction="row" gap={1} flexWrap="wrap">
             <Button type="button" variant="outlined" disabled={locked || sections.length >= 8 || categories.every(category => selected.has(category.id))} onClick={addSection}>افزودن دسته‌بندی</Button>
             {uncertain && <Button type="button" variant="outlined" onClick={() => void retry()}>بررسی و تکرار همان ذخیره</Button>}

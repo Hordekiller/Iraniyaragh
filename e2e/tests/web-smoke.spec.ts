@@ -173,12 +173,16 @@ test.describe('web: storefront shell', () => {
     await expect(page.locator('section#categories').getByRole('link')).toHaveCount(6);
     const categoryCarousels = page.locator('section[aria-labelledby^="home-category-"]');
     await expect(categoryCarousels.first().getByRole('link', { name: 'دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰', exact: true })).toBeVisible();
-    const productCount = await categoryCarousels.first().getByRole('listitem').count();
+    const items = categoryCarousels.first().getByRole('listitem');
+    const endLink = items.last().getByRole('link', { name: /^مشاهده همهٔ / });
+    await expect(endLink).toHaveAttribute('href', /\/categories\//);
+    const productCount = await items.filter({ has: page.locator('a[href^="/products/"]') }).count();
+    await expect(items).toHaveCount(productCount + 1);
     expect(productCount).toBeGreaterThan(0);
     expect(productCount).toBeLessThanOrEqual(8);
 
     expect(await categoryCarousels.count()).toBeLessThanOrEqual(3);
-    await expect(categoryCarousels.first().getByRole('link', { name: 'مشاهده همه' })).toHaveAttribute('href', /\/categories\//);
+    await expect(categoryCarousels.first().getByRole('link', { name: 'مشاهده همه', exact: true })).toHaveAttribute('href', /\/categories\//);
 
     await network.assertNone();
   });
@@ -235,6 +239,22 @@ test.describe('web: storefront shell', () => {
     await input.fill('دریل چکشی');
     await expect(page.getByRole('heading', { name: 'برای «دریل چکشی»' })).toBeVisible();
     await expect(page).toHaveURL(/q=%D8%AF%D8%B1%DB%8C%D9%84/);
+  });
+
+  test('homepage: visible mobile search works and the desktop header search is unchanged', async ({ page }) => {
+    await page.goto('/');
+    const homeSearch = page.locator('#site-search-home-mobile');
+    if (isMobile(page)) {
+      await expect(homeSearch).toBeVisible();
+      await homeSearch.fill('دریل');
+      await expect(page.getByRole('listbox', { name: 'پیشنهادهای کالا' })).toContainText('دریل');
+      await homeSearch.press('Enter');
+      await expect(page).toHaveURL(/\/search\?q=/);
+      await expect(page.locator('#site-search-home-mobile')).toHaveCount(0);
+    } else {
+      await expect(homeSearch).not.toBeVisible();
+      await expect(page.locator('header input#site-search-desktop')).toBeVisible();
+    }
   });
 
   test('mobile: floating bottom navigation and search toggle work', async ({ page }) => {

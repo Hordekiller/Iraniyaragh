@@ -3,7 +3,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { CatalogProvider } from '../state/CatalogProvider'
 import type { CatalogApi, CatalogCategory, CatalogProduct } from '../services/catalog/types'
-import type { HomepageBannerPublic } from '@iranyaragh/contracts'
+import type { HomepageBannerPublic, HomepageBenefit } from '@iranyaragh/contracts'
+import { HomeBenefits } from '../components/content/HomeBenefits'
 import { HomePage } from './HomePage'
 import { HomeHighlightsFeed } from '../components/content/HomeHighlights'
 
@@ -43,6 +44,7 @@ function renderHome(api: CatalogApi, highlightsSlot?: React.ReactNode) {
           <Route path="/" element={<HomePage highlightsSlot={highlightsSlot} />} />
           <Route path="/categories/:slug" element={<span>صفحه دسته</span>} />
           <Route path="/products/:slug" element={<span>صفحه محصول</span>} />
+          <Route path="/search" element={<span>صفحه جستجو</span>} />
         </Routes>
       </CatalogProvider>
     </MemoryRouter>,
@@ -132,6 +134,72 @@ describe('HomePage', () => {
     } finally {now.mockRestore()}
   })
 
+  it('renders search before hero, published benefits after hero, roots in configured shopOrder, and highlights after roots', async () => {
+    const roots: CatalogCategory[] = [
+      { id: 'root-a', parentId: null, name: 'دسته نخست', slug: 'first', productCount: 1, image: '', shopOrder: 2 },
+      { id: 'root-b', parentId: null, name: 'دسته دوم', slug: 'second', productCount: 1, image: '', shopOrder: 1 },
+      { id: 'child', parentId: 'root-a', name: 'زیردسته', slug: 'child', productCount: 1, image: '' },
+    ]
+    const benefits: HomepageBenefit[] = [
+      { id: 'consultation', title: 'مشاوره', subtitle: 'انتخاب', enabled: true, href: '/help' },
+      { id: 'local-online', title: 'غیرفعال', subtitle: 'نباید عرضه شود', enabled: false, href: '/about' },
+    ]
+    renderHome(catalogApi({ listCategories: vi.fn(async () => roots), getHomepageCollections: vi.fn(async () => ({ version: 1, sections: [], updatedAt: null, benefits })) }), <section aria-label="استوری و هایلایت">اسلایدهای واقعی</section>)
+    const search = screen.getByRole('combobox', { name: 'جستجوی کالا در صفحهٔ اصلی' })
+    const hero = screen.getByRole('heading', { level: 1 })
+    const benefit = await screen.findByRole('region', { name: 'مزیت‌های ایرانی یراق' })
+    const categories = screen.getByRole('region', { name: 'دسته‌بندی کالاها' })
+    const highlights = screen.getByRole('region', { name: 'استوری و هایلایت' })
+    expect(search.compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(hero.compareDocumentPosition(benefit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(benefit.compareDocumentPosition(categories) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(categories.compareDocumentPosition(highlights) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(categories).getAllByRole('link').map(link => link.textContent)).toEqual(['دسته دوم', 'دسته نخست'])
+    expect(within(benefit).getByRole('link')).toHaveAttribute('href', '/help')
+    expect(screen.queryByText('غیرفعال')).not.toBeInTheDocument()
+    fireEvent.change(search, { target: { value: 'ریل کشو' } })
+    fireEvent.submit(search.closest('form')!)
+    expect(await screen.findByText('صفحه جستجو')).toBeInTheDocument()
+  })
+
+  it('keeps all eight configured carousels and special offers; places the new banners once and retains product repetition', async () => {
+    const slugs = ['hinges', 'drawer-slides', 'cabinet-legs', 'adhesives', 'screws-and-wall-plugs', 'angle-brackets-and-connectors', 'cabinet-gas-springs', 'cabinet-magnets']
+    const roots = slugs.map((slug, index) => ({ id: `cat-${index}`, name: `دسته ${index}`, slug, parentId: null, productCount: 1, image: '' }))
+    const slide = (id: string): HomepageBannerPublic => ({ id, title: id, subtitle: null, ctaLabel: 'مشاهده', href: '/help', imageAlt: id, desktopImage: { url: '/image.webp', width: 1200, height: 600 }, mobileImage: null })
+    const offerProduct = { ...PRODUCT, stockStatus: 'IN_STOCK' as const, oldPrice: { amount: '2000000', currency: 'IRR' as const } }
+    renderHome(catalogApi({
+      listCategories: vi.fn(async () => roots),
+      getHomepageCollections: vi.fn(async () => ({ version: 1, sections: roots.map(root => ({ categoryId: root.id, sortBy: 'NEWEST' as const })), updatedAt: null })),
+      listProducts: vi.fn(async () => ({ items: [offerProduct], meta: { page: 1, perPage: 8, pages: 1, total: 1 } })),
+      getHomepageBanners: vi.fn(async () => [...['بنر۱', 'بنر۲', 'بنر۳', 'بنر۴'].map(slide), { ...slide('همکاری'), placement: 'AFTER_RAILS' as const }, { ...slide('درب'), placement: 'AFTER_SCREWS' as const, href: '/custom-doors' }]),
+    }))
+    const rail = await screen.findByRole('region', { name: 'جدیدترین دسته 1' })
+    const project = await screen.findByRole('region', { name: 'همکاری' })
+    const screws = screen.getByRole('region', { name: 'جدیدترین دسته 4' })
+    const doors = screen.getByRole('region', { name: 'درب' })
+    expect(rail.compareDocumentPosition(project) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screws.compareDocumentPosition(doors) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(project).getByRole('link')).toHaveAttribute('href', '/help')
+    expect(within(doors).getByRole('link')).toHaveAttribute('href', '/custom-doors')
+    expect(within(screen.getByRole('region', { name: 'پیشنهادهای ویژه فروشگاه' })).getAllByRole('link')).toHaveLength(4)
+    for (const root of roots) expect(screen.getByRole('region', { name: 'جدیدترین ' + root.name })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'پیشنهادهای ویژه' })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /^کالای منتشرشده$/ })).toHaveLength(9)
+    for (const [index, slug] of slugs.entries()) {
+      const link = screen.getByRole('link', { name: 'مشاهده همهٔ جدیدترین دسته ' + index })
+      expect(link).toHaveAttribute('href', '/categories/' + slug)
+      expect(link.closest('li')).toBe(link.closest('ul')?.lastElementChild)
+    }
+    expect(screen.getByRole('link', { name: 'مشاهده همهٔ پیشنهادهای ویژه' })).toHaveAttribute('href', '/search')
+  })
+
+  it('renders SSR highlights independently even when the category request fails', async () => {
+    renderHome(catalogApi({ listCategories: vi.fn(async () => { throw new Error('unavailable') }) }), <section aria-label="استوری و هایلایت">هایلایت نمایش داده شود</section>)
+    expect(screen.getByRole('region', { name: 'استوری و هایلایت' })).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('بخشی از اطلاعات فروشگاه دریافت نشد')
+    expect(screen.getByRole('region', { name: 'استوری و هایلایت' })).toBeInTheDocument()
+  })
+
   it('renders only products and categories received from the catalog API', async () => {
     const listProducts = vi.fn(async () => ({ items: [PRODUCT], meta: { page: 1, perPage: 8, total: 1, pages: 1 } }))
     renderHome(catalogApi({ listProducts }))
@@ -196,4 +264,13 @@ describe('HomePage', () => {
     expect(listProducts).toHaveBeenCalledWith({ categoryId: 'category-1', sortBy: 'popular', perPage: 8 })
     expect(screen.queryByRole('region', { name: 'تازه‌ترین کالاها' })).not.toBeInTheDocument()
   })
+})
+
+it('hides malformed benefits and rejects external destinations without leaving an empty region', () => {
+  const unsafe = { id: 'project', enabled: true, title: 'پروژه', subtitle: 'راهنما', href: '//example.invalid' }
+  const { rerender } = render(<MemoryRouter><HomeBenefits benefits={[unsafe] as unknown as HomepageBenefit[]} /></MemoryRouter>)
+  expect(screen.queryByRole('link')).toBeNull()
+  expect(screen.queryByRole('region')).toBeNull()
+  rerender(<MemoryRouter><HomeBenefits benefits={{} as HomepageBenefit[]} /></MemoryRouter>)
+  expect(screen.queryByRole('region')).toBeNull()
 })

@@ -1,10 +1,14 @@
 import type { ApiSuccess } from './api';
 
 export const HOMEPAGE_BANNER_SLOTS = 4;
+export const HOMEPAGE_PROMO_BANNER_SLOTS = 6;
+export type HomepageBannerPlacement = 'AFTER_RAILS' | 'AFTER_SCREWS';
 
 /** Admin-authored banner. Images reference READY product media by id; URLs are resolved server-side. */
 export type HomepageBannerInput = {
   id: string;
+  /** Homepage promotional banners alone support these placements; omitted means the existing four-banner grid. */
+  placement?: HomepageBannerPlacement;
   title: string;
   subtitle: string | null;
   ctaLabel: string;
@@ -24,6 +28,7 @@ export type HomepageBannerAdmin = HomepageBannerInput & {
 };
 export type HomepageBannerPublic = {
   id: string;
+  placement?: HomepageBannerPlacement;
   title: string;
   subtitle: string | null;
   ctaLabel: string;
