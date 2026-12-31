@@ -69,8 +69,11 @@ security maintenance retain their exact blockers and checks.
 The GitHub Delivery board had stale and incomplete membership. On January 1,
 45 missing open issues were added in two confirmed imports; the filtered
 open-issue import then returned no items to add, reconciling all 56 open issues
-without removing history. The remaining status-field mapping must be confirmed
-against the reconciled labels, not inferred from the import's default Todo. Review milestone exit criteria individually—no automatic
+without removing history. The owner explicitly approved the exact board-only
+status mapping; all 56 issues now have their corresponding status: 22 Acceptance,
+28 Partial, 2 Blocked, 3 Deferred, and 1 Todo (#421). Partial was added as a
+separate status to distinguish incomplete work from actively assigned work.
+No issue state was changed, and project status synchronization remains off. Review milestone exit criteria individually—no automatic
 closure of V1 milestones or blanket claim that the business is fully accepted.
 The owner reports real storefront orders and ongoing administration; this
 does not independently prove every payment, SMS, return, accounting or
