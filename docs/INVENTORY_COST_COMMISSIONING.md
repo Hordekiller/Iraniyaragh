@@ -142,3 +142,31 @@ configuration change is separate from source deployment and requires owner
 approval, environment-specific verification, and checked backup/recovery. The
 isolated test suite uses a disposable database name ending in `_test`, not live
 inventory. No external invoices are fabricated in testing.
+
+## Private cost coverage (read-only)
+
+The Admin Inventory Cost Method settings expose a bounded warehouse coverage
+report. Select a real warehouse (optionally one variant); the report lists up
+to five existing warehouse/location/variant balances at a time, including
+inactive locations or products with inventory. Each page uses one database
+read snapshot and the same existing receipt, sale-consumption, source-audit,
+policy revision and balance checks used by the scoped posting preview.
+
+- **Current posting**: an immutable posting whose quantity and evidence still
+  reconcile to the current balance.
+- **Verified preview**: the existing scoped FIFO/moving weighted-average
+  candidate passed all evidence checks but has not been posted.
+- **Evidence required**: a missing or unsupported opening/receipt/movement,
+  stale posting, or inconsistent scope. All current units in that scope remain
+  unvalued and the amount is absent (not zero). No known lot is guessed from a
+  page of receipts or the current catalog purchase cost.
+
+Posted and provisional IRR subtotals are separate and cover **only that page**.
+Do not add them across refreshed pages as if they were one atomic inventory
+valuation. Each item's quantities apply only to its actual inventory unit; no
+cross-product unit total is generated. No approval token or history attestation
+is accepted or returned. The endpoint has no posting or financial mutations
+and requires fresh staff MFA plus all four existing cost-report permissions.
+Existing posting enablement, evidence rules, historical opening procedure and
+global disabled-valuation contract remain unchanged. Only a reviewed and
+accepted cost-ledger commissioning can activate financial posting.

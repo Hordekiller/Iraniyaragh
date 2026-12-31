@@ -1,3 +1,4 @@
+import { costCoverageQuery, readCostCoverage, type CoverageQuery } from './inventory-cost-coverage';
 import { costPosting, postingScope } from './inventory-cost-posting';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { ConflictException, HttpException, Inject, Injectable, InternalServerErrorException } from '@nestjs/common';
@@ -32,6 +33,14 @@ export class InventoryCostPolicyService {
         return costPosting(tx, scope, principal.userId, requestId, this.audit, input.approval, input.openingStocktakeItemId);
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }),
     });
+  }
+
+  async coverage(principal: AuthPrincipalContext, input: CoverageQuery, requestId: string) {
+    const query = costCoverageQuery(principal, input);
+    try {
+      return await this.database.$transaction(tx => readCostCoverage(tx, query, principal.userId, requestId, this.audit),
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 2000, timeout: 10000 });
+    } catch (cause) { return this.unavailable(cause); }
   }
 
   async history(principal: AuthPrincipalContext, input: HistoryQuery) {

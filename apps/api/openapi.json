@@ -15352,6 +15352,369 @@
         ]
       }
     },
+    "/settings/admin/inventory-cost-policy/coverage": {
+      "get": {
+        "operationId": "InventoryCostPolicyController_coverage",
+        "parameters": [
+          {
+            "name": "afterBalanceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "variantId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "scope": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "warehouseId": {
+                              "type": "string"
+                            },
+                            "variantId": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "warehouseId",
+                            "variantId"
+                          ]
+                        },
+                        "valuationEnabled": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "IRR"
+                          ]
+                        },
+                        "snapshotAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "postedPageSubtotalIrr": {
+                          "type": "string",
+                          "nullable": true,
+                          "pattern": "^(0|[1-9][0-9]{0,19})$"
+                        },
+                        "previewPageSubtotalIrr": {
+                          "type": "string",
+                          "nullable": true,
+                          "pattern": "^(0|[1-9][0-9]{0,19})$"
+                        },
+                        "evidenceRequiredPageCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 5
+                        },
+                        "items": {
+                          "type": "array",
+                          "maxItems": 5,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "balanceId": {
+                                "type": "string"
+                              },
+                              "locationId": {
+                                "type": "string"
+                              },
+                              "locationCode": {
+                                "type": "string"
+                              },
+                              "variantId": {
+                                "type": "string"
+                              },
+                              "sku": {
+                                "type": "string"
+                              },
+                              "productName": {
+                                "type": "string"
+                              },
+                              "inventoryUnit": {
+                                "type": "string"
+                              },
+                              "onHand": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "knownQuantity": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "unvaluedQuantity": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "POSTED_CURRENT",
+                                  "VERIFIED_PREVIEW",
+                                  "EVIDENCE_REQUIRED"
+                                ]
+                              },
+                              "remainingIrr": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]{0,18})$",
+                                "nullable": true
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "FIFO",
+                                  "MOVING_WEIGHTED_AVERAGE"
+                                ],
+                                "nullable": true,
+                                "description": "Null means undecided. Selection alone never enables valuation."
+                              },
+                              "policyVersion": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "nullable": true
+                              },
+                              "reason": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "balanceId",
+                              "locationId",
+                              "locationCode",
+                              "variantId",
+                              "sku",
+                              "productName",
+                              "inventoryUnit",
+                              "onHand",
+                              "knownQuantity",
+                              "unvaluedQuantity",
+                              "status",
+                              "remainingIrr",
+                              "method",
+                              "policyVersion",
+                              "reason"
+                            ]
+                          }
+                        },
+                        "nextAfterBalanceId": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "valuationEnabled",
+                        "currency",
+                        "snapshotAt",
+                        "postedPageSubtotalIrr",
+                        "previewPageSubtotalIrr",
+                        "evidenceRequiredPageCount",
+                        "items",
+                        "nextAfterBalanceId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "VALIDATION_ERROR"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        400
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "AUTH_SESSION_INVALID",
+                        "AUTH_REAUTHENTICATION_REQUIRED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        401
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "FORBIDDEN"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        403
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INVENTORY_COST_POLICY_UNAVAILABLE"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        500
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Read a bounded private page of reconciled cost coverage; unknown stock remains unvalued",
+        "tags": [
+          "inventory-cost-policy"
+        ]
+      }
+    },
     "/settings/admin/inventory-cost-policy/posting-history": {
       "get": {
         "operationId": "InventoryCostPolicyController_history",
