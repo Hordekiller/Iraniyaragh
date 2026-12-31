@@ -151,6 +151,8 @@ export type CategoryNode = CatalogImageFields & SeoEditorialFields & {
 export type CategoryTreeResponse = ApiSuccess<{ tree: CategoryNode[] }>;
 
 export type CategorySummary = CatalogImageFields & SeoEditorialFields & {
+  /** A ready compact rendition of the same selected image; older responses may omit it. */
+  thumbnail?: NonNullable<CatalogImageFields['image']> | null;
   id: string;
   name: string;
   slug: string;

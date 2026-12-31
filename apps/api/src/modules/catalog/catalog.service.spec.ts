@@ -580,6 +580,28 @@ describe('CatalogService', () => {
       expect(list.data.items[0]).toMatchObject({ id: 'cat-1', productCount: 3 });
     });
 
+    it('projects the ready category thumbnail from actual rendition rows, keeping the full image and legacy fallbacks', async () => {
+      const full = { purpose: 'DETAIL_LG', format: 'jpeg', objectKey: 'custom/full image.jpeg', width: 1200, height: 1000 };
+      const card = { purpose: 'CARD', format: 'webp', objectKey: 'custom/card.webp', width: 480, height: 400 };
+      const thumb = { purpose: 'THUMBNAIL', format: 'webp', objectKey: 'custom/selected thumb.webp', width: 160, height: 133 };
+      const jpeg = { ...thumb, format: 'jpeg', objectKey: 'custom/thumb.jpeg' };
+      (ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { ...categoryRow, id: 'ready', imageAsset: { state: 'READY', renditions: [full, jpeg, card, thumb] } },
+        { ...categoryRow, id: 'jpeg', imageAsset: { state: 'READY', renditions: [full, jpeg, card] } },
+        { ...categoryRow, id: 'card', imageAsset: { state: 'READY', renditions: [full, card] } },
+        { ...categoryRow, id: 'legacy', imageAsset: { state: 'READY', renditions: [full] } },
+        { ...categoryRow, id: 'not-ready', imageAsset: { state: 'PROCESSING', renditions: [thumb, full] } },
+        { ...categoryRow, id: 'missing' },
+      ]);
+      const [ready, fallbackJpeg, fallbackCard, legacy, processing, missing] = (await ctx.service.listCategories()).data.items;
+      expect(ready).toMatchObject({ image: { url: expect.stringMatching(/custom\/full%20image\.jpeg$/), width: 1200, height: 1000 }, thumbnail: { url: expect.stringMatching(/custom\/selected%20thumb\.webp$/), width: 160, height: 133 } });
+      expect(fallbackJpeg!.thumbnail?.url).toMatch(/custom\/thumb\.jpeg$/);
+      expect(fallbackCard!.thumbnail?.url).toMatch(/custom\/card\.webp$/);
+      expect(legacy).toMatchObject({ image: { width: 1200 }, thumbnail: null });
+      expect(processing).toMatchObject({ image: null, thumbnail: null });
+      expect(missing).toMatchObject({ image: null, thumbnail: null });
+    });
+
     it('keeps demo catalog editable in admin lists while public lists filter it', async () => {
       (ctx.prisma.brand.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([brandRow]);
       (ctx.prisma.category.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([categoryRow]);

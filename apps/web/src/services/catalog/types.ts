@@ -93,6 +93,7 @@ export type CatalogCategory = {
   slug: string
   productCount: number
   image: string
+  thumbnail?: CategorySummary['thumbnail']
   imageAlt?: string | null
   shopOrder?: number
   shopFeatured?: boolean
