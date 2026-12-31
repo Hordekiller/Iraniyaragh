@@ -95,7 +95,7 @@ describe("ProductCarousel", () => {
     render(<MemoryRouter><ProductCarousel id="home" homeQuickAdd showEndMoreLink title="یراق" products={[product]} moreHref="/categories/cabinet" />
       <ProductCarousel id="other" homeQuickAdd showEndMoreLink title="نورپردازی" products={[product]} moreHref="/categories/lighting" /></MemoryRouter>);
     for (const [name, href] of [["یراق", "/categories/cabinet"], ["نورپردازی", "/categories/lighting"]]) {
-      const links = screen.getAllByRole("link", { name: `مشاهده همهٔ ${name}`, exact: true });
+      const links = screen.getAllByRole("link", { name: `مشاهده همهٔ ${name}` });
       expect(links).toHaveLength(2);
       for (const link of links) {
         expect(link).toHaveAttribute("href", href);
