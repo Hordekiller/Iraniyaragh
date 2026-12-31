@@ -45,6 +45,7 @@ describe("ProductCarousel", () => {
     );
 
     const list = screen.getByRole("list", { name: /فهرست تازه‌ترین کالاها/ });
+    expect(list.children).toHaveLength(1);
     expect(list).toHaveAttribute("dir", "rtl");
     expect(list).toHaveAttribute("tabindex", "0");
     Object.defineProperty(list, "clientWidth", {
@@ -59,5 +60,25 @@ describe("ProductCarousel", () => {
       "href",
       "/search",
     );
+  });
+
+  it("appends a separate destination after all real cards when enabled", () => {
+    render(<MemoryRouter><ProductCarousel id="home" showEndMoreLink title="یراق" products={[product]} moreHref="/categories/cabinet" /></MemoryRouter>);
+    const list = screen.getByRole("list");
+    expect(list.children).toHaveLength(2);
+    expect(list.firstElementChild).toHaveTextContent(product.name);
+    const link = screen.getByRole("link", { name: "مشاهده همهٔ یراق" });
+    expect(list.lastElementChild?.firstElementChild).toBe(link);
+    expect(link).toHaveAttribute("href", "/categories/cabinet");
+    expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByRole("link", { name: "مشاهده همه" })).toHaveAttribute("href", "/categories/cabinet");
+  });
+
+  it.each(["loading", "error", "empty", "no-href"] as const)("omits the end link for %s", state => {
+    render(<MemoryRouter><ProductCarousel id="home" showEndMoreLink title="یراق"
+      status={state === "loading" || state === "error" ? state : "ready"}
+      products={state === "empty" ? [] : [product]} moreHref={state === "no-href" ? undefined : "/search"} /></MemoryRouter>);
+    expect(screen.queryByRole("link", { name: "مشاهده همهٔ یراق" })).toBeNull();
+    if (state !== "no-href") expect(screen.getByRole("link", { name: "مشاهده همه" })).toHaveAttribute("href", "/search");
   });
 });

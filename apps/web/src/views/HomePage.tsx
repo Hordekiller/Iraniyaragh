@@ -137,7 +137,7 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
   const categorySlugForBanner = (banner: HomepageBannerPublic) => banner.placement === 'AFTER_RAILS' ? 'drawer-slides' : 'screws-and-wall-plugs'
   const bannerFor = (banner: HomepageBannerPublic) => <HomeBanners key={`home-placed-${banner.id}`} banners={[banner]} standalone />
   const offersBlock = offerProducts.length > 0 ? (
-    <ProductCarousel homeQuickAdd key="home-offers" id="home-offers" variant="offer" title="پیشنهادهای ویژه" description="کالاهایی که قیمت فعلی‌شان از قیمت قبلی ثبت‌شده کمتر است" products={offerProducts} moreHref={ROUTES.search} />
+    <ProductCarousel showEndMoreLink homeQuickAdd key="home-offers" id="home-offers" variant="offer" title="پیشنهادهای ویژه" description="کالاهایی که قیمت فعلی‌شان از قیمت قبلی ثبت‌شده کمتر است" products={offerProducts} moreHref={ROUTES.search} />
   ) : null
 
   return (
@@ -189,7 +189,7 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
                 <p className="mt-2 text-sm text-slate-600">کالاهای این دسته فعلاً دریافت نشدند.</p>
               </section>
             ) : products.length === 0 ? null : (
-              <ProductCarousel homeQuickAdd key={category.id} id={`home-category-${category.slug}`} title={sortBy === 'BESTSELLING' ? `پرفروش‌های ${category.name}` : `جدیدترین ${category.name}`} description={sortBy === 'BESTSELLING' ? 'بر پایهٔ فروش ثبت‌شده و منهای مرجوعی‌های ثبت‌شده' : 'جدیدترین کالاهای منتشرشده در این دسته'} products={products} moreHref={ROUTES.category(category.slug)} />
+              <ProductCarousel showEndMoreLink homeQuickAdd key={category.id} id={`home-category-${category.slug}`} title={sortBy === 'BESTSELLING' ? `پرفروش‌های ${category.name}` : `جدیدترین ${category.name}`} description={sortBy === 'BESTSELLING' ? 'بر پایهٔ فروش ثبت‌شده و منهای مرجوعی‌های ثبت‌شده' : 'جدیدترین کالاهای منتشرشده در این دسته'} products={products} moreHref={ROUTES.category(category.slug)} />
             ), ...(index === 0 ? [bannerBlock, offersBlock] : []),
               ...placedBanners.filter(banner => categorySlugForBanner(banner) === category.slug).map(bannerFor)])}
             {catalog.categoryCollections.length === 0 && <>{bannerBlock}{offersBlock}</>}

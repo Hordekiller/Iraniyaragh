@@ -184,6 +184,12 @@ describe('HomePage', () => {
     for (const root of roots) expect(screen.getByRole('region', { name: 'جدیدترین ' + root.name })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'پیشنهادهای ویژه' })).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /^کالای منتشرشده$/ })).toHaveLength(9)
+    for (const [index, slug] of slugs.entries()) {
+      const link = screen.getByRole('link', { name: 'مشاهده همهٔ جدیدترین دسته ' + index })
+      expect(link).toHaveAttribute('href', '/categories/' + slug)
+      expect(link.closest('li')).toBe(link.closest('ul')?.lastElementChild)
+    }
+    expect(screen.getByRole('link', { name: 'مشاهده همهٔ پیشنهادهای ویژه' })).toHaveAttribute('href', '/search')
   })
 
   it('renders SSR highlights independently even when the category request fails', async () => {

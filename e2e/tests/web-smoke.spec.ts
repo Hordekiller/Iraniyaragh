@@ -173,12 +173,16 @@ test.describe('web: storefront shell', () => {
     await expect(page.locator('section#categories').getByRole('link')).toHaveCount(6);
     const categoryCarousels = page.locator('section[aria-labelledby^="home-category-"]');
     await expect(categoryCarousels.first().getByRole('link', { name: 'دریل چکشی ۱۳ میلی‌متر رونیکس ۲۲۱۰', exact: true })).toBeVisible();
-    const productCount = await categoryCarousels.first().getByRole('listitem').count();
+    const items = categoryCarousels.first().getByRole('listitem');
+    const endLink = items.last().getByRole('link', { name: /^مشاهده همهٔ / });
+    await expect(endLink).toHaveAttribute('href', /\/categories\//);
+    const productCount = await items.filter({ has: page.locator('a[href^="/products/"]') }).count();
+    await expect(items).toHaveCount(productCount + 1);
     expect(productCount).toBeGreaterThan(0);
     expect(productCount).toBeLessThanOrEqual(8);
 
     expect(await categoryCarousels.count()).toBeLessThanOrEqual(3);
-    await expect(categoryCarousels.first().getByRole('link', { name: 'مشاهده همه' })).toHaveAttribute('href', /\/categories\//);
+    await expect(categoryCarousels.first().getByRole('link', { name: 'مشاهده همه', exact: true })).toHaveAttribute('href', /\/categories\//);
 
     await network.assertNone();
   });
