@@ -9,12 +9,17 @@ import { AuthPrincipalService } from '../auth/auth-principal.service';
 import { AuthSessionException } from '../auth/auth-session.service';
 import { CatalogController } from './catalog.controller';
 import { CatalogService } from './catalog.service';
-import { AdminProductListQueryDto, ProductListQueryDto, ProductVariantAttributesUpdateDto } from './catalog.dto';
+import { CategoryCreateDto, CategoryUpdateDto, CategoryGuideQueryDto, AdminProductListQueryDto, ProductListQueryDto, ProductVariantAttributesUpdateDto } from './catalog.dto';
 import { CatalogImportService } from './catalog-import.service';
 
 // Guard/validation boundary unit test. Real mutations and browser flows are
 // separately exercised against PostgreSQL and the complete running stack.
-const domain = { updateVariantAttributes: vi.fn(async () => ({ data: { variant: { id: 'variant-1' } } })), listAdminProducts: vi.fn(async () => ({ data: { items: [], meta: { page: 1, total: 0, pages: 0, perPage: 25 }, logisticsSummary: { filter: 'MISSING_PACKING', matchingVariantCount: 0 } } })), listPublicProducts: vi.fn(async () => ({ data: { items: [], meta: { page: 1, total: 0, pages: 0, perPage: 25 } } })) };
+const domain = {
+  getCategorySeo: vi.fn(),
+  categoryGuideOptions: vi.fn(async () => ({ data: { items: [], hasMore: false } })),
+  updateCategory: vi.fn(async () => ({ data: { category: {} } })),
+  createCategory: vi.fn(async () => ({ data: { category: {} } })),
+  updateVariantAttributes: vi.fn(async () => ({ data: { variant: { id: 'variant-1' } } })), listAdminProducts: vi.fn(async () => ({ data: { items: [], meta: { page: 1, total: 0, pages: 0, perPage: 25 }, logisticsSummary: { filter: 'MISSING_PACKING', matchingVariantCount: 0 } } })), listPublicProducts: vi.fn(async () => ({ data: { items: [], meta: { page: 1, total: 0, pages: 0, perPage: 25 } } })) };
 const resolver = { resolveBearerToken: vi.fn(async (header: string | undefined) => {
   if (!header || header === 'Bearer expired' || header === 'Bearer revoked') throw new AuthSessionException('AUTH_SESSION_INVALID');
   return { userId: 'actor-1', authenticationLevel: header === 'Bearer customer' ? 'CUSTOMER_OTP' : 'STAFF_MFA', permissions: new Set(header === 'Bearer read-only' ? ['catalog.read'] : ['catalog.write']) };
@@ -26,13 +31,17 @@ Reflect.defineMetadata('design:paramtypes', [Object, String, String, ProductVari
 Reflect.defineMetadata('design:paramtypes', [AdminProductListQueryDto], CatalogController.prototype, 'adminProducts');
 Reflect.defineMetadata('design:paramtypes', [ProductListQueryDto], CatalogController.prototype, 'publicProducts');
 
+Reflect.defineMetadata('design:paramtypes', [CategoryGuideQueryDto], CatalogController.prototype, 'categoryGuideOptions');
+Reflect.defineMetadata('design:paramtypes', [Object, String, CategoryUpdateDto], CatalogController.prototype, 'updateCategory');
+Reflect.defineMetadata('design:paramtypes', [Object, String, CategoryCreateDto], CatalogController.prototype, 'createCategory');
+
 @Module({ imports: [ApiFoundationModule], controllers: [CatalogController], providers: [
   { provide: CatalogService, useValue: domain }, { provide: CatalogImportService, useValue: {} },
   { provide: APP_GUARD, useValue: new AuthGuard(resolver as unknown as AuthPrincipalService, { record: vi.fn() } as unknown as AuditLogService) },
 ] })
 class AuthoringHttpModule {}
 
-describe('Variant attribute mutation guard and validation', () => {
+describe('Catalog authoring guard and validation', () => {
   let app: INestApplication;
   let origin: string;
   const input = { expectedVersion: 2, values: [{ attributeCode: 'color', optionCode: 'red' }] };
@@ -45,6 +54,54 @@ describe('Variant attribute mutation guard and validation', () => {
   beforeEach(() => vi.clearAllMocks());
   afterAll(async () => { await app.close(); });
   const request = (token?: string, body: unknown = input) => fetch(`${origin}/api/v1/catalog/admin/variants/variant-1/attributes`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'http-attribute-command', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+
+  it('revalidates cached editorial HTML when a guide disappears', async () => {
+    const path = `${origin}/api/v1/catalog/categories/example/seo`;
+    domain.getCategorySeo.mockResolvedValue({ data: { guides: [{ slug: 'article', label: 'Title' }] } });
+    const response = await fetch(path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('public, no-cache');
+    const etag = response.headers.get('etag')!;
+    const headers = { 'If-None-Match': etag };
+    expect((await fetch(path, { headers })).status).toBe(304);
+    domain.getCategorySeo.mockResolvedValue({ data: { guides: [] } });
+    const refreshed = await fetch(path, { headers });
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.headers.get('etag')).not.toBe(etag);
+    expect(await refreshed.json()).toEqual({ data: { guides: [] } });
+  });
+
+  it('requires MFA and catalog.read for the bounded published article picker', async () => {
+    const options = (token: string, query: string) => fetch(`${origin}/api/v1/catalog/admin/category-guide-options?${query}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    for (const token of ['customer', 'staff']) expect((await options(token, '')).status).toBe(403);
+    for (const query of ['page=0', 'q=' + 'x'.repeat(81), 'status=DRAFT']) expect((await options('read-only', query)).status).toBe(400);
+    expect(domain.categoryGuideOptions).not.toHaveBeenCalled();
+    const response = await options('read-only', 'q=test&page=2');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(domain.categoryGuideOptions).toHaveBeenCalledWith({ q: 'test', page: 2 });
+  });
+
+  it('requires catalog.write and validates ordered guide replacements before changing anything', async () => {
+    const save = (token: string, guides: unknown, create = false) => fetch(`${origin}/api/v1/catalog/admin/categories${create ? '' : '/c'}`, {
+      method: create ? 'POST' : 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': 'create-test-category' },
+      body: JSON.stringify({ ...(create ? { name: 'Test', slug: 'test' } : {}), guides }),
+    });
+    const link = { postId: 'one', label: 'عنوان' };
+    for (const token of ['customer', 'read-only']) expect((await save(token, [])).status).toBe(403);
+    for (const guides of [null, [null], [[]], [link, link], [{ postId: '/bad' }], [{ ...link, slug: 'forged' }],
+      [{ ...link, label: 'a'.repeat(161) }], Array.from({ length: 25 }, (_, i) => ({ postId: String(i) }))]) {
+      expect((await save('staff', guides)).status).toBe(400);
+    }
+    expect(domain.updateCategory).not.toHaveBeenCalled();
+    expect((await save('staff', [])).status).toBe(200);
+    expect(domain.updateCategory).toHaveBeenCalledWith('actor-1', 'c', { guides: [] });
+    expect((await save('staff', [link], true)).status).toBe(201);
+    expect(domain.createCategory).toHaveBeenCalledWith('actor-1', 'create-test-category', { name: 'Test', slug: 'test', guides: [link] });
+  });
 
   it('denies anonymous, expired and revoked sessions before invoking the domain', async () => {
     for (const token of [undefined, 'expired', 'revoked']) expect((await request(token)).status).toBe(401);

@@ -12,63 +12,6 @@ import { categoryAncestors } from './category-ancestors'
 import { pageSeo } from './seo-pages'
 
 type Kind = 'categories' | 'brands' | 'catalog'
-const guideLabels = {
-  'cabinet-hinge-buying-guide': 'راهنمای خرید لولا گازور',
-  'how-many-hinges-per-cabinet-door': 'برای هر درب کابینت چند لولا لازم است؟',
-  'overlay-vs-inset-cabinet-hinge': 'تفاوت لولا گازور روکار و توکار',
-  'how-to-install-concealed-cabinet-hinge': 'روش نصب لولا گازور',
-  'how-to-adjust-cabinet-hinges': 'روش رگلاژ لولا کابینت',
-  'cabinet-hinge-door-troubleshooting': 'عیب‌یابی درِ کابینت و لولا',
-  'drawer-slide-measuring-guide': 'روش اندازه‌گیری ریل کشو',
-  'ball-bearing-vs-tandem-drawer-slides': 'مقایسه ریل ساچمه‌ای و تاندم',
-  'drawer-sticking-opening-troubleshooting': 'عیب‌یابی گیرکردن و بازشدن کشو',
-  'install-undermount-drawer-slides': 'روش نصب ریل مخفی کشو',
-  'cabinet-leg-height-toe-kick-installation': 'انتخاب ارتفاع پایه و نصب پاخور کابینت',
-  'replace-broken-cabinet-leg': 'تعویض پایه شکسته کابینت',
-  'cabinet-mdf-adhesive-guide': 'راهنمای انتخاب چسب MDF و چوب کابینت',
-  'instant-123-vs-wood-glue': 'تفاوت چسب ۱۲۳ و چسب چوب',
-  'silicone-vs-polyurethane-sealant': 'مقایسه درزگیر سیلیکونی و پلی‌یورتان',
-  'how-to-choose-soft-close-cabinet-hinges': 'راهنمای انتخاب لولا آرام‌بند کابینت',
-  'cabinet-lift-selection-guide': 'راهنمای انتخاب جک کابینت بالارونده',
-  'replace-cabinet-drawer-lock': 'روش تعویض قفل کمد و کشو',
-  'cabinet-magnet-buying-guide': 'راهنمای انتخاب مگنت کابینت',
-  'linear-vs-butterfly-cabinet-magnet': 'مقایسه مگنت خطی و پروانه‌ای',
-  'push-to-open-cabinet-door-troubleshooting': 'عیب‌یابی درب کابینت فشاری',
-} as const
-const categoryGuides = new Map<string, ReadonlyArray<keyof typeof guideLabels>>([
-  ['concealed-cabinet-hinges', [
-    'cabinet-hinge-buying-guide',
-    'how-to-choose-soft-close-cabinet-hinges',
-    'how-many-hinges-per-cabinet-door',
-    'overlay-vs-inset-cabinet-hinge',
-    'how-to-install-concealed-cabinet-hinge',
-    'how-to-adjust-cabinet-hinges',
-    'cabinet-hinge-door-troubleshooting',
-  ]],
-  ['drawer-slides', [
-    'drawer-slide-measuring-guide',
-    'ball-bearing-vs-tandem-drawer-slides',
-    'drawer-sticking-opening-troubleshooting',
-    'install-undermount-drawer-slides',
-  ]],
-  ['cabinet-legs', [
-    'cabinet-leg-height-toe-kick-installation',
-    'replace-broken-cabinet-leg',
-  ]],
-  ['adhesives', [
-    'cabinet-mdf-adhesive-guide',
-    'instant-123-vs-wood-glue',
-    'silicone-vs-polyurethane-sealant',
-  ]],
-  ['cabinet-gas-springs', ['cabinet-lift-selection-guide']],
-  ['cabinet-drawer-locks', ['replace-cabinet-drawer-lock']],
-  ['cabinet-magnets', [
-    'cabinet-magnet-buying-guide',
-    'linear-vs-butterfly-cabinet-magnet',
-    'push-to-open-cabinet-door-troubleshooting',
-  ]],
-])
-
 export async function collectionData(kind: Kind, slug: string, query: SearchParams) {
   const page = pageNumber(query)
   const decodedSlug = kind === 'catalog' ? '' : decodedRouteSlug(slug)
@@ -118,7 +61,7 @@ export async function collectionMetadata(kind: Kind, slug: string, query: Search
 export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; slug?: string; query: SearchParams }) {
   const data = await collectionData(kind, slug, query)
   const { prices } = data
-  const guides = data.category && data.page === 1 && data.indexable ? categoryGuides.get(data.category.slug) : undefined
+  const guides = data.category && data.page === 1 && data.indexable ? data.editorial?.guides : undefined
   const queryCategoryId = typeof query.categoryId === 'string' ? query.categoryId : undefined
   const categoryId = data.category?.id ?? queryCategoryId
   const facetQuery = categoryId ? catalogFilters(query) : null
@@ -170,11 +113,11 @@ export async function CollectionPage({ kind, slug = '', query }: { kind: Kind; s
         {data.page < data.result.meta.pages && <Link rel="next" href={listingHref(data.basePath, query, data.page + 1)}>صفحهٔ بعد</Link>}
       </nav>
       </>}
-      {guides && <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-5" aria-labelledby="category-guides-title">
+      {guides && guides.length > 0 && <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-5" aria-labelledby="category-guides-title">
         <h2 id="category-guides-title" className="mb-2 text-lg font-bold text-slate-900">راهنماهای {data.title}</h2>
         <ul className="grid gap-x-6 sm:grid-cols-2">
-          {guides.map(guide => <li key={guide} className="min-w-0">
-            <Link href={`/blog/${guide}`} prefetch={false} className="inline-flex min-h-11 items-center py-2 text-sm font-medium leading-6 text-brand-800 underline underline-offset-4">{guideLabels[guide]}</Link>
+          {guides.map(guide => <li key={guide.slug} className="min-w-0">
+            <Link href={`/blog/${encodeURIComponent(guide.slug)}`} prefetch={false} className="inline-flex min-h-11 max-w-full items-center break-words py-2 text-sm font-medium leading-6 text-brand-800 underline underline-offset-4">{guide.label}</Link>
           </li>)}
         </ul>
       </section>}

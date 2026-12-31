@@ -13,6 +13,7 @@ import { ApiAbortError } from '@/lib/api/client';
 import { listCategories } from '@/lib/catalog/catalog-api';
 import { canReadCatalog, canWriteCatalog } from '@/lib/catalog/catalog-permissions';
 import { categoryPaths } from '@/lib/catalog/category-hierarchy';
+import { CategoryGuidesDialog } from './CategoryGuides';
 import { CategoryDialog } from './CategoryDialog';
 
 export function CategoriesView() {
@@ -26,6 +27,7 @@ export function CategoriesView() {
   const [reloadKey, setReloadKey] = useState(0);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [initialParentId, setInitialParentId] = useState<string | undefined>();
+  const [guideCategory, setGuideCategory] = useState<CategorySummary | null>(null);
   const [editing, setEditing] = useState<CategorySummary | null>(null);
   const openedFromLink = useRef(false);
 
@@ -154,6 +156,7 @@ export function CategoriesView() {
           canWrite
             ? (row) => (
                 <Stack direction="row">
+                <Button size="small" aria-label={`مقاله‌های مرتبط با ${row.name}`} onClick={() => setGuideCategory(row)}>مقاله‌ها</Button>
                 <IconButton
                   size="small"
                   aria-label={`ویرایش ${row.name}`}
@@ -169,7 +172,7 @@ export function CategoriesView() {
               )
             : undefined
         }
-        actionsLabel="ویرایش و زیرمجموعه"
+        actionsLabel="مقاله‌ها، ویرایش و زیرمجموعه"
         toolbar={
           !loading ? (
             <Stack direction="row" spacing={1} alignItems="center">
@@ -184,6 +187,7 @@ export function CategoriesView() {
         }
       />
 
+      {canWrite && guideCategory && <CategoryGuidesDialog category={guideCategory} onClose={() => setGuideCategory(null)} />}
       <CategoryDialog
         open={dialogOpen}
         categories={categories}

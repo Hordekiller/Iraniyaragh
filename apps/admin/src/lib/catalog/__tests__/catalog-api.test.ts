@@ -16,6 +16,8 @@ import {
   listBrands,
   listCategories,
   listProducts,
+  searchCategoryGuides,
+  getCategorySeo,
   updateBrand,
   updateCategory,
   updateProductDescription,
@@ -42,6 +44,18 @@ describe('catalog-api', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     setAccessToken(null);
+  });
+
+  it('requests paged published article options and the saved selection with staff authorization', async () => {
+    setAccessToken('at-catalog');
+    const fetchMock = vi.fn(async () => jsonResponse({ data: { items: [], hasMore: false, guides: [] } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { signal } = new AbortController();
+    expect((await searchCategoryGuides('قفل', 2, signal)).hasMore).toBe(false);
+    expect((await getCategorySeo('child', signal)).guides).toEqual([]);
+    expect(callsOf(fetchMock)[0][0]).toBe(`${baseUrl}/catalog/admin/category-guide-options?q=${encodeURIComponent('قفل')}&page=2`);
+    expect(callsOf(fetchMock)[1][0]).toBe(`${baseUrl}/catalog/admin/categories/child/seo`);
+    expect(callsOf(fetchMock)[0][1].headers).toMatchObject({ Authorization: 'Bearer at-catalog' });
   });
 
   it('lists admin products with a serialized query and the bearer token', async () => {

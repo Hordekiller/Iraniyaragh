@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { CONTENT_HTML_LIMIT_UTF16 } from '../content/content-sanitizer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsDefined, IsEnum, IsIn, IsInt, IsNotIn, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayUnique, ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsDefined, IsEnum, IsIn, IsInt, IsNotIn, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 
 import type { ProductBrandUpdateRequest, ProductSlugUpdateRequest, ShippingClass, SkuPackingOrientation, SkuPackingStacking, SkuPackingMixing } from '@iranyaragh/contracts';
 
@@ -15,41 +15,56 @@ export class MoneyDto {
 }
 
 export class SeoMetadataDto {
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(90) seoTitle?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(250) seoDescription?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) seoFocusKeyword?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(90) seoOgTitle?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(250) seoOgDescription?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(90) seoTitle?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(250) seoDescription?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(120) seoFocusKeyword?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(90) seoOgTitle?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(250) seoOgDescription?: string | null;
 }
 
 export class CatalogImageDto extends SeoMetadataDto {
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(128) imageAssetId?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) imageAlt?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) shopOrder?: number;
-  @ApiPropertyOptional() @IsOptional() @IsBoolean() shopFeatured?: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(128) imageAssetId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(200) imageAlt?: string | null;
+  @ApiPropertyOptional({ type: Number }) @IsOptional() @IsInt() @Min(0) shopOrder?: number;
+  @ApiPropertyOptional({ type: Boolean }) @IsOptional() @IsBoolean() shopFeatured?: boolean;
 }
 
 export class SeoFaqEntryDto {
-  @IsString() @MinLength(5) @MaxLength(200) question!: string;
-  @IsString() @MinLength(10) @MaxLength(1000) answer!: string;
+  @ApiProperty({ type: String }) @IsString() @MinLength(5) @MaxLength(200) question!: string;
+  @ApiProperty({ type: String }) @IsString() @MinLength(10) @MaxLength(1000) answer!: string;
 }
 
-export class CategoryCreateDto extends CatalogImageDto {
-  @IsString() @MaxLength(150) name!: string;
-  @IsString() @Matches(SLUG) @MaxLength(150) slug!: string;
-  @IsOptional() @IsString() @MaxLength(128) parentId?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) seoIntro?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(CONTENT_HTML_LIMIT_UTF16) seoBodyHtml?: string | null;
-  @ApiPropertyOptional({ type: [SeoFaqEntryDto] }) @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => SeoFaqEntryDto) seoFaq?: SeoFaqEntryDto[];
+export class CategoryGuideQueryDto {
+  @IsOptional() @IsString() @MaxLength(80) q?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page = 1;
 }
 
-export class CategoryUpdateDto extends CatalogImageDto {
-  @IsOptional() @IsString() @MaxLength(150) name?: string;
-  @IsOptional() @IsString() @Matches(SLUG) @MaxLength(150) slug?: string;
-  @IsOptional() @IsString() @MaxLength(128) parentId?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) seoIntro?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(CONTENT_HTML_LIMIT_UTF16) seoBodyHtml?: string | null;
+class CategoryGuideDto {
+  @ApiProperty({ type: String, maxLength: 64 }) @IsString() @Matches(/^[A-Za-z0-9_-]{1,64}$/u) postId!: string;
+  @ApiPropertyOptional({ nullable: true, maxLength: 160, type: String })
+  @IsOptional() @IsString() @MaxLength(160) label?: string | null;
+}
+
+class CategoryFieldsDto extends CatalogImageDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) seoIntro?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(CONTENT_HTML_LIMIT_UTF16) seoBodyHtml?: string | null;
   @ApiPropertyOptional({ type: [SeoFaqEntryDto] }) @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => SeoFaqEntryDto) seoFaq?: SeoFaqEntryDto[];
+  @ApiPropertyOptional({ type: [CategoryGuideDto], maxItems: 24, description: 'Ordered published articles. Omit to preserve, [] to clear.' })
+  @ValidateIf((_, value) => value !== undefined) @IsArray() @IsObject({ each: true }) @ArrayMaxSize(24)
+  @ArrayUnique((guide: CategoryGuideDto) => guide?.postId)
+  @ValidateNested({ each: true }) @Type(() => CategoryGuideDto) guides?: CategoryGuideDto[];
+}
+
+export class CategoryCreateDto extends CategoryFieldsDto {
+  @ApiProperty({ type: String }) @IsString() @MaxLength(150) name!: string;
+  @ApiProperty({ type: String }) @IsString() @Matches(SLUG) @MaxLength(150) slug!: string;
+  @ApiPropertyOptional({ type: String }) @IsOptional() @IsString() @MaxLength(128) parentId?: string;
+}
+
+export class CategoryUpdateDto extends CategoryFieldsDto {
+  @ApiPropertyOptional({ type: String }) @IsOptional() @IsString() @MaxLength(150) name?: string;
+  @ApiPropertyOptional({ type: String }) @IsOptional() @IsString() @Matches(SLUG) @MaxLength(150) slug?: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(128) parentId?: string | null;
 }
 
 export class CategoryHistoricalAliasDto {

@@ -1,9 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma, ProductStatus } from '@prisma/client';
+import { Prisma, ProductStatus, type Category } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import type {
-  AdminProductListResponse, AttributeDefinitionResponse, AttributeListResponse, AttributeOptionResponse, BrandListResponse, BrandResponse, CategoryAliasRegistrationResponse, CategoryAliasRevocationResponse, CategoryAliasStatusResponse, CategoryListResponse, CategoryResponse, CategoryTreeResponse,
+  AdminProductListResponse, AttributeDefinitionResponse, AttributeListResponse, AttributeOptionResponse, BrandListResponse, BrandResponse, CategoryAliasRegistrationResponse, CategoryAliasRevocationResponse, CategoryAliasStatusResponse, CategoryGuideOptionsResponse, CategoryGuideLink, CategoryGuideSelection, CategoryListResponse, CategoryResponse, CategoryTreeResponse,
   ProductDetailPublicResponse, ProductDetailResponse, ProductListResponse, ProductStatusResponse, ProductVariantResponse, PublicProductMediaImage, VariantGeneratePreviewResponse, VariantGenerateResponse, VariantPriceHistoryResponse, VariantPriceResponse,
 } from '@iranyaragh/contracts';
 import { getRequestId } from '../../common/request-context';
@@ -12,16 +12,17 @@ import { PrismaService } from '../../database/prisma.service';
 import { ContentTooLargeError, rewriteDescriptionImages, sanitizeDescriptionFragment, type ResolvedContentImage } from '../content/content-sanitizer';
 import { widestRenditionProjection } from '../media/media-url';
 import { AuditLogService } from '../audit/audit-log.service';
-import type { AdminProductListQueryDto, AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductBrandUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import type { AdminProductListQueryDto, AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryGuideQueryDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductBrandUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, SeoMetadataDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { SearchEngine } from '../search/search-engine.service';
 import { filteredCatalogSql } from './public-catalog-query';
-import { publicBrandWhere, publicCategoryWhere, publicCatalogProductSql, publicProductWhere } from './public-catalog-policy';
+import { publicBrandWhere, publicCategoryWhere, publicCatalogCategorySql, publicCatalogProductSql, publicProductWhere } from './public-catalog-policy';
 import { publicProductStockStatus } from './public-product-stock';
 import { CatalogIdempotencyService, lockCategorySlugs } from './catalog-idempotency.service';
 import { EMPTY_AXIS_SIGNATURE, canonicalizeSku, combinationSignature, legacyCombinationSignature, pendingCombinationSignature } from './variant-identifiers';
 import { logisticsUpdate, logisticsView, touchesLogistics } from './variant-logistics';
 import { packingEvidenceUpdate, packingEvidenceView, type PackingRow } from './variant-packing-evidence';
 import { isCanonicalSlug } from '../discovery/discovery.policy';
+import { guideAudit, replaceCategoryGuides, livePosts, guideOptionSelect } from './category-guides';
 import { missingVariantEvidence } from './catalog-logistics-completeness';
 
 function duplicateProductSlug() {
@@ -750,7 +751,8 @@ export class CatalogService {
       await this.assertManualAliasNotReserved(tx, normalized.slug);
       if (await tx.categorySlugAlias.findUnique({ where: { slug: normalized.slug }, select: { slug: true } })) throw new ConflictException({ code: 'DUPLICATE_SLUG', message: 'A historical category URL already owns this slug.' });
       const created = await this.mapPrismaError(tx.category.create({ data: { name: normalized.name, slug: normalized.slug, parentId: normalized.parentId, ...await this.imageInput(tx, input), ...editorial }, include: this.categoryInclude() }), 'Category');
-      await this.audit.record({ actorId, action: 'catalog.category.created', entityType: 'Category', entityId: created.id, requestId: getRequestId(), after: { name: created.name, slug: created.slug, ...this.imageMetadata(created) } }, tx);
+      await replaceCategoryGuides(tx, created.id, input.guides);
+      await this.audit.record({ actorId, action: 'catalog.category.created', entityType: 'Category', entityId: created.id, requestId: getRequestId(), after: { name: created.name, slug: created.slug, ...this.imageMetadata(created), ...guideAudit(input.guides) } }, tx);
       return { response: { data: { category: this.categoryNode(created) } }, resourceType: 'Category', resourceId: created.id };
       },
     });
@@ -764,8 +766,21 @@ export class CatalogService {
       if (input.parentId !== undefined && input.parentId !== null) {
         await this.assertCategoryParentDoesNotCreateCycle(tx, id, input.parentId);
       }
-      const updated = await tx.category.update({ where: { id }, data: { ...(input.name ? { name: input.name.trim() } : {}), ...(input.slug ? { slug: input.slug } : {}), ...(input.parentId !== undefined ? { parentId: input.parentId } : {}), ...await this.imageInput(tx, input), ...this.categorySeoInput(input) }, include: this.categoryInclude() });
-      await this.audit.record({ actorId, action: 'catalog.category.updated', entityType: 'Category', entityId: id, requestId: getRequestId(), after: { name: updated.name, slug: updated.slug, ...this.imageMetadata(updated) } }, tx);
+      // A guide-only PATCH must also take the row lock before replacing the ordered set.
+      const updated = await tx.category.update({
+        where: { id },
+        data: {
+          ...(input.guides ? { updatedAt: new Date() } : {}),
+          ...(input.name ? { name: input.name.trim() } : {}),
+          ...(input.slug ? { slug: input.slug } : {}),
+          ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
+          ...await this.imageInput(tx, input),
+          ...this.categorySeoInput(input),
+        },
+        include: this.categoryInclude(),
+      });
+      await replaceCategoryGuides(tx, id, input.guides);
+      await this.audit.record({ actorId, action: 'catalog.category.updated', entityType: 'Category', entityId: id, requestId: getRequestId(), after: { name: updated.name, slug: updated.slug, ...this.imageMetadata(updated), ...guideAudit(input.guides) } }, tx);
       return updated;
     }), 'Category');
     return { data: { category: this.categoryNode(category) } };
@@ -904,16 +919,48 @@ export class CatalogService {
     return { data: { slug: alias.category.slug } };
   }
 
+  async categoryGuideOptions({ q, page }: CategoryGuideQueryDto): Promise<CategoryGuideOptionsResponse> {
+    const term = q?.trim();
+    const rows = await this.prisma.blogPost.findMany({
+      where: { ...livePosts(), ...(term ? { OR: [
+        { title: { contains: term, mode: 'insensitive' } }, { slug: { contains: term, mode: 'insensitive' } },
+      ] } : {}) },
+      select: guideOptionSelect, orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * 20, take: 21,
+    });
+    return { data: { items: rows.slice(0, 20), hasMore: rows.length > 20 } };
+  }
+
   async getCategorySeo(slug: string) {
-    const category = await this.prisma.category.findFirst({ where: { slug, ...publicCategoryWhere }, select: { seoTitle: true, seoDescription: true, seoOgTitle: true, seoOgDescription: true, seoIntro: true, seoBodyHtml: true, seoFaq: true } });
+    // One statement and one publication snapshot, even when metadata and links are both present.
+    type Row = Pick<Category, 'seoTitle' | 'seoDescription' | 'seoOgTitle' | 'seoOgDescription' | 'seoIntro' | 'seoBodyHtml' | 'seoFaq'> & { guides: CategoryGuideLink[] };
+    const [category] = await this.prisma.$queryRaw<Row[]>`
+      SELECT c."seoTitle", c."seoDescription", c."seoOgTitle", c."seoOgDescription",
+             c."seoIntro", c."seoBodyHtml", c."seoFaq",
+             COALESCE((
+               SELECT jsonb_agg(jsonb_build_object('slug', p.slug, 'label', COALESCE(g.label, p.title)) ORDER BY g.position)
+               FROM "CategoryGuide" g JOIN "BlogPost" p ON p.id = g."postId"
+               WHERE g."categoryId" = c.id AND p.status = 'PUBLISHED' AND p."publishedAt" <= ${new Date()}
+             ), '[]'::jsonb) AS guides
+      FROM "Category" c WHERE c.slug = ${slug} AND ${publicCatalogCategorySql()}`;
     if (!category) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category not found.' });
     return this.categorySeoResponse(category);
   }
 
   async getAdminCategorySeo(id: string) {
-    const category = await this.prisma.category.findUnique({ where: { id }, select: { seoTitle: true, seoDescription: true, seoOgTitle: true, seoOgDescription: true, seoIntro: true, seoBodyHtml: true, seoFaq: true } });
+    const category = await this.prisma.category.findUnique({ where: { id }, select: {
+      seoTitle: true, seoDescription: true, seoOgTitle: true, seoOgDescription: true, seoIntro: true, seoBodyHtml: true, seoFaq: true,
+      guides: { orderBy: { position: 'asc' }, select: { postId: true, label: true,
+        post: { select: { ...guideOptionSelect, status: true, publishedAt: true } },
+      } },
+    } });
     if (!category) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category not found.' });
-    return this.categorySeoResponse(category);
+    const now = new Date();
+    const guides = category.guides.map(({ postId, label, post }): CategoryGuideSelection => ({
+      postId, label, post: post.status === 'PUBLISHED' && post.publishedAt && post.publishedAt <= now
+        ? { id: post.id, title: post.title, slug: post.slug } : null,
+    }));
+    return this.categorySeoResponse({ ...category, guides });
   }
 
   private categorySeoResponse<T extends { seoBodyHtml: string | null }>(category: T) {

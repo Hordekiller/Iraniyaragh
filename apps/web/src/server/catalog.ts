@@ -1,7 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import { notFound, permanentRedirect } from 'next/navigation'
-import type { HighlightPublicGroup, HomepageBannerPublic, BrandListResponse, BrandSummary, ProductComplementsResponse, ShopPublicConfig, ShopPublicResponse } from '@iranyaragh/contracts'
+import type { CategoryEditorial, CategoryGuideLink, HighlightPublicGroup, HomepageBannerPublic, BrandListResponse, BrandSummary, ProductComplementsResponse, ShopPublicConfig, ShopPublicResponse } from '@iranyaragh/contracts'
 import { CatalogFixtureClient } from '../services/catalog/fixtures'
 import { fixtureAllProducts } from '../services/catalog/fixture-data'
 import type { CatalogApi, CatalogQuery } from '../services/catalog/types'
@@ -35,11 +35,18 @@ export const resolveCategory = cache(async (routeSlug: string) => {
   if (!item) notFound()
   return { item, indexable: await eligibility('categories', item.slug) }
 })
-export const categoryEditorial = cache(async (slug: string): Promise<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }> => {
-  if (isolatedFixture()) return { seoBodyHtml: null, seoFaq: [] }
-  const result = (await publicJson<{ data: { seoBodyHtml: string | null; seoFaq: unknown } }>(`/api/v1/catalog/categories/${encodeURIComponent(slug)}/seo`)).data
+export const categoryEditorial = cache(async (slug: string): Promise<CategoryEditorial<CategoryGuideLink>> => {
+  if (isolatedFixture()) return { seoBodyHtml: null, seoFaq: [], guides: [] }
+  const result = (await publicJson<{ data: { seoBodyHtml: string | null; seoFaq: unknown; guides?: unknown } }>(`/api/v1/catalog/categories/${encodeURIComponent(slug)}/seo`)).data
   const faq = Array.isArray(result.seoFaq) ? result.seoFaq.filter((entry): entry is { question: string; answer: string } => typeof entry === 'object' && entry !== null && typeof entry.question === 'string' && typeof entry.answer === 'string').slice(0, 12) : []
-  return { seoBodyHtml: result.seoBodyHtml, seoFaq: faq }
+  const links = new Map<string, CategoryGuideLink>()
+  if (Array.isArray(result.guides)) {
+    for (const guide of result.guides) {
+      if (typeof guide?.slug !== 'string' || !validSlug(guide.slug) || typeof guide.label !== 'string' || !guide.label.trim() || links.has(guide.slug)) continue
+      links.set(guide.slug, { slug: guide.slug, label: guide.label.trim() })
+    }
+  }
+  return { seoBodyHtml: result.seoBodyHtml, seoFaq: faq, guides: [...links.values()] }
 })
 export const brands = cache(async (): Promise<BrandSummary[]> => isolatedFixture() ? [...new Set(fixtureAllProducts.map(item => item.brand).filter((name): name is string => !!name))].map(name => ({ id: name, name, slug: name.toLowerCase(), productCount: 0 })) : (await publicJson<BrandListResponse>('/api/v1/catalog/brands')).data.items)
 export const products = cache(async (query: Parameters<ReturnType<typeof catalogApi>['listProducts']>[0]) => catalogApi().listProducts(query))
