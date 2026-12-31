@@ -909,7 +909,7 @@ export class CatalogService {
       remainingChildren.set(parent, remaining);
       if (remaining === 0) ready.push(parent);
     }
-    return { data: { items: categories.map(category => ({ id: category.id, name: category.name, slug: category.slug, parentId: category.parentId, productCount: counts.get(category.id)!, ...this.imageMetadata(category), ...seoMetadata(category), seoIntro: category.seoIntro, image: this.imageProjection(category.imageAsset) })) } };
+    return { data: { items: categories.map(category => ({ id: category.id, name: category.name, slug: category.slug, parentId: category.parentId, productCount: counts.get(category.id)!, ...this.imageMetadata(category), ...seoMetadata(category), seoIntro: category.seoIntro, image: this.imageProjection(category.imageAsset), thumbnail: this.categoryThumbnail(category.imageAsset) })) } };
   }
 
   async resolveCategoryAlias(slug: string) {
@@ -1014,6 +1014,19 @@ export class CatalogService {
       ...(input.seoBodyHtml === undefined ? {} : { seoBodyHtml: input.seoBodyHtml === null ? null : this.sanitizeDescription(input.seoBodyHtml, { images: 'drop' }).html }),
       ...(faq === undefined ? {} : { seoFaq: faq }),
     };
+  }
+  /** Compact homepage cards use existing versioned media rows, not guessed object keys.
+   * Keep full projection for metadata/Admin. Legacy assets without a thumbnail
+   * may still have a card rendition; if neither exists the UI keeps its original fallback. */
+  private categoryThumbnail(asset: { state: string; renditions: PublicRenditionRow[] } | null | undefined) {
+    if (asset?.state !== 'READY') return null;
+    for (const purpose of ['THUMBNAIL', 'CARD']) {
+      for (const format of ['webp', 'jpeg']) {
+        const rendition = asset.renditions.find(item => item.purpose === purpose && item.format === format && item.width > 0 && item.height > 0);
+        if (rendition) return widestRenditionProjection(this.mediaOrigin(), [rendition]);
+      }
+    }
+    return null;
   }
   private imageProjection(asset: { state: string; renditions: PublicRenditionRow[] } | null | undefined) {
     return asset?.state === 'READY' ? widestRenditionProjection(this.config?.get('PUBLIC_MEDIA_ORIGIN', { infer: true }) ?? 'http://localhost:9000/products', asset.renditions) : null;

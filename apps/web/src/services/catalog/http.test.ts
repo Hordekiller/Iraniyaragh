@@ -55,6 +55,20 @@ describe('CatalogHttpClient', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
+  it('carries thumbnail and original independently, remaining compatible with older category responses', async () => {
+    const image = { url: '/media/full.jpeg', width: 1200, height: 1200 }
+    const thumbnail = { url: '/media/thumbnail.webp', width: 160, height: 160 }
+    const fetcher = vi.fn(async () => response({ data: { items: [
+      { id: 'root', name: 'لولا', slug: 'hinges', parentId: null, productCount: 3, image, thumbnail },
+      { id: 'old', name: 'ریل', slug: 'rails', parentId: null, productCount: 4, image },
+    ] } }))
+    const [current, legacy] = await new CatalogHttpClient({ fetch: fetcher }).listCategories()
+    expect(current).toMatchObject({ image: image.url, thumbnail })
+    expect(legacy).toMatchObject({ image: image.url })
+    expect(legacy).not.toHaveProperty('thumbnail')
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
   it('maps live public list data and resolves category filters', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)

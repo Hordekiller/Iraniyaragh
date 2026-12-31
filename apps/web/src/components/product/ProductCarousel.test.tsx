@@ -1,8 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CatalogProduct } from "../../services/catalog/types";
 import { ProductCarousel } from "./ProductCarousel";
+import { CatalogProvider } from "../../state/CatalogProvider";
+import { CatalogFixtureClient } from "../../services/catalog/fixtures";
+import { CartContext, type CartContextValue } from "../../state/cart-context";
+import { ToastContext } from "../feedback/toast-context";
 
 const product: CatalogProduct = {
   id: "product-1",
@@ -60,6 +64,28 @@ describe("ProductCarousel", () => {
       "href",
       "/search",
     );
+  });
+
+  it.each(["default", "offer"] as const)("styles only home %s cards and preserves CTA and sizing", variant => {
+    const sellable = { ...product, stockStatus: "IN_STOCK" as const, oldPrice: { amount: "1500000", currency: "IRR" as const } };
+    const cart = { state: { phase: 'ready', pendingVariantIds: [] }, add: vi.fn(async () => true) } as unknown as CartContextValue;
+    render(<CatalogProvider api={new CatalogFixtureClient({ delayMs: 0 })}><CartContext.Provider value={cart}><ToastContext.Provider value={{ show: vi.fn() }}>
+      <MemoryRouter><ProductCarousel id="home-shelf" title="یراق" variant={variant} homeQuickAdd products={[sellable]} />
+        <ProductCarousel id="catalog-shelf" title="سایر کالاها" variant={variant} products={[sellable]} /></MemoryRouter>
+    </ToastContext.Provider></CartContext.Provider></CatalogProvider>);
+    const [home, regular] = screen.getAllByRole("article");
+    expect(home).toHaveClass("home-product-card", "bg-[#e8eef5]", "border-brand-silver", "text-slate-950");
+    expect(regular).not.toHaveClass("home-product-card");
+    expect(regular).toHaveClass("bg-white");
+    expect(home?.querySelector("img")?.parentElement?.parentElement).toHaveClass("bg-white", "aspect-square", "lg:aspect-[4/3]");
+    expect(home?.querySelector("img")).toHaveAttribute("src", product.image);
+    expect(home?.parentElement).toHaveClass("w-[72%]", "sm:w-[42%]", "lg:w-[calc(25%-12px)]");
+    expect(within(home!).getByRole("button", { name: `افزودن به سبد خرید: ${product.name}` })).toHaveClass("min-h-11");
+    expect(within(home!).getByText(/۳۳٪ تخفیف/)).toBeInTheDocument();
+    expect(within(home!).getByRole("button", { name: /افزودن به مقایسه/ })).toBeInTheDocument();
+    const details = within(home!).getByRole("link", { name: `دیدن محصول: ${product.name}` });
+    expect(details).toHaveAttribute("href", "/products/hinge");
+    expect(details).toHaveClass("home-product-card-details", "min-h-11", "bg-white", "text-brand-800", "border-brand-700", "hover:bg-brand-50", "focus-visible:outline-brand-700");
   });
 
   it("appends a separate destination after all real cards when enabled", () => {

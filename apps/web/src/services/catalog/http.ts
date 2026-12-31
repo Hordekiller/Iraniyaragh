@@ -58,6 +58,7 @@ export class CatalogHttpClient implements CatalogApi {
           slug: category.slug,
           productCount: category.productCount,
           image: category.image?.url ?? '',
+          ...(category.thumbnail !== undefined ? { thumbnail: category.thumbnail } : {}),
           imageAlt: category.imageAlt, shopOrder: category.shopOrder, shopFeatured: category.shopFeatured,
         })),
       )
