@@ -25,7 +25,7 @@ async function renderPage(staging: boolean, approved: boolean, id = 'G-TEST1234'
 
 test('server markup has an inert notice and no measurement data before privacy approval', async () => {
   const doc = await renderPage(false, false)
-  expect(doc.querySelector('[data-consent-preview][inert][role="dialog"]')).not.toBeNull()
+  expect(doc.querySelector('section[data-consent-preview][inert][aria-label="انتخاب آمار بازدید"]')).not.toBeNull()
   expect(doc.body.dataset.analyticsFunnel).toBeUndefined()
   expect(doc.body.dataset.analyticsMeasurementId).toBeUndefined()
   expect(doc.head.querySelector('script')?.textContent).toContain('iraniyaragh_analytics_consent')

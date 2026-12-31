@@ -22,6 +22,23 @@ describe('HomeBanners', () => {
     expect(container.querySelector('source')).toHaveAttribute('srcset', 'https://cdn.test/a-m.webp')
     expect(screen.getByAltText('تصویر a')).toHaveAttribute('width', '1200')
   })
+  it('loads below-fold promotions lazily and selects responsive bundled images without changing explicit mobile artwork', () => {
+    const existing = banner('lift', '/search', true)
+    const item = { ...existing, desktopImage: { url: '/images/cabinet-lift-hero.webp', width: 1672, height: 941 } }
+    const { container, rerender } = render(<MemoryRouter><HomeBanners banners={[item, banner('external', '/search')]} /></MemoryRouter>)
+    const image = screen.getByAltText('تصویر lift')
+    expect(image).toHaveAttribute('loading', 'lazy')
+    expect(image).toHaveAttribute('width', '1672')
+    expect(image).toHaveAttribute('height', '941')
+    expect(image).toHaveAttribute('src', item.desktopImage.url)
+    expect(image).toHaveAttribute('srcset', '/images/cabinet-lift-hero-480w.webp 480w, /images/cabinet-lift-hero-768w.webp 768w, /images/cabinet-lift-hero-1200w.webp 1200w, /images/cabinet-lift-hero.webp 1672w')
+    expect(image.getAttribute('sizes')).toContain('608px')
+    expect(container.querySelector('source')).toHaveAttribute('srcset', 'https://cdn.test/lift-m.webp')
+    expect(screen.getByAltText('تصویر external')).not.toHaveAttribute('srcset')
+    expect(screen.getByAltText('تصویر external')).toHaveAttribute('loading', 'lazy')
+    rerender(<MemoryRouter><HomeBanners banners={[item]} standalone /></MemoryRouter>)
+    expect(screen.getByAltText('تصویر lift').getAttribute('sizes')).toContain('1232px')
+  })
   it('shows a status skeleton while loading', () => {
     render(<MemoryRouter><HomeBanners banners={[]} loading /></MemoryRouter>)
     expect(screen.getByRole('status')).toBeInTheDocument()

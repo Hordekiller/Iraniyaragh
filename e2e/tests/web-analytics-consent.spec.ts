@@ -17,7 +17,7 @@ test('public analytics stays off until the visitor chooses, then rejection persi
   await page.evaluate(() => localStorage.removeItem('iraniyaragh_analytics_consent'))
   await page.reload()
 
-  const choice = page.getByRole('dialog', { name: 'انتخاب آمار بازدید' })
+  const choice = page.getByRole('region', { name: 'انتخاب آمار بازدید' })
   await expect(choice).toBeVisible()
   await expect(page.locator('#iraniyaragh-ga4')).toHaveCount(0)
 
@@ -118,7 +118,7 @@ test('consented GA4 attribution sends only sanitized public page views in the lo
   })
 
   await page.goto('/?entry-secret=1#entry-fragment', { referer: 'https://www.google.com/search?q=private-term' })
-  const choice = page.getByRole('dialog', { name: 'انتخاب آمار بازدید' })
+  const choice = page.getByRole('region', { name: 'انتخاب آمار بازدید' })
   await expect(choice).toBeVisible()
   await expect(page.locator('#iraniyaragh-ga4')).toHaveCount(0)
   expect(hits).toEqual([])
@@ -208,14 +208,14 @@ test('first paint shows only an inert preview and respects a saved rejection bef
 
 test('consent stays in flow above the purchase controls and search keeps one main landmark', async ({ page }) => {
   await page.goto('/products/ronix-2210-hammer-drill')
-  const choice = page.getByRole('dialog', { name: 'انتخاب آمار بازدید' })
+  const choice = page.getByRole('region', { name: 'انتخاب آمار بازدید' })
   const dock = page.locator('#product-purchase')
   await expect(choice).toBeVisible()
   await expect(dock).toBeVisible()
   for (const width of [320, 360, 390, 414, 768]) {
     await page.setViewportSize({ width, height: 844 })
     await expect.poll(() => page.evaluate(() => {
-      const panel = document.querySelector('[role="dialog"][aria-label="انتخاب آمار بازدید"]')!
+      const panel = document.querySelector('section[aria-label="انتخاب آمار بازدید"]')!
       const controls = document.getElementById('product-purchase')!
       return panel.getBoundingClientRect().bottom <= controls.getBoundingClientRect().top &&
         document.documentElement.scrollWidth <= window.innerWidth
