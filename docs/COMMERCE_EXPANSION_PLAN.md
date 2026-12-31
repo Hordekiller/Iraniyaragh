@@ -1,5 +1,7 @@
 # Commerce Expansion Master Plan
 
+> **2027-01-01 delivery update:** [Verified current release, outstanding work and acceptance boundaries](RELEASE_CHECKPOINT_2027-01-01.md). Use this newer dated checkpoint for current delivery status; older scope and acceptance requirements remain applicable.
+
 Status: authoritative expansion plan; implementation status remains in
 `PROJECT_STATUS.md`.
 
