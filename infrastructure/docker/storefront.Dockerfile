@@ -49,7 +49,7 @@ ARG NEXT_PUBLIC_INSTAGRAM_HANDLE
 RUN pnpm --filter @iranyaragh/web build
 RUN node -e "const fs=require('node:fs'),p=require('node:path');const hits=[];function scan(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const f=p.join(dir,e.name);if(e.isDirectory())scan(f);else if(e.name.endsWith('.js')){const b=fs.readFileSync(f,'utf8');for(const m of ['ronix-2210-hammer-drill','cat-garden','FIXTURE-','fixture-quote','CatalogFixtureClient'])if(b.includes(m))hits.push(f+': '+m)}}}scan('apps/web/.next/static');if(hits.length){console.error('Fixture data shipped in storefront browser bundle:',hits);process.exit(1)}"
 
-FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS node-runtime
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS node-runtime
 COPY --from=node-bin /usr/local/bin/node /usr/local/bin/node
 RUN --mount=type=bind,source=infrastructure/docker/node-runtime.sh,target=/tmp/node-runtime.sh \
     sh /tmp/node-runtime.sh
