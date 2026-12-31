@@ -121,6 +121,18 @@ describe('Inventory cost configuration authoritative HTTP guards', () => {
     }] } });
     expect(coverageAudit.record).not.toHaveBeenCalled();
   });
+  it('fails closed with a redacted error when the authorized coverage snapshot is unavailable', async () => {
+    coverageDb.$transaction.mockRejectedValueOnce(new Error('private ledger connection failure'));
+    const response = await fetch(`${origin}/api/v1/settings/admin/inventory-cost-policy/coverage?warehouseId=wh`, {
+      headers: { authorization: 'Bearer coverageStaff' },
+    });
+    expect(response.status).toBe(500);
+    const body = await response.json();
+    expect(body).toMatchObject({ code: 'INVENTORY_COST_POLICY_UNAVAILABLE' });
+    expect(JSON.stringify(body)).not.toContain('private ledger connection failure');
+    expect(coverageDb.$transaction).toHaveBeenCalledTimes(1);
+    expect(coverageAudit.record).not.toHaveBeenCalled();
+  });
   it('requires a bounded idempotency header', async () => {
     expect((await call('PUT', 'staff', input, '')).status).toBe(400);
     expect((await call('PUT', 'staff', input, 'x'.repeat(129))).status).toBe(400);
