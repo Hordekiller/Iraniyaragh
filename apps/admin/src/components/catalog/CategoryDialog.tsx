@@ -13,7 +13,8 @@ import {
   Stack,
   TextField,
 } from '@mui/material';
-import type { CategorySummary } from '@iranyaragh/contracts';
+import type { CategoryGuideSelection, CategorySummary } from '@iranyaragh/contracts';
+import { CategoryGuidePicker, guideInputs } from './CategoryGuides';
 import { CatalogImageFields, emptyImage, type ImageFields } from './CatalogImageFields';
 import { ApiClientError } from '@/lib/api/client';
 import { createCategory, createIdempotencyKey, getCategorySeo, updateCategory } from '@/lib/catalog/catalog-api';
@@ -45,6 +46,7 @@ export function CategoryDialog({ open, onClose, categories, category, initialPar
   const [seo, setSeo] = useState(emptySeoDraft);
   const [seoIntro, setSeoIntro] = useState('');
   const [seoBodyHtml, setSeoBodyHtml] = useState('');
+  const [guides, setGuides] = useState<CategoryGuideSelection[]>([]);
   const [seoFaq, setSeoFaq] = useState<Array<{ question: string; answer: string }>>([]);
   const [seoBodyLoading, setSeoBodyLoading] = useState(false);
   const editorRef = useRef<RichTextEditorHandle>(null);
@@ -63,6 +65,7 @@ export function CategoryDialog({ open, onClose, categories, category, initialPar
       setSeoIntro(category?.seoIntro ?? '');
       setSeoBodyHtml('');
       setSeoFaq([]);
+      setGuides([]);
       setSeoBodyLoading(Boolean(category));
       setErrors({});
       setSubmitError(null);
@@ -113,6 +116,7 @@ export function CategoryDialog({ open, onClose, categories, category, initialPar
         saved = { ...(await createCategory({
           ...image, ...seo, seoIntro, seoBodyHtml: editorRef.current?.getValue() ?? seoBodyHtml, seoFaq, name: name.trim(),
           slug: slug.trim(),
+          ...(guides.length ? { guides: guideInputs(guides) } : {}),
           ...(parentId ? { parentId } : {}),
         }, idempotencyKey.current)).category, productCount: 0 };
         feedback.success(`دسته‌بندی «${name.trim()}» ساخته شد.`);
@@ -191,6 +195,7 @@ export function CategoryDialog({ open, onClose, categories, category, initialPar
           <CatalogImageFields value={image} disabled={submitting} onChange={value => { idempotencyKey.current = null; setImage(value); }} />
           <TextField label="معرفی کوتاه دسته" value={seoIntro} disabled={submitting} multiline minRows={2} onChange={event => { idempotencyKey.current = null; setSeoIntro(event.target.value); }} slotProps={{ htmlInput: { maxLength: 1000 } }} />
           <SeoMetadataEditor value={seo} onChange={value => { idempotencyKey.current = null; setSeo(value); }} automaticTitle={name || 'نام دسته'} automaticDescription={`کالاهای ${name || 'دسته'} در ایرانی یراق؛ مشاهدهٔ مشخصات و قیمت محصولات منتشرشده.`} path={`/categories/${slug || 'category'}`} disabled={submitting} />
+          {!category && <CategoryGuidePicker value={guides} disabled={submitting} onChange={next => { idempotencyKey.current = null; setGuides(next); }} />}
           {!seoBodyLoading && <RichTextEditor ref={editorRef} value={seoBodyHtml} onChange={value => { idempotencyKey.current = null; setSeoBodyHtml(value); }} disabled={submitting} ariaLabel="راهنمای خرید دسته‌بندی" height={260} />}
           <Stack spacing={1}>
             {seoFaq.map((item, index) => <Stack key={index} spacing={1} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5 }}>

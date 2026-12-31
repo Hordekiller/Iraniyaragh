@@ -603,7 +603,21 @@ model Brand {
   @@index([imageAssetId])
 }
 
+model CategoryGuide {
+  categoryId String
+  postId     String
+  position   Int
+  label      String? @db.VarChar(160)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  post       BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([categoryId, postId])
+  @@unique([categoryId, position])
+  @@index([postId])
+}
+
 model Category {
+  guides CategoryGuide[]
   imageAssetId String?
   imageAsset ProductMedia? @relation("CategoryImage", fields: [imageAssetId], references: [id], onDelete: Restrict)
   imageAlt String? @db.VarChar(200)
@@ -3362,6 +3376,7 @@ enum BlogPostStatus {
 /// sanitizer. `contentUpdatedAt` is the last significant public change (sitemap
 /// lastmod / Article dateModified); it is not touched by workflow-only edits.
 model BlogPost {
+  categoryGuides   CategoryGuide[]
   id               String             @id @default(cuid())
   slug             String             @unique @db.VarChar(250)
   title            String             @db.VarChar(160)

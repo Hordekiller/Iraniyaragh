@@ -594,7 +594,7 @@ describe('CatalogService', () => {
     });
 
     it('loads category SEO by id for staff while public slug lookup keeps demo categories hidden', async () => {
-      const seo = { seoTitle: null, seoDescription: null, seoOgTitle: null, seoOgDescription: null, seoIntro: null, seoBodyHtml: '<p>Guide</p>', seoFaq: [] };
+      const seo = { seoTitle: null, seoDescription: null, seoOgTitle: null, seoOgDescription: null, seoIntro: null, seoBodyHtml: '<p>Guide</p>', seoFaq: [], guides: [] };
       (ctx.prisma.category.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(seo);
       (ctx.prisma.category.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
       expect((await ctx.service.getAdminCategorySeo('seed_demo_category')).data.seoBodyHtml).toBe('<p>Guide</p>');

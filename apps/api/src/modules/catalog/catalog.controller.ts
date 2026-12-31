@@ -1,14 +1,14 @@
 import { Body, Controller, Get, Header, Headers, Param, Patch, Post, Query, UnprocessableEntityException, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
-import type { AdminProductListResponse, AttributeDefinitionResponse, AttributeListResponse, AttributeOptionResponse, BrandListResponse, BrandResponse, CatalogImportCommitResponse, CatalogImportDetailResponse, CatalogImportDryRunResponse, CatalogImportUploadResponse, CategoryListResponse, CategoryResponse, CategoryTreeResponse, ProductDetailPublicResponse, ProductDetailResponse, ProductListResponse, ProductStatusResponse, ProductVariantResponse, VariantGeneratePreviewResponse, VariantGenerateResponse, VariantPriceHistoryResponse, VariantPriceResponse } from '@iranyaragh/contracts';
+import type { AdminProductListResponse, AttributeDefinitionResponse, AttributeListResponse, AttributeOptionResponse, BrandListResponse, BrandResponse, CatalogImportCommitResponse, CatalogImportDetailResponse, CatalogImportDryRunResponse, CatalogImportUploadResponse, CategoryGuideOptionsResponse, CategoryListResponse, CategoryResponse, CategoryTreeResponse, ProductDetailPublicResponse, ProductDetailResponse, ProductListResponse, ProductStatusResponse, ProductVariantResponse, VariantGeneratePreviewResponse, VariantGenerateResponse, VariantPriceHistoryResponse, VariantPriceResponse } from '@iranyaragh/contracts';
 import { CurrentPrincipal, RequireAuthentication, RequireFreshAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { CatalogService } from './catalog.service';
-import { AdminProductListQueryDto, AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductBrandUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
+import { AdminProductListQueryDto, AttributeDefinitionCreateDto, AttributeDefinitionUpdateDto, AttributeOptionCreateDto, AttributeOptionUpdateDto, BrandCreateDto, BrandUpdateDto, CategoryAliasRevokeDto, CategoryCreateDto, CategoryGuideQueryDto, CategoryHistoricalAliasDto, CategoryUpdateDto, ProductAttributeConfigurationUpdateDto, ProductBrandUpdateDto, ProductCreateDto, ProductDescriptionDto, ProductListQueryDto, ProductSeoUpdateDto, ProductSlugUpdateDto, ProductStatusDto, ProductVariantAttributesUpdateDto, ProductVariantStatusDto, ProductVariantUpdateDto, VariantGenerateDto, VariantGeneratePreviewDto, VariantPriceUpdateDto } from './catalog.dto';
 import { PublicCatalogCache } from './public-catalog-cache.interceptor';
 import { CatalogImportService } from './catalog-import.service';
-import { openApiCatalogFailures, openApiCategoryAliases, openApiPublicCatalog } from './catalog.openapi';
+import { openApiCategoryGuides, openApiCatalogFailures, openApiCategoryAliases, openApiPublicCatalog } from './catalog.openapi';
 
 const catalogFailure = openApiCatalogFailures;
 
@@ -60,6 +60,8 @@ export class CatalogController {
   async categoryAlias(@Param('slug') slug: string) { return this.catalog.resolveCategoryAlias(slug); }
 
   @Get('categories/:slug/seo')
+  @ApiParam({ name: 'slug', type: String })
+  @ApiOkResponse({ schema: openApiCategoryGuides.publicSeo })
   @PublicCatalogCache()
   async categorySeo(@Param('slug') slug: string) { return this.catalog.getCategorySeo(slug); }
 
@@ -296,12 +298,27 @@ export class CatalogController {
   @RequirePermission('catalog.read')
   async adminCategories(): Promise<CategoryListResponse> { return this.catalog.listCategories(true); }
 
+  @Get('admin/category-guide-options')
+  @ApiOkResponse({ schema: openApiCategoryGuides.options })
+  @Header('Cache-Control', 'private, no-store')
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('catalog.read')
+  @ApiQuery({ name: 'q', required: false, type: String, maxLength: 80 })
+  @ApiQuery({ name: 'page', required: false, type: Number, minimum: 1, maximum: 100_000 })
+  async categoryGuideOptions(@Query() query: CategoryGuideQueryDto): Promise<CategoryGuideOptionsResponse> {
+    return this.catalog.categoryGuideOptions(query);
+  }
+
   @Get('admin/categories/:id/seo')
+  @ApiParam({ name: 'id', type: String })
+  @ApiOkResponse({ schema: openApiCategoryGuides.adminSeo })
+  @Header('Cache-Control', 'private, no-store')
   @RequireAuthentication('STAFF_MFA')
   @RequirePermission('catalog.read')
   async adminCategorySeo(@Param('id') id: string) { return this.catalog.getAdminCategorySeo(id); }
 
   @Post('admin/categories')
+  @ApiBody({ type: CategoryCreateDto })
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable 8-96 character key retained across ambiguous retries.' })
   @RequireAuthentication('STAFF_MFA')
   @RequirePermission('catalog.write')
@@ -313,6 +330,8 @@ export class CatalogController {
   async createCategory(@CurrentPrincipal() principal: AuthPrincipalContext, @Headers('idempotency-key') idempotencyKey: string, @Body() input: CategoryCreateDto): Promise<CategoryResponse> { return this.catalog.createCategory(principal.userId, idempotencyKey, input); }
 
   @Patch('admin/categories/:id')
+  @ApiParam({ name: 'id', type: String })
+  @ApiBody({ type: CategoryUpdateDto })
   @RequireAuthentication('STAFF_MFA')
   @RequirePermission('catalog.write')
   async updateCategory(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('id') id: string, @Body() input: CategoryUpdateDto): Promise<CategoryResponse> { return this.catalog.updateCategory(principal.userId, id, input); }

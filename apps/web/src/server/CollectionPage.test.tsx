@@ -1,22 +1,21 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { CollectionPage } from './CollectionPage'
+import { CollectionPage, collectionMetadata } from './CollectionPage'
 import * as catalog from './catalog'
 
-const categories = ['concealed-cabinet-hinges', 'drawer-slides', 'cabinet-handles', 'cabinet-legs', 'adhesives', 'cabinet-magnets', 'cabinet-gas-springs', 'cabinet-drawer-locks'].map(slug => ({ id: slug, slug, name: slug, parentId: slug === 'drawer-slides' ? 'cabinet-handles' : null }))
+const categories = ['new-category', 'drawer-slides', 'cabinet-handles', 'adhesives'].map(slug => ({ id: slug, slug, name: slug, seoIntro: 'معرفی دسته', parentId: slug === 'drawer-slides' ? 'cabinet-handles' : null }))
 const brand = { id: 'brand', slug: 'brand', name: 'Brand' }
 
 vi.mock('./catalog', () => ({
   categories: async () => categories,
   resolveCategory: async (slug: string) => ({ item: categories.find(item => item.slug === slug) }),
-  categoryEditorial: async () => ({ seoBodyHtml: '<p>Category editorial</p>', seoFaq: [{ question: 'Question', answer: 'Answer' }] }),
+  categoryEditorial: async (slug: string) => ({ guides: slug === 'cabinet-handles' ? [] : [{ slug: 'راهنما', label: 'راهنمای فارسی' }, { slug: 'another', label: 'A & B' }], seoBodyHtml: '<p>Category editorial</p>', seoFaq: [{ question: 'Question', answer: 'Answer' }] }),
   categoryFilters: async (id: string) => id === 'adhesives' ? { attributes: [] } : ({ attributes: [], brandCounts: [{ brandId: brand.id, count: 2 }] }),
   brands: async () => [brand, { id: 'other', slug: 'blum', name: 'BLUM' }],
-  products: async () => ({ items: [{}], meta: { total: 30, pages: 2 } }),
+  products: async () => ({ items: [{ slug: 'item', name: 'Item' }], meta: { total: 30, pages: 2 } }),
   eligibility: vi.fn(async () => true),
 }))
 vi.mock('./seo-pages', () => ({ pageSeo: vi.fn() }))
-vi.mock('./structured-data', () => ({ JsonLd: () => null, collectionJsonLd: vi.fn(), breadcrumb: vi.fn(), faqPageJsonLd: vi.fn() }))
 vi.mock('../components/product/ProductGrid', () => ({ ProductGrid: () => <div>Product grid</div> }))
 vi.mock('../components/catalog/CategoryChips', () => ({ CategoryChips: () => null }))
 vi.mock('../components/catalog/CategoryGrid', () => ({ CategoryGrid: () => null }))
@@ -47,15 +46,8 @@ it('keeps the home breadcrumb crawlable and retains the category trail', async (
 })
 
 describe('category guide links', () => {
-  it.each([
-    ['concealed-cabinet-hinges', ['/blog/cabinet-hinge-buying-guide', '/blog/how-to-choose-soft-close-cabinet-hinges', '/blog/how-many-hinges-per-cabinet-door', '/blog/overlay-vs-inset-cabinet-hinge', '/blog/how-to-install-concealed-cabinet-hinge', '/blog/how-to-adjust-cabinet-hinges', '/blog/cabinet-hinge-door-troubleshooting']],
-    ['drawer-slides', ['/blog/drawer-slide-measuring-guide', '/blog/ball-bearing-vs-tandem-drawer-slides', '/blog/drawer-sticking-opening-troubleshooting', '/blog/install-undermount-drawer-slides']],
-    ['cabinet-legs', ['/blog/cabinet-leg-height-toe-kick-installation', '/blog/replace-broken-cabinet-leg']],
-    ['adhesives', ['/blog/cabinet-mdf-adhesive-guide', '/blog/instant-123-vs-wood-glue', '/blog/silicone-vs-polyurethane-sealant']],
-    ['cabinet-gas-springs', ['/blog/cabinet-lift-selection-guide']],
-    ['cabinet-drawer-locks', ['/blog/replace-cabinet-drawer-lock']],
-    ['cabinet-magnets', ['/blog/cabinet-magnet-buying-guide', '/blog/linear-vs-butterfly-cabinet-magnet', '/blog/push-to-open-cabinet-door-troubleshooting']],
-  ] as const)('renders crawlable links for %s between pagination and editorial', async (slug, hrefs) => {
+  it.each(['new-category', 'drawer-slides'])('renders ordered crawlable links for %s between pagination and editorial', async slug => {
+    const hrefs = [`/blog/${encodeURIComponent('راهنما')}`, '/blog/another']
     const html = await render(slug)
     const document = new DOMParser().parseFromString(html, 'text/html')
     const section = document.querySelector('section[aria-labelledby="category-guides-title"]')!
@@ -63,6 +55,14 @@ describe('category guide links', () => {
     expect(section.nextElementSibling?.textContent).toBe('Category editorial')
     expect(Array.from(section.querySelectorAll('a')).map(link => link.getAttribute('href'))).toEqual(hrefs)
     expect(section.querySelector('a[rel~="nofollow"]')).toBeNull()
+    expect(Array.from(section.querySelectorAll('a'), a => a.textContent)).toEqual(['راهنمای فارسی', 'A & B'])
+    expect(html).toContain('معرفی دسته')
+    expect(html).toContain('FAQPage')
+    expect(html).toContain('CollectionPage')
+    expect(html).toContain('BreadcrumbList')
+    const metadata = await collectionMetadata('categories', slug, {})
+    expect(metadata.alternates?.canonical).toMatch(new RegExp(`/categories/${slug}$`))
+    expect(metadata.title).toContain(slug)
   })
 
   it('omits guide links on filtered, paginated, unrelated, brand and non-indexable pages', async () => {

@@ -90,7 +90,7 @@ function failureSchema(description: string, codes: string[], exampleCode: string
   };
 }
 
-function aliasEnvelope(properties: Record<string, SchemaObject>): SchemaObject {
+function catalogEnvelope(properties: Record<string, SchemaObject>): SchemaObject {
   return { type: 'object', required: ['data'], properties: {
     data: { type: 'object', required: Object.keys(properties), properties },
   } };
@@ -98,13 +98,37 @@ function aliasEnvelope(properties: Record<string, SchemaObject>): SchemaObject {
 
 const aliasSlug: SchemaObject = { type: 'string', maxLength: 150 };
 export const openApiCategoryAliases = {
-  registration: aliasEnvelope({ slug: aliasSlug, canonicalSlug: aliasSlug, created: { type: 'boolean' } }),
-  revocation: aliasEnvelope({ slug: aliasSlug, revoked: { type: 'boolean' } }),
-  status: aliasEnvelope({
+  registration: catalogEnvelope({ slug: aliasSlug, canonicalSlug: aliasSlug, created: { type: 'boolean' } }),
+  revocation: catalogEnvelope({ slug: aliasSlug, revoked: { type: 'boolean' } }),
+  status: catalogEnvelope({
     slug: aliasSlug, canonicalSlug: aliasSlug, categoryId: { type: 'string' },
     status: { type: 'string', enum: ['active', 'revoked', 'protected'] },
     evidence: { type: 'string', maxLength: 500, nullable: true },
     revokedAt: { type: 'string', format: 'date-time', nullable: true },
     revokeReason: { type: 'string', maxLength: 500, nullable: true },
   }),
+};
+
+const option: SchemaObject = {
+  type: 'object', required: ['id', 'slug', 'title'],
+  properties: { id: { type: 'string' }, slug: { type: 'string' }, title: { type: 'string' } },
+};
+const nullableText: SchemaObject = { type: 'string', nullable: true };
+function categoryEditorial(guides: SchemaObject) {
+  return catalogEnvelope({
+    seoTitle: nullableText, seoDescription: nullableText, seoOgTitle: nullableText, seoOgDescription: nullableText,
+    seoIntro: nullableText, seoBodyHtml: nullableText,
+    seoFaq: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, answer: { type: 'string' } } } },
+    guides: { type: 'array', items: guides },
+  });
+}
+
+export const openApiCategoryGuides = {
+  options: catalogEnvelope({ items: { type: 'array', items: option }, hasMore: { type: 'boolean' } }),
+  adminSeo: categoryEditorial({ type: 'object', required: ['postId', 'label', 'post'], properties: {
+    postId: { type: 'string' }, label: nullableText, post: { ...option, nullable: true },
+  } }),
+  publicSeo: categoryEditorial({ type: 'object', required: ['slug', 'label'], properties: {
+    slug: { type: 'string' }, label: { type: 'string' },
+  } }),
 };

@@ -5,6 +5,9 @@ import type {
   BrandSummary,
   BrandUpdateRequest,
   CategoryCreateRequest,
+  CategoryEditorial,
+  CategoryGuideOptionsResponse,
+  CategoryGuideSelection,
   CategoryListResponse,
   CategoryResponse,
   CategorySummary,
@@ -201,8 +204,14 @@ export async function listCategories(signal?: AbortSignal): Promise<CategorySumm
   return response.data.items;
 }
 
-export async function getCategorySeo(id: string, signal?: AbortSignal): Promise<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }> {
-  const response = await apiFetch<{ seoBodyHtml: string | null; seoFaq: Array<{ question: string; answer: string }> }>(`/catalog/admin/categories/${encodeURIComponent(id)}/seo`, { signal, token: authToken() });
+export async function searchCategoryGuides(q: string, page: number, signal: AbortSignal) {
+  const query = new URLSearchParams({ q, page: String(page) });
+  const response = await apiFetch<CategoryGuideOptionsResponse['data']>(`/catalog/admin/category-guide-options?${query}`, { signal, token: authToken() });
+  return response.data;
+}
+
+export async function getCategorySeo(id: string, signal?: AbortSignal): Promise<CategoryEditorial<CategoryGuideSelection>> {
+  const response = await apiFetch<CategoryEditorial<CategoryGuideSelection>>(`/catalog/admin/categories/${encodeURIComponent(id)}/seo`, { signal, token: authToken() });
   return response.data;
 }
 

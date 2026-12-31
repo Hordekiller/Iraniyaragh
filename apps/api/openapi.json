@@ -4420,9 +4420,103 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "seoTitle",
+                        "seoDescription",
+                        "seoOgTitle",
+                        "seoOgDescription",
+                        "seoIntro",
+                        "seoBodyHtml",
+                        "seoFaq",
+                        "guides"
+                      ],
+                      "properties": {
+                        "seoTitle": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoDescription": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoOgTitle": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoOgDescription": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoIntro": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoBodyHtml": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoFaq": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "question": {
+                                "type": "string"
+                              },
+                              "answer": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "guides": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "slug",
+                              "label"
+                            ],
+                            "properties": {
+                              "slug": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "304": {
             "description": "The public representation has not changed; no body is returned.",
             "headers": {
@@ -7523,6 +7617,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryCreateDto"
+              }
+            }
+          }
+        },
         "responses": {
           "400": {
             "description": "Request body failed schema validation, or the Idempotency-Key header is missing or malformed.",
@@ -7747,13 +7851,207 @@
         ]
       }
     },
+    "/catalog/admin/category-guide-options": {
+      "get": {
+        "operationId": "CatalogController_categoryGuideOptions",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "items",
+                        "hasMore"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "slug",
+                              "title"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/catalog/admin/categories/{id}/seo": {
       "get": {
         "operationId": "CatalogController_adminCategorySeo",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "seoTitle",
+                        "seoDescription",
+                        "seoOgTitle",
+                        "seoOgDescription",
+                        "seoIntro",
+                        "seoBodyHtml",
+                        "seoFaq",
+                        "guides"
+                      ],
+                      "properties": {
+                        "seoTitle": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoDescription": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoOgTitle": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoOgDescription": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoIntro": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoBodyHtml": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "seoFaq": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "question": {
+                                "type": "string"
+                              },
+                              "answer": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "guides": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "postId",
+                              "label",
+                              "post"
+                            ],
+                            "properties": {
+                              "postId": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "post": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "slug",
+                                  "title"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "slug": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "nullable": true
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -7764,7 +8062,26 @@
     "/catalog/admin/categories/{id}": {
       "patch": {
         "operationId": "CatalogController_updateCategory",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryUpdateDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": ""
@@ -86293,6 +86610,183 @@
           "expectedVersion",
           "values"
         ]
+      },
+      "SeoFaqEntryDto": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "answer"
+        ]
+      },
+      "CategoryGuideDto": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "postId"
+        ]
+      },
+      "CategoryCreateDto": {
+        "type": "object",
+        "properties": {
+          "seoTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoFocusKeyword": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoOgTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoOgDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageAssetId": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageAlt": {
+            "type": "string",
+            "nullable": true
+          },
+          "shopOrder": {
+            "type": "number"
+          },
+          "shopFeatured": {
+            "type": "boolean"
+          },
+          "seoIntro": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoBodyHtml": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoFaq": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeoFaqEntryDto"
+            }
+          },
+          "guides": {
+            "maxItems": 24,
+            "description": "Ordered published articles. Omit to preserve, [] to clear.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryGuideDto"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug"
+        ]
+      },
+      "CategoryUpdateDto": {
+        "type": "object",
+        "properties": {
+          "seoTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoFocusKeyword": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoOgTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoOgDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageAssetId": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageAlt": {
+            "type": "string",
+            "nullable": true
+          },
+          "shopOrder": {
+            "type": "number"
+          },
+          "shopFeatured": {
+            "type": "boolean"
+          },
+          "seoIntro": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoBodyHtml": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoFaq": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeoFaqEntryDto"
+            }
+          },
+          "guides": {
+            "maxItems": 24,
+            "description": "Ordered published articles. Omit to preserve, [] to clear.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryGuideDto"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
       },
       "WebStoryEditorialDto": {
         "type": "object",

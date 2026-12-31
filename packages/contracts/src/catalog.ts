@@ -160,13 +160,26 @@ export type CategorySummary = CatalogImageFields & SeoEditorialFields & {
 
 export type CategoryListResponse = ApiSuccess<{ items: CategorySummary[] }>;
 
+export type CategoryGuideInput = { postId: string; label?: string | null };
+export type CategoryGuideOption = { id: string; slug: string; title: string };
+export type CategoryGuideSelection = CategoryGuideInput & { post: CategoryGuideOption | null };
+export type CategoryGuideLink = { slug: string; label: string };
+export type CategoryGuideOptionsResponse = ApiSuccess<{ items: CategoryGuideOption[]; hasMore: boolean }>;
+export type CategoryEditorial<T> = {
+  seoBodyHtml: string | null;
+  seoFaq: Array<{ question: string; answer: string }>;
+  guides: T[];
+};
+
 export type CategoryCreateRequest = CatalogImageInput & SeoEditorialFields & {
+  guides?: CategoryGuideInput[];
   name: string;
   slug: string;
   parentId?: string;
 };
 
 export type CategoryUpdateRequest = CatalogImageInput & SeoEditorialFields & {
+  guides?: CategoryGuideInput[];
   name?: string;
   slug?: string;
   parentId?: string | null;

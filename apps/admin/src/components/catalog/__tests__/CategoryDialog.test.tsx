@@ -9,6 +9,7 @@ import { CategoryDialog } from '../CategoryDialog';
 vi.mock('@/lib/catalog/catalog-api', () => ({
   createCategory: vi.fn(),
   updateCategory: vi.fn(),
+  searchCategoryGuides: vi.fn(async () => ({ items: [{ id: 'post', slug: 'lock', title: 'نصب قفل' }], hasMore: false })),
   getCategorySeo: vi.fn(async () => ({ seoBodyHtml: null, seoFaq: [] })),
   createIdempotencyKey: (prefix: string) => `${prefix}-test-key`,
 }));
@@ -53,6 +54,8 @@ describe('CategoryDialog', () => {
     fireEvent.change(screen.getByLabelText(/شناسهٔ یکتا/), { target: { value: 'handle-locks' } });
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'دستهٔ والد' }));
     fireEvent.click(within(screen.getByRole('listbox')).getByText('قفل‌ها'));
+    fireEvent.focus(screen.getByLabelText('جست‌وجوی مقاله‌های منتشرشده'));
+    fireEvent.click(await screen.findByText(/افزودن نصب قفل/));
     fireEvent.click(screen.getByRole('button', { name: 'ساخت دسته‌بندی' }));
 
     await waitFor(() =>
@@ -62,6 +65,7 @@ describe('CategoryDialog', () => {
         name: 'قفل دستگیره‌ای',
         slug: 'handle-locks',
         parentId: 'c2',
+        guides: [{ postId: 'post', label: null }],
       }, expect.any(String)),
     );
     expect(onClose).toHaveBeenCalledTimes(1);

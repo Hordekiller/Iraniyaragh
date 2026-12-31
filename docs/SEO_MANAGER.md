@@ -42,3 +42,35 @@ the existing external discovery workflow owns crawl checks. Canonical and
 indexability policy remains route-owned so editors cannot index private or
 filtered pages. Google indexing and rich-result eligibility remain Google's
 decision after recrawl.
+
+## Related articles on category pages
+
+In the admin category list, use **مقاله‌ها** next to a category. Search by
+article title or slug, add a result, move it up or down, and save the list.
+An empty link label follows the current article title. Removing a link leaves
+the article and every other category intact. New categories can select articles
+during creation. Each parent and child owns an independent list of up to 24
+articles. The normal category editor still owns the introduction, body and FAQ.
+
+The picker requires staff MFA and `catalog.read`. Saving uses `catalog.write`.
+The separate editor sends only `guides` in the category PATCH. Omission preserves
+the list and an empty array clears it. Unpublished articles stay linked but
+hidden until live again. A hard deletion removes the relationship. The public
+SEO response uses the current article slug and a representation-based ETag.
+Only indexable, unfiltered first pages with products render the guide section.
+
+### Release verification
+
+After approval, use the official release workflow and a restore-verified backup.
+Rehearse migration `20261231160000_category_guides` on a restored database
+before rolling out the API and then the web and admin images. Match the 21
+historical anchors on seven categories against the migration manifest,
+including historical slug owners. Investigate any unmatched rows before
+switching application traffic. Missing records are skipped and no article or
+category is created. Replaying the migration preserves subsequent editor changes.
+
+Check the rendered HTML without JavaScript, follow live destinations, compare
+canonical URLs, metadata, structured data and sitemap entries, and confirm that
+filtered and paginated routes still omit the section. On application rollback
+retain the additive table and editorial data. Older storefront images display
+their original fixed links until the new version is restored.
