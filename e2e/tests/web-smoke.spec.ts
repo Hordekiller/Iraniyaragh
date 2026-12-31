@@ -207,6 +207,12 @@ test.describe('web: storefront shell', () => {
       await expect(action).toBeVisible();
       await action.scrollIntoViewIfNeeded();
       for (const state of isMobile(page) ? ['normal', 'focus'] : ['normal', 'focus', 'hover']) {
+        if (state === 'normal') {
+          // Scrolling to the next shelf can put its action under the previous hover pointer.
+          await action.blur();
+          if (!isMobile(page)) await page.mouse.move(0, 0);
+          await expect.poll(() => action.evaluate(element => element.matches(':hover'))).toBe(false);
+        }
         if (state === 'focus') {
           await action.focus();
           await expect(action).toBeFocused();
