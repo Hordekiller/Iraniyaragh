@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CatalogProvider } from '../state/CatalogProvider'
 import type { CatalogApi, CatalogCategory, CatalogProduct } from '../services/catalog/types'
 import type { HomepageBannerPublic, HomepageBenefit } from '@iranyaragh/contracts'
+import { HomeBenefits } from '../components/content/HomeBenefits'
 import { HomePage } from './HomePage'
 import { HomeHighlightsFeed } from '../components/content/HomeHighlights'
 
@@ -263,4 +264,13 @@ describe('HomePage', () => {
     expect(listProducts).toHaveBeenCalledWith({ categoryId: 'category-1', sortBy: 'popular', perPage: 8 })
     expect(screen.queryByRole('region', { name: 'تازه‌ترین کالاها' })).not.toBeInTheDocument()
   })
+})
+
+it('hides malformed benefits and rejects external destinations without leaving an empty region', () => {
+  const unsafe = { id: 'project', enabled: true, title: 'پروژه', subtitle: 'راهنما', href: '//example.invalid' }
+  const { rerender } = render(<MemoryRouter><HomeBenefits benefits={[unsafe] as unknown as HomepageBenefit[]} /></MemoryRouter>)
+  expect(screen.queryByRole('link')).toBeNull()
+  expect(screen.queryByRole('region')).toBeNull()
+  rerender(<MemoryRouter><HomeBenefits benefits={{} as HomepageBenefit[]} /></MemoryRouter>)
+  expect(screen.queryByRole('region')).toBeNull()
 })
