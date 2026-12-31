@@ -1,5 +1,7 @@
 # Current implementation and release boundaries
 
+> **2027-01-01 delivery update:** [Verified current release, outstanding work and acceptance boundaries](RELEASE_CHECKPOINT_2027-01-01.md). Use this newer dated checkpoint for current delivery status; older scope and acceptance requirements remain applicable.
+
 The 2026-11-07 SEO review remains a historical checkpoint. This **2026-12-29**
 commerce update covers [main at 04c2501f](https://github.com/Hordekiller/Iraniyaragh/tree/04c2501f556b316491593adb8a0ee49077520c21).
 See [December evidence](COMMERCE_AUDIT_HISTORY.md) for the 13 December #607 and

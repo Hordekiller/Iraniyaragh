@@ -1,5 +1,7 @@
 # V1.0 Master Plan — ایرانی یراق
 
+> **2027-01-01 delivery update:** [Verified current release, outstanding work and acceptance boundaries](RELEASE_CHECKPOINT_2027-01-01.md). Use this newer dated checkpoint for current delivery status; older scope and acceptance requirements remain applicable.
+
 > Documentation review: **2026-11-07**. [Current implementation and release boundaries](CURRENT_STATE.md) is the starting point. Source, CI, published images, deployed SHA and operator/provider acceptance are separate evidence levels. Dated sections below preserve their original checkpoint and do not assert current VPS parity.
 
 > **Historical evidence — 2026-10-28:** source and verified VPS `92b23a43aa095a563d798712d24d1ffdf8020f14`.

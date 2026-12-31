@@ -1,5 +1,7 @@
 # Detailed Development Plan
 
+> **2027-01-01 delivery update:** [Verified current release, outstanding work and acceptance boundaries](RELEASE_CHECKPOINT_2027-01-01.md). Use this newer dated checkpoint for current delivery status; older scope and acceptance requirements remain applicable.
+
 > Historical planning reference. As of 2026-09-30, the active user direction is
 > integration of existing Web/Admin/API capabilities and safe non-production
 > demo data before VPS deployment. `MVP_INTEGRATION.md` is the current execution
