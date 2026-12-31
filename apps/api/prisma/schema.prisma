@@ -1646,6 +1646,7 @@ model HomepageCollectionCommand {
 }
 
 model HomepageBannerConfig {
+  placedBanners Json?
   id        String   @id @default("storefront") @db.VarChar(32)
   version   Int      @default(0)
   banners   Json     @default("[]")

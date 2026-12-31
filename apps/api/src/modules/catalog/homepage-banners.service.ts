@@ -106,13 +106,13 @@ export class HomepageBannersService {
   private get origin(): string { return this.config?.get('PUBLIC_MEDIA_ORIGIN', { infer: true }) ?? 'http://localhost:9000/products'; }
 
   private builtinImage(id: string): HomepageBannerImage | undefined {
-    const asset = CABINET_MEDIA[id];
+    const asset = Object.hasOwn(CABINET_MEDIA, id) ? CABINET_MEDIA[id] : undefined;
     if (!asset) return undefined;
     return { url: asset.path, width: 1672, height: 941 };
   }
 
   private async images(ids: string[], client: Pick<PrismaService, 'productMedia'> = this.prisma): Promise<Map<string, HomepageBannerImage>> {
-    const productIds = ids.filter(id => !CABINET_MEDIA[id]);
+    const productIds = ids.filter(id => !Object.hasOwn(CABINET_MEDIA, id));
     const rows = productIds.length ? await client.productMedia.findMany({ where: { id: { in: productIds }, assetScope: 'PRODUCT', state: 'READY', kind: 'IMAGE' }, include: { renditions: true } }) : [];
     const map = new Map<string, HomepageBannerImage>();
     for (const id of ids) { const image = this.builtinImage(id); if (image) map.set(id, image); }
@@ -121,7 +121,9 @@ export class HomepageBannersService {
   }
 
   private async project(row: HomepageBannerConfig | null): Promise<HomepageBannersAdminConfig> {
-    const stored = (row?.banners ?? DEFAULT_BANNERS) as unknown as HomepageBannerInput[];
+    const ordinary = (row?.banners ?? DEFAULT_BANNERS) as unknown as HomepageBannerInput[];
+    const placed = (row?.placedBanners ?? []) as unknown as HomepageBannerInput[];
+    const stored = [...ordinary, ...placed.filter(item => !ordinary.some(other => other.id === item.id))];
     const images = await this.images(stored.flatMap(b => b.mobileMediaId ? [b.desktopMediaId, b.mobileMediaId] : [b.desktopMediaId]));
     const banners: HomepageBannerAdmin[] = stored.map(b => ({ ...b, desktopImage: images.get(b.desktopMediaId) ?? null, mobileImage: b.mobileMediaId ? images.get(b.mobileMediaId) ?? null : null }));
     return { version: row?.version ?? 0, banners, updatedAt: row?.updatedAt.toISOString() ?? null };
@@ -166,11 +168,14 @@ export class HomepageBannersService {
       const images = await this.images(ids, tx);
       if (ids.some(id => !images.has(id))) throw new BadRequestException({ code: 'INVALID_MEDIA', message: 'Every banner image must be a ready, processed image.' });
       const before = await this.project(current);
-      const data = banners as unknown as Prisma.InputJsonValue;
+      const data = {
+        banners: banners.filter(item => item.placement === undefined) as unknown as Prisma.InputJsonValue,
+        placedBanners: banners.filter(item => item.placement !== undefined) as unknown as Prisma.InputJsonValue,
+      };
       const nextVersion = (current?.version ?? 0) + 1;
       const row = current
-        ? await tx.homepageBannerConfig.update({ where: { id: CONFIG_ID }, data: { version: nextVersion, banners: data } })
-        : await tx.homepageBannerConfig.create({ data: { id: CONFIG_ID, version: nextVersion, banners: data } });
+        ? await tx.homepageBannerConfig.update({ where: { id: CONFIG_ID }, data: { version: nextVersion, ...data } })
+        : await tx.homepageBannerConfig.create({ data: { id: CONFIG_ID, version: nextVersion, ...data } });
       const result = await this.project(row);
       await this.audit.record({ actorId, requestId, action: 'storefront.homepage_banners.updated', entityType: 'homepage_banner_config', entityId: CONFIG_ID, before, after: result }, tx);
       await tx.homepageBannerCommand.create({ data: { actorId, keyHash, payloadHash, response: result as unknown as Prisma.InputJsonObject } });

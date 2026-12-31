@@ -66,6 +66,21 @@ describe('HomepageBannersService', () => {
     expect(banners.map(b => b.id)).toEqual(['on']);
     expect(banners[0]!.desktopImage.url).toBe('https://cdn.test/products/p/a.webp');
   });
+  it('keeps positioned promotions outside the four legacy slots', async () => {
+    const { service, tx } = fixture();
+    const placed = banner({ id: 'project', placement: 'AFTER_RAILS' });
+    const result = await service.update('a', 'r', { expectedVersion: 1, banners: [banner(), placed] }, 'key-12345678');
+    expect(tx.homepageBannerConfig.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { version: 2, banners: [banner()], placedBanners: [placed] },
+    }));
+    expect(result.banners.map(item => item.id)).toEqual(['b1', 'project']);
+  });
+  it.each(['constructor', '__proto__', 'toString'])('requires real media for %s', async id => {
+    const { service, tx } = fixture();
+    tx.productMedia.findMany.mockResolvedValue([]);
+    await expect(service.update('a', 'r', { expectedVersion: 1, banners: [banner({ desktopMediaId: id })] }, 'key-12345678')).rejects.toMatchObject({ status: 400 });
+    expect(tx.homepageBannerConfig.update).not.toHaveBeenCalled();
+  });
   it('lists media options', async () => {
     const { service } = fixture();
     const options = await service.mediaOptions();
