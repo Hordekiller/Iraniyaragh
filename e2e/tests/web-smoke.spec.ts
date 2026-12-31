@@ -182,7 +182,11 @@ test.describe('web: storefront shell', () => {
     expect(productCount).toBeLessThanOrEqual(8);
 
     expect(await categoryCarousels.count()).toBeLessThanOrEqual(3);
-    await expect(categoryCarousels.first().getByRole('link', { name: 'مشاهده همه', exact: true })).toHaveAttribute('href', /\/categories\//);
+    const title = await categoryCarousels.first().getByRole('heading', { level: 2 }).innerText();
+    const viewAll = categoryCarousels.first().getByRole('link', { name: `مشاهده همهٔ ${title}`, exact: true });
+    await expect(viewAll).toHaveCount(2);
+    const destination = await endLink.getAttribute('href');
+    for (const link of await viewAll.all()) await expect(link).toHaveAttribute('href', destination!);
 
     await network.assertNone();
   });
@@ -230,6 +234,18 @@ test.describe('web: storefront shell', () => {
         expect(contrast(styles.color, styles.background)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(styles.border, styles.background)).toBeGreaterThanOrEqual(3);
         expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+    }
+    if (isMobile(page)) {
+      const oldPrices = page.locator('article.home-product-card span.line-through:visible');
+      expect(await oldPrices.count()).toBeGreaterThan(0);
+      for (const oldPrice of await oldPrices.all()) {
+        await expect(oldPrice).toHaveCSS('color', 'rgb(71, 85, 105)');
+        const colors = await oldPrice.evaluate(element => ({
+          foreground: getComputedStyle(element).color,
+          background: getComputedStyle(element.closest('article')!).backgroundColor,
+        }));
+        expect(contrast(colors.foreground, colors.background)).toBeGreaterThanOrEqual(4.5);
       }
     }
     expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);
