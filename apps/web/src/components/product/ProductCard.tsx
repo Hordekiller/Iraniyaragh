@@ -201,9 +201,9 @@ export function ProductCard({ product, variant = 'default', homeQuickAdd = false
   const shownPrice = product.priceAvailable === false ? 'قیمت در دسترس نیست' : `${product.isStartingPrice ? 'از ' : ''}${formatToman(product.price.amount)}`
 
   return (
-    <article data-shop-product={product.id} className={`group flex h-full min-w-0 flex-col overflow-hidden rounded-[20px] border bg-white transition hover:shadow-lg motion-reduce:transition-none ${variant === 'offer' ? 'border-brand-200 hover:border-brand-300' : 'border-slate-100 hover:border-slate-200'}`}>
+    <article data-shop-product={product.id} className={`group flex h-full min-w-0 flex-col overflow-hidden rounded-[20px] border transition hover:shadow-lg motion-reduce:transition-none ${homeQuickAdd ? 'home-product-card border-brand-silver bg-[#e8eef5] text-slate-950 shadow-sm hover:border-brand-300' : `bg-white ${variant === 'offer' ? 'border-brand-200 hover:border-brand-300' : 'border-slate-100 hover:border-slate-200'}`}`}>
       {wishlistError && <p role="alert" className="p-2 text-xs text-red-800">ذخیرهٔ علاقه‌مندی انجام نشد؛ دوباره تلاش کنید.</p>}
-      <div className={`relative aspect-square overflow-hidden bg-slate-100 ${shop ? 'm-2 rounded-2xl lg:m-0 lg:rounded-none' : ''} lg:aspect-[4/3] lg:bg-white`}>
+      <div className={`relative aspect-square overflow-hidden ${homeQuickAdd ? 'bg-white' : 'bg-slate-100 lg:bg-white'} ${shop ? 'm-2 rounded-2xl lg:m-0 lg:rounded-none' : ''} lg:aspect-[4/3]`}>
         <Link to={href} aria-label={`مشاهده تصویر ${product.name}`} className="block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-700">
           <img src={product.image} alt={product.name} width={400} height={400} decoding="async" loading="lazy" className={`h-full w-full object-contain p-3 transition duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100 lg:p-2 ${soldOut ? 'opacity-60' : ''}`} />
         </Link>
@@ -246,7 +246,7 @@ export function ProductCard({ product, variant = 'default', homeQuickAdd = false
           <div className={`mt-2 grid gap-1.5 ${canQuickAdd ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-1'}`}>
             {canQuickAdd && <QuickCatalogPurchase product={product} home />}
             <Link to={href} aria-label={`دیدن محصول: ${product.name}`}
-              className="flex min-h-11 min-w-0 items-center justify-center rounded-lg border border-brand-200 bg-white px-1 py-1 text-center text-xs font-bold leading-tight text-brand-900 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 sm:text-sm">
+              className="home-product-card-details flex min-h-11 min-w-0 items-center justify-center rounded-lg border border-brand-700 bg-white px-1 py-1 text-center text-xs font-bold leading-tight text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 sm:text-sm">
               دیدن محصول
             </Link>
           </div>

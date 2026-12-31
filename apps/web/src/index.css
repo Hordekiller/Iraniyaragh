@@ -27,6 +27,20 @@
 }
 
 
+/* The home offer carousel has a white foreground on its blue section. Keep
+   its card action explicitly dark on a light field, including hover/focus.
+   Scope to homepage-card markup only; do not alter shop or catalog cards. */
+.home-product-card .home-product-card-details {
+  color: var(--color-brand-800);
+  background-color: var(--color-white);
+  border-color: var(--color-brand-700);
+}
+.home-product-card .home-product-card-details:hover,
+.home-product-card .home-product-card-details:focus-visible {
+  color: var(--color-brand-800);
+  background-color: var(--color-brand-50);
+}
+
 @keyframes hero-fade { from { opacity: .55; transform: scale(1.015); } to { opacity: 1; transform: scale(1); } }
 
 .product-dock-menu { display: none; }

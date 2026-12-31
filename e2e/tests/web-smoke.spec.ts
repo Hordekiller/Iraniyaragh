@@ -187,6 +187,48 @@ test.describe('web: storefront shell', () => {
     await network.assertNone();
   });
 
+  test('homepage product details action stays legible in category and offer cards', async ({ page }) => {
+    await page.goto('/');
+    const cards = page.locator('[data-shop-list^="home-category-"] article.home-product-card');
+    await expect(cards.first()).toBeVisible();
+    const contrast = (foreground: string, background: string) => {
+      const luminance = (value: string) => (value.match(/[0-9.]+/g) ?? []).slice(0, 3).map(Number).map(channel => {
+        const srgb = channel / 255;
+        return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+      }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index]!, 0);
+      const [a, b] = [luminance(foreground), luminance(background)].sort((x, y) => y - x);
+      return (a! + 0.05) / (b! + 0.05);
+    };
+    for (const selector of ['[data-shop-list^="home-category-"]', '[data-shop-list="home-offers"]']) {
+      const shelf = page.locator(selector).first();
+      // A verified offer is optional, but every rendered shelf must have a details link.
+      if (selector === '[data-shop-list="home-offers"]' && !(await shelf.count())) continue;
+      const action = shelf.locator('article').first().locator('.home-product-card-details');
+      await expect(action).toBeVisible();
+      await action.scrollIntoViewIfNeeded();
+      for (const state of isMobile(page) ? ['normal', 'focus'] : ['normal', 'focus', 'hover']) {
+        if (state === 'focus') {
+          await action.focus();
+          await expect(action).toBeFocused();
+        }
+        if (state === 'hover') {
+          await action.blur();
+          await action.hover();
+        }
+        await expect(action).toHaveCSS('color', 'rgb(0, 48, 112)');
+        await expect(action).toHaveCSS('background-color', state === 'normal' ? 'rgb(255, 255, 255)' : 'rgb(232, 241, 255)');
+        const styles = await action.evaluate(element => {
+          const css = getComputedStyle(element);
+          return { color: css.color, background: css.backgroundColor, border: css.borderTopColor };
+        });
+        expect(contrast(styles.color, styles.background)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(styles.border, styles.background)).toBeGreaterThanOrEqual(3);
+        expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+    }
+    expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
   test('homepage product carousels remain operable in RTL on desktop and mobile', async ({ page }) => {
     await page.goto('/');
     const carousel = page.locator('section[aria-labelledby^="home-category-"]').first();
