@@ -12,6 +12,21 @@ const historyRow = object({
   postedAt: { type: 'string', format: 'date-time' }, opening: { type: 'boolean' }, evidencedOpening: { type: 'boolean' }, movementCount: quantity,
 });
 export const costPolicySchemas = {
+  coverage: object({ data: object({
+    scope: object({ warehouseId: { type: 'string' }, variantId: { type: 'string', nullable: true } }),
+    valuationEnabled: { type: 'boolean', enum: [false] }, currency: { type: 'string', enum: ['IRR'] },
+    snapshotAt: { type: 'string', format: 'date-time' },
+    postedPageSubtotalIrr: { type: 'string', nullable: true, pattern: '^(0|[1-9][0-9]{0,19})$' },
+    previewPageSubtotalIrr: { type: 'string', nullable: true, pattern: '^(0|[1-9][0-9]{0,19})$' },
+    evidenceRequiredPageCount: { type: 'integer', minimum: 0, maximum: 5 },
+    items: { type: 'array', maxItems: 5, items: object({
+      balanceId: { type: 'string' }, locationId: { type: 'string' }, locationCode: { type: 'string' }, variantId: { type: 'string' },
+      sku: { type: 'string' }, productName: { type: 'string' }, inventoryUnit: { type: 'string' }, onHand: quantity,
+      knownQuantity: quantity, unvaluedQuantity: quantity, status: { type: 'string', enum: ['POSTED_CURRENT','VERIFIED_PREVIEW','EVIDENCE_REQUIRED'] },
+      remainingIrr: { ...amount, nullable: true }, method: { ...method, enum: ['FIFO', 'MOVING_WEIGHTED_AVERAGE', null], description: 'Null means no reconciled cost evidence is available for this balance.' }, policyVersion: { ...sequence, nullable: true }, reason: { type: 'string', nullable: true },
+    }) },
+    nextAfterBalanceId: { type: 'string', nullable: true },
+  }) }),
   history: object({ data: object({
     scope: object({ warehouseId: { type: 'string' }, locationId: { type: 'string' }, variantId: { type: 'string' } }),
     balance: { ...object({ onHand: quantity, reserved: quantity, version: quantity }), nullable: true },

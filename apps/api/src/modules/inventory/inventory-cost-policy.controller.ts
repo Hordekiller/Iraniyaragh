@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, Headers, Inject, Post, HttpCode, Put, Query, ValidationPipe } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiHeader, ApiOkResponse, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import type { InventoryCostPolicyResponse } from '@iranyaragh/contracts';
+import type { InventoryCostPolicyResponse, InventoryCostCoverageResponse } from '@iranyaragh/contracts';
 import { CurrentPrincipal, RequireAuthentication, RequireFreshAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { normalizeIdempotencyKey } from '../../common/idempotency-key';
@@ -19,6 +19,15 @@ export class InventoryCostPolicyController {
   @Get() @Header('Cache-Control', 'no-store') @ApiOperation({ summary: 'Read selected inventory cost method; valuation remains disabled pending cost ledger acceptance' })
   @ApiOkResponse({ schema: costPolicySchemas.response })
   async read(): Promise<InventoryCostPolicyResponse> { return { data: await this.policy.read() }; }
+
+  @Get('coverage') @Header('Cache-Control', 'no-store') @RequireFreshAuthentication('STAFF_MFA')
+  @ApiOperation({ summary: 'Read a bounded private page of reconciled cost coverage; unknown stock remains unvalued' })
+  @ApiQuery({ name: 'warehouseId', type: String, required: true }) @ApiQuery({ name: 'variantId', type: String, required: false })
+  @ApiQuery({ name: 'afterBalanceId', type: String, required: false })
+  @ApiOkResponse({ schema: costPolicySchemas.coverage }) @ApiResponse({ status: 400, schema: costPolicySchemas.invalid })
+  async coverage(@CurrentPrincipal() principal: AuthPrincipalContext, @Query() input: Parameters<InventoryCostPolicyService['coverage']>[1]): Promise<InventoryCostCoverageResponse> {
+    return { data: await this.policy.coverage(principal, input, getRequestId()) };
+  }
 
   @Get('posting-history') @Header('Cache-Control', 'no-store') @RequireFreshAuthentication('STAFF_MFA')
   @ApiOperation({ summary: 'Read immutable scoped inventory cost posting history; current physical stock is not a valuation' })

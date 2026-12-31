@@ -99,6 +99,12 @@ describe.sequential('Scoped cost posting on isolated PostgreSQL', () => {
     await buy(2,'5','first'); await buy(3,'10','second');
     await sell(3,'fifo-issue');
     expect(await commit()).toMatchObject({state:'POSTED',posted:{sequence:2,method:'FIFO',quantity:2,remainingIrr:'20',acquiredIrr:'40',cogsIrr:'20'}});
+    const report=await policy.coverage(principal,{warehouseId:scope.warehouseId,variantId:scope.variantId},'cost-coverage-'+id);
+    expect(report).toMatchObject({valuationEnabled:false,postedPageSubtotalIrr:'20',previewPageSubtotalIrr:null,
+      evidenceRequiredPageCount:0,items:[{status:'POSTED_CURRENT',onHand:2,knownQuantity:2,unvaluedQuantity:0,remainingIrr:'20',method:'FIFO'}]});
+    expect(await db.inventoryCostPosting.count()).toBe(2);
+    await expect(policy.coverage({...principal,permissions:new Set(['settings.manage'])},{warehouseId:scope.warehouseId},'cost-coverage-'+id)).rejects.toThrow();
+
     await policy.revise(actorId,'cost-'+id,{method:'MOVING_WEIGHTED_AVERAGE',expectedVersion:1,reason:'Approved next fixture policy'},'average-'+id);
     expect(await preview()).toMatchObject({state:'BLOCKED',reason:'OPENING_EVIDENCE_REQUIRED'});
     await sell(2,'fifo-final');
