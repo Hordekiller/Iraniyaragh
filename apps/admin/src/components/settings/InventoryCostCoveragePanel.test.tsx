@@ -4,6 +4,7 @@ import type { InventoryCostCoverage } from '@iranyaragh/contracts';
 import { InventoryCostCoveragePanel } from './InventoryCostCoveragePanel';
 import { costCoverage } from '@/lib/settings/inventory-cost-coverage-api';
 import { listWarehouses } from '@/lib/inventory/warehouses-api';
+import { ApiClientError } from '@/lib/api/client';
 
 const auth = vi.hoisted(()=>({user:{userId:'staff',authenticationLevel:'STAFF_MFA',
   permissions:['settings.manage','reports.read','inventory.read','pricing.read']},isRestoring:false}));
@@ -60,5 +61,47 @@ describe('Admin private cost coverage panel',()=>{
     fireEvent.click(screen.getByRole('button',{name:'بررسی هزینه‌های این انبار'}));
     await waitFor(()=>expect(screen.getByText('اطلاعات قابل تأیید نبود؛ دوباره تلاش کنید.')).toBeInTheDocument());
     expect(screen.queryByText('private finance detail')).not.toBeInTheDocument();
+  });
+
+  it('paginates warehouses, labels inactive warehouses and handles an empty page',async()=>{
+    vi.mocked(listWarehouses).mockResolvedValueOnce({count:21,items:[{id:'w',code:'W',name:'انبار واقعی',city:null,address:null,isActive:false,createdAt:'',updatedAt:''}]})
+      .mockResolvedValueOnce({count:21,items:[]});
+    render(<InventoryCostCoveragePanel/>);
+    fireEvent.click(screen.getByRole('button',{name:'دریافت انبارها'}));
+    const select=await screen.findByRole('combobox',{name:'انبار گزارش هزینه'});
+    fireEvent.mouseDown(select);
+    fireEvent.click(screen.getByRole('option',{name:'انبار واقعی (W) — غیرفعال'}));
+    fireEvent.click(screen.getByRole('button',{name:'انبارهای بیشتر'}));
+    expect(await screen.findByText('انباری در این صفحه یافت نشد.')).toBeInTheDocument();
+    expect(listWarehouses).toHaveBeenLastCalledWith({offset:20,limit:20},expect.any(AbortSignal));
+    fireEvent.click(screen.getByRole('button',{name:'انبارهای قبلی'}));
+    await screen.findByRole('combobox',{name:'انبار گزارش هزینه'});
+    expect(listWarehouses).toHaveBeenLastCalledWith({offset:0,limit:20},expect.any(AbortSignal));
+  });
+  it('keeps posted weighted-average costs distinct and loads a subsequent empty page',async()=>{
+    vi.mocked(costCoverage).mockResolvedValueOnce({...fixture,postedPageSubtotalIrr:'80',previewPageSubtotalIrr:null,
+      nextAfterBalanceId:'b',items:[{...fixture.items[0],status:'POSTED_CURRENT',remainingIrr:'80',method:'MOVING_WEIGHTED_AVERAGE'},
+        {...fixture.items[1],reason:null}]})
+      .mockResolvedValueOnce({...fixture,items:[],nextAfterBalanceId:null});
+    render(<InventoryCostCoveragePanel/>); await chooseWarehouse();
+    fireEvent.click(screen.getByRole('button',{name:'بررسی هزینه‌های این انبار'}));
+    expect(await screen.findByText('ثبت قطعی تطبیق‌شده')).toBeInTheDocument();
+    expect(screen.getByText('میانگین موزون متحرک / 1')).toBeInTheDocument();
+    expect(screen.getByText('برای بررسی جزئیات، از فرم دفتر هزینه استفاده کنید.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'ردیف‌های بعدی'}));
+    expect(await screen.findByText('مانده موجودی در این دامنه یافت نشد.')).toBeInTheDocument();
+    expect(costCoverage).toHaveBeenLastCalledWith({warehouseId:'w'},expect.any(AbortSignal),'b');
+  });
+  it('blocks an invalid variant identifier and shows the fresh MFA requirement without private error details',async()=>{
+    render(<InventoryCostCoveragePanel/>); await chooseWarehouse();
+    const field=screen.getByRole('textbox',{name:'شناسه تنوع (اختیاری)'});
+    const submit=screen.getByRole('button',{name:'بررسی هزینه‌های این انبار'});
+    fireEvent.change(field,{target:{value:'invalid id'}});
+    expect(submit).toBeDisabled();
+    expect(costCoverage).not.toHaveBeenCalled();
+    fireEvent.change(field,{target:{value:'v'}});
+    vi.mocked(costCoverage).mockRejectedValueOnce(new ApiClientError({code:'AUTH_REAUTHENTICATION_REQUIRED',message:'private',requestId:'test',statusCode:403}));
+    fireEvent.click(submit);
+    expect(await screen.findByText('برای مشاهده هزینه‌های داخلی، تأیید تازه رمز و کد دومرحله‌ای لازم است.')).toBeInTheDocument();
   });
 });
