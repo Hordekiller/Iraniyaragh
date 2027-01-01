@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import { DEFAULT_STOREFRONT_TRUST_SEAL, isStorefrontTrustSeal } from '@iranyaragh/contracts/storefront-trust-seal.cjs';
-import type { StorefrontTrustSeal, ContactChannel, StorefrontContactLink, StorefrontContactsAdmin } from '@iranyaragh/contracts';
+import { defaultStorefrontIdentity, normalizeStorefrontIdentity } from '@iranyaragh/contracts/storefront-footer.cjs';
+import type { StorefrontTrustSeal, ContactChannel, StorefrontContactLink, StorefrontContactsAdmin, StorefrontPublicIdentity } from '@iranyaragh/contracts';
 import { StorefrontTrustBadgesEditor } from './StorefrontTrustBadgesEditor';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { canManageSettings } from '@/lib/settings/settings-permissions';
-import { readStorefrontContacts, saveStorefrontContacts } from '@/lib/settings/storefront-contacts-api';
+import { readStorefrontContacts, saveStorefrontContacts, saveStorefrontIdentity } from '@/lib/settings/storefront-contacts-api';
 import { ApiAbortError, ApiClientError } from '@/lib/api/client';
 import { randomUuid } from '@/lib/crypto/random-uuid';
 
@@ -27,6 +28,9 @@ export function StorefrontContactsPage() {
 
 function ContactsEditor() {
   const [config, setConfig] = useState<StorefrontContactsAdmin | null>(null);
+  const [identity, setIdentity] = useState<StorefrontPublicIdentity>(defaultStorefrontIdentity);
+  const [resetIdentity, setResetIdentity] = useState(false);
+  const [identityUncertain, setIdentityUncertain] = useState(false);
   const [links, setLinks] = useState<StorefrontContactLink[]>([]);
   const [seal, setSeal] = useState<StorefrontTrustSeal | null>(null);
   const [sealVerified, setSealVerified] = useState(false);
@@ -37,7 +41,7 @@ function ContactsEditor() {
   useEffect(() => {
     const controller = new AbortController();
     readStorefrontContacts(controller.signal)
-      .then(value => { setConfig(value); setLinks(value.links); setSeal(value.trustSeal === undefined ? DEFAULT_STOREFRONT_TRUST_SEAL : value.trustSeal); setSealVerified(false); })
+      .then(value => { if (controller.signal.aborted) return; setConfig(value); setIdentity(value.identity ?? defaultStorefrontIdentity()); setResetIdentity(false); setIdentityUncertain(false); setLinks(value.links); setSeal(value.trustSeal === undefined ? DEFAULT_STOREFRONT_TRUST_SEAL : value.trustSeal); setSealVerified(false); })
       .catch(error => { if (!(error instanceof ApiAbortError)) setMessage({ severity: 'error', text: 'دریافت تنظیمات ارتباطی انجام نشد. دوباره تلاش کنید.' }); });
     return () => controller.abort();
   }, [reload]);
@@ -63,6 +67,31 @@ function ContactsEditor() {
   const sealDirty = config !== null && JSON.stringify(seal) !== JSON.stringify(config.trustSeal === undefined ? DEFAULT_STOREFRONT_TRUST_SEAL : config.trustSeal);
   const dirty = config !== null && (JSON.stringify(links) !== JSON.stringify(config.links) || sealDirty);
   const sealValid = !sealDirty || seal === null || (sealVerified && isStorefrontTrustSeal(seal));
+  const publishedIdentity = config?.identity ?? defaultStorefrontIdentity();
+  const identityDirty = resetIdentity || JSON.stringify(identity) !== JSON.stringify(publishedIdentity);
+  const validIdentity = normalizeStorefrontIdentity(identity);
+  async function publishIdentity() {
+    if (!config || busy || dirty || !identityDirty || !validIdentity || identityUncertain) return;
+    setBusy(true); setMessage(null);
+    try {
+      const result = await saveStorefrontIdentity({ expectedVersion: config.version, identity: resetIdentity ? null : validIdentity });
+      const expected = resetIdentity ? defaultStorefrontIdentity() : validIdentity;
+      const confirmed = normalizeStorefrontIdentity(result.identity);
+      if (result.version !== config.version + 1 || !confirmed || JSON.stringify(confirmed) !== JSON.stringify(expected)) throw new Error('Unconfirmed identity publication');
+      setConfig({ ...config, ...result }); setIdentity(confirmed); setResetIdentity(false);
+      setMessage({ severity: 'success', text: 'متن معرفی منتشر شد؛ تغییرات پس از بازخوانی کش نمایش داده می‌شوند.' });
+    } catch (error) {
+      if (error instanceof ApiClientError && error.code === 'STALE_VERSION') {
+        setIdentityUncertain(true);
+        setMessage({ severity: 'error', text: 'تنظیمات هم‌زمان تغییر کرده‌اند؛ دوباره بررسی کنید.' }); setReload(value => value + 1);
+      } else if (error instanceof ApiClientError && error.code === 'AUTH_REAUTHENTICATION_REQUIRED') {
+        setMessage({ severity: 'error', text: 'برای انتشار متن، احراز هویت دومرحله‌ای تازه لازم است.' });
+      } else {
+        setIdentityUncertain(true);
+        setMessage({ severity: 'error', text: 'متن منتشر نشد یا نتیجهٔ ذخیره مشخص نیست؛ پیش از تلاش دوباره بازخوانی کنید.' });
+      }
+    } finally { setBusy(false); }
+  }
   return <Stack gap={3}>
     <PageHeader title="راه‌های ارتباطی شناور" description="پیوندهای دکمهٔ ارتباط بالای راهنمای صفحه را مدیریت کنید. هر مورد را می‌توانید اضافه، ویرایش یا حذف کنید." breadcrumbs={[{ label: 'تنظیمات', href: '/settings' }, { label: 'راه‌های ارتباطی' }]} />
     <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 } }}>
@@ -98,6 +127,22 @@ function ContactsEditor() {
             <Button variant="outlined" disabled={busy || links.length >= 12} onClick={add}>افزودن راه ارتباطی</Button>
             <Button variant="contained" disabled={busy || !dirty || !sealValid} onClick={() => void save()}>{busy ? 'در حال ذخیره…' : 'ذخیره و انتشار'}</Button>
           </Stack>
+          <Paper variant="outlined" sx={{ p: 2 }} component="fieldset" aria-label="معرفی عمومی فروشگاه">
+            <Stack gap={2}>
+              <Typography variant="h6">معرفی عمومی فروشگاه</Typography>
+              <Typography color="text.secondary">عبارت کوتاه در سربرگ و پابرگ نمایش داده می‌شود. توضیح معرفی در دادهٔ ساختاریافتهٔ فروشگاه نیز منتشر می‌شود. متن عمومی است؛ اطلاعات خصوصی یا ادعاهای تأییدنشده وارد نکنید.</Typography>
+              <TextField label="عبارت کوتاه فروشگاه" value={identity.footerTagline} fullWidth disabled={busy || Boolean(dirty)} inputProps={{ maxLength: 100 }} onChange={event => { setIdentity({ ...identity, footerTagline: event.target.value }); setResetIdentity(false); setMessage(null); }} />
+              <TextField label="توضیح معرفی فروشگاه" helperText="متن ساده در یک پاراگراف بدون شکست خط؛ حداکثر ۲۴۰ نویسه" value={identity.organizationDescription} multiline fullWidth disabled={busy || Boolean(dirty)} inputProps={{ maxLength: 240 }} onChange={event => { setIdentity({ ...identity, organizationDescription: event.target.value }); setResetIdentity(false); setMessage(null); }} />
+              {!validIdentity && <Alert severity="error">متن باید ساده، بدون کد یا علامت‌های کنترلی و در محدودهٔ طول مجاز باشد.</Alert>}
+              {dirty && <Typography color="text.secondary">ابتدا تغییر راه‌های ارتباطی را ذخیره کنید.</Typography>}
+              <Stack direction="row" gap={1} flexWrap="wrap">
+                <Button variant="outlined" disabled={busy || Boolean(dirty)} onClick={() => { setIdentity(defaultStorefrontIdentity()); setResetIdentity(true); }}>بازگرداندن متن اولیه</Button>
+                <Button disabled={busy || !identityDirty} onClick={() => { setIdentity(publishedIdentity); setResetIdentity(false); }}>لغو تغییر متن</Button>
+                <Button variant="contained" disabled={busy || Boolean(dirty) || !identityDirty || !validIdentity || identityUncertain} onClick={() => void publishIdentity()}>انتشار متن معرفی</Button>
+                {identityUncertain && <Button disabled={busy || Boolean(dirty)} onClick={() => setReload(value => value + 1)}>بازخوانی متن منتشرشده</Button>}
+              </Stack>
+            </Stack>
+          </Paper>
           <Typography variant="caption" color="text.secondary">نسخهٔ {config.version} · آخرین تغییر: {config.updatedAt ? new Date(config.updatedAt).toLocaleString('fa-IR') : 'هنوز ذخیره نشده'}</Typography>
         </>}
         {message && <Alert severity={message.severity}>{message.text}</Alert>}

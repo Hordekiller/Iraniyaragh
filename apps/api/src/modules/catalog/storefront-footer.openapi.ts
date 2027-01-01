@@ -1,6 +1,7 @@
 import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
 import { FOOTER_APP_PROVIDERS, FOOTER_GROUPS, FOOTER_ROUTES } from '@iranyaragh/contracts/storefront-footer.cjs';
 import { failureError } from '../orders/order-openapi-schemas';
+import { publicIdentitySchema } from './storefront-identity.openapi';
 
 const label: SchemaObject = { type: 'string', minLength: 2, maxLength: 60 };
 const quickLink: SchemaObject = { type: 'object', additionalProperties: false, required: ['route', 'label', 'group', 'enabled'], properties: {
@@ -16,7 +17,7 @@ const properties = {
   iosInstall: { type: 'object', additionalProperties: false, required: ['label','enabled'], properties: { label, enabled: { type: 'boolean', description: 'Show Safari installation instructions only on iOS/iPadOS outside standalone mode.' } } } satisfies SchemaObject,
   androidApps: { type: 'array', minItems: 3, maxItems: 3, description: 'Ordered provider entries, each provider exactly once; disabled links do not publish URLs.', items: { type: 'object', additionalProperties: false, required: ['provider','label','url','enabled'], properties: { provider: { type: 'string', enum: [...FOOTER_APP_PROVIDERS] }, label, url: { type: 'string', maxLength: 700, description: 'Empty when disabled, or a verified HTTPS package-specific listing for com.iraniyaragh.app on the selected provider.' }, enabled: { type: 'boolean' } } } } satisfies SchemaObject,
 };
-const publicConfig: SchemaObject = { type: 'object', required: ['groups','quickLinks','directions','androidApps','iosInstall'], additionalProperties: false, properties };
+const publicConfig: SchemaObject = { type: 'object', required: ['groups','quickLinks','directions','androidApps','iosInstall','identity'], additionalProperties: false, properties: { ...properties, identity: publicIdentitySchema } };
 const adminConfig: SchemaObject = { type: 'object', required: ['groups','quickLinks','directions','androidApps','iosInstall','version','updatedAt'], properties: {
   ...properties, version: { type: 'integer', minimum: 0 }, updatedAt: { type: 'string', format: 'date-time', nullable: true },
 } };

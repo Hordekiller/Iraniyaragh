@@ -125,4 +125,18 @@ function normalizeStorefrontFooter(raw) {
   const iosInstall = normalizeIosInstall(raw.iosInstall, defaults.iosInstall);
   return directions && androidApps && iosInstall ? { groups, quickLinks, directions, androidApps, iosInstall } : null;
 }
-module.exports = { FOOTER_APP_PROVIDERS, FOOTER_GROUPS, FOOTER_ROUTES, defaultStorefrontFooter, normalizeStorefrontFooter, normalizeFooterUrl };
+function defaultStorefrontIdentity() {
+  return { footerTagline: 'فروشگاه تخصصی ابزار و یراق‌آلات', organizationDescription: 'فروشگاه تخصصی یراق‌آلات کابینت و ابزار' };
+}
+function identityText(value, maxLength) {
+  if (typeof value !== 'string' || /[<>\p{Cc}\p{Cf}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(value.replace(/\u200c/gu, ''))) return null;
+  const text = value.trim();
+  return text.length >= 2 && text.length <= maxLength && text.replace(/\u200c/gu, '').trim().length >= 2 ? text : null;
+}
+function normalizeStorefrontIdentity(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length !== 2 || !Object.prototype.hasOwnProperty.call(raw, 'footerTagline') || !Object.prototype.hasOwnProperty.call(raw, 'organizationDescription')) return null;
+  const footerTagline = identityText(raw.footerTagline, 100);
+  const organizationDescription = identityText(raw.organizationDescription, 240);
+  return footerTagline && organizationDescription ? { footerTagline, organizationDescription } : null;
+}
+module.exports = { defaultStorefrontIdentity, normalizeStorefrontIdentity, FOOTER_APP_PROVIDERS, FOOTER_GROUPS, FOOTER_ROUTES, defaultStorefrontFooter, normalizeStorefrontFooter, normalizeFooterUrl };

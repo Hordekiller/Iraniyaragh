@@ -1,3 +1,4 @@
+import { storefrontFooter } from '../server/storefront-footer'
 import { Suspense } from 'react'
 import { HomeHighlightsFeed } from '../components/content/HomeHighlights'
 import { JsonLd, organizationJsonLd, websiteJsonLd } from '../server/structured-data'
@@ -16,6 +17,6 @@ async function HomepageHighlightsSlot() {
   return <HomeHighlightsFeed initialHighlights={await homeHighlights()} />
 }
 export default async function Page() {
-  const [catalog, blog, hero, banners] = await Promise.all([homeCatalog(), firstLiveBlogPage(), homeHero(), homeBanners()])
-  return <><JsonLd data={[organizationJsonLd(), websiteJsonLd()]} /><HomePage initialCatalog={catalog} initialBanners={banners} initialHeroSlides={hero} latestArticles={blog?.items.slice(0, 3)} highlightsSlot={<Suspense fallback={null}><HomepageHighlightsSlot /></Suspense>} /></>
+  const [catalog, blog, hero, banners, footer] = await Promise.all([homeCatalog(), firstLiveBlogPage(), homeHero(), homeBanners(), storefrontFooter()])
+  return <><JsonLd data={[organizationJsonLd(footer.identity), websiteJsonLd()]} /><HomePage initialCatalog={catalog} initialBanners={banners} initialHeroSlides={hero} latestArticles={blog?.items.slice(0, 3)} highlightsSlot={<Suspense fallback={null}><HomepageHighlightsSlot /></Suspense>} /></>
 }

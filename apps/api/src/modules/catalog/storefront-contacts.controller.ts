@@ -1,12 +1,13 @@
 import { Body, Controller, Get, Header, Inject, Logger, Optional, Put, Query, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOkResponse, ApiOperation, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
-import type { StorefrontContactsAdminResponse, StorefrontContactsPublicResponse } from '@iranyaragh/contracts';
+import type { StorefrontContactsAdminResponse, StorefrontContactsPublicResponse, StorefrontIdentityAdminResponse } from '@iranyaragh/contracts';
 import { getRequestId } from '../../common/request-context';
-import { CurrentPrincipal, RequireAuthentication, RequirePermission } from '../auth/auth.guard';
+import { CurrentPrincipal, RequireAuthentication, RequireFreshAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { supportChatAvailable } from '../support-chat/support-chat-availability';
 import { StorefrontContactsService } from './storefront-contacts.service';
+import { identitySchemas } from './storefront-identity.openapi';
 import { StorefrontTrustBadgesService } from './storefront-trust-badges.service';
 
 @Controller({ path: 'catalog/storefront-contacts', version: '1' })
@@ -36,6 +37,22 @@ export class StorefrontContactsController {
   @RequirePermission('settings.manage')
   @Header('Cache-Control', 'no-store')
   async adminConfig(): Promise<StorefrontContactsAdminResponse> { return { data: { config: await this.service.readAdmin() } }; }
+
+  @Put('admin/identity')
+  @ApiBody({ schema: identitySchemas.body })
+  @ApiOkResponse({ schema: identitySchemas.response })
+  @ApiResponse({ status: 400, schema: identitySchemas.invalid })
+  @ApiResponse({ status: 401, schema: identitySchemas.unauthorized })
+  @ApiResponse({ status: 403, schema: identitySchemas.forbidden })
+  @ApiResponse({ status: 409, schema: identitySchemas.conflict })
+  @ApiBearerAuth('access-token')
+  @RequireFreshAuthentication('STAFF_MFA')
+  @RequireAuthentication('STAFF_MFA')
+  @RequirePermission('settings.manage')
+  @Header('Cache-Control', 'no-store')
+  async updateIdentity(@CurrentPrincipal() principal: AuthPrincipalContext, @Body() input: unknown): Promise<StorefrontIdentityAdminResponse> {
+    return { data: { config: await this.service.updateIdentity(principal.userId, getRequestId(), input) } };
+  }
 
   @Put('admin')
   @ApiBearerAuth('access-token')
