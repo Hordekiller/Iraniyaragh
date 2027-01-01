@@ -5,7 +5,7 @@ import { PAGE_INTROS } from '@iranyaragh/contracts'
 import About from './about/page'
 import Contact from './contact/page'
 import Help from './help/page'
-import Topic from './help/[slug]/page'
+import Topic, { generateMetadata as topicMetadata } from './help/[slug]/page'
 import Policy, { generateMetadata } from './policies/[slug]/page'
 
 vi.mock('server-only', () => ({}))
@@ -73,4 +73,13 @@ it('uses the published editorial summary on the topic and landing page, never a 
     expect(html).toContain(summary)
     expect(html).not.toContain('خصوصی')
   }
+})
+
+it('rejects unknown guide slugs before fetching content or metadata', async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const params = Promise.resolve({ slug: 'unknown-guide' })
+  await expect(Topic({ params })).rejects.toThrow()
+  await expect(topicMetadata({ params, searchParams: Promise.resolve({}) })).rejects.toThrow()
+  expect(fetch).not.toHaveBeenCalled()
 })
