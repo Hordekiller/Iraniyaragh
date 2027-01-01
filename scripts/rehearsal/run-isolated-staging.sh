@@ -220,9 +220,10 @@ for service in migrate media-bucket; do
   id=$(compose ps -a -q "$service")
   [[ $(docker inspect -f '{{.State.Status}}:{{.State.ExitCode}}' "$id") == exited:0 ]] || fail "one-shot job did not succeed: $service"
 done
-# No external address or CA bypass; probe connects to web:443 only.
+# No external address or CA bypass; probe connects to malware-scanner:3310 and web:443 only.
 docker run --rm --pull never --network "$network" --dns 127.0.0.1 --read-only --tmpfs /tmp \
   --env-file "$envfile" --mount "type=bind,source=$root/ca.pem,target=/rehearsal/ca.pem,readonly" \
+  --mount "type=bind,source=$source/scripts/rehearsal/clamav-probe.mjs,target=/app/clamav-probe.mjs,readonly" \
   --mount "type=bind,source=$source/scripts/rehearsal/staging-probe.mjs,target=/app/staging-probe.mjs,readonly" \
   --entrypoint node "$registry/iranyaragh/api:$sha" /app/staging-probe.mjs
 # DB-only restore rehearsal, never production restore scripts. Stop every writer.

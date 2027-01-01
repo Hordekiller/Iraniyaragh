@@ -13,6 +13,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  offline-scanner-recovery:
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 771 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: node --test scripts/rehearsal/clamav-probe.test.mjs
+      - run: bash scripts/rehearsal/clamav-recovery.sh
+
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -460,8 +471,9 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       malware-scanner:
-        image: clamav/clamav:1.5.4-debian13-slim@sha256:9bb8712a50f0e75166e936c452cd82dd5e5be0b85586598930b5bbb84a99a578
+        image: clamav/clamav:1.5.5-debian13-slim@sha256:e5e9d956ed5e67841bb82c082f65ffd0057b15d70cbcf3a4524ce2f2ce8fd72e
         env:
+          CLAMAV_NO_FRESHCLAMD: 'true'
           CLAMD_CONF_ConcurrentDatabaseReload: 'no'
           CLAMD_CONF_MaxThreads: '2'
           CLAMD_CONF_MaxQueue: '4'
@@ -491,6 +503,16 @@ jobs:
           secret=$(openssl rand 20 | base32)
           echo "::add-mask::$secret"
           echo "E2E_STAFF_TOTP_SECRET=$secret" >> "$GITHUB_ENV"
+      - name: Verify real ClamD INSTREAM controls on the disposable service
+        if: matrix.shard == 1
+        run: |
+          node --input-type=module <<'JS'
+          import { createRequire } from 'node:module';
+          import { checkScanner } from './scripts/rehearsal/clamav-probe.mjs';
+          const { scanClamd } = createRequire(import.meta.url)('./apps/api/dist/src/modules/media/malware-scanner.port.js');
+          await checkScanner((bytes, options) => scanClamd(bytes, { ...options, host: '127.0.0.1' }));
+          console.log('API INSTREAM clean / EICAR / clean passed');
+          JS
       - name: Generate Prisma client and apply migrations
         run: |
           pnpm --filter @iranyaragh/api prisma:generate

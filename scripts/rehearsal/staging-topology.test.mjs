@@ -11,7 +11,7 @@ const project='iyr0123456789abcdef',sha='a'.repeat(40),root='/tmp/fixture';
 const inputs={project,sha,root};
 function fixture() {
   const app={migrate:'api-migrate','media-bucket':'api',api:'api','media-worker':'api','pdf-render-worker':'pdf-render-worker',admin:'admin',storefront:'storefront',web:'web'};
-  const side={postgres:'postgres:18-alpine',redis:'redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99','object-store':'rustfs/rustfs:1.0.0','malware-scanner':'clamav/clamav:1.5.4-debian13-slim@sha256:9bb8712a50f0e75166e936c452cd82dd5e5be0b85586598930b5bbb84a99a578'};
+  const side={postgres:'postgres:18-alpine',redis:'redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99','object-store':'rustfs/rustfs:1.0.0','malware-scanner':'clamav/clamav:1.5.5-debian13-slim@sha256:e5e9d956ed5e67841bb82c082f65ffd0057b15d70cbcf3a4524ce2f2ce8fd72e'};
   const vols={postgres:'postgres_data',redis:'redis_data','object-store':'object_store_data','malware-scanner':'malware_signatures'};
   const targets={postgres:'/var/lib/postgresql',redis:'/data','object-store':'/data','malware-scanner':'/var/lib/clamav'};
   const services=Object.fromEntries(serviceNames.map(name=>[name,{

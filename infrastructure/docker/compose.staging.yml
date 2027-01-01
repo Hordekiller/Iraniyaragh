@@ -158,7 +158,7 @@ services:
   # ClamD is unauthenticated TCP: keep it on the private Compose network only.
   # Preloaded signatures allow startup; FreshClam maintains the persistent DB.
   malware-scanner:
-    image: clamav/clamav:1.5.4-debian13-slim@sha256:9bb8712a50f0e75166e936c452cd82dd5e5be0b85586598930b5bbb84a99a578
+    image: clamav/clamav:1.5.5-debian13-slim@sha256:e5e9d956ed5e67841bb82c082f65ffd0057b15d70cbcf3a4524ce2f2ce8fd72e
     restart: *restart
     mem_limit: 3g
     environment:
