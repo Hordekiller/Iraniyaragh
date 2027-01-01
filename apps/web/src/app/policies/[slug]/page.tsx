@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { PrivacyPage } from '../../../views/PrivacyPage'
 import { TermsPage } from '../../../views/TermsPage'
 import { JsonLd, breadcrumb, webpageJsonLd } from '../../../server/structured-data'
-import { pageMetadata, pageSeo } from '../../../server/seo-pages'
+import { pageMetadata, resolvedPageSeo } from '../../../server/seo-pages'
 
 const policies = {
   privacy: { title: 'حریم خصوصی', description: 'نحوهٔ استفاده از اطلاعات حساب، سبد خرید، نشانی و سفارش در ایرانی یراق.' },
@@ -18,5 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const info = policy(slug)
-  return <><JsonLd data={[webpageJsonLd({ ...info, path: `/policies/${slug}` }), breadcrumb([{ name: 'خانه', path: '/' }, { name: info.title, path: `/policies/${slug}` }])]} />{slug === 'privacy' ? <PrivacyPage /> : <IntroProvider value={(await pageSeo(slug)).intro}><TermsPage /></IntroProvider>}</>
+  const defaults = { ...info, path: `/policies/${slug}` }
+  const seo = slug === 'privacy' ? { ...defaults, intro: null } : await resolvedPageSeo(slug, defaults)
+  return <><JsonLd data={[webpageJsonLd(seo), breadcrumb([{ name: 'خانه', path: '/' }, { name: info.title, path: `/policies/${slug}` }])]} />{slug === 'privacy' ? <PrivacyPage /> : <IntroProvider value={seo.intro}><TermsPage /></IntroProvider>}</>
 }
