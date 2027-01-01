@@ -1050,6 +1050,34 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
     ).rejects.toMatchObject({ status: 503 });
   });
 
+  it("keeps a zero-net synthetic estimate pending and blocks acceptance and payment", async () => {
+    const initial = await service.preview(inputs());
+    expect(initial.total).not.toBeNull();
+    const modelId = await catalog.writeModel(staff.userId, key(), {
+      code: `fixture-${run}-zero-net`,
+      title: "TEST ONLY zero net",
+      type: model.type,
+      active: true,
+      imageMediaId: null,
+      expectedVersion: 0,
+      configuration: { ...model.configuration, discount: initial.total! },
+    });
+    const input = inputs();
+    input.items[0].modelId = modelId;
+    const preview = await service.preview(input);
+    expect(preview.calculatedTotal).toBe("0");
+    expect(preview.total).toBeNull();
+    const order = await service.create(commandActor(actor), input, key());
+    expect(order.status).toBe("PENDING_QUOTE_APPROVAL");
+    expect(order.quote.approved).toBe(false);
+    expect(order.quote.snapshot.total).toBeNull();
+    await expect(service.accept(commandActor(actor), order.id, order.version, key()))
+      .rejects.toMatchObject({ status: 409 });
+    await expect(initiation.initiate({ userId: actor.userId, orderId: order.id, idempotencyKey: key(), requestId: key() }))
+      .rejects.toMatchObject({ status: 409 });
+    expect((await service.detail(actor, order.id)).quote.snapshot).toEqual(order.quote.snapshot);
+  });
+
   it("serializes model edits, reprices an unlocked preview and requires acceptance of the persisted quote", async () => {
     const preview = await service.preview(inputs());
     const original = await create();
