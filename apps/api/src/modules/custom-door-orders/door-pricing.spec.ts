@@ -20,6 +20,41 @@ describe("Custom door pricing (integer IRR / rational measurement)", () => {
     expect(q).not.toHaveProperty("deposit");
     expect(q).not.toHaveProperty("depositPolicy");
   });
+  it("prices configured mirror and profile alternatives without repricing prior snapshots", () => {
+    const f = pricingFixture();
+    const baseline = structuredClone(priceDoors([f.item], f.models, f.materials));
+    const mirror = {
+      ...f.materials[0], id: "mirror", code: "fixture-mirror",
+      title: "TEST ONLY mirror", configuration: {
+        ...f.materials[0].configuration, rate: "20002", color: "TEST ONLY bronze",
+      },
+    };
+    const profile = {
+      ...f.materials[1], id: "alternate-profile", code: "fixture-alternate-profile",
+      title: "TEST ONLY alternate profile", configuration: {
+        ...f.materials[1].configuration, rate: "3000", color: "TEST ONLY gold",
+      },
+    };
+    f.materials.push(mirror, profile);
+    f.cfg.slots[0].materialIds.push(mirror.id);
+    f.cfg.slots[1].materialIds.push(profile.id);
+    const selection = (slot: string, materialId: string) => ({
+      ...f.item,
+      selections: f.item.selections.map((s) => s.slot === slot ? { slot, materialId } : s),
+    });
+    expect(priceDoors([selection("glass", mirror.id)], f.models, f.materials).total).toBe("24001");
+    expect(priceDoors([selection("profile", profile.id)], f.models, f.materials).total).toBe("22001");
+    const both = selection("glass", mirror.id);
+    both.selections = both.selections.map((s) =>
+      s.slot === "profile" ? { slot: s.slot, materialId: profile.id } : s,
+    );
+    const updated = priceDoors([both], f.models, f.materials);
+    expect(updated.total).toBe("27001");
+    expect(updated.lines[0].parts.map((part) => part.amount)).toEqual(["10001", "9000", "6000"]);
+    expect(updated.lines[0]).toMatchObject({ widthMm: f.item.widthMm, heightMm: f.item.heightMm });
+    expect(baseline.total).toBe("19001");
+    expect(baseline.lines[0].materials.map((material) => material.id)).toEqual(["glass", "profile", "hinge"]);
+  });
   it("requires a rule for each selected slot even when material IDs repeat", () => {
     const f = pricingFixture();
     f.cfg.slots.push({
