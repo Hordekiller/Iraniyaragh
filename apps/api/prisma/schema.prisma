@@ -4459,3 +4459,15 @@ model PageIntroRevision {
   @@id([page, version])
   @@index([page, action, version])
 }
+
+/// Coalesce article changes per canonical path. No post body, actor or recipient.
+model BlogDiscoveryIntent {
+  slug        String    @id @db.VarChar(250)
+  dueAt       DateTime
+  attempts    Int       @default(0)
+  claim       String?   @db.Uuid
+  outcome     String?   @db.VarChar(16)
+  scheduled   Boolean   @default(false)
+
+  @@index([outcome, dueAt])
+}

@@ -16,7 +16,18 @@ describe('server-side blog discovery', () => {
 
     await expect(fetchLiveBlogPage('https://api.example.test')).resolves.toBeNull()
     expect(fetch).toHaveBeenLastCalledWith('https://api.example.test/api/v1/blog/posts?page=1', {
-      credentials: 'omit', signal: expect.any(AbortSignal), next: { revalidate: 60 },
+      credentials: 'omit', signal: expect.any(AbortSignal), cache: 'no-store',
     })
   })
+})
+
+it('reads fresh discovery after withdrawal without caching across requests', async () => {
+  const article = { slug: 'test', title: 'Sample', excerpt: 'Sample', cover: null }
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ data: { items: [article], meta: { total: 1 } } }))
+    .mockResolvedValueOnce(Response.json({ data: { items: [], meta: { total: 0 } } }))
+  vi.stubGlobal('fetch', fetch)
+  expect((await fetchLiveBlogPage('https://api.example.test'))?.items).toEqual([article])
+  expect((await fetchLiveBlogPage('https://api.example.test'))?.items).toEqual([])
+  expect(fetch.mock.calls.every(([, options]) => options.cache === 'no-store')).toBe(true)
 })
