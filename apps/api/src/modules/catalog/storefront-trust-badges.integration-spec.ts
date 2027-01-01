@@ -43,13 +43,14 @@ describe.sequential('Generic trust badge disposable PostgreSQL lifecycle', () =>
       mediaId: media, enabled: true, expiresAt: null };
     await service.update(actor, run, { expectedVersion: 0, approvedDomains: [issuerDomain], domainsAttested: true, publicationAttested: true, badges: [badge] });
     expect(await prisma.storefrontTrustBadgeMediaReference.findUnique({ where: { configId_mediaId: { configId: 'storefront', mediaId: media } } })).toMatchObject({ mediaState: 'READY' });
-    await expect(prisma.productMedia.update({ where: { id: media }, data: { state: 'ARCHIVED' } })).rejects.toMatchObject({ code: 'P2003' });
+    await expect(prisma.productMedia.update({ where: { id: media }, data: { state: 'ARCHIVED', archivedAt: new Date() } })).rejects.toMatchObject({ code: 'P2003' });
     expect(await service.readPublic()).toMatchObject([{ id: 'synthetic', image: { url: `/media/products/test/badge-${run}/card.webp` } }]);
     expect(await prisma.auditLog.count({ where: { actorId: actor, action: 'storefront.trust_badges.updated' } })).toBe(1);
     await service.update(actor, run + '-withdraw', { expectedVersion: 1, approvedDomains: [], badges: [] });
     expect(await service.readPublic()).toEqual([]);
     expect(await prisma.storefrontTrustBadgeMediaReference.count({ where: { mediaId: media } })).toBe(0);
-    await prisma.productMedia.update({ where: { id: media }, data: { state: 'ARCHIVED' } });
+    await prisma.productMedia.update({ where: { id: media }, data: { state: 'ARCHIVED', archivedAt: new Date() } });
+    expect(await prisma.productMedia.findUnique({ where: { id: media } })).toMatchObject({ state: 'ARCHIVED', archivedAt: expect.any(Date) });
     expect(await prisma.storefrontContactConfig.findUnique({ where: { id: 'storefront' } })).toEqual(before);
   });
 });
