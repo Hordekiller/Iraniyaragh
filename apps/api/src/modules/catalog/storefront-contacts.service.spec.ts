@@ -17,16 +17,41 @@ describe('storefront contacts', () => {
     expect(() => validateContactsUpdate({ expectedVersion: 0, links: [{ ...link, channel: 'phone', value: '123' }] })).toThrow();
     expect(() => validateContactsUpdate({ expectedVersion: 0, links: Array(13).fill(link) })).toThrow();
   });
+  it('allows typed seal references only and preserves explicit withdrawal', () => {
+    expect(validateContactsUpdate({ expectedVersion: 0, links: [], trustSeal: null }).trustSeal).toBeNull();
+    expect(validateContactsUpdate({ expectedVersion: 0, links: [], trustSealVerified: true, trustSeal: { id: '42', code: '0123456789abcdef' } }).trustSeal).toEqual({ id: '42', code: '0123456789abcdef' });
+    expect(() => validateContactsUpdate({ expectedVersion: 0, links: [], trustSeal: { id: '42', code: '0123456789abcdef' } })).toThrow();
+    for (const seal of [{ id: '42', code: 'https://evil.example' }, { id: '42&x=1', code: '0123456789abcdef' }, { id: '42', code: '0123456789abcdef', url: 'https://evil.example' }]) {
+      expect(() => validateContactsUpdate({ expectedVersion: 0, links: [], trustSealVerified: true, trustSeal: seal })).toThrow();
+    }
+  });
   it('reads, version-checks, updates and audits', async () => {
     const table = { findUnique: vi.fn(async () => null), upsert: vi.fn(async ({ create }: { create: { links: unknown; version: number } }) => ({ ...create, updatedAt: new Date() })) };
     const tx = { $executeRaw: vi.fn(), storefrontContactConfig: table };
     const prisma = { storefrontContactConfig: table, $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)) };
     const audit = { record: vi.fn() };
     const service = new StorefrontContactsService(prisma as never, audit as never);
-    expect(await service.readPublic()).toEqual({ links: [] });
+    expect(await service.readPublic()).toMatchObject({ links: [], trustSeal: { id: '8119011' } });
     expect(await service.update('staff', 'req', { expectedVersion: 0, links: [link] })).toMatchObject({ version: 1, links: [link] });
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'storefront.contacts.updated' }), tx);
     await expect(service.update('staff', 'req', { expectedVersion: 1, links: [] })).rejects.toMatchObject({ status: 409 });
+  });
+  it('preserves legacy edits and does not resurrect an explicitly disabled seal', async () => {
+    let row: Record<string, unknown> | null = { links: [], version: 3, updatedAt: new Date(), trustSeal: { disabled: true } };
+    const table = {
+      findUnique: vi.fn(async () => row),
+      upsert: vi.fn(async ({ update }: { update: Record<string, unknown> }) => (row = { ...row, ...update })),
+    };
+    const tx = { $executeRaw: vi.fn(), storefrontContactConfig: table };
+    const service = new StorefrontContactsService({ storefrontContactConfig: table, $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx) } as never, { record: vi.fn() } as never);
+    expect((await service.readPublic()).trustSeal).toBeNull();
+    await service.update('staff','req',{ expectedVersion: 3, links: [link] });
+    expect((await service.readPublic()).trustSeal).toBeNull();
+    const trustSeal = { id: '42', code: '0123456789abcdef' };
+    await service.update('staff','req',{ expectedVersion: 4, links: [link], trustSeal, trustSealVerified: true });
+    expect((await service.readPublic()).trustSeal).toEqual(trustSeal);
+    await service.update('staff','req',{ expectedVersion: 5, links: [link], trustSeal: null });
+    expect((await service.readPublic()).trustSeal).toBeNull();
   });
   it('keeps admin write behind the controller and exposes only links publicly', async () => {
     const service = { readPublic: vi.fn(async () => ({ links: [link] })), readAdmin: vi.fn(async () => ({ version: 0, links: [link], updatedAt: null })), update: vi.fn(async () => ({ version: 1, links: [], updatedAt: null })) };

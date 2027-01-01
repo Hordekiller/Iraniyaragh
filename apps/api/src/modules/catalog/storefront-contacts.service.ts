@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { ContactChannel, StorefrontContactLink, StorefrontContactsAdmin, StorefrontContactsUpdate } from '@iranyaragh/contracts';
+import { DEFAULT_STOREFRONT_TRUST_SEAL, isStorefrontTrustSeal } from '@iranyaragh/contracts';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
 
@@ -33,22 +34,27 @@ export function validateContactsUpdate(raw: unknown): StorefrontContactsUpdate {
     }
     return { id: item.id, channel: item.channel, label: item.label.trim(), value: url.href };
   });
-  return { expectedVersion: input.expectedVersion, links };
+  if (input.trustSeal !== undefined && input.trustSeal !== null && (!isStorefrontTrustSeal(input.trustSeal) || input.trustSealVerified !== true)) {
+    throw new BadRequestException({ code: 'INVALID_CONTACTS', message: 'Invalid eNAMAD reference.' });
+  }
+  return { expectedVersion: input.expectedVersion, links, ...(input.trustSeal !== undefined ? { trustSeal: input.trustSeal } : {}), ...(input.trustSealVerified === true ? { trustSealVerified: true as const } : {}) };
 }
 
 @Injectable()
 export class StorefrontContactsService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(AuditLogService) private readonly audit: AuditLogService) {}
 
-  private project(row: { links: Prisma.JsonValue; version: number; updatedAt: Date } | null): StorefrontContactsAdmin {
-    return { links: row ? row.links as StorefrontContactLink[] : [], version: row?.version ?? 0, updatedAt: row?.updatedAt.toISOString() ?? null };
+  private project(row: { links: Prisma.JsonValue; trustSeal?: Prisma.JsonValue; version: number; updatedAt: Date } | null): StorefrontContactsAdmin {
+    const raw = row?.trustSeal;
+    const trustSeal = raw == null ? DEFAULT_STOREFRONT_TRUST_SEAL : isStorefrontTrustSeal(raw) ? raw : null;
+    return { trustSeal, links: row ? row.links as StorefrontContactLink[] : [], version: row?.version ?? 0, updatedAt: row?.updatedAt.toISOString() ?? null };
   }
 
   async readAdmin(): Promise<StorefrontContactsAdmin> {
     return this.project(await this.prisma.storefrontContactConfig.findUnique({ where: { id: CONTACT_ID } }));
   }
 
-  async readPublic() { return { links: (await this.readAdmin()).links }; }
+  async readPublic() { const { links, trustSeal } = await this.readAdmin(); return { links, trustSeal }; }
 
   async update(actorId: string, requestId: string, raw: unknown): Promise<StorefrontContactsAdmin> {
     const input = validateContactsUpdate(raw);
@@ -59,9 +65,12 @@ export class StorefrontContactsService {
         throw new ConflictException({ code: 'STALE_VERSION', message: 'Contact settings changed; reload before saving.' });
       }
       const before = this.project(current);
+      // Omitted by old clients: preserve the published seal. Explicit null stores
+      // a disabled marker, distinct from an unconfigured legacy row.
+      const seal = input.trustSeal === undefined ? {} : { trustSeal: input.trustSeal ?? { disabled: true } };
       const row = await tx.storefrontContactConfig.upsert({ where: { id: CONTACT_ID },
-        create: { id: CONTACT_ID, version: 1, links: input.links },
-        update: { version: input.expectedVersion + 1, links: input.links } });
+        create: { id: CONTACT_ID, version: 1, links: input.links, ...seal },
+        update: { version: input.expectedVersion + 1, links: input.links, ...seal } });
       const after = this.project(row);
       await this.audit.record({ actorId, requestId, action: 'storefront.contacts.updated', entityType: 'storefront_contact_config', entityId: CONTACT_ID, before, after }, tx);
       return after;
