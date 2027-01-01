@@ -647,6 +647,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun confirmNativeOtp(code: String) {
         val challenge = otpChallenge ?: return
         if (authBusy || SystemClock.elapsedRealtime() >= otpExpiresAtElapsed || !Regex("[0-9]{6}").matches(code)) return
+        // Bound chat jobs and customer-only state must not survive a new OTP
+        // verification, even when the subsequent account read fails.
+        if (userProfile.isLoggedIn || commerceOwner != null) {
+            clearCustomerPurchases()
+            userProfile = UserProfile()
+            addresses = emptyList()
+            orders = emptyList()
+            cartItems = emptyList()
+            guestTransferKeys.clear()
+        } else {
+            chat?.close()
+            chat = null
+        }
         runAuthOperation {
             val account = nativeAuth.verifyOtp(challenge.challengeId, code)
             applyCustomerAccount(account)
@@ -697,10 +710,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun applyCustomerAccount(account: CustomerAccountDto) {
         val name = listOfNotNull(account.firstName, account.lastName).filter { it.isNotBlank() }.joinToString(" ")
-        if (commerceOwner != account.id) {
-            feedback.clear()
+        if (commerceOwner != account.id) feedback.clear()
+        if (commerceOwner != account.id || chat == null) {
             chat?.close()
-            chat = ChatController(viewModelScope, NetworkModule.support, nativeAuth::authorizedHeaderOrNull)
+            chat = ChatController(viewModelScope, NetworkModule.support) {
+                nativeAuth.authorizedHeaderForAccountOrNull(account.id)
+            }
         }
         commerceOwner = account.id
         hub.bind(account)

@@ -125,8 +125,12 @@ internal class ChatController(
 
     private fun expire() {
         expired = true
+        revision++
         thread = null
         contact = null
+        pending = null
+        draft = ""
+        sendError = null
         readError = "نشست شما پایان یافته است. دوباره وارد شوید."
     }
 

@@ -86,6 +86,21 @@ class StorefrontApiTest {
         assertEquals("", chat.draft)
     }
 
+    @Test fun ownerAuthorizationLossClearsPrivateHistoryDraftAndPendingSend() {
+        var bearer: String? = "test-only"
+        val api = FakeSupport()
+        val chat = ChatController(CoroutineScope(Dispatchers.Unconfined), api) { bearer }
+        chat.refresh()
+        chat.edit("private synthetic draft")
+        bearer = null
+        chat.send()
+        assertTrue(chat.expired)
+        assertTrue(api.requests.isEmpty())
+        assertNull(chat.thread)
+        assertEquals("", chat.draft)
+        assertFalse(chat.canSend)
+    }
+
     @Test fun lateReadCannotOverwriteReceiptOrReturnAfterSignOut() {
         chat.refresh()
         val suspended = CompletableDeferred<Unit>()
