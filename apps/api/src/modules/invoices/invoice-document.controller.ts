@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Get, Header, Headers, HttpCode, Inject, Param, Post, Query, Res, ValidationPipe } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiHeader, ApiOkResponse, ApiCreatedResponse, ApiTags, ApiProperty, ApiResponse } from '@nestjs/swagger';
-import { IsInt, Min, Max } from 'class-validator';
+import { IsInt, Min, Max, IsString, MaxLength } from 'class-validator';
 import type { Response } from 'express';
 import { CurrentPrincipal, RequireAuthentication, RequireFreshAuthentication, RequirePermission } from '../auth/auth.guard';
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
@@ -14,6 +14,11 @@ import { failureError } from '../orders/order-openapi-schemas';
 export class InvoiceIssueDto {
   @ApiProperty({ type: Number, minimum: 0, maximum: 2147483646 }) @IsInt() @Min(0) @Max(2147483646) expectedVersion!: number;
   @ApiProperty({ type: Number, minimum: 0, maximum: 2147483646 }) @IsInt() @Min(0) @Max(2147483646) expectedOrderVersion!: number;
+}
+export class InvoiceNoteDto {
+  @ApiProperty({ type: Number, minimum: 0, maximum: 2147483646 }) @IsInt() @Min(0) @Max(2147483646) expectedVersion!: number;
+  @ApiProperty({ type: String, maxLength: 500 }) @IsString() @MaxLength(500) note!: string;
+  @ApiProperty({ type: String, maxLength: 500 }) @IsString() @MaxLength(500) reason!: string;
 }
 function pagination(query: Record<string, unknown>) {
   if (Object.keys(query).some(key => !['offset','limit'].includes(key))) throw invoiceInvalid('Only bounded pagination is accepted.');
@@ -54,6 +59,26 @@ export class InvoiceDocumentController {
     @Body(new ValidationPipe({ expectedType: InvoiceIssueDto, transform: true, whitelist: true, forbidNonWhitelisted: true })) input: InvoiceIssueDto) {
     if (!principal.permissions.has('invoices.read')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Current invoice read permission is required.' });
     return { data: await this.service.issue(principal.userId, getRequestId(), id, input, normalizeIdempotencyKey(key)) };
+  }
+
+  @Get('documents/:id/note-corrections/:version') @Header('Cache-Control','no-store')
+  @RequirePermission('invoices.correct') @RequireFreshAuthentication('STAFF_MFA')
+  @ApiOkResponse({ schema: invoiceDocumentOpenApi.noteCorrection })
+  async readNote(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('id') id: string, @Param('version') version: string) {
+    if (!principal.permissions.has('invoices.read')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Invoice read access required.' });
+    if (version !== 'latest' && (!/^[1-9][0-9]{0,9}$/u.test(version) || Number(version) > 2147483647)) throw invoiceInvalid('Invalid correction version.');
+    return { data: await this.service.readNote(id, version === 'latest' ? 0 : Number(version)) };
+  }
+
+  @Post('documents/:id/note-corrections') @Header('Cache-Control','no-store')
+  @RequirePermission('invoices.correct') @RequireFreshAuthentication('STAFF_MFA')
+  @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiBody({ type: InvoiceNoteDto })
+  @ApiCreatedResponse({ schema: invoiceDocumentOpenApi.noteCorrection })
+  async correctNote(@CurrentPrincipal() principal: AuthPrincipalContext, @Param('id') id: string,
+    @Headers('idempotency-key') key: string,
+    @Body(new ValidationPipe({ expectedType: InvoiceNoteDto, transform: true, whitelist: true, forbidNonWhitelisted: true })) input: InvoiceNoteDto) {
+    if (!principal.permissions.has('invoices.read')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Invoice read access required.' });
+    return { data: await this.service.correctNote(principal.userId, getRequestId(), id, input, normalizeIdempotencyKey(key)) };
   }
 
   /** Private raster-render request for an issued document (fresh evidence only). */

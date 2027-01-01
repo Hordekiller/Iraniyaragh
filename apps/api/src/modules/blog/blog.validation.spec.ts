@@ -8,6 +8,12 @@ const base = (over: Partial<BlogPostInput> = {}): BlogPostInput => ({
 });
 
 describe('blog input validation', () => {
+  it('rejects invisible labels and deduplicates directional padding without losing Persian half spaces', () => {
+    for (const tag of ['\u200c', '\u200f \u200e', '\u202e', '\u200b']) {
+      expect(() => validateBlogInput(base({ tags: [tag] }))).toThrow();
+    }
+    expect(validateBlogInput(base({ tags: ['لولا', '\u200fلولا\u200e', 'نیم\u200cفاصله'] })).tags).toEqual(['لولا', 'نیم\u200cفاصله']);
+  });
   it('accepts a Persian slug and normalises text, tags and sources', () => {
     const out = validateBlogInput(base({ title: '  عنوان  ', tags: [' لولا ', 'لولا', 'ریل  کشو'], sources: [{ title: 'منبع', url: 'https://example.com/a', accessedAt: '2026-11-01' }] }));
     expect(out.title).toBe('عنوان');

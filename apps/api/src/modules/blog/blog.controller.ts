@@ -51,12 +51,12 @@ export class BlogController {
   // ── Public ──────────────────────────────────────────────────────────────
 
   @Get('posts')
-  @Header('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
+  @Header('Cache-Control', 'public, no-cache, must-revalidate')
   @ApiOperation({ summary: 'List live blog articles, newest first' })
   async list(@Query(pipe(PageQuery)) query: PageQuery): Promise<BlogPublicListResponse> { return { data: await this.service.listPublic(query.page) }; }
 
   @Get('posts/:slug')
-  @Header('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
+  @Header('Cache-Control', 'public, no-cache, must-revalidate')
   @ApiOperation({ summary: 'Read one live article, or the slug it moved to' })
   async read(@Param('slug') slug: string): Promise<BlogPublicPostResponse> { return { data: await this.service.getPublic(slug) }; }
 

@@ -1,3 +1,4 @@
+import { drainBlogDiscovery } from '../discovery/blog-discovery-outbox';
 import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import { CatalogIdempotencyService } from '../catalog/catalog-idempotency.service';
@@ -69,6 +70,7 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
     await prisma.blogPostSlug.deleteMany({ where: { postId: { in: ids } } });
     await prisma.blogPostRevision.deleteMany({ where: { postId: { in: ids } } });
     await prisma.blogPost.deleteMany({ where: { id: { in: ids } } });
+    await prisma.blogDiscoveryIntent.deleteMany({ where: { slug: { startsWith: `blog-${run}` } } });
     await prisma.blogCommand.deleteMany({ where: { actorId: { in: [author, publisher] } } });
     await prisma.auditLog.deleteMany({ where: { actorId: { in: [author, publisher] } } });
     const mediaRows = await prisma.productMedia.findMany({ where: { createdById: author }, select: { id: true } });
@@ -79,6 +81,13 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
     await prisma.product.deleteMany({ where: { id: productId } });
     await prisma.user.deleteMany({ where: { id: { in: [author, publisher] } } });
     await prisma.$disconnect();
+  });
+
+  it('refuses invisible tags before saving and keeps one label after normalization', async () => {
+    await expect(service.create(author, 'req', input('invisible', { tags: ['\u200c'] }), key())).rejects.toThrow();
+    const draft = await service.create(author, 'req', input('labels', { tags: ['لولا', '\u200fلولا'] }), key());
+    expect(draft.tags).toEqual(['لولا']);
+    expect((await prisma.blogPost.findUniqueOrThrow({ where: { id: draft.id } })).tags).toEqual(['لولا']);
   });
 
   it('moves draft → review → published, hides it until live, and records revisions', async () => {
@@ -94,6 +103,34 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
     expect((await service.getPublic(draft.slug)).post).toMatchObject({ slug: draft.slug, readingMinutes: expect.any(Number) });
     expect((await service.listPublic(1)).items.some(item => item.slug === draft.slug)).toBe(true);
     expect((await service.revisions(draft.id)).map(r => r.version)).toEqual([3, 2, 1]);
+  });
+
+  it('coalesces edits, fences late responses and withdraws unpublished schedules', async () => {
+    const draft = await service.create(author, 'req', input('intent'), key());
+    const where = { slug: draft.slug };
+    expect(await prisma.blogDiscoveryIntent.findUnique({ where })).toBeNull();
+    const future = new Date(Date.now() + 3600000).toISOString();
+    await service.transition(publisher, editor, 'req', draft.id, { action: 'publish', expectedVersion: 1, publishAt: future }, key());
+    expect((await prisma.blogDiscoveryIntent.findUniqueOrThrow({ where })).dueAt.toISOString()).toBe(future);
+    await service.transition(publisher, editor, 'req', draft.id, { action: 'unpublish', expectedVersion: 2 }, key());
+    expect(await prisma.blogDiscoveryIntent.findUnique({ where })).toBeNull();
+    await service.transition(publisher, editor, 'req', draft.id, { action: 'publish', expectedVersion: 3 }, key());
+    const origin = 'https://example.com';
+    await drainBlogDiscovery(prisma, origin, async urls => {
+      expect(urls).toContain(origin + '/blog/' + draft.slug);
+      await service.update(publisher, editor, 'req', draft.id, 4, input('renamed'), key());
+      return 'ACCEPTED';
+    });
+    expect(await prisma.blogDiscoveryIntent.findUniqueOrThrow({ where })).toMatchObject({ attempts: 0, outcome: null, claim: null });
+    const seen: string[] = [];
+    const drain = () => drainBlogDiscovery(prisma, origin, async urls => { seen.push(...urls); return 'ACCEPTED'; });
+    await Promise.all([drain(), drain()]);
+    for (const slug of [draft.slug, input('renamed').slug]) {
+      expect(seen.filter(url => url === origin + '/blog/' + slug)).toHaveLength(1);
+      expect((await prisma.blogDiscoveryIntent.findUniqueOrThrow({ where: { slug } })).outcome).toBe('ACCEPTED');
+    }
+    await service.transition(publisher, editor, 'req', draft.id, { action: 'archive', expectedVersion: 5 }, key());
+    expect((await prisma.blogDiscoveryIntent.findUniqueOrThrow({ where: { slug: input('renamed').slug } })).outcome).toBeNull();
   });
 
   it('flags a self-review, rejects thin articles and unsupported transitions', async () => {

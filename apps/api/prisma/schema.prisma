@@ -247,6 +247,7 @@ enum StocktakeScopeType {
 }
 
 model User {
+  invoiceNoteCorrections InvoiceNoteCorrection[]
   supportConversation SupportConversation?
   campaignConsent InboxCampaignConsent?
   newsletterConsents NewsletterConsent[]
@@ -2694,6 +2695,7 @@ model InvoiceSeriesCounter {
 }
 
 model InvoiceDocument {
+  noteCorrections InvoiceNoteCorrection[]
   returns             OrderReturn[]
   shippingReconciliations ShippingReconciliationRevision[]
   pdfArtifacts        InvoicePdfArtifact[]
@@ -3370,6 +3372,18 @@ enum BlogPostStatus {
   IN_REVIEW
   PUBLISHED
   ARCHIVED
+}
+
+/// Coalesce article changes per canonical path. No post body, actor or recipient.
+model BlogDiscoveryIntent {
+  slug        String    @id @db.VarChar(250)
+  dueAt       DateTime
+  attempts    Int       @default(0)
+  claim       String?   @db.Uuid
+  outcome     String?   @db.VarChar(16)
+  scheduled   Boolean   @default(false)
+
+  @@index([outcome, dueAt])
 }
 
 /// Governed editorial article. `bodyHtml` is only ever written through the server
@@ -4458,4 +4472,22 @@ model PageIntroRevision {
 
   @@id([page, version])
   @@index([page, action, version])
+}
+
+model InvoiceNoteCorrection {
+  documentId String
+  version    Int
+  number     String @unique
+  actorId    String
+  requestId  String @db.VarChar(100)
+  keyHash    String @db.Char(64)
+  reason     String @db.VarChar(500)
+  note       String @db.VarChar(500)
+  deltaIrr   BigInt @default(0)
+  issuedAt   DateTime @default(now())
+  document   InvoiceDocument @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor      User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([documentId, version])
+  @@unique([documentId, actorId, keyHash])
 }

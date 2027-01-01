@@ -15,7 +15,7 @@ function validSummary(post: BlogPublicSummary): boolean {
 
 export async function fetchLiveBlogPage(origin: string): Promise<BlogPublicList | null> {
   try {
-    const response = await fetch(`${origin}/api/v1/blog/posts?page=1`, { credentials: 'omit', signal: AbortSignal.timeout(1_500), next: { revalidate: 60 } })
+    const response = await fetch(`${origin}/api/v1/blog/posts?page=1`, { credentials: 'omit', signal: AbortSignal.timeout(1_500), cache: 'no-store' })
     if (!response.ok) return null
     const { data } = (await response.json()) as BlogPublicListResponse
     return Array.isArray(data?.items) && Number.isInteger(data?.meta?.total) && data.items.every(validSummary) ? data : null

@@ -18,7 +18,22 @@ export const pageSeo = cache(async (key: string): Promise<PageOverride> => {
   } catch { return empty }
 })
 
-export async function pageMetadata(key: string, defaults: { title: string; description: string; path: string; indexable?: boolean; rss?: boolean }) {
+type PageSeoDefaults = { title: string; description: string; path: string; indexable?: boolean; rss?: boolean }
+
+/** Metadata and document schema share one published SEO snapshot; route identity and type stay code-owned. */
+export async function resolvedPageSeo<T extends PageSeoDefaults>(key: string, defaults: T) {
   const override = await pageSeo(key)
-  return metadataFor({ ...defaults, title: override.seoTitle?.trim() || defaults.title, description: override.seoDescription?.trim() || defaults.description, ogTitle: override.seoOgTitle, ogDescription: override.seoOgDescription, image: override.image ?? undefined })
+  return {
+    ...defaults,
+    title: override.seoTitle?.trim() || defaults.title,
+    description: override.seoDescription?.trim() || defaults.description,
+    ogTitle: override.seoOgTitle,
+    ogDescription: override.seoOgDescription,
+    image: override.image ?? undefined,
+    intro: override.intro,
+  }
+}
+
+export async function pageMetadata(key: string, defaults: PageSeoDefaults) {
+  return metadataFor(await resolvedPageSeo(key, defaults))
 }

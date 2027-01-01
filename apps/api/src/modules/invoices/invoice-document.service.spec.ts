@@ -88,3 +88,30 @@ describe('Store invoice service financial and replay decision boundary',()=>{
     await expect(issue()).rejects.toMatchObject(code('INVOICE_ISSUE_UNAVAILABLE'));expect(JSON.stringify(log.mock.calls)).not.toContain('Private invoice');expect(h.tx.invoiceDocumentEvent.create).not.toHaveBeenCalled();
   });
 });
+
+describe('Private note correction commands', () => {
+  it('validates, replays the original receipt and audits only references', async () => {
+    const { service, tx, prisma, audit } = harness();
+    const body = { expectedVersion: 0, note: 'Corrected', reason: 'Typo' };
+    const row = { ...body, issuedAt: new Date(), number: 'SALE-N1', version: 1, deltaIrr: 0n };
+    const db = { create: vi.fn(async () => row), findUnique: vi.fn(), findFirst: vi.fn() };
+    Object.assign(tx, { invoiceNoteCorrection: db });
+    Object.assign(prisma, { invoiceNoteCorrection: db });
+    const run = (patch = {}) => service.correctNote('actor', 'request', 'sale', { ...body, ...patch }, 'stable-key');
+    await expect(run({ reason: ' ' })).rejects.toThrow();
+    await expect(run({ note: '<tag>' })).rejects.toThrow();
+    await expect(run()).rejects.toMatchObject(code('INVOICE_DOCUMENT_NOT_FOUND'));
+    Object.assign(tx, { $queryRaw: async () => [{ number: 'SALE', note: 'Old' }] });
+    await expect(run({ note: 'Old' })).rejects.toThrow();
+    await expect(run({ expectedVersion: 1 })).rejects.toMatchObject(code('STALE_VERSION'));
+    expect(await run()).toMatchObject({ number: row.number, replayed: false, delta: money('0') });
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ metadata: { documentId: 'sale', version: 1 } }), tx);
+    db.findUnique.mockResolvedValue(row);
+    await expect(run({ reason: 'Other' })).rejects.toMatchObject(code('IDEMPOTENCY_CONFLICT'));
+    expect(await run()).toMatchObject({ replayed: true });
+    expect(db.create).toHaveBeenCalledOnce();
+    await expect(service.readNote('sale', 0)).rejects.toMatchObject(code('INVOICE_DOCUMENT_NOT_FOUND'));
+    db.findFirst.mockResolvedValue(row);
+    expect(await service.readNote('sale', 1)).toMatchObject({ number: row.number });
+  });
+});
