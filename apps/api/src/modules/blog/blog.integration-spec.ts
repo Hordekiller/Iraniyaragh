@@ -81,6 +81,13 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
     await prisma.$disconnect();
   });
 
+  it('refuses invisible tags before saving and keeps one label after normalization', async () => {
+    await expect(service.create(author, 'req', input('invisible', { tags: ['\u200c'] }), key())).rejects.toThrow();
+    const draft = await service.create(author, 'req', input('labels', { tags: ['لولا', '\u200fلولا'] }), key());
+    expect(draft.tags).toEqual(['لولا']);
+    expect((await prisma.blogPost.findUniqueOrThrow({ where: { id: draft.id } })).tags).toEqual(['لولا']);
+  });
+
   it('moves draft → review → published, hides it until live, and records revisions', async () => {
     const draft = await service.create(author, 'req', input('flow'), key());
     expect(draft).toMatchObject({ status: 'DRAFT', version: 1, authorId: author });

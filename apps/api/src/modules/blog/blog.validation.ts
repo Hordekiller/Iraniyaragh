@@ -31,7 +31,10 @@ export function demoteH1(html: string): string {
   return html.replace(/<h1(\s[^>]*)?>/giu, (_m, attrs: string | undefined) => `<h2${attrs ?? ''}>`).replace(/<\/h1>/giu, '</h2>');
 }
 export function normalizeTag(tag: string): string {
-  return tag.normalize('NFC').replace(/[‌‏‎]+/gu, '‌').replace(/\s+/gu, ' ').trim();
+  // Directional controls are not label text. Keep Persian half spaces inside words.
+  const label = tag.normalize('NFC').replace(/[\p{Bidi_Control}\u200b]/gu, '')
+    .replace(/\u200c+/gu, '\u200c').replace(/\s+/gu, ' ').trim();
+  return /[^\p{Default_Ignorable_Code_Point}\p{Cc}\s]/u.test(label) ? label : '';
 }
 function isHttpsUrl(value: string): boolean {
   try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password && value.length <= 500; } catch { return false; }
