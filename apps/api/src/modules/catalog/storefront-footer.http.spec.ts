@@ -63,6 +63,7 @@ describe('footer settings HTTP security and contract', () => {
     for (const invalid of [
       { ...body, quickLinks: [] },
       { ...body, actorId: 'spoofed' },
+      { ...body, iosInstall: { enabled: true, label: 'نصب', url: 'https://evil.test' } },
       { ...body, directions: { ...body.directions, html: '<script></script>' } },
       { ...body, directions: { label: 'نقشه', url: 'https://evil.test/map', enabled: true } },
       { ...body, androidApps: body.androidApps.map(item => item.provider === 'myket' ? { ...item, enabled: true, url: 'https://myket.ir/app/wrong' } : item) },

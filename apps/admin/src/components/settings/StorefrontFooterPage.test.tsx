@@ -39,7 +39,7 @@ describe('footer settings editor', () => {
     expect(providers[0]).toEqual({ provider: 'cafeBazaar', enabled: true, label: 'نصب از بازار', url: 'https://cafebazaar.ir/app/com.iraniyaragh.app' });
     expect(providers.slice(1).every(item => !item.enabled && item.url === '')).toBe(true);
   });
-  it('edits groups and directions, validates before saving, and resets explicitly', async () => {
+  it('renames and reorders groups and changes a link group', async () => {
     render(<FooterSettingsRoute />);
     await screen.findByText('دسترسی سریع');
     const group = screen.getAllByRole('textbox', { name: 'عنوان گروه' })[0]!;
@@ -48,18 +48,24 @@ describe('footer settings editor', () => {
     const card = screen.getByRole('textbox', { name: 'عنوان دسته‌بندی کالاها' }).closest('.MuiPaper-root') as HTMLElement;
     fireEvent.mouseDown(within(card).getByRole('combobox', { name: 'گروه' }));
     fireEvent.click(await screen.findByRole('option', { name: 'پیگیری سفارش و راهنما' }));
-    const directionCard = screen.getByRole('textbox', { name: 'عنوان مسیریابی' }).closest('.MuiPaper-root') as HTMLElement;
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره و انتشار' }));
+    await screen.findByText(/پابرگ ذخیره شد/);
+    expect(saveStorefrontFooter).toHaveBeenCalledWith(expect.objectContaining({ groups: expect.arrayContaining([{ id: 'shopping', label: 'فروشگاه و خرید' }]), quickLinks: expect.arrayContaining([expect.objectContaining({ route: 'categories', group: 'support' })]) }));
+    expect(vi.mocked(saveStorefrontFooter).mock.calls[0]![0].groups[1]?.id).toBe('shopping');
+  });
+  it('validates directions before saving, then resets explicitly', async () => {
+    render(<FooterSettingsRoute />);
+    const directionCard = (await screen.findByLabelText('عنوان مسیریابی')).closest('.MuiPaper-root') as HTMLElement;
     fireEvent.click(within(directionCard).getByRole('checkbox', { name: 'نمایش' }));
     expect(screen.getByRole('button', { name: 'ذخیره و انتشار' })).toBeDisabled();
     expect(screen.getByText(/برای فعال‌سازی نشانی معتبر لازم است/)).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('textbox', { name: 'عنوان مسیریابی' }), { target: { value: 'یافتن فروشگاه' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'نشانی HTTPS مسیریابی' }), { target: { value: 'https://www.google.com/maps/search/?api=1&query=example' } });
+    fireEvent.change(within(directionCard).getByLabelText('عنوان مسیریابی'), { target: { value: 'یافتن فروشگاه' } });
+    fireEvent.change(within(directionCard).getByLabelText('نشانی HTTPS مسیریابی'), { target: { value: 'https://www.google.com/maps/search/?api=1&query=example' } });
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره و انتشار' }));
     await screen.findByText(/پابرگ ذخیره شد/);
-    expect(saveStorefrontFooter).toHaveBeenCalledWith(expect.objectContaining({ groups: expect.arrayContaining([{ id: 'shopping', label: 'فروشگاه و خرید' }]), directions: { enabled: true, label: 'یافتن فروشگاه', url: 'https://www.google.com/maps/search/?api=1&query=example' }, quickLinks: expect.arrayContaining([expect.objectContaining({ route: 'categories', group: 'support' })]) }));
-    expect(vi.mocked(saveStorefrontFooter).mock.calls[0]![0].groups[1]?.id).toBe('shopping');
+    expect(saveStorefrontFooter).toHaveBeenCalledWith(expect.objectContaining({ directions: { enabled: true, label: 'یافتن فروشگاه', url: 'https://www.google.com/maps/search/?api=1&query=example' } }));
     fireEvent.click(screen.getByRole('button', { name: 'بازنشانی پیش‌فرض' }));
-    expect(screen.getByRole('textbox', { name: 'عنوان مسیریابی' })).toHaveValue('مسیریابی فروشگاه');
+    expect(within(directionCard).getByLabelText('عنوان مسیریابی')).toHaveValue('مسیریابی فروشگاه');
   });
   it('does not request settings before session restoration', () => {
     auth.isRestoring = true;
@@ -106,6 +112,14 @@ describe('footer settings editor', () => {
       expect(await screen.findByText(/نتیجهٔ ذخیره مشخص نیست/)).toBeInTheDocument();
     }
     expect(screen.queryByText(/پابرگ ذخیره شد/)).not.toBeInTheDocument();
+  });
+  it('independently enables and renames the iOS guidance without changing Android providers', async () => {
+    render(<FooterSettingsRoute />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'نمایش راهنمای آیفون و آیپد' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'عنوان راهنمای آیفون و آیپد' }), { target: { value: 'نصب وب‌اپ آیفون' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره و انتشار' }));
+    await screen.findByText(/پابرگ ذخیره شد/);
+    expect(saveStorefrontFooter).toHaveBeenCalledWith(expect.objectContaining({ iosInstall: { enabled: true, label: 'نصب وب‌اپ آیفون' }, androidApps: defaultStorefrontFooter().androidApps }));
   });
   it('does not load settings without permission', () => {
     auth.user.permissions = [];

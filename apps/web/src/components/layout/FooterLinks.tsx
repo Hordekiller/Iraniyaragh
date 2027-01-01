@@ -5,6 +5,7 @@ import type { FooterRoute, FooterAppProvider } from '@iranyaragh/contracts'
 import { useFooterSettings } from '../../lib/footer-settings-context'
 import { useHasBlog } from '../../lib/blog-nav-context'
 import { ROUTES } from '../../lib/routes'
+import { FooterIosInstall } from './FooterIosInstall'
 
 const icons = { about: Info, contact: Headset, categories: LayoutGrid, search: Search, cart: ShoppingBag,
   account: UserRound, blog: BookOpen, help: CircleHelp, privacy: ShieldCheck, terms: FileText, orders: PackageCheck, customDoors: DoorOpen, trade: Handshake, shipping: Truck, returns: RotateCcw } satisfies Record<FooterRoute, typeof Info>
@@ -47,12 +48,12 @@ const readAndroid = () => isAndroidBrowser(navigator.userAgent)
 const serverAndroid = () => false
 const appIcons = { myket: Smartphone, googlePlay: Play, cafeBazaar: Store } satisfies Record<FooterAppProvider, typeof Info>
 export function FooterExtras() {
-  const { directions, androidApps } = useFooterSettings()
+  const { directions, androidApps, iosInstall } = useFooterSettings()
   // Never sniff on the server: initial server and hydration output are identical.
   const android = useSyncExternalStore(subscribe, readAndroid, serverAndroid)
   const visibleApps = android ? androidApps.filter(item => item.enabled) : []
-  if (!directions.enabled && !visibleApps.length) return null
-  return <div className="mt-4 space-y-2">
+  return <>
+  {(directions.enabled || visibleApps.length > 0) && <div className="mt-4 space-y-2">
     {directions.enabled && <a href={directions.url} target="_blank" rel="noopener noreferrer" className={`${linkClass} border-slate-200 bg-white`}><span className={iconClass}><MapPin size={17} aria-hidden="true" /></span><span className="min-w-0 flex-1 break-words text-[13px] font-semibold">{directions.label}</span><ArrowUpLeft size={15} className="shrink-0 text-brand-800" aria-hidden="true" /><span className="sr-only"> (باز شدن در پنجرهٔ جدید)</span></a>}
     {visibleApps.length > 0 && <section aria-label="دریافت برنامه اندروید" className="space-y-2">
       <h3 className="pt-1 text-[13px] font-extrabold text-slate-900">دریافت برنامه اندروید</h3>
@@ -61,5 +62,7 @@ export function FooterExtras() {
         return <a key={item.provider} href={item.url} target="_blank" rel="noopener noreferrer" className={`${linkClass} border-brand-100 bg-brand-50`}><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white text-brand-800"><Icon size={18} aria-hidden="true" /></span><span className="min-w-0 flex-1 break-words text-[13px] font-semibold text-brand-800">{item.label}</span><ArrowUpLeft size={15} className="shrink-0 text-brand-800" aria-hidden="true" /><span className="sr-only"> (باز شدن در پنجرهٔ جدید)</span></a>
       })}
     </section>}
-  </div>
+  </div>}
+  {iosInstall.enabled && <FooterIosInstall config={iosInstall} />}
+  </>
 }

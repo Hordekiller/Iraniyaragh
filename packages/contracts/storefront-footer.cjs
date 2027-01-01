@@ -19,6 +19,7 @@ function defaultStorefrontFooter() {
     quickLinks: ROUTES.map(([route, label, group]) => ({ route, label, group, enabled: true })),
     directions: { label: 'مسیریابی فروشگاه', url: '', enabled: false },
     androidApps: APP_PROVIDERS.map(([provider, label]) => ({ provider, label, url: '', enabled: false })),
+    iosInstall: { label: 'افزودن به صفحهٔ اصلی آیفون و آیپد', enabled: false },
   };
 }
 function normalizeLabel(value) {
@@ -79,6 +80,12 @@ function normalizeAndroidApps(raw, defaults) {
   }
   return apps;
 }
+function normalizeIosInstall(raw, fallback) {
+  if (raw === undefined) return fallback; // Older settings never implicitly enable guidance.
+  if (!raw || typeof raw !== 'object' || typeof raw.enabled !== 'boolean' || Object.keys(raw).some(key => !['label','enabled'].includes(key))) return null;
+  const label = normalizeLabel(raw.label);
+  return label ? { label, enabled: raw.enabled } : null;
+}
 function normalizeStorefrontFooter(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.quickLinks)) return null;
   // Backward-compatible reader: a previous ten-route editor has explicit user choices.
@@ -115,6 +122,7 @@ function normalizeStorefrontFooter(raw) {
   }
   const directions = external(raw.directions, 'directions');
   const androidApps = normalizeAndroidApps(raw, defaults);
-  return directions && androidApps ? { groups, quickLinks, directions, androidApps } : null;
+  const iosInstall = normalizeIosInstall(raw.iosInstall, defaults.iosInstall);
+  return directions && androidApps && iosInstall ? { groups, quickLinks, directions, androidApps, iosInstall } : null;
 }
 module.exports = { FOOTER_APP_PROVIDERS, FOOTER_GROUPS, FOOTER_ROUTES, defaultStorefrontFooter, normalizeStorefrontFooter, normalizeFooterUrl };

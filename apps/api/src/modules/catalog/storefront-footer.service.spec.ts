@@ -10,6 +10,7 @@ describe('storefront footer', () => {
     expect(config.quickLinks).toHaveLength(15);
     expect(config.directions).toMatchObject({ enabled: false, url: '' });
     expect(config.androidApps).toHaveLength(3);
+    expect(config.iosInstall.enabled).toBe(false);
     expect(config.androidApps.every(item => !item.enabled && item.url === '')).toBe(true);
   });
   it('preserves legacy ten-route settings and leaves newly introduced links disabled', () => {
@@ -74,6 +75,17 @@ describe('storefront footer', () => {
     expect(normalized?.androidApps[0]).toEqual({ provider: 'myket', ...old.androidApp });
     expect(normalized?.androidApps.slice(1).every(app => !app.enabled && app.url === '')).toBe(true);
     expect(() => validateFooterUpdate({ ...old, expectedVersion: 0 })).toThrow();
+  });
+  it('keeps old footer configuration compatible and requires an explicit safe iOS guide setting', () => {
+    const config = defaultStorefrontFooter();
+    const { iosInstall, ...old } = config;
+    expect(normalizeStorefrontFooter(old)?.iosInstall).toEqual(iosInstall);
+    expect(iosInstall.enabled).toBe(false);
+    expect(() => validateFooterUpdate({ expectedVersion: 0, ...old })).toThrow();
+    const enabled = { ...config, iosInstall: { enabled: true, label: 'نصب در آیفون' } };
+    expect(validateFooterUpdate({ expectedVersion: 0, ...enabled }).iosInstall).toEqual(enabled.iosInstall);
+    expect(() => validateFooterUpdate({ expectedVersion: 0, ...config, iosInstall: { enabled: true, label: '<script>invalid</script>' } })).toThrow();
+    expect(() => validateFooterUpdate({ expectedVersion: 0, ...config, iosInstall: { ...iosInstall, url: 'https://evil.test' } })).toThrow();
   });
   it('validates independent provider visibility, order, duplicate and arbitrary provider entries', () => {
     const config = defaultStorefrontFooter();
