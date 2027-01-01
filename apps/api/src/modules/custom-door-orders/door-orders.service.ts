@@ -666,6 +666,8 @@ export class DoorOrdersService {
         const q = currentDoorQuote(row);
         if (
           !q.approved ||
+          q.total === null ||
+          q.total <= 0n ||
           ![
             "AWAITING_DEPOSIT",
             "DEPOSIT_PAID",
@@ -717,6 +719,8 @@ export class DoorOrdersService {
         const q = currentDoorQuote(row);
         if (
           !q.approved ||
+          q.total === null ||
+          q.total <= 0n ||
           row.customerAcceptedQuoteVersion !== q.version ||
           doorPaid(row.order.payments) !== q.total!
         )
@@ -752,7 +756,7 @@ export class DoorOrdersService {
       );
       const delivery = input.delivery ?? row.delivery;
       assertDoorTransition(row.status, input.status, {
-        approved: q.approved,
+        approved: q.approved && q.total !== null && q.total > 0n,
         accepted: row.customerAcceptedQuoteVersion === q.version,
         remaining: q.total === null ? 1n : q.total - paid,
         technical: row.technicalApproved,
