@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import type { StorefrontTrustSeal, StorefrontContactsPublic } from '@iranyaragh/contracts'
+import type { StorefrontTrustSeal, StorefrontContactsPublic, StorefrontTrustBadgePublic } from '@iranyaragh/contracts'
 import { DEFAULT_STOREFRONT_TRUST_SEAL, isStorefrontTrustSeal } from '@iranyaragh/contracts/storefront-trust-seal.cjs'
 import { jsonRequest } from '../../lib/auth/request'
 import { Link } from 'react-router-dom'
@@ -24,11 +24,35 @@ function currentJalaliYear(): number {
   return gregorianToJalali(now.getFullYear(), now.getMonth() + 1, now.getDate()).year
 }
 
+function safeBadge(value: unknown): value is StorefrontTrustBadgePublic {
+  if (!value || typeof value !== 'object') return false
+  const b = value as StorefrontTrustBadgePublic
+  if (typeof b.id !== 'string' || typeof b.label !== 'string' || !b.label.trim() || typeof b.issuerDomain !== 'string' ||
+    typeof b.verificationUrl !== 'string' || !b.image || typeof b.image.url !== 'string' ||
+    !b.image.url.startsWith('/media/') || /[\\?#\s]/u.test(b.image.url) ||
+    !Number.isSafeInteger(b.image.width) || b.image.width < 1 || !Number.isSafeInteger(b.image.height) || b.image.height < 1 ||
+    (b.expiresAt !== null && (typeof b.expiresAt !== 'string' || !(Date.parse(b.expiresAt) > Date.now())))) return false
+  try {
+    const image = new URL(b.image.url, window.location.origin)
+    if (!image.pathname.startsWith('/media/') || image.pathname !== b.image.url || image.origin !== window.location.origin) return false
+    const href = new URL(b.verificationUrl)
+    return href.protocol === 'https:' && !href.username && !href.password && !href.port &&
+      href.hostname === b.issuerDomain && !/(?:^|\.)enamad\.ir$/u.test(href.hostname)
+  } catch { return false }
+}
+
 const hasContactBlock = HAS_SITE_PHONE || SITE_MOBILE !== null || SITE_ADDRESS_LINE !== null || SITE_POSTAL_CODE !== null
 
 export function SiteFooter() {
   const hasBlog = useHasBlog()
   const [seal, setSeal] = useState<StorefrontTrustSeal | null>(null)
+  const [badges, setBadges] = useState<StorefrontTrustBadgePublic[]>([])
+  useEffect(() => {
+    const times = badges.flatMap(b => b.expiresAt ? [Date.parse(b.expiresAt)] : [])
+    if (!times.length) return
+    const timer = setTimeout(() => setBadges(items => items.filter(safeBadge)), Math.min(2147483647, Math.max(1, Math.min(...times) - Date.now())))
+    return () => clearTimeout(timer)
+  }, [badges])
   const [sealStatus, setSealStatus] = useState<'idle' | 'loading' | 'error'>('idle')
   const pending = useRef<AbortController | null>(null)
   useEffect(() => () => pending.current?.abort(), [])
@@ -37,6 +61,7 @@ export function SiteFooter() {
       pending.current?.abort()
       pending.current = null
       setSeal(null)
+      setBadges([])
       setSealStatus('idle')
       return
     }
@@ -50,13 +75,14 @@ export function SiteFooter() {
         setSealStatus('error')
       }
     }, 3000)
-    void jsonRequest<StorefrontContactsPublic>('/api/v1/catalog/storefront-contacts', { signal: controller.signal, credentials: 'omit' })
+    void jsonRequest<StorefrontContactsPublic>('/api/v1/catalog/storefront-contacts?includeTrustBadges=1', { signal: controller.signal, credentials: 'omit' })
       .then(({ data }) => {
         if (controller.signal.aborted) return
         if (!data || !Array.isArray(data.links)) throw new Error('Invalid public contacts')
         const value = data.trustSeal === undefined ? DEFAULT_STOREFRONT_TRUST_SEAL : data.trustSeal
         if (value !== null && !isStorefrontTrustSeal(value)) throw new Error('Invalid trust seal')
         setSeal(value)
+        setBadges(Array.isArray(data.trustBadges) ? data.trustBadges.slice(0, 8).filter(safeBadge) : [])
         setSealStatus('idle')
       })
       .catch(() => { if (!controller.signal.aborted) setSealStatus('error') })
@@ -138,6 +164,13 @@ export function SiteFooter() {
                   {...{ code: seal.code }}
                 />
               </a>}
+              {badges.length > 0 && <div className="mt-6 flex flex-wrap gap-3" aria-label="نشان‌های تأیید دیگر">
+                {badges.map(badge => <a key={badge.id} href={badge.verificationUrl} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center rounded-lg border border-slate-100 p-2 focus-visible:outline-2 focus-visible:outline-brand-800"
+                  aria-label={`${badge.label}؛ استعلام رسمی، باز شدن در پنجرهٔ جدید`}>
+                  <img src={badge.image.url} alt={badge.label} width={badge.image.width} height={badge.image.height} loading="lazy" decoding="async" className="h-24 w-24 object-contain" />
+                </a>)}
+              </div>}
             </div>
           </div>
         </details>
