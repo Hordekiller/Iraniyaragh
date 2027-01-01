@@ -4,6 +4,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import type {
+  DoorBillingMinimum,
   DoorItemInput,
   DoorMaterial,
   DoorModel,
@@ -12,8 +13,17 @@ import type {
 } from "@iranyaragh/contracts";
 
 export const MAX_DOOR_MONEY = 9223372036854775807n;
-const MIN_BILLABLE_WIDTH_MM = 500n;
-const MIN_BILLABLE_HEIGHT_MM = 1000n;
+const legacyMinimum = { widthMm: 500, heightMm: 1000 };
+export function effectiveMinimum(value: DoorBillingMinimum = legacyMinimum) {
+  if (!value || Object.keys(value).length !== 2 ||
+      ![value.widthMm, value.heightMm].every(v => Number.isInteger(v) && v >= 1 && v <= 2147483647))
+    throw new BadRequestException("حداقل ابعاد محاسبه قیمت نامعتبر است.");
+  return { widthMm: value.widthMm, heightMm: value.heightMm };
+}
+function area(w: bigint, h: bigint, minimum: DoorBillingMinimum) {
+  const width = BigInt(minimum.widthMm), height = BigInt(minimum.heightMm);
+  return (w < width ? width : w) * (h < height ? height : h);
+}
 export function doorMoney(value: string): bigint {
   if (
     typeof value !== "string" ||
@@ -39,6 +49,7 @@ function measured(
   item: DoorItemInput,
   rule: DoorPricingComponent,
   unit: DoorMaterial["configuration"]["unit"],
+  minimum = legacyMinimum,
 ) {
   const w = BigInt(item.widthMm - rule.widthDeductionMm),
     h = BigInt(item.heightMm - rule.heightDeductionMm);
@@ -54,8 +65,7 @@ function measured(
     );
   let n =
     rule.basis === "AREA"
-      ? (w < MIN_BILLABLE_WIDTH_MM ? MIN_BILLABLE_WIDTH_MM : w) *
-        (h < MIN_BILLABLE_HEIGHT_MM ? MIN_BILLABLE_HEIGHT_MM : h)
+      ? area(w, h, minimum)
       : rule.basis === "PERIMETER"
         ? 2n * (w + h)
         : rule.basis === "WIDTH"
@@ -107,6 +117,7 @@ export function priceDoors(
     if (!model)
       throw new UnprocessableEntityException("مدل فعال و معتبر انتخاب کنید.");
     const cfg = model.configuration;
+    const billingMinimum = effectiveMinimum(cfg.billingMinimum);
     const prefix = `ردیف ${index + 1}: `;
     if (!cfg.technical)
       reasons.push(prefix + "قواعد فنی مدل نیازمند تکمیل و تأیید است.");
@@ -159,6 +170,10 @@ export function priceDoors(
       if (!id) continue;
       const material = materialMap.get(id)!;
       const { n, d } = measured(item, component, material.configuration.unit);
+      // Requirement snapshots retain their original quantity semantics.
+      const billed = component.basis === "AREA" && cfg.billingMinimum
+        ? measured(item, component, material.configuration.unit, billingMinimum)
+        : { n, d };
       const rate = material.configuration.rate;
       const expired =
         material.configuration.validUntil !== null &&
@@ -167,7 +182,7 @@ export function priceDoors(
         rate === null || expired
           ? null
           : checkedMoney(
-              ceilDiv(n * doorMoney(rate), d) +
+              ceilDiv(billed.n * doorMoney(rate), billed.d) +
                 doorMoney(material.configuration.processingFee),
             );
       if (amount === null) {
@@ -194,12 +209,7 @@ export function priceDoors(
       unit +=
         doorMoney(cfg.labor.fixed) +
         ceilDiv(
-          (BigInt(item.widthMm) < MIN_BILLABLE_WIDTH_MM
-            ? MIN_BILLABLE_WIDTH_MM
-            : BigInt(item.widthMm)) *
-            (BigInt(item.heightMm) < MIN_BILLABLE_HEIGHT_MM
-              ? MIN_BILLABLE_HEIGHT_MM
-              : BigInt(item.heightMm)) *
+          area(BigInt(item.widthMm), BigInt(item.heightMm), billingMinimum) *
             doorMoney(cfg.labor.perSquareMeter),
           1000000n,
         );
@@ -223,6 +233,7 @@ export function priceDoors(
       quantity: item.quantity,
       widthMm: item.widthMm,
       heightMm: item.heightMm,
+      billingMinimum,
       unitTotal: lineComplete ? unit.toString() : null,
       total: lineComplete ? total.toString() : null,
       parts,

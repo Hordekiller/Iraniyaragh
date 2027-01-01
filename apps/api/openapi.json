@@ -87662,6 +87662,25 @@
           "items"
         ]
       },
+      "DoorBillingMinimumDto": {
+        "type": "object",
+        "properties": {
+          "widthMm": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "heightMm": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "widthMm",
+          "heightMm"
+        ]
+      },
       "DoorTechnicalDto": {
         "type": "object",
         "properties": {
@@ -87813,6 +87832,9 @@
       "DoorModelConfigurationDto": {
         "type": "object",
         "properties": {
+          "billingMinimum": {
+            "$ref": "#/components/schemas/DoorBillingMinimumDto"
+          },
           "technical": {
             "nullable": true,
             "type": "object",
@@ -88557,6 +88579,25 @@
                 "type": "string",
                 "pattern": "^(0|[1-9][0-9]{0,18})$",
                 "description": "Integer IRR; never a floating-point amount."
+              },
+              "billingMinimum": {
+                "type": "object",
+                "required": [
+                  "widthMm",
+                  "heightMm"
+                ],
+                "properties": {
+                  "widthMm": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "heightMm": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  }
+                }
               }
             }
           },
@@ -88919,6 +88960,25 @@
                           }
                         }
                       }
+                    }
+                  }
+                },
+                "billingMinimum": {
+                  "type": "object",
+                  "required": [
+                    "widthMm",
+                    "heightMm"
+                  ],
+                  "properties": {
+                    "widthMm": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "heightMm": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
                     }
                   }
                 }

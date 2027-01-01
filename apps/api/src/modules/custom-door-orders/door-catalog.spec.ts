@@ -80,6 +80,20 @@ describe("Door catalog safeguards and revision evidence", () => {
   beforeEach(() => {
     s = setup();
   });
+  it("preserves an existing floor for a legacy editor and validates explicit overrides", async () => {
+    const f = fixture();
+    s.db.doorMaterial.count.mockResolvedValue(3);
+    const billingMinimum = { widthMm: 600, heightMm: 900 };
+    s.db.doorModel.findUnique.mockResolvedValue({ version: 1, configuration: { billingMinimum } });
+    f.modelInput.expectedVersion = 1;
+    await s.service.writeModel("staff", "request", f.modelInput);
+    expect(s.db.doorModel.upsert.mock.calls[0][0].update.configuration.billingMinimum).toEqual(billingMinimum);
+    f.cfg.billingMinimum = { widthMm: 500, heightMm: 1000 };
+    await s.service.writeModel("staff", "request", f.modelInput);
+    expect(s.db.doorModel.upsert.mock.calls[1][0].update.configuration.billingMinimum).toEqual(f.cfg.billingMinimum);
+    f.cfg.billingMinimum.heightMm = 0;
+    await expect(s.service.writeModel("staff", "request", f.modelInput)).rejects.toThrow();
+  });
   it("only accepts READY glass photos and records their catalog revision", async () => {
     const f = fixture();
     f.materialInput.configuration.imageMediaId = "glass-image";

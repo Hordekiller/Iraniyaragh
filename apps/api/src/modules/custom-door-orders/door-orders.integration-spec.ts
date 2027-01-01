@@ -1049,4 +1049,41 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
       unavailable.upload(actor, order.id, file),
     ).rejects.toMatchObject({ status: 503 });
   });
+
+  it("serializes model edits, reprices an unlocked preview and requires acceptance of the persisted quote", async () => {
+    const preview = await service.preview(inputs());
+    const original = await create();
+    const change = (widthMm: number) => catalog.writeModel(staff.userId, key(), {
+      code: model.code, title: model.title, type: model.type, imageMediaId: null,
+      expectedVersion: model.version, active: true,
+      configuration: { ...model.configuration, billingMinimum: { widthMm, heightMm: 1300 } },
+    });
+    const edits = await Promise.allSettled([change(700), change(800)]);
+    expect(edits.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(edits.find(r => r.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+    const history = await catalog.history("MODEL", model.id);
+    expect(history).toHaveLength(2);
+    const latest = await create();
+    expect(latest.quote.snapshot.total).not.toBe(preview.total);
+    expect(latest.customerAcceptedQuoteVersion).toBeNull();
+    expect(history[0].snapshot).toMatchObject({ configuration: { billingMinimum: latest.quote.snapshot.lines[0].billingMinimum } });
+    expect((await service.detail(actor, original.id)).quote.snapshot).toEqual(original.quote.snapshot);
+    expect(original.quote.snapshot.lines[0].billingMinimum).toEqual({ widthMm: 500, heightMm: 1000 });
+    await expect(initiation.initiate({ userId: actor.userId, orderId: latest.id, idempotencyKey: key(), requestId: key() })).rejects.toMatchObject({ status: 409 });
+    const accept = () => service.accept(commandActor(actor), latest.id, latest.version, key());
+    const amend = (expectedVersion: number) => service.approveQuote(commandActor(staff), latest.id, {
+      expectedVersion, total: "30000", adjustments: [], reason: "TEST ONLY amendment",
+      lineTotals: [{ total: "30000", reason: "TEST ONLY adjustment" }],
+    }, key());
+    const race = await Promise.allSettled([accept(), amend(latest.version)]);
+    expect(race.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(race.find(r => r.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+    const current = await service.detail(actor, latest.id);
+    const amended = current.quote.version === latest.quote.version ? await amend(current.version) : current;
+    expect(amended.customerAcceptedQuoteVersion).toBeNull();
+    await expect(accept()).rejects.toMatchObject({ status: 409 });
+    const accepted = await service.accept(commandActor(actor), latest.id, amended.version, key());
+    expect(accepted.customerAcceptedQuoteVersion).toBe(amended.quote.version);
+    expect(accepted.quote.snapshot.lines[0].billingMinimum).toEqual(latest.quote.snapshot.lines[0].billingMinimum);
+  });
 });

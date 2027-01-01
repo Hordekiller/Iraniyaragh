@@ -11,6 +11,7 @@ import {
   IsInt,
   IsNotEmpty,
   IsOptional,
+  IsObject,
   IsString,
   Matches,
   Max,
@@ -150,7 +151,21 @@ export class DoorLaborDto {
   @Matches(amountPattern)
   perSquareMeter!: string;
 }
+export class DoorBillingMinimumDto {
+  @ApiProperty({ type: "integer", minimum: 1, maximum: 2147483647 })
+  @IsInt() @Min(1) @Max(2147483647)
+  widthMm!: number;
+  @ApiProperty({ type: "integer", minimum: 1, maximum: 2147483647 })
+  @IsInt() @Min(1) @Max(2147483647)
+  heightMm!: number;
+}
 export class DoorModelConfigurationDto implements DoorModelConfiguration {
+  @ApiPropertyOptional({ type: DoorBillingMinimumDto })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => DoorBillingMinimumDto)
+  billingMinimum?: DoorBillingMinimumDto;
   @ApiProperty({ type: DoorTechnicalDto, nullable: true })
   @ValidateIf((_, v) => v !== null)
   @IsDefined()
