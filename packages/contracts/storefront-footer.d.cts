@@ -1,7 +1,10 @@
-import type { StorefrontFooterPublic, FooterRoute, FooterGroup, FooterAppProvider } from './src/storefront-footer';
+import type { StorefrontFooterLayout, FooterRoute, FooterGroup, FooterAppProvider } from './src/storefront-footer';
+import type { StorefrontPublicIdentity } from './src/storefront-contacts';
+export function defaultStorefrontIdentity(): StorefrontPublicIdentity;
+export function normalizeStorefrontIdentity(value: unknown): StorefrontPublicIdentity | null;
 export const FOOTER_APP_PROVIDERS: readonly FooterAppProvider[];
 export const FOOTER_GROUPS: readonly FooterGroup[];
 export const FOOTER_ROUTES: readonly FooterRoute[];
-export function defaultStorefrontFooter(): StorefrontFooterPublic;
-export function normalizeStorefrontFooter(value: unknown): StorefrontFooterPublic | null;
+export function defaultStorefrontFooter(): StorefrontFooterLayout;
+export function normalizeStorefrontFooter(value: unknown): StorefrontFooterLayout | null;
 export function normalizeFooterUrl(value: unknown, kind: 'directions' | FooterAppProvider): string | null;

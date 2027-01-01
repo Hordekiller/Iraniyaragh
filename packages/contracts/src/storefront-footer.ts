@@ -6,8 +6,10 @@ export type FooterExternalLink = { label: string; url: string; enabled: boolean 
 export type FooterAppProvider = 'myket' | 'googlePlay' | 'cafeBazaar';
 export type FooterAppLink = FooterExternalLink & { provider: FooterAppProvider };
 export type FooterIosInstall = { label: string; enabled: boolean };
-export type StorefrontFooterPublic = { groups: FooterGroupConfig[]; quickLinks: FooterQuickLink[]; directions: FooterExternalLink; androidApps: FooterAppLink[]; iosInstall: FooterIosInstall };
-export type StorefrontFooterAdmin = StorefrontFooterPublic & { version: number; updatedAt: string | null };
-export type StorefrontFooterUpdate = StorefrontFooterPublic & { expectedVersion: number };
+import type { StorefrontPublicIdentity } from './storefront-contacts';
+export type StorefrontFooterLayout = { groups: FooterGroupConfig[]; quickLinks: FooterQuickLink[]; directions: FooterExternalLink; androidApps: FooterAppLink[]; iosInstall: FooterIosInstall };
+export type StorefrontFooterPublic = StorefrontFooterLayout & { identity?: StorefrontPublicIdentity };
+export type StorefrontFooterAdmin = StorefrontFooterLayout & { version: number; updatedAt: string | null };
+export type StorefrontFooterUpdate = StorefrontFooterLayout & { expectedVersion: number };
 export type StorefrontFooterPublicResponse = { data: StorefrontFooterPublic };
 export type StorefrontFooterAdminResponse = { data: { config: StorefrontFooterAdmin } };

@@ -16,7 +16,7 @@ vi.mock('../server/structured-data', () => ({
   breadcrumb: () => ({}), webpageJsonLd: () => ({}),
 }))
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 const props = (slug: string) => ({ params: Promise.resolve({ slug }) })
 const pages = {
   terms: () => Policy(props('terms')), contact: Contact, about: About, help: Help,
@@ -25,8 +25,10 @@ const pages = {
 }
 
 it.each(Object.keys(pages) as (keyof typeof pages)[])('renders the existing %s default or only its published intro on the server', async key => {
+  vi.stubEnv('NEXT_PUBLIC_FIXTURE_CATALOG', 'false')
   let reads = 0
   const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith('/storefront-footer')) return Response.json({ data: {} })
     if (url.endsWith('/seo/help-editorial')) return Response.json({ data: {} })
     return Response.json({ data: ++reads === 1 ? {} : { intro: 'راهنمای تازه', draft: 'خصوصی' } })
   })
@@ -36,7 +38,7 @@ it.each(Object.keys(pages) as (keyof typeof pages)[])('renders the existing %s d
   expect(original).toContain(PAGE_INTROS[key])
   const changed = await html()
   expect(changed).toBe(original.replace(PAGE_INTROS[key], 'راهنمای تازه'))
-  expect(fetch).toHaveBeenCalledTimes(key.startsWith('help') ? 4 : 2)
+  expect(fetch).toHaveBeenCalledTimes(key.startsWith('help') || key === 'about' || key === 'contact' ? 4 : 2)
   expect(fetch).toHaveBeenCalledWith('https://fixture.invalid/api/v1/catalog/seo/pages/' + key, expect.anything())
 })
 

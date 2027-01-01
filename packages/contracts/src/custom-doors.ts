@@ -14,8 +14,21 @@ export type DoorPricingComponent = {
   minimumQuantity: string;
 };
 export type DoorBillingMinimum = { widthMm: number; heightMm: number };
+/** Optional model-versioned surcharge, additional to the selected profile's tariff.
+ * Null means the color requires a manual quote; "0" explicitly means no extra charge. */
+export type DoorProfileColorPricing = {
+  basis: "PER_DOOR" | "PER_PROFILE_METER";
+  rates: Record<DoorManufacturing["profileColor"], string | null>;
+};
+export type DoorProfileColorPrice = {
+  color: DoorManufacturing["profileColor"];
+  basis: DoorProfileColorPricing["basis"];
+  rate: string | null;
+  amount: string | null;
+};
 export type DoorModelConfiguration = {
   billingMinimum?: DoorBillingMinimum;
+  profileColorPricing?: DoorProfileColorPricing;
   technical: {
     minWidthMm: number;
     maxWidthMm: number;
@@ -111,6 +124,7 @@ export type DoorPricingLine = {
   widthMm: number;
   heightMm: number;
   billingMinimum?: DoorBillingMinimum;
+  profileColorPrice?: DoorProfileColorPrice;
   unitTotal: string | null;
   total: string | null;
   parts: {
