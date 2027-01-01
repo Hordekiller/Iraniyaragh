@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 import type { HomepageBannerPublic } from '@iranyaragh/contracts'
 import { ROUTES } from '../../lib/routes'
-import { SITE_TAGLINE } from '../../lib/site-config'
+import { useStorefrontIdentity } from '../../lib/footer-settings-context'
 
 // Reuse the archived storefront artwork with truthful discovery copy.
 const fallback: HomepageBannerPublic[] = [
@@ -13,6 +13,7 @@ const fallback: HomepageBannerPublic[] = [
 ]
 
 export function HeroSlider({ banners, headingLevel = 1 }: { banners?: HomepageBannerPublic[]; headingLevel?: 1 | 2 } = {}) {
+  const { footerTagline } = useStorefrontIdentity()
   const Heading = headingLevel === 2 ? 'h2' : 'h1'
   const slides = banners ?? fallback
   // The first LCP image paints at full opacity; only actual slide changes animate.
@@ -48,7 +49,7 @@ export function HeroSlider({ banners, headingLevel = 1 }: { banners?: HomepageBa
   const controlClass = 'flex size-11 items-center justify-center rounded-full border border-white/30 bg-slate-950/70 text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white'
   function select(next: number) { setPosition({ index: (next + slides.length) % slides.length, animated: true }); setPaused(true); setManualPlay(false) }
 
-  if (!slide) return <section className="rounded-3xl bg-slate-900 px-6 py-14 text-white"><Heading className="text-3xl font-black">{SITE_TAGLINE}</Heading></section>
+  if (!slide) return <section className="rounded-3xl bg-slate-900 px-6 py-14 text-white"><Heading className="text-3xl font-black">{footerTagline}</Heading></section>
 
   return <section data-shop-promotion={slide.id} aria-label="پیشنهادهای فروشگاه" aria-roledescription="اسلایدر" className="relative min-h-[440px] overflow-hidden rounded-3xl bg-slate-950 text-white sm:min-h-[500px] lg:min-h-[560px]"
     onMouseEnter={() => { if (!manualPlay) setPaused(true) }}

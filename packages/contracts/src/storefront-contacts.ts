@@ -6,7 +6,11 @@ export type StorefrontContactLink = { id: string; channel: ContactChannel; label
 // Only publish the public eNAMAD reference, never arbitrary href/image URLs.
 export type StorefrontTrustSeal = { id: string; code: string };
 export type StorefrontContactsPublic = { trustSeal?: StorefrontTrustSeal | null; trustBadges?: StorefrontTrustBadgePublic[]; links: StorefrontContactLink[]; supportChatAvailable?: true };
-export type StorefrontContactsAdmin = StorefrontContactsPublic & { version: number; updatedAt: string | null };
+export type StorefrontPublicIdentity = { footerTagline: string; organizationDescription: string };
+export type StorefrontIdentityAdmin = { identity: StorefrontPublicIdentity; version: number; updatedAt: string | null };
+export type StorefrontIdentityUpdate = { expectedVersion: number; identity: StorefrontPublicIdentity | null };
+export type StorefrontIdentityAdminResponse = ApiSuccess<{ config: StorefrontIdentityAdmin }>;
+export type StorefrontContactsAdmin = StorefrontContactsPublic & { identity?: StorefrontPublicIdentity; version: number; updatedAt: string | null };
 export type StorefrontContactsUpdate = { expectedVersion: number; links: StorefrontContactLink[]; trustSeal?: StorefrontTrustSeal | null; trustSealVerified?: true };
 export type StorefrontContactsPublicResponse = ApiSuccess<StorefrontContactsPublic>;
 export type StorefrontContactsAdminResponse = ApiSuccess<{ config: StorefrontContactsAdmin }>;

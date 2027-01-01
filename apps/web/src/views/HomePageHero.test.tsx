@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { HomepageBannerPublic } from '@iranyaragh/contracts'
 import { CatalogProvider } from '../state/CatalogProvider'
 import type { CatalogApi } from '../services/catalog/types'
-import { SITE_TAGLINE } from '../lib/site-config'
+import { defaultStorefrontIdentity } from '@iranyaragh/contracts/storefront-footer.cjs'
 import { HomePage } from './HomePage'
 
 const slide: HomepageBannerPublic = { id: 'hero-1', title: 'عنوان منتشرشده مدیر فروشگاه', subtitle: 'توضیح واقعی', ctaLabel: 'دیدن کالاها', href: '/search', imageAlt: 'نمای یراق', desktopImage: { url: '/images/hero.webp', width: 1200, height: 600 }, mobileImage: { url: '/images/mobile-hero.webp', width: 480, height: 640 } }
@@ -22,7 +22,7 @@ function fixture(initialHeroSlides: HomepageBannerPublic[] | null) {
 describe('homepage initial hero SSR and hydration snapshot', () => {
   it.each([
     { slides: [slide], heading: slide.title },
-    { slides: [], heading: SITE_TAGLINE },
+    { slides: [], heading: defaultStorefrontIdentity().footerTagline },
     { slides: null, heading: 'لولا و یراق کابینت' },
   ])('prints the expected single H1 before JavaScript and skips a duplicate browser request ($heading)', ({ slides, heading }) => {
     const { view, getHomepageHero } = fixture(slides)
