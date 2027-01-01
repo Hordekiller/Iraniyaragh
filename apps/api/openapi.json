@@ -10359,7 +10359,20 @@
     "/catalog/storefront-contacts": {
       "get": {
         "operationId": "StorefrontContactsController_publicConfig",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "includeTrustBadges",
+            "required": false,
+            "in": "query",
+            "description": "Include published generic trust badges; no-store response.",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -10404,6 +10417,134 @@
         ],
         "tags": [
           "StorefrontContacts"
+        ]
+      }
+    },
+    "/catalog/storefront-trust-badges/admin": {
+      "get": {
+        "operationId": "StorefrontTrustBadgesController_read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Read owner-attested generic trust badge settings",
+        "tags": [
+          "StorefrontTrustBadges"
+        ]
+      },
+      "put": {
+        "operationId": "StorefrontTrustBadgesController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion",
+                  "approvedDomains",
+                  "badges"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "approvedDomains": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 253
+                    }
+                  },
+                  "domainsAttested": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "publicationAttested": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "badges": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "issuerType",
+                        "issuerDomain",
+                        "verificationUrl",
+                        "label",
+                        "mediaId",
+                        "enabled",
+                        "expiresAt"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "issuerType": {
+                          "type": "string",
+                          "enum": [
+                            "EXTERNAL_ISSUER"
+                          ]
+                        },
+                        "issuerDomain": {
+                          "type": "string"
+                        },
+                        "verificationUrl": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "mediaId": {
+                          "type": "string"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Publish or withdraw owner-attested badges; requires fresh staff MFA",
+        "tags": [
+          "StorefrontTrustBadges"
         ]
       }
     },

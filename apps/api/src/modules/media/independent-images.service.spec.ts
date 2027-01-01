@@ -3,7 +3,7 @@ import { IndependentImagesService } from './independent-images.service';
 
 const input={originalFilename:'clip.mp4',declaredMime:'video/mp4' as const,bytes:100,altText:' آموزش '};
 function fixture(){
-  const row={id:'media-1',state:'PENDING_UPLOAD',version:1,declaredMime:'video/mp4',declaredBytes:100n,objectKey:'quarantine/fixture.mp4',uploadExpiresAt:new Date(Date.now()+60000),_count:{highlightReferences:0}};
+  const row={id:'media-1',state:'PENDING_UPLOAD',version:1,declaredMime:'video/mp4',declaredBytes:100n,objectKey:'quarantine/fixture.mp4',uploadExpiresAt:new Date(Date.now()+60000),_count:{highlightReferences:0,trustBadgeReferences:0}};
   const tx={$executeRaw:vi.fn(),productMedia:{count:vi.fn(async()=>0),create:vi.fn(async()=>row),findUniqueOrThrow:vi.fn(async()=>row),findFirst:vi.fn(async()=>row),update:vi.fn()}};
   const idempotency={run:vi.fn(async(command:{execute:(tx:unknown)=>Promise<{response:unknown}>})=>(await command.execute(tx)).response)};
   const audit={record:vi.fn()};
@@ -47,6 +47,11 @@ describe('independent highlight media policy',()=>{
     await f.service.archive('HIGHLIGHT','staff','key','media-1',{expectedVersion:1});
     expect(f.tx.productMedia.update).toHaveBeenCalledWith({where:{id:'media-1'},data:expect.objectContaining({state:'ARCHIVED',version:{increment:1}})});
     expect(f.audit.record).toHaveBeenCalledWith(expect.objectContaining({action:'highlight.asset.archived'}),f.tx);
+  });
+  it('does not archive a referenced trust badge image',async()=>{
+    const f=fixture();f.row.state='READY';f.row._count.trustBadgeReferences=1;
+    await expect(f.service.archive('STOREFRONT','staff','key','media-1',{expectedVersion:1})).rejects.toMatchObject({response:{code:'MEDIA_IN_USE'}});
+    expect(f.tx.productMedia.update).not.toHaveBeenCalled();
   });
   it('does not sign an expired intent',async()=>{
     const f=fixture();f.row.uploadExpiresAt=new Date(0);await expect(f.service.upload('HIGHLIGHT','staff','key',input)).rejects.toMatchObject({response:{code:'MEDIA_UPLOAD_EXPIRED'}});expect(f.storage.presignPut).not.toHaveBeenCalled();
