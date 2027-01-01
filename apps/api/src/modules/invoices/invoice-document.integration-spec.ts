@@ -28,7 +28,7 @@ describe.sequential('Immutable store invoice issuance PostgreSQL acceptance', ()
   const code = (name: string) => expect.objectContaining({ response: expect.objectContaining({ code: name }) });
   async function clearInvoices() {
     assertIsolatedTestDatabase({ databaseUrl: process.env.DATABASE_URL, nodeEnvironment: process.env.NODE_ENV });
-    await prisma.$executeRawUnsafe('TRUNCATE "ShippingReconciliationRevision", "ShippingCostEvidenceReview", "ShippingCarrierReceiptClaim", "ShippingCostEvidenceRevision", "OrderReturnRefund", "OrderReturnLine", "OrderReturn", "InvoicePdfRenderJobCommand", "InvoicePdfRenderJob", "InvoicePdfArtifact", "InvoicePdfStorageCapacity", "InvoicePublicationCommand", "InvoicePublicationEvent", "InvoicePublication", "InvoiceIssueCommand", "InvoiceDocumentEvent", "InvoiceDocumentLine", "InvoiceDocument", "InvoiceSeriesCounter", "InvoiceDraftCommand", "InvoiceDraftRevision", "InvoiceDraftLine", "InvoiceDraft", "InvoicePolicyCommand", "InvoicePolicyRevision"');
+    await prisma.$executeRawUnsafe('TRUNCATE "ShippingReconciliationRevision", "ShippingCostEvidenceReview", "ShippingCarrierReceiptClaim", "ShippingCostEvidenceRevision", "OrderReturnRefund", "OrderReturnLine", "OrderReturn", "InvoicePdfRenderJobCommand", "InvoicePdfRenderJob", "InvoicePdfArtifact", "InvoicePdfStorageCapacity", "InvoicePublicationCommand", "InvoicePublicationEvent", "InvoicePublication", "InvoiceIssueCommand", "InvoiceDocumentEvent", "InvoiceDocumentLine", "InvoiceNoteCorrection", "InvoiceDocument", "InvoiceSeriesCounter", "InvoiceDraftCommand", "InvoiceDraftRevision", "InvoiceDraftLine", "InvoiceDraft", "InvoicePolicyCommand", "InvoicePolicyRevision"');
   }
   async function policy(taxTreatment: 'INCLUSIVE'|'EXCLUSIVE' = 'INCLUSIVE', taxRateBps = 0) {
     const previous = await policies.current();
@@ -319,5 +319,33 @@ describe.sequential('Immutable store invoice issuance PostgreSQL acceptance', ()
       prisma.$executeRaw`DELETE FROM "InvoicePublicationCommand" WHERE "documentId"=${document.id}`])await expect(query).rejects.toBeDefined();
     expect((await access.read(document.id)).publication).toMatchObject({version:1,isPublished:true});
     expect((await access.read(document.id,0,1)).history).toHaveLength(1);
+  });
+  it('serializes zero-delta note corrections without altering the original or commerce evidence', async () => {
+    await policy();
+    const { document } = await issue(await fixture());
+    const before = await financialEvidence();
+    const input = { expectedVersion: 0, reason: 'Synthetic typo', note: 'Synthetic replacement' };
+    const stable = key();
+    const write = () => service.correctNote(actorId, requestId, document.id, input, stable);
+    const pair = await Promise.all([write(), write()]);
+    expect(pair.map(x => x.replayed).sort()).toEqual([false, true]);
+    expect(pair[0]).toMatchObject({ number: document.number + '-N1', delta: { amount: '0', currency: 'IRR' } });
+    const next = (note: string) => service.correctNote(actorId, requestId, document.id, { ...input, expectedVersion: 1, note }, key());
+    const race = await Promise.allSettled([next('Second'), next('Other')]);
+    expect(race.filter(x => x.status === 'fulfilled')).toHaveLength(1);
+    expect(race.find(x => x.status === 'rejected')).toMatchObject({ reason: code('STALE_VERSION') });
+    expect(await write()).toMatchObject({ version: 1, replayed: true });
+    expect(await service.readNote(document.id, 1)).toMatchObject({ note: input.note });
+    expect(await service.readNote(document.id, 0)).toMatchObject({ version: 2 });
+    const where = { documentId: document.id };
+    await expect(prisma.invoiceNoteCorrection.updateMany({ where, data: { note: 'Mutation' } })).rejects.toThrow();
+    await expect(prisma.invoiceNoteCorrection.deleteMany({ where })).rejects.toThrow();
+    const original = await prisma.invoiceNoteCorrection.findFirstOrThrow({ where });
+    const third = { ...original, version: 3, number: document.number + '-N3', keyHash: 'a'.repeat(64), note: 'Third' };
+    await expect(prisma.invoiceNoteCorrection.create({ data: { ...third, deltaIrr: 1n } })).rejects.toThrow();
+    await expect(prisma.invoiceNoteCorrection.create({ data: { ...third, version: 4, number: document.number + '-N4' } })).rejects.toThrow();
+    expect(await prisma.invoiceNoteCorrection.count({ where })).toBe(2);
+    expect(await service.read(document.id)).toEqual(document);
+    expect(await financialEvidence()).toBe(before);
   });
 });
