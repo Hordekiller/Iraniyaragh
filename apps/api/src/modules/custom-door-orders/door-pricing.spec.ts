@@ -20,6 +20,76 @@ describe("Custom door pricing (integer IRR / rational measurement)", () => {
     expect(q).not.toHaveProperty("deposit");
     expect(q).not.toHaveProperty("depositPolicy");
   });
+  it("prices configured mirror and profile alternatives without repricing prior snapshots", () => {
+    const f = pricingFixture();
+    const baseline = structuredClone(priceDoors([f.item], f.models, f.materials));
+    const mirror = {
+      ...f.materials[0], id: "mirror", code: "fixture-mirror",
+      title: "TEST ONLY mirror", configuration: {
+        ...f.materials[0].configuration, rate: "20002", color: "TEST ONLY bronze",
+      },
+    };
+    const profile = {
+      ...f.materials[1], id: "alternate-profile", code: "fixture-alternate-profile",
+      title: "TEST ONLY alternate profile", configuration: {
+        ...f.materials[1].configuration, rate: "3000", color: "TEST ONLY gold",
+      },
+    };
+    f.materials.push(mirror, profile);
+    f.cfg.slots[0].materialIds.push(mirror.id);
+    f.cfg.slots[1].materialIds.push(profile.id);
+    const selection = (slot: string, materialId: string) => ({
+      ...f.item,
+      selections: f.item.selections.map((s) => s.slot === slot ? { slot, materialId } : s),
+    });
+    expect(priceDoors([selection("glass", mirror.id)], f.models, f.materials).total).toBe("24001");
+    expect(priceDoors([selection("profile", profile.id)], f.models, f.materials).total).toBe("22001");
+    const both = selection("glass", mirror.id);
+    both.selections = both.selections.map((s) =>
+      s.slot === "profile" ? { slot: s.slot, materialId: profile.id } : s,
+    );
+    const updated = priceDoors([both], f.models, f.materials);
+    expect(updated.total).toBe("27001");
+    expect(updated.lines[0].parts.map((part) => part.amount)).toEqual(["10001", "9000", "6000"]);
+    expect(updated.lines[0]).toMatchObject({ widthMm: f.item.widthMm, heightMm: f.item.heightMm });
+    expect(baseline.total).toBe("19001");
+    expect(baseline.lines[0].materials.map((material) => material.id)).toEqual(["glass", "profile", "hinge"]);
+  });
+  it("requires a rule for each selected slot even when material IDs repeat", () => {
+    const f = pricingFixture();
+    f.cfg.slots.push({
+      key: "second-glass",
+      title: "TEST ONLY second glass",
+      materialIds: ["glass"],
+      required: true,
+    });
+    f.item.selections.push({ slot: "second-glass", materialId: "glass" });
+    const incomplete = priceDoors([f.item], f.models, f.materials);
+    expect(incomplete.total).toBeNull();
+    expect(incomplete.calculatedTotal).toBeNull();
+    expect(incomplete.reasons.join(" ")).toContain("TEST ONLY second glass");
+
+    f.cfg.components.push({ ...f.cfg.components[0], slot: "second-glass" });
+    const complete = priceDoors([f.item], f.models, f.materials);
+    expect(complete.total).toBe("24002");
+    expect(complete.lines[0].parts.filter((p) => p.materialId === "glass")).toHaveLength(2);
+  });
+  it("permits explicit zero-rated components on positive quotes but never auto-approves a zero total", () => {
+    const f = pricingFixture();
+    f.materials[0].configuration.rate = "0";
+    expect(priceDoors([f.item], f.models, f.materials).total).toBe("14000");
+
+    f.materials.forEach((material) => {
+      material.configuration.rate = "0";
+    });
+    f.cfg.labor = { fixed: "0", perSquareMeter: "0" };
+    const zero = priceDoors([f.item], f.models, f.materials);
+    expect(zero.calculatedTotal).toBe("0");
+    expect(zero.total).toBeNull();
+    expect(zero.reasons.length).toBeGreaterThan(0);
+    f.cfg.labor.fixed = "1";
+    expect(priceDoors([f.item], f.models, f.materials).total).toBe("1");
+  });
   it("prices each undersized dimension at 50 by 100 cm without changing physical dimensions", () => {
     const fixture = pricingFixture();
     fixture.cfg.slots = fixture.cfg.slots.slice(0, 1);

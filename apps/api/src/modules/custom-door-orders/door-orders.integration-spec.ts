@@ -5,6 +5,7 @@ import { OutboxConsumerService } from "../outbox/outbox-consumer.service";
 import { CustomerSmsDeliveryService } from "../notifications/customer-sms-delivery.service";
 import { SmsTemplateSettingsService } from "../notifications/sms-template-settings.service";
 import { randomUUID } from "node:crypto";
+import { recordTransition } from "../../common/state-machine";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaService } from "../../database/prisma.service";
 import { assertIsolatedTestDatabase } from "../../test/database-url.guard";
@@ -566,6 +567,14 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
         snapshot: JSON.parse(JSON.stringify(originalSnapshot)),
       },
     });
+    // An otherwise legitimate historical accepted quote retains its real BOM.
+    await tx.doorMaterialRequirement.createMany({
+      data: order.quote.snapshot.lines.flatMap((line) => line.parts).map((part, ordinal) => ({
+        orderId: order.id, quoteId: historicalQuote.id, ordinal,
+        materialId: part.materialId, variantId: part.variantId,
+        snapshot: JSON.parse(JSON.stringify(part)),
+      })),
+    });
     await tx.doorOrder.update({
       where: { id: order.id },
       data: { currentQuoteVersion: historicalQuote.version, customerAcceptedQuoteVersion: historicalQuote.version },
@@ -1048,6 +1057,226 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
     await expect(
       unavailable.upload(actor, order.id, file),
     ).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("rejects manual approval when a selected slot has no consumption rule", async () => {
+    const materialId = materials[0].id;
+    const modelId = await catalog.writeModel(staff.userId, key(), {
+      code: `fixture-${run}-incomplete-slot`,
+      title: "TEST ONLY incomplete slot",
+      type: model.type,
+      active: true,
+      imageMediaId: null,
+      expectedVersion: 0,
+      configuration: {
+        ...model.configuration,
+        slots: [...model.configuration.slots, {
+          key: "additional-glass", title: "TEST ONLY additional glass",
+          materialIds: [materialId], required: true,
+        }],
+      },
+    });
+    const input = inputs();
+    input.items[0].modelId = modelId;
+    input.items[0].selections.push({ slot: "additional-glass", materialId });
+    const order = await service.create(commandActor(actor), input, key());
+    expect(order.status).toBe("PENDING_QUOTE_APPROVAL");
+    await expect(service.approveQuote(commandActor(staff), order.id, {
+      expectedVersion: order.version, total: "30000", adjustments: [],
+      reason: "TEST ONLY manual price",
+      lineTotals: [{ total: "30000", reason: "TEST ONLY manual price" }],
+    }, key())).rejects.toMatchObject({ status: 409 });
+    const stored = await service.detail(actor, order.id);
+    expect(stored.quote).toEqual(order.quote);
+    expect(stored.requirements).toEqual(order.requirements);
+  });
+
+  it("blocks payment for legacy positive accepted quotes with missing slot rules", async () => {
+    const materialId = materials[0].id;
+    const modelId = await catalog.writeModel(staff.userId, key(), {
+      code: `fixture-${run}-legacy-unpriced-slot`,
+      title: "TEST ONLY legacy unpriced slot",
+      type: model.type, active: true, imageMediaId: null, expectedVersion: 0,
+      configuration: {
+        ...model.configuration,
+        slots: [...model.configuration.slots, {
+          key: "legacy-extra-glass", title: "TEST ONLY legacy extra glass",
+          materialIds: [materialId], required: true,
+        }],
+      },
+    });
+    const input = inputs();
+    input.items[0].modelId = modelId;
+    input.items[0].selections.push({ slot: "legacy-extra-glass", materialId });
+    const order = await service.create(commandActor(actor), input, key());
+    const snapshot = {
+      ...order.quote.snapshot,
+      lines: order.quote.snapshot.lines.map((line) => ({
+        ...line, total: "30000", unitTotal: "30000",
+      })),
+      total: "30000", deposit: "30000",
+    };
+    const legacy = await prisma.$transaction(async (tx) => {
+      const quote = await tx.doorQuotation.create({
+        data: {
+          orderId: order.id, version: order.quote.version + 1,
+          approved: true, total: 30000n, deposit: 30000n,
+          snapshot: JSON.parse(JSON.stringify(snapshot)),
+        },
+      });
+      await tx.doorMaterialRequirement.createMany({
+        data: snapshot.lines.flatMap((line) => line.parts).map((part, ordinal) => ({
+          orderId: order.id, quoteId: quote.id, ordinal,
+          materialId: part.materialId, variantId: part.variantId,
+          snapshot: JSON.parse(JSON.stringify(part)),
+        })),
+      });
+      await tx.doorOrder.update({
+        where: { id: order.id },
+        data: {
+          currentQuoteVersion: quote.version, customerAcceptedQuoteVersion: quote.version,
+          status: "AWAITING_DEPOSIT",
+        },
+      });
+      // The database requires the commercial amount to reconcile with the
+      // current append-only quote, just as the historical approval path did.
+      await tx.order.update({
+        where: { id: order.id },
+        data: { subtotal: 30000n, grandTotal: 30000n,
+          pricePolicyRevision: `custom-door:q${quote.version}` },
+      });
+      await recordTransition(tx, "order", order.id, "DRAFT", "PENDING_PAYMENT", {
+        actorId: staff.userId, requestId: key(), reason: "DOOR_QUOTE_APPROVED",
+      });
+      return quote;
+    });
+    const authorizations = vi.mocked(provider.authorize).mock.calls.length;
+    await expect(initiation.initiate({
+      userId: actor.userId, orderId: order.id, idempotencyKey: key(), requestId: key(),
+    })).rejects.toMatchObject({ status: 409 });
+    expect(vi.mocked(provider.authorize).mock.calls).toHaveLength(authorizations);
+    expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(0);
+    expect((await prisma.doorQuotation.findUniqueOrThrow({ where: { id: legacy.id } })).snapshot).toEqual(snapshot);
+  });
+
+  it("blocks payment for an accepted positive quote missing its connected stock requirements", async () => {
+    const order = await create(true);
+    const snapshot = { ...order.quote.snapshot, deposit: order.quote.snapshot.total };
+    await prisma.$transaction(async (tx) => {
+      const quote = await tx.doorQuotation.create({
+        data: {
+          orderId: order.id, version: order.quote.version + 1, approved: true,
+          total: BigInt(order.quote.snapshot.total!), deposit: BigInt(order.quote.snapshot.total!),
+          snapshot: JSON.parse(JSON.stringify(snapshot)),
+        },
+      });
+      // Deliberately omit BOM rows for this isolated corruption regression.
+      await tx.doorOrder.update({
+        where: { id: order.id },
+        data: { currentQuoteVersion: quote.version, customerAcceptedQuoteVersion: quote.version },
+      });
+    });
+    const authorizations = vi.mocked(provider.authorize).mock.calls.length;
+    await expect(initiation.initiate({
+      userId: actor.userId, orderId: order.id, idempotencyKey: key(), requestId: key(),
+    })).rejects.toMatchObject({ status: 409 });
+    expect(vi.mocked(provider.authorize).mock.calls).toHaveLength(authorizations);
+    expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(0);
+  });
+
+  it("blocks legacy approved zero quotes from acceptance and production while preserving cancellation", async () => {
+    const original = await create();
+    const zero = {
+      ...original.quote.snapshot,
+      lines: original.quote.snapshot.lines.map((line) => ({
+        ...line,
+        model: {
+          ...line.model,
+          configuration: { ...line.model.configuration, discount: line.unitTotal! },
+        },
+        total: "0", unitTotal: "0",
+      })),
+      total: "0", calculatedTotal: "0", deposit: "0",
+    };
+    const legacy = await prisma.$transaction(async (tx) => {
+      const quote = await tx.doorQuotation.create({
+        data: {
+          orderId: original.id, version: original.quote.version + 1,
+          approved: true, total: 0n, deposit: 0n,
+          snapshot: JSON.parse(JSON.stringify(zero)),
+        },
+      });
+      await tx.doorOrder.update({
+        where: { id: original.id },
+        data: { currentQuoteVersion: quote.version, customerAcceptedQuoteVersion: null },
+      });
+      // Represent the historical all-discounted approved quote coherently;
+      // retain the actual DB evidence guard and do not alter real tariffs.
+      await tx.order.update({
+        where: { id: original.id },
+        data: { subtotal: 0n, grandTotal: 0n,
+          pricePolicyRevision: `custom-door:q${quote.version}` },
+      });
+      // Legacy auto-approval used to create BOM rows even for zero net value.
+      await tx.doorMaterialRequirement.createMany({
+        data: zero.lines.flatMap((line) => line.parts).map((part, ordinal) => ({
+          orderId: original.id, quoteId: quote.id, ordinal,
+          materialId: part.materialId, variantId: part.variantId,
+          snapshot: JSON.parse(JSON.stringify(part)),
+        })),
+      });
+      return quote;
+    });
+    await expect(service.accept(commandActor(actor), original.id, original.version, key()))
+      .rejects.toMatchObject({ status: 409 });
+    await prisma.doorOrder.update({
+      where: { id: original.id },
+      data: {
+        customerAcceptedQuoteVersion: legacy.version,
+        status: "AWAITING_TECHNICAL_APPROVAL", technicalApproved: true,
+      },
+    });
+    const stored = await service.detail(actor, original.id);
+    await expect(service.technical(commandActor(staff), original.id, stored.version, "TEST ONLY", key()))
+      .rejects.toMatchObject({ status: 409 });
+    await expect(service.transition(commandActor(staff), original.id, {
+      expectedVersion: stored.version, status: "APPROVED_FOR_PRODUCTION",
+      reason: "TEST ONLY",
+    }, key())).rejects.toMatchObject({ status: 409 });
+    const cancelled = await service.transition(commandActor(staff), original.id, {
+      expectedVersion: stored.version, status: "CANCELLED", reason: "TEST ONLY",
+    }, key());
+    expect(cancelled.status).toBe("CANCELLED");
+    const persisted = await prisma.doorQuotation.findUniqueOrThrow({ where: { id: legacy.id } });
+    expect(persisted.snapshot).toEqual(zero);
+  });
+
+  it("keeps a zero-net synthetic estimate pending and blocks acceptance and payment", async () => {
+    const initial = await service.preview(inputs());
+    expect(initial.total).not.toBeNull();
+    const modelId = await catalog.writeModel(staff.userId, key(), {
+      code: `fixture-${run}-zero-net`,
+      title: "TEST ONLY zero net",
+      type: model.type,
+      active: true,
+      imageMediaId: null,
+      expectedVersion: 0,
+      configuration: { ...model.configuration, discount: initial.total! },
+    });
+    const input = inputs();
+    input.items[0].modelId = modelId;
+    const preview = await service.preview(input);
+    expect(preview.calculatedTotal).toBe("0");
+    expect(preview.total).toBeNull();
+    const order = await service.create(commandActor(actor), input, key());
+    expect(order.status).toBe("PENDING_QUOTE_APPROVAL");
+    expect(order.quote.approved).toBe(false);
+    expect(order.quote.snapshot.total).toBeNull();
+    await expect(service.accept(commandActor(actor), order.id, order.version, key()))
+      .rejects.toMatchObject({ status: 409 });
+    await expect(initiation.initiate({ userId: actor.userId, orderId: order.id, idempotencyKey: key(), requestId: key() }))
+      .rejects.toMatchObject({ status: 409 });
+    expect((await service.detail(actor, order.id)).quote.snapshot).toEqual(order.quote.snapshot);
   });
 
   it("serializes model edits, reprices an unlocked preview and requires acceptance of the persisted quote", async () => {

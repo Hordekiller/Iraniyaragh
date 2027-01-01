@@ -9,7 +9,8 @@
     "./storefront-trust-seal.cjs": {
       "types": "./storefront-trust-seal.d.cts",
       "default": "./storefront-trust-seal.cjs"
-    }
+    },
+    "./storefront-footer.cjs": { "types": "./storefront-footer.d.cts", "default": "./storefront-footer.cjs" }
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

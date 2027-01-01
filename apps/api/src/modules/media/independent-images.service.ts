@@ -46,7 +46,7 @@ export class IndependentImagesService {
   archive(scope: Scope, actorId: string, key: string, id: string, input: ProductMediaArchiveDto) {
     return this.idempotency.run({ actorId: actorId, scope: `${scope.toLowerCase()}.asset.archive:${id}`, key, payload: input, execute: async tx => {
       if (scope !== 'BLOG') await lockMediaReferences(tx);
-      const row = await tx.productMedia.findFirst({ where: { id, assetScope: scope, ...(scope === 'BLOG' ? { createdById: actorId } : {}) }, include: { _count: { select: { categoryImages: true, brandImages: true, shopReferences: true, blogPostCovers: true, blogBodyReferences: true, doorModels: true, seoPageImages: true, highlightReferences: true } } } });
+      const row = await tx.productMedia.findFirst({ where: { id, assetScope: scope, ...(scope === 'BLOG' ? { createdById: actorId } : {}) }, include: { _count: { select: { categoryImages: true, brandImages: true, shopReferences: true, blogPostCovers: true, blogBodyReferences: true, doorModels: true, seoPageImages: true, highlightReferences: true, trustBadgeReferences: true } } } });
       if (!row) throw new NotFoundException();
       if (Object.values(row._count).some(count => count > 0)) throw new ConflictException({ code: 'MEDIA_IN_USE', message: 'Remove all references before archiving this asset.' });
       if (scope !== 'STOREFRONT' && row.state !== 'READY' && row.state !== 'FAILED' && row.state !== 'ARCHIVED') {

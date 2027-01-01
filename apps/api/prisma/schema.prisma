@@ -745,6 +745,7 @@ model ProductMedia {
   categoryImages Category[] @relation("CategoryImage")
   brandImages Brand[] @relation("BrandImage")
   shopReferences ShopAssetReference[]
+  trustBadgeReferences StorefrontTrustBadgeMediaReference[]
   highlightReferences HomepageHighlightMediaReference[]
   doorModels       DoorModel[]
   blogPostCovers   BlogPost[]
@@ -1683,6 +1684,33 @@ model StorefrontContactConfig {
   version   Int      @default(0)
   links     Json     @default("[]")
   trustSeal Json?
+  updatedAt DateTime @updatedAt
+}
+
+model StorefrontTrustBadgeConfig {
+  id String @id @default("storefront") @db.VarChar(32)
+  version Int @default(0)
+  approvedDomains Json @default("[]")
+  badges Json @default("[]")
+  updatedAt DateTime @updatedAt
+  media StorefrontTrustBadgeMediaReference[]
+}
+
+model StorefrontTrustBadgeMediaReference {
+  configId String @db.VarChar(32)
+  mediaId String
+  mediaState MediaState @default(READY)
+  config StorefrontTrustBadgeConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+  media ProductMedia @relation(fields: [mediaId, mediaState], references: [id, state], onDelete: Restrict, onUpdate: Restrict)
+  @@id([configId, mediaId])
+  @@index([mediaId])
+}
+
+/// Versioned, public-only footer presentation. No customer information.
+model StorefrontFooterConfig {
+  id        String   @id @default("storefront") @db.VarChar(32)
+  version   Int      @default(0)
+  config    Json
   updatedAt DateTime @updatedAt
 }
 

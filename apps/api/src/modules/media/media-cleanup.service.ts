@@ -75,7 +75,7 @@ export class ProductMediaCleanupService {
           createdAt: { lt: new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000) },
           categoryImages: { none: {} }, brandImages: { none: {} }, shopReferences: { none: {} },
           blogPostCovers: { none: {} }, blogBodyReferences: { none: {} }, highlightReferences: { none: {} }, doorModels: { none: {} },
-          seoPageImages: { none: {} },
+          seoPageImages: { none: {} }, trustBadgeReferences: { none: {} },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: BATCH_SIZE, select: { id: true },

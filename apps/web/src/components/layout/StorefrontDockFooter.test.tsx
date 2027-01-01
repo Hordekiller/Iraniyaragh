@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { renderToString } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { MobileBottomNav } from './MobileBottomNav'
 import { jsonRequest } from '../../lib/auth/request'
@@ -99,4 +100,42 @@ it('deduplicates repeated toggle while open, reports loading/failure, and retrie
   await waitFor(() => expect(jsonRequest).toHaveBeenCalledTimes(2))
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
   expect(screen.queryByRole('link', { name: /نماد اعتماد/ })).toBeNull()
+})
+
+it('SSR includes footer navigation, but no issuer images or badge fetch', () => {
+  const html = renderToString(<MemoryRouter><SiteFooter /></MemoryRouter>)
+  expect(html).toContain('/contact')
+  expect(html).not.toContain('trustseal.enamad.ir')
+  expect(html).not.toContain('/media/products/safe.webp')
+  expect(jsonRequest).not.toHaveBeenCalled()
+})
+
+it('loads only first-party, live, published generic badge images during footer disclosure', async () => {
+  const valid = { id: 'safe', label: 'Test issuer badge', issuerDomain: 'issuer.example.org', verificationUrl: 'https://issuer.example.org/check', expiresAt: null,
+    image: { url: '/media/products/safe.webp', width: 240, height: 120 } }
+  vi.mocked(jsonRequest).mockResolvedValue({ data: { links: [], trustSeal: null, trustBadges: [
+    valid,
+    { ...valid, id: 'foreign', label: 'External image', image: { ...valid.image, url: 'https://issuer.example.org/logo.png' } },
+    { ...valid, id: 'traversal', label: 'Unsafe path', image: { ...valid.image, url: '/media/../api/private' } },
+    { ...valid, id: 'expired', label: 'Expired badge', expiresAt: '2000-01-01T00:00:00Z' },
+    { ...valid, id: 'unsafe', label: 'Unsafe link', verificationUrl: 'javascript:alert(1)' },
+  ] } })
+  const view = render(<MemoryRouter><SiteFooter /></MemoryRouter>)
+  expect(jsonRequest).not.toHaveBeenCalled()
+  const details = view.container.querySelector('details')!
+  details.open = true
+  fireEvent(details, new Event('toggle', { bubbles: true }))
+  const link = await screen.findByRole('link', { name: /Test issuer badge/ })
+  expect(link).toHaveAttribute('href', valid.verificationUrl)
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  expect(screen.getByAltText(valid.label)).toHaveAttribute('src', valid.image.url)
+  expect(screen.getByAltText(valid.label)).toHaveAttribute('loading', 'lazy')
+  expect(screen.queryByAltText('External image')).toBeNull()
+  expect(screen.queryByAltText('Expired badge')).toBeNull()
+  expect(screen.queryByAltText('Unsafe path')).toBeNull()
+  expect(screen.queryByAltText('Unsafe link')).toBeNull()
+  expect(jsonRequest).toHaveBeenCalledWith('/api/v1/catalog/storefront-contacts?includeTrustBadges=1', expect.anything())
+  details.open = false
+  fireEvent(details, new Event('toggle', { bubbles: true }))
+  expect(screen.queryByAltText(valid.label)).toBeNull()
 })

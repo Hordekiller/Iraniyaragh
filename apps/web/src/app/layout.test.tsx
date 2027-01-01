@@ -1,15 +1,23 @@
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
-import RootLayout from './layout'
+import RootLayout, { metadata } from './layout'
 
 vi.mock('../server/blog', () => ({ hasLiveBlog: async () => false }))
+vi.mock('../server/storefront-footer', () => ({ storefrontFooter: async () => ({ groups: [], quickLinks: [], directions: { enabled: false }, androidApps: [], iosInstall: { enabled: false } }) }))
 vi.mock('../components/next/Storefront', () => ({
   Storefront: ({ children, consentNotice }: { children: ReactNode; consentNotice?: ReactNode }) => <>{consentNotice}{children}</>,
 }))
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }))
 
 afterEach(() => vi.unstubAllEnvs())
+
+test('provides standalone home-screen metadata and the owner-approved Apple icon', () => {
+  expect(metadata.manifest).toBe('/manifest.webmanifest')
+  expect(metadata.appleWebApp).toMatchObject({ capable: true, statusBarStyle: 'default' })
+  expect(metadata.other).toMatchObject({ 'apple-mobile-web-app-capable': 'yes' })
+  expect(metadata.icons).toMatchObject({ apple: [{ url: '/pwa/icon-180.png', sizes: '180x180', type: 'image/png' }] })
+})
 
 async function renderPage(staging: boolean, approved: boolean, id = 'G-TEST1234') {
   vi.stubEnv('GA4_FUNNEL_ENABLED', 'true')

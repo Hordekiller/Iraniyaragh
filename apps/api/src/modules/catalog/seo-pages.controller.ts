@@ -21,6 +21,12 @@ export class SeoPagesController {
     return intro ? { data: { ...result.data, intro } } : result;
   }
 
+  @Get('seo/help-editorial')
+  @Header('Cache-Control', 'no-store')
+  async publicHelpEditorial() {
+    return { data: await this.intros.publishedHelp() };
+  }
+
   @Get('admin/page-intros/:key')
   @ApiBearerAuth('access-token')
   @Header('Cache-Control', 'no-store')

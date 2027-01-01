@@ -48,6 +48,7 @@ export * from './custom-doors';
 export * from './homepage-banners';
 export * from './storefront-helper';
 export * from './storefront-contacts';
+export * from './storefront-footer';
 export * from './in-app-notifications';
 
 export * from "./door-glass-samples";
@@ -73,3 +74,4 @@ export type { ShippingQuoteV2, ShippingNoticeV2 } from './shipping-quote-v2';
 
 export * from './inventory-receipt-evidence';
 export * from './page-intro';
+export type { StorefrontTrustBadgeInput, StorefrontTrustBadgeConfig, StorefrontTrustBadgeUpdate, StorefrontTrustBadgePublic } from './storefront-trust-badges';

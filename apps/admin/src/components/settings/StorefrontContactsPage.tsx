@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import { DEFAULT_STOREFRONT_TRUST_SEAL, isStorefrontTrustSeal } from '@iranyaragh/contracts/storefront-trust-seal.cjs';
 import type { StorefrontTrustSeal, ContactChannel, StorefrontContactLink, StorefrontContactsAdmin } from '@iranyaragh/contracts';
+import { StorefrontTrustBadgesEditor } from './StorefrontTrustBadgesEditor';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { canManageSettings } from '@/lib/settings/settings-permissions';
@@ -103,5 +104,6 @@ function ContactsEditor() {
         {!config && message?.severity === 'error' && <Button onClick={() => setReload(value => value + 1)}>تلاش دوباره</Button>}
       </Stack>
     </Paper>
+    <StorefrontTrustBadgesEditor />
   </Stack>;
 }
