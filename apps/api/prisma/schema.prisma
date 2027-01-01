@@ -3372,6 +3372,18 @@ enum BlogPostStatus {
   ARCHIVED
 }
 
+/// Coalesce article changes per canonical path. No post body, actor or recipient.
+model BlogDiscoveryIntent {
+  slug        String    @id @db.VarChar(250)
+  dueAt       DateTime
+  attempts    Int       @default(0)
+  claim       String?   @db.Uuid
+  outcome     String?   @db.VarChar(16)
+  scheduled   Boolean   @default(false)
+
+  @@index([outcome, dueAt])
+}
+
 /// Governed editorial article. `bodyHtml` is only ever written through the server
 /// sanitizer. `contentUpdatedAt` is the last significant public change (sitemap
 /// lastmod / Article dateModified); it is not touched by workflow-only edits.
@@ -4458,16 +4470,4 @@ model PageIntroRevision {
 
   @@id([page, version])
   @@index([page, action, version])
-}
-
-/// Coalesce article changes per canonical path. No post body, actor or recipient.
-model BlogDiscoveryIntent {
-  slug        String    @id @db.VarChar(250)
-  dueAt       DateTime
-  attempts    Int       @default(0)
-  claim       String?   @db.Uuid
-  outcome     String?   @db.VarChar(16)
-  scheduled   Boolean   @default(false)
-
-  @@index([outcome, dueAt])
 }

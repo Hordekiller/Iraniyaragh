@@ -136,7 +136,9 @@ Header, navigation drawer, homepage content section and footer use the same
 server-resolved `hasLiveBlog` state through `BlogNavProvider`. They add no independent
 blog polling or per-surface API request. The public API counts only due published
 articles; draft, in-review, future-scheduled and archived content does not enable links.
-A fresh server render reads the current publication state.
+The layout caches only the presence boolean for up to five seconds per process.
+Concurrent misses share one lookup. An unavailable API hides links for 500 ms.
+Homepage content always reads the current list and updates the flag immediately.
 A browser that retains the previous shared layout may need a full page reload after
 publication or archive to receive the updated server-resolved state.
 An API failure hides these links. Homepage content is included in initial server HTML

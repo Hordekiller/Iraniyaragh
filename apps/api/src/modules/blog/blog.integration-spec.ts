@@ -83,6 +83,21 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
     await prisma.$disconnect();
   });
 
+  it('moves draft → review → published, hides it until live, and records revisions', async () => {
+    const draft = await service.create(author, 'req', input('flow'), key());
+    expect(draft).toMatchObject({ status: 'DRAFT', version: 1, authorId: author });
+    await expect(service.getPublic(draft.slug)).rejects.toThrow();
+    expect((await service.listPublic(1)).items.some(item => item.slug === draft.slug)).toBe(false);
+    const review = await service.transition(author, writer, 'req', draft.id, { action: 'submit', expectedVersion: 1 }, key());
+    expect(review.status).toBe('IN_REVIEW');
+    await expect(service.transition(author, writer, 'req', draft.id, { action: 'publish', expectedVersion: 2 }, key())).rejects.toThrow(/cannot perform/u);
+    const live = await service.transition(publisher, editor, 'req', draft.id, { action: 'publish', expectedVersion: 2 }, key());
+    expect(live).toMatchObject({ status: 'PUBLISHED', reviewerId: publisher, selfReviewed: false });
+    expect((await service.getPublic(draft.slug)).post).toMatchObject({ slug: draft.slug, readingMinutes: expect.any(Number) });
+    expect((await service.listPublic(1)).items.some(item => item.slug === draft.slug)).toBe(true);
+    expect((await service.revisions(draft.id)).map(r => r.version)).toEqual([3, 2, 1]);
+  });
+
   it('coalesces edits, fences late responses and withdraws unpublished schedules', async () => {
     const draft = await service.create(author, 'req', input('intent'), key());
     const where = { slug: draft.slug };
@@ -109,20 +124,6 @@ describe.sequential('Blog workflow on real PostgreSQL', () => {
     }
     await service.transition(publisher, editor, 'req', draft.id, { action: 'archive', expectedVersion: 5 }, key());
     expect((await prisma.blogDiscoveryIntent.findUniqueOrThrow({ where: { slug: input('renamed').slug } })).outcome).toBeNull();
-  });
-  it('moves draft → review → published, hides it until live, and records revisions', async () => {
-    const draft = await service.create(author, 'req', input('flow'), key());
-    expect(draft).toMatchObject({ status: 'DRAFT', version: 1, authorId: author });
-    await expect(service.getPublic(draft.slug)).rejects.toThrow();
-    expect((await service.listPublic(1)).items.some(item => item.slug === draft.slug)).toBe(false);
-    const review = await service.transition(author, writer, 'req', draft.id, { action: 'submit', expectedVersion: 1 }, key());
-    expect(review.status).toBe('IN_REVIEW');
-    await expect(service.transition(author, writer, 'req', draft.id, { action: 'publish', expectedVersion: 2 }, key())).rejects.toThrow(/cannot perform/u);
-    const live = await service.transition(publisher, editor, 'req', draft.id, { action: 'publish', expectedVersion: 2 }, key());
-    expect(live).toMatchObject({ status: 'PUBLISHED', reviewerId: publisher, selfReviewed: false });
-    expect((await service.getPublic(draft.slug)).post).toMatchObject({ slug: draft.slug, readingMinutes: expect.any(Number) });
-    expect((await service.listPublic(1)).items.some(item => item.slug === draft.slug)).toBe(true);
-    expect((await service.revisions(draft.id)).map(r => r.version)).toEqual([3, 2, 1]);
   });
 
   it('flags a self-review, rejects thin articles and unsupported transitions', async () => {
