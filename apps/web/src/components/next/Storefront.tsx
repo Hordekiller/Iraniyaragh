@@ -12,9 +12,12 @@ import { NavigationScrollReset } from './NavigationScrollReset'
 import { ShopTelemetry } from '../shop/ShopTelemetry'
 import { WishlistSync } from '../shop/WishlistSync'
 import { BlogNavProvider } from '../../lib/blog-nav'
+import type { StorefrontFooterPublic } from '@iranyaragh/contracts'
+import { defaultStorefrontFooter } from '@iranyaragh/contracts/storefront-footer.cjs'
+import { FooterSettingsContext } from '../../lib/footer-settings-context'
 
 /** Next owns navigation and server data; the existing customer islands keep their router contract. */
-export function Storefront({ children, hasBlog = false, consentNotice }: { children: ReactNode; hasBlog?: boolean; consentNotice?: ReactNode }) {
+export function Storefront({ children, hasBlog = false, footerSettings = defaultStorefrontFooter(), consentNotice }: { children: ReactNode; hasBlog?: boolean; footerSettings?: StorefrontFooterPublic; consentNotice?: ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
   const search = useSearchParams().toString()
@@ -33,7 +36,7 @@ export function Storefront({ children, hasBlog = false, consentNotice }: { child
   return <Router location={{ pathname, search: search ? `?${search}` : '', hash: '' }} navigator={navigator}>
     <NavigationScrollReset />
     <ToastProvider><AuthProvider><CatalogProvider><CartProvider>
-      <WishlistSync /><ShopTelemetry /><BlogNavProvider hasBlog={hasBlog}><AppLayout serverMetadata consentNotice={consentNotice}>{children}</AppLayout></BlogNavProvider>
+      <WishlistSync /><ShopTelemetry /><BlogNavProvider hasBlog={hasBlog}><FooterSettingsContext.Provider value={footerSettings}><AppLayout serverMetadata consentNotice={consentNotice}>{children}</AppLayout></FooterSettingsContext.Provider></BlogNavProvider>
     </CartProvider></CatalogProvider></AuthProvider></ToastProvider>
   </Router>
 }

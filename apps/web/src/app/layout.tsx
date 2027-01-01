@@ -4,6 +4,7 @@ import '../index.css'
 import { Storefront } from '../components/next/Storefront'
 import { publicOrigin, STORE_NAME } from '../server/policy'
 import { hasLiveBlog } from '../server/blog'
+import { storefrontFooter } from '../server/storefront-footer'
 import { analyticsRuntimeConfig } from '../components/analytics/analytics-policy'
 import { AnalyticsTracker } from '../components/analytics/AnalyticsTracker'
 import { SalesSourceTracker } from '../components/analytics/SalesSourceTracker'
@@ -40,7 +41,8 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, them
 export const dynamic = 'force-dynamic'
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const { funnel, measurementId, loadTag } = analyticsRuntimeConfig(process.env)
+  const [hasBlog, footerSettings] = await Promise.all([hasLiveBlog(), storefrontFooter()])
   return <html lang="fa" dir="rtl"><head>
     {loadTag && <script dangerouslySetInnerHTML={{ __html: consentPreview }} />}
-  </head><body data-analytics-funnel={funnel ? 'enabled' : undefined} data-analytics-measurement-id={funnel ? measurementId : undefined}><Storefront hasBlog={await hasLiveBlog()} consentNotice={loadTag && <AnalyticsTracker funnel={funnel} />}>{children}</Storefront><SalesSourceTracker /></body></html>
+  </head><body data-analytics-funnel={funnel ? 'enabled' : undefined} data-analytics-measurement-id={funnel ? measurementId : undefined}><Storefront hasBlog={hasBlog} footerSettings={footerSettings} consentNotice={loadTag && <AnalyticsTracker funnel={funnel} />}>{children}</Storefront><SalesSourceTracker /></body></html>
 }

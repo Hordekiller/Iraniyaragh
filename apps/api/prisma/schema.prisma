@@ -1684,6 +1684,14 @@ model StorefrontContactConfig {
   updatedAt DateTime @updatedAt
 }
 
+/// Versioned, public-only footer presentation. No customer information.
+model StorefrontFooterConfig {
+  id        String   @id @default("storefront") @db.VarChar(32)
+  version   Int      @default(0)
+  config    Json
+  updatedAt DateTime @updatedAt
+}
+
 /// Separately managed hero slides; independent of the four promotional banners.
 model HomepageHeroConfig {
   id        String   @id @default("storefront") @db.VarChar(32)
