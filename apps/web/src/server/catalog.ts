@@ -149,6 +149,15 @@ export const complementaryProducts = cache(async (slug: string) => {
   }
 });
 
+export const homeBanners = cache(async (): Promise<HomepageBannerPublic[] | null> => {
+  if (isolatedFixture()) return null
+  try {
+    const api = new CatalogHttpClient({ baseUrl: apiOrigin(), fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(500) }) })
+    const banners = await api.getHomepageBanners()
+    return Array.isArray(banners) ? banners : null
+  } catch { return null }
+})
+
 /** The initial H1 and LCP image use the current published hero. A short bounded
  * read runs alongside the required catalog, never waits for the normal 8s timeout,
  * and never forwards identity. null distinguishes failure from an intentional []. */

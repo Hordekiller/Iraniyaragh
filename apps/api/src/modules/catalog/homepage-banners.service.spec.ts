@@ -50,6 +50,7 @@ function fixture(stored: unknown[] = [], version = 1) {
   const row = stored.length || version ? { version, banners: stored, updatedAt: new Date('2026-11-04T00:00:00Z') } : null;
   const tx = {
     $executeRaw: vi.fn(), productMedia: media,
+    category: { findMany: vi.fn(async (): Promise<{id:string;slug:string}[]> => []) },
     homepageBannerCommand: { findUnique: vi.fn(async () => null), create: vi.fn() },
     homepageBannerConfig: { findUnique: vi.fn(async () => row), update: vi.fn(async ({ data }: { data: { version: number; banners: unknown } }) => ({ ...data, updatedAt: new Date() })), create: vi.fn(async ({ data }: { data: object }) => ({ ...data, updatedAt: new Date() })) },
   };
@@ -136,5 +137,44 @@ describe('HomepageBannersService', () => {
     expect(await controller.mediaOptions()).toEqual({ data: { items: [] } });
     await controller.update({ userId: 'u' } as never, 'key-12345678', { expectedVersion: 0, banners: [] } as never);
     expect(service.update).toHaveBeenCalledWith('u', expect.anything(), expect.anything(), 'key-12345678');
+  });
+});
+
+import { ValidationPipe } from '@nestjs/common';
+import { BannersUpdateDto, HomepagePromoBannersUpdateDto } from './homepage-banners.dto';
+
+describe('stable category placement', () => {
+  it('rejects placement on hero/shop, malformed targets, duplicates and a third slot', async () => {
+    const dto = (value: unknown, type = HomepagePromoBannersUpdateDto) => new ValidationPipe({
+      expectedType: type, transform: true, whitelist: true, forbidNonWhitelisted: true,
+    }).transform({ expectedVersion: 1, banners: [{ ...banner(), afterCategoryId: value }] }, { type: 'body' });
+    await expect(dto('valid')).resolves.toBeDefined();
+    for (const bad of [null, '', 'a/b', 123, 'a'.repeat(129)]) await expect(dto(bad)).rejects.toThrow();
+    await expect(dto('valid', BannersUpdateDto)).rejects.toThrow();
+    const placed = ['one','two','three'].map(id => banner({ id, afterCategoryId: id }));
+    expect(() => validateBanners({ expectedVersion: 0, banners: placed.slice(0, 1) })).toThrow();
+    expect(() => validateBanners({ expectedVersion: 0, banners: placed }, true)).toThrow();
+    expect(() => validateBanners({ expectedVersion: 0, banners: [placed[0], { ...placed[1], afterCategoryId: 'one' }] }, true)).toThrow();
+  });
+  it('resolves old writes once and rejects duplicate resolved targets or fabricated IDs', async () => {
+    const { service, tx } = fixture();
+    tx.category.findMany.mockResolvedValue([{ id: 'stable', slug: 'drawer-slides' }]);
+    const old = banner({ placement: 'AFTER_RAILS' });
+    const save = (banners: HomepageBannerInput[]) => service.update('actor', 'request', { expectedVersion: 1, banners }, 'test-key');
+    expect((await save([old])).banners[0]).toMatchObject({ afterCategoryId: 'stable' });
+    await expect(save([old, banner({ id: 'other', afterCategoryId: 'stable' })])).rejects.toMatchObject({ status: 400 });
+    await expect(save([banner({ afterCategoryId: 'invented' })])).rejects.toMatchObject({ status: 400 });
+    expect((await save([banner({ afterCategoryId: 'stable' })])).banners[0]).toMatchObject({ afterCategoryId: 'stable' });
+  });
+  it('never rebinds an existing legacy banner to a reused slug and preserves missing targets', async () => {
+    const old = banner({ placement: 'AFTER_RAILS' });
+    const stored = { ...old, afterCategoryId: 'original' };
+    const { service, tx } = fixture([stored]);
+    tx.category.findMany.mockResolvedValue([{ id: 'replacement', slug: 'drawer-slides' }]);
+    expect((await service.readPublic()).banners[0]).toMatchObject({ afterCategoryId: 'original' });
+    for (const input of [old, stored]) {
+      const result = await service.update('actor', 'request', { expectedVersion: 1, banners: [input] }, 'stable-key');
+      expect(result.banners[0]).toMatchObject({ afterCategoryId: 'original' });
+    }
   });
 });
