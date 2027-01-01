@@ -10377,7 +10377,8 @@
                         "groups",
                         "quickLinks",
                         "directions",
-                        "androidApps"
+                        "androidApps",
+                        "iosInstall"
                       ],
                       "additionalProperties": false,
                       "properties": {
@@ -10487,6 +10488,25 @@
                             }
                           }
                         },
+                        "iosInstall": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "label",
+                            "enabled"
+                          ],
+                          "properties": {
+                            "label": {
+                              "type": "string",
+                              "minLength": 2,
+                              "maxLength": 60
+                            },
+                            "enabled": {
+                              "type": "boolean",
+                              "description": "Show Safari installation instructions only on iOS/iPadOS outside standalone mode."
+                            }
+                          }
+                        },
                         "androidApps": {
                           "type": "array",
                           "minItems": 3,
@@ -10568,6 +10588,7 @@
                             "quickLinks",
                             "directions",
                             "androidApps",
+                            "iosInstall",
                             "version",
                             "updatedAt"
                           ],
@@ -10675,6 +10696,25 @@
                                 },
                                 "enabled": {
                                   "type": "boolean"
+                                }
+                              }
+                            },
+                            "iosInstall": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "label",
+                                "enabled"
+                              ],
+                              "properties": {
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "enabled": {
+                                  "type": "boolean",
+                                  "description": "Show Safari installation instructions only on iOS/iPadOS outside standalone mode."
                                 }
                               }
                             },
@@ -10832,6 +10872,7 @@
                   "quickLinks",
                   "directions",
                   "androidApps",
+                  "iosInstall",
                   "expectedVersion"
                 ],
                 "additionalProperties": false,
@@ -10942,6 +10983,25 @@
                       }
                     }
                   },
+                  "iosInstall": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "enabled"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 60
+                      },
+                      "enabled": {
+                        "type": "boolean",
+                        "description": "Show Safari installation instructions only on iOS/iPadOS outside standalone mode."
+                      }
+                    }
+                  },
                   "androidApps": {
                     "type": "array",
                     "minItems": 3,
@@ -11014,6 +11074,7 @@
                             "quickLinks",
                             "directions",
                             "androidApps",
+                            "iosInstall",
                             "version",
                             "updatedAt"
                           ],
@@ -11121,6 +11182,25 @@
                                 },
                                 "enabled": {
                                   "type": "boolean"
+                                }
+                              }
+                            },
+                            "iosInstall": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "label",
+                                "enabled"
+                              ],
+                              "properties": {
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "enabled": {
+                                  "type": "boolean",
+                                  "description": "Show Safari installation instructions only on iOS/iPadOS outside standalone mode."
                                 }
                               }
                             },

@@ -37,6 +37,14 @@ describe('footer settings editor', () => {
     expect(providers[0]).toEqual({ provider: 'cafeBazaar', enabled: true, label: 'نصب از بازار', url: 'https://cafebazaar.ir/app/com.iraniyaragh.app' });
     expect(providers.slice(1).every(item => !item.enabled && item.url === '')).toBe(true);
   });
+  it('independently enables and renames the iOS guidance without changing Android providers', async () => {
+    render(<StorefrontFooterPage />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'نمایش راهنمای آیفون و آیپد' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'عنوان راهنمای آیفون و آیپد' }), { target: { value: 'نصب وب‌اپ آیفون' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره و انتشار' }));
+    await screen.findByText(/پابرگ ذخیره شد/);
+    expect(saveStorefrontFooter).toHaveBeenCalledWith(expect.objectContaining({ iosInstall: { enabled: true, label: 'نصب وب‌اپ آیفون' }, androidApps: defaultStorefrontFooter().androidApps }));
+  });
   it('does not load settings without permission', () => {
     auth.user.permissions = [];
     render(<StorefrontFooterPage />);

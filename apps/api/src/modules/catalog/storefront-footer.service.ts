@@ -8,8 +8,8 @@ import { AuditLogService } from '../audit/audit-log.service';
 export function validateFooterUpdate(raw: unknown): StorefrontFooterUpdate {
   const input = raw as StorefrontFooterUpdate;
   const config = normalizeStorefrontFooter(raw);
-  if (!config || !Array.isArray(input.groups) || !Array.isArray(input.androidApps) || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0
-    || Object.keys(input).some(key => !['expectedVersion', 'groups', 'quickLinks', 'directions', 'androidApps'].includes(key))) {
+  if (!config || !Array.isArray(input.groups) || !Array.isArray(input.androidApps) || !input.iosInstall || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0
+    || Object.keys(input).some(key => !['expectedVersion', 'groups', 'quickLinks', 'directions', 'androidApps', 'iosInstall'].includes(key))) {
     throw new BadRequestException({ code: 'INVALID_FOOTER', message: 'Invalid footer settings.' });
   }
   return { ...config, expectedVersion: input.expectedVersion };
@@ -24,8 +24,8 @@ export class StorefrontFooterService {
   }
   async readAdmin() { return this.project(await this.prisma.storefrontFooterConfig.findUnique({ where: { id: 'storefront' } })); }
   async readPublic() {
-    const { groups, quickLinks, directions, androidApps } = await this.readAdmin();
-    return { groups, quickLinks, directions: directions.enabled ? directions : { ...directions, url: '' }, androidApps: androidApps.map(app => app.enabled ? app : { ...app, url: '' }) };
+    const { groups, quickLinks, directions, androidApps, iosInstall } = await this.readAdmin();
+    return { groups, quickLinks, directions: directions.enabled ? directions : { ...directions, url: '' }, androidApps: androidApps.map(app => app.enabled ? app : { ...app, url: '' }), iosInstall };
   }
   async update(actorId: string, requestId: string, raw: unknown): Promise<StorefrontFooterAdmin> {
     const { expectedVersion, ...config } = validateFooterUpdate(raw);

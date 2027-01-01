@@ -27,7 +27,7 @@ function FooterEditor() {
     const controller = new AbortController();
     readStorefrontFooter(controller.signal).then(value => {
       if (controller.signal.aborted) return;
-      setConfig(value); setDraft({ groups: value.groups, quickLinks: value.quickLinks, directions: value.directions, androidApps: value.androidApps });
+      setConfig(value); setDraft({ groups: value.groups, quickLinks: value.quickLinks, directions: value.directions, androidApps: value.androidApps, iosInstall: value.iosInstall });
     }).catch(error => { if (!controller.signal.aborted && !(error instanceof ApiAbortError)) setMessage({ severity: 'error', text: 'دریافت تنظیمات انجام نشد.' }); });
     return () => controller.abort();
   }, [reload]);
@@ -66,13 +66,13 @@ function FooterEditor() {
     });
   }
   const normalized = normalizeStorefrontFooter(draft);
-  const dirty = config && JSON.stringify(draft) !== JSON.stringify({ groups: config.groups, quickLinks: config.quickLinks, directions: config.directions, androidApps: config.androidApps });
+  const dirty = config && JSON.stringify(draft) !== JSON.stringify({ groups: config.groups, quickLinks: config.quickLinks, directions: config.directions, androidApps: config.androidApps, iosInstall: config.iosInstall });
   async function save() {
     if (!config || !normalized || busy) return;
     setBusy(true); setMessage(null);
     try {
       const saved = await saveStorefrontFooter({ expectedVersion: config.version, ...normalized });
-      setConfig(saved); setDraft({ groups: saved.groups, quickLinks: saved.quickLinks, directions: saved.directions, androidApps: saved.androidApps });
+      setConfig(saved); setDraft({ groups: saved.groups, quickLinks: saved.quickLinks, directions: saved.directions, androidApps: saved.androidApps, iosInstall: saved.iosInstall });
       setMessage({ severity: 'success', text: 'پابرگ ذخیره شد؛ تغییرات پس از بازخوانی کش نمایش داده می‌شوند.' });
     } catch (error) {
       if (error instanceof ApiClientError && error.code === 'STALE_VERSION') {
@@ -118,6 +118,12 @@ function FooterEditor() {
           <TextField size="small" label={`نشانی HTTPS ${APP_PROVIDER_LABELS[item.provider]}`} value={item.url} disabled={busy} inputProps={{ dir: 'ltr', maxLength: 700 }} onChange={event => appLink(item.provider, { url: event.target.value })} helperText="فقط پیوند رسمی همین برنامه، بدون پارامتر اضافی یا فایل نصب مستقیم." />
           <Stack direction="row" gap={1}><Button disabled={busy || index === 0} aria-label={`بالا بردن ${APP_PROVIDER_LABELS[item.provider]}`} onClick={() => moveApp(index, -1)}>بالا</Button><Button disabled={busy || index === draft.androidApps.length - 1} aria-label={`پایین بردن ${APP_PROVIDER_LABELS[item.provider]}`} onClick={() => moveApp(index, 1)}>پایین</Button></Stack>
         </Stack></Paper>)}
+      </Stack></Paper>
+      <Paper variant="outlined" sx={{ p: 2 }}><Stack gap={2}>
+        <Typography variant="h6">نصب از Safari (آیفون و آیپد)</Typography>
+        <Alert severity="info">فقط راهنمای افزودن وب‌اپ به صفحهٔ اصلی، در مرورگر آیفون و آیپد نمایش داده می‌شود. در نسخهٔ نصب‌شده مخفی است؛ نصب خودکار، اپ‌استور یا خرید آفلاین فعال نمی‌شود.</Alert>
+        <FormControlLabel label="نمایش راهنمای آیفون و آیپد" control={<Checkbox checked={draft.iosInstall.enabled} disabled={busy} onChange={event => setDraft(current => ({ ...current, iosInstall: { ...current.iosInstall, enabled: event.target.checked } }))} />} />
+        <TextField size="small" label="عنوان راهنمای آیفون و آیپد" value={draft.iosInstall.label} disabled={busy} inputProps={{ maxLength: 60 }} onChange={event => setDraft(current => ({ ...current, iosInstall: { ...current.iosInstall, label: event.target.value } }))} />
       </Stack></Paper>
       {!normalized && <Alert severity="warning">عنوان‌ها و نشانی‌های اختیاری را بررسی کنید. برای فعال‌سازی نشانی معتبر لازم است.</Alert>}
       <Stack direction="row" gap={1}><Button disabled={busy || !dirty || !normalized} variant="contained" onClick={() => void save()}>{busy ? 'در حال ذخیره…' : 'ذخیره و انتشار'}</Button><Button disabled={busy} onClick={() => setDraft(defaultStorefrontFooter())}>بازنشانی پیش‌فرض</Button></Stack>
