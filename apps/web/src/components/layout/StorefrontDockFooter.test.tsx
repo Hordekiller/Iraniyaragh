@@ -150,3 +150,10 @@ it('uses published public identity in initial footer HTML without eagerly loadin
   expect(html).not.toContain(defaultStorefrontIdentity().footerTagline)
   expect(jsonRequest).not.toHaveBeenCalled()
 })
+
+it('preserves the original tagline for a legacy layout-only provider', () => {
+  const html = renderToString(<MemoryRouter><FooterSettingsContext.Provider value={defaultStorefrontFooter()}><SiteFooter /></FooterSettingsContext.Provider></MemoryRouter>)
+  expect(html).toContain(defaultStorefrontIdentity().footerTagline)
+  expect(html).not.toContain(defaultStorefrontIdentity().organizationDescription)
+  expect(jsonRequest).not.toHaveBeenCalled()
+})

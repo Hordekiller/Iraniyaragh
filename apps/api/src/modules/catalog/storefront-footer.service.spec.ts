@@ -116,4 +116,15 @@ describe('storefront footer', () => {
     const controller = new StorefrontFooterController(service);
     expect(await controller.publicConfig()).toEqual({ data: { ...config, identity: defaultStorefrontIdentity(), directions: { ...config.directions, url: '' }, androidApps: config.androidApps.map(item => ({ ...item, url: '' })) } });
   });
+  it('retains validated enabled map and application destinations when projecting identity', async () => {
+    const config = defaultStorefrontFooter();
+    config.directions = { label: 'مسیریابی فروشگاه', enabled: true, url: 'https://www.google.com/maps/search/?api=1&query=example' };
+    config.androidApps[0] = { provider: 'myket', label: 'مایکت', enabled: true, url: 'https://myket.ir/app/com.iraniyaragh.app' };
+    const identity = { footerTagline: 'متن آزمایشی', organizationDescription: 'معرفی آزمایشی' };
+    const prisma = { storefrontFooterConfig: { findUnique: async () => ({ config, version: 2, updatedAt: new Date() }) } };
+    const service = new StorefrontFooterService(prisma as never, {} as never, { readIdentity: async () => identity } as never);
+    expect(await service.readPublic()).toMatchObject({ identity, directions: config.directions, androidApps: config.androidApps });
+    expect(await service.readAdmin()).not.toHaveProperty('identity');
+  });
+
 });
