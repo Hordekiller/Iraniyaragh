@@ -454,6 +454,15 @@ describe("Custom door HTTP authorization and input boundary", () => {
         (await send(`custom-doors/admin/${path}`, "staff", "PUT", body)).status,
       ).toBe(200);
     }
+    for (const billingMinimum of [null, {}, {widthMm: 500}, {widthMm: -2, heightMm: 1}, {widthMm: 1.25, heightMm: 500}, {widthMm: 1, heightMm: 2147483648}]) {
+      expect((await send("custom-doors/admin/models", "staff", "PUT", {
+        ...model, configuration: { ...model.configuration, billingMinimum },
+      })).status).toBe(400);
+    }
+    const configured = { ...model, configuration: { ...model.configuration, billingMinimum: { widthMm: 600, heightMm: 1100 } } };
+    for (const token of ["customer", "reader"])
+      expect((await send("custom-doors/admin/models", token, "PUT", configured)).status).toBe(403);
+    expect((await send("custom-doors/admin/models", "staff", "PUT", configured)).status).toBe(200);
     expect(catalogPort.writeModel).toHaveBeenCalledWith(
       "test-user",
       expect.any(String),

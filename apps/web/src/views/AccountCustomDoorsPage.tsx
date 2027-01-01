@@ -224,6 +224,7 @@ function CustomerDoorOrders({ id }: { id?: string }) {
   }
   const quote =
     order?.quotes.find((q) => q.version === selectedQuote) ?? order?.quote;
+  const showingCurrentQuote = quote?.version === order?.quote.version;
   const editable = order && !["COMPLETED", "CANCELLED"].includes(order.status);
   return (
     <section className="door-print mx-auto max-w-[1100px] px-4 py-8">
@@ -393,6 +394,7 @@ function CustomerDoorOrders({ id }: { id?: string }) {
             <div className="door-no-print mt-5 flex flex-wrap gap-3">
               {editable &&
                 order.quote.approved &&
+                showingCurrentQuote &&
                 order.customerAcceptedQuoteVersion !== order.quote.version && (
                   <button
                     type="button"

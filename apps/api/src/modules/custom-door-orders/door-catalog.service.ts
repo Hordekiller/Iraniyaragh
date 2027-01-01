@@ -19,7 +19,7 @@ import {
 import { AuditLogService } from "../audit/audit-log.service";
 import { MediaService } from "../media/media.service";
 import type { DoorMaterialWriteDto, DoorModelWriteDto } from "./door.dto";
-import { doorMoney, withoutLegacyDeposit } from "./door-pricing";
+import { effectiveMinimum, doorMoney, withoutLegacyDeposit } from "./door-pricing";
 
 export const asDoorJson = (value: unknown): Prisma.InputJsonValue =>
   JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
@@ -130,6 +130,7 @@ export class DoorCatalogService {
         cfg.technical.minHeightMm > cfg.technical.maxHeightMm)
     )
       throw new BadRequestException("دامنه ابعاد نامعتبر است.");
+    effectiveMinimum(cfg.billingMinimum);
     doorMoney(cfg.discount);
     doorMoney(cfg.minimumTotal);
     if (cfg.labor) {
@@ -180,7 +181,11 @@ export class DoorCatalogService {
         title: input.title,
         type: input.type,
         active: input.active,
-        configuration: asDoorJson(cfg),
+        configuration: asDoorJson({
+          ...cfg,
+          // A legacy editor omits this field. Preserve any versioned override.
+          billingMinimum: cfg.billingMinimum ?? (current?.configuration as unknown as DoorModel["configuration"] | undefined)?.billingMinimum,
+        }),
         imageMediaId: input.imageMediaId,
         version: (current?.version ?? 0) + 1,
       };

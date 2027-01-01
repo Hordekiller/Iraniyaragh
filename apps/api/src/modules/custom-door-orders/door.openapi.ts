@@ -57,6 +57,9 @@ const modelConfiguration = obj({
   discount: money,
   minimumTotal: money,
 });
+const dimension: SchemaObject = { type: "integer", minimum: 1, maximum: 2147483647 };
+const billingMinimum = obj({ widthMm: dimension, heightMm: dimension });
+modelConfiguration.properties!.billingMinimum = billingMinimum;
 const model = obj({
   id: text,
   code: text,
@@ -156,6 +159,7 @@ const item = obj({
 item.properties!.manufacturing = manufacturing;
 const quoteLine = (doorQuoteSnapshotSchema.properties!.lines as SchemaObject).items as SchemaObject;
 quoteLine.properties!.manufacturing = manufacturing;
+quoteLine.properties!.billingMinimum = billingMinimum;
 export const doorOrderSchema = obj({
   id: text,
   commerceVersion: int,
