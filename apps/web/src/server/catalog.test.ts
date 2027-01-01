@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-import { apiOrigin, brands, catalogApi, categories, categoryEditorial, categoryFilters, complementaryProducts, eligibility, homeCatalog, homeHero, productForRoute, products, publicJson, resolveCategory, shopConfig } from './catalog'
+import { apiOrigin, brands, catalogApi, categories, categoryEditorial, categoryFilters, complementaryProducts, eligibility, homeBanners, homeCatalog, homeHero, productForRoute, products, publicJson, resolveCategory, shopConfig } from './catalog'
 
 const root = { id: 'cat-root', parentId: null, name: 'یراق', slug: 'hardware', productCount: 2 }
 const child = { id: 'cat-child', parentId: root.id, name: 'لولا', slug: 'hinges', productCount: 1 }
@@ -170,6 +170,7 @@ describe('server public catalog SEO boundary', () => {
     vi.stubGlobal('fetch', fetcher)
     const fixtureApi = catalogApi()
     expect(fixtureApi.listHomepageProductShelves).toBeUndefined()
+    expect(await homeBanners()).toBeNull()
     const fixtureHome = await homeCatalog()
     const fixtureSettings = await fixtureApi.getHomepageCollections()
     expect(fixtureHome.categories.length).toBeGreaterThan(0)
@@ -186,5 +187,17 @@ describe('server public catalog SEO boundary', () => {
     expect(await complementaryProducts('fixture')).toEqual([])
     expect((await shopConfig()).sections.length).toBeGreaterThan(0)
     expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('preserves category IDs during the bounded anonymous server read and fails closed', async () => {
+    vi.stubEnv('NEXT_PUBLIC_FIXTURE_CATALOG', 'false')
+    vi.stubEnv('API_INTERNAL_URL', 'http://127.0.0.1:4000')
+    const banners = [{ id: 'a', afterCategoryId: root.id }]
+    installFetch(() => data({ banners }))
+    expect(await homeBanners()).toEqual(banners)
+    installFetch(() => data({ banners: {} }))
+    expect(await homeBanners()).toBeNull()
+    installFetch(() => missing())
+    expect(await homeBanners()).toBeNull()
   })
 })

@@ -6,7 +6,7 @@ import { firstLiveBlogPage } from '../server/blog'
 import { HomePage, type HomeCatalog } from '../views/HomePage'
 import Page from './page'
 
-vi.mock('../server/catalog', () => ({ homeCatalog: vi.fn(), homeHero: vi.fn(), homeHighlights: vi.fn() }))
+vi.mock('../server/catalog', () => ({ homeCatalog: vi.fn(), homeBanners: vi.fn(async () => []), homeHero: vi.fn(), homeHighlights: vi.fn() }))
 vi.mock('../server/blog', () => ({ firstLiveBlogPage: vi.fn() }))
 vi.mock('../server/structured-data', () => ({ JsonLd: () => null, organizationJsonLd: vi.fn(), websiteJsonLd: vi.fn() }))
 // Test the real async route boundary separately from the real hydrated HomePage.
@@ -28,7 +28,7 @@ describe('homepage server route', () => {
     expect(firstLiveBlogPage).toHaveBeenCalledTimes(1)
     release({ categories: [], categoryCollections: [] })
     render(await page)
-    expect(vi.mocked(HomePage).mock.calls[0]?.[0]).toMatchObject({ initialCatalog: catalog, initialHeroSlides: [slide] })
+    expect(vi.mocked(HomePage).mock.calls[0]?.[0]).toMatchObject({ initialCatalog: catalog, initialBanners: [], initialHeroSlides: [slide] })
     expect(screen.getByRole('heading', { level: 1, name: slide.title })).toBeVisible()
   })
 
