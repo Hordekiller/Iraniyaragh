@@ -38,6 +38,7 @@ export function pricingFixture() {
       toleranceMm: 0,
     },
     manualApproval: false,
+    profileColorPricing: { basis: "PER_DOOR", rates: { BLACK: "0", WHITE: "0", GOLD: "0", BRONZE: "0" } },
     slots: materials.map((m) => ({
       key: m.id,
       title: m.title,
@@ -79,6 +80,7 @@ export function pricingFixture() {
     heightMm: 1000,
     quantity: 1,
     selections: materials.map((m) => ({ slot: m.id, materialId: m.id })),
+    manufacturing: { profileColor: "BLACK", handleSide: "LEFT", hingeSide: "RIGHT", drillingMode: "STANDARD", holes: [] },
     notes: "",
   };
   return { model, models: [model], materials, item, cfg };

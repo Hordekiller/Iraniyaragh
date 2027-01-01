@@ -60,6 +60,12 @@ const modelConfiguration = obj({
 const dimension: SchemaObject = { type: "integer", minimum: 1, maximum: 2147483647 };
 const billingMinimum = obj({ widthMm: dimension, heightMm: dimension });
 modelConfiguration.properties!.billingMinimum = billingMinimum;
+const profileColorBasis: SchemaObject = { type: "string", enum: ["PER_DOOR", "PER_PROFILE_METER"] };
+const profileColors: SchemaObject = { type: "string", enum: ["BLACK", "WHITE", "GOLD", "BRONZE"] };
+modelConfiguration.properties!.profileColorPricing = obj({
+  basis: profileColorBasis,
+  rates: obj({ BLACK: nullable(money), WHITE: nullable(money), GOLD: nullable(money), BRONZE: nullable(money) }),
+});
 const model = obj({
   id: text,
   code: text,
@@ -160,6 +166,7 @@ item.properties!.manufacturing = manufacturing;
 const quoteLine = (doorQuoteSnapshotSchema.properties!.lines as SchemaObject).items as SchemaObject;
 quoteLine.properties!.manufacturing = manufacturing;
 quoteLine.properties!.billingMinimum = billingMinimum;
+quoteLine.properties!.profileColorPrice = obj({ color: profileColors, basis: profileColorBasis, rate: nullable(money), amount: nullable(money) });
 export const doorOrderSchema = obj({
   id: text,
   commerceVersion: int,
