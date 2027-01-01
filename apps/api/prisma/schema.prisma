@@ -1684,6 +1684,7 @@ model StorefrontContactConfig {
   version   Int      @default(0)
   links     Json     @default("[]")
   trustSeal Json?
+  publicIdentity Json?
   updatedAt DateTime @updatedAt
 }
 

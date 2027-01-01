@@ -98,6 +98,12 @@ export function DoorSummary({
                     <span>{doorRial(part.amount)}</span>
                   </li>
                 ))}
+                {line.profileColorPrice && (
+                  <li className="flex justify-between gap-3">
+                    <span>تعرفه اضافه رنگ پروفیل (هر درب)</span>
+                    <span>{doorRial(line.profileColorPrice.amount)}</span>
+                  </li>
+                )}
                 <li>
                   اجرت ثابت:{" "}
                   {doorRial(line.model.configuration.labor?.fixed ?? null)}

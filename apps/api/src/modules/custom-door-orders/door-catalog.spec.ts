@@ -94,6 +94,24 @@ describe("Door catalog safeguards and revision evidence", () => {
     f.cfg.billingMinimum.heightMm = 0;
     await expect(s.service.writeModel("staff", "request", f.modelInput)).rejects.toThrow();
   });
+  it("preserves versioned color tariffs from legacy editors and records explicit zero/withdrawal", async () => {
+    const f = fixture();
+    s.db.doorMaterial.count.mockResolvedValue(3);
+    const profileColorPricing = { basis: "PER_PROFILE_METER", rates: { BLACK: "0", WHITE: "200", GOLD: null, BRONZE: "350" } } as const;
+    s.db.doorModel.findUnique.mockResolvedValue({ version: 1, configuration: { profileColorPricing } });
+    f.modelInput.expectedVersion = 1;
+    delete f.cfg.profileColorPricing;
+    await s.service.writeModel("staff", "request", f.modelInput);
+    expect(s.db.doorModel.upsert.mock.calls[0][0].update.configuration.profileColorPricing).toEqual(profileColorPricing);
+    f.cfg.profileColorPricing = { ...profileColorPricing, rates: { ...profileColorPricing.rates, WHITE: null } };
+    await s.service.writeModel("staff", "request", f.modelInput);
+    expect(s.db.doorModel.upsert.mock.calls[1][0].update.configuration.profileColorPricing).toEqual(f.cfg.profileColorPricing);
+    expect(s.db.doorCatalogRevision.create).toHaveBeenCalledTimes(2);
+    expect(s.audit.record).toHaveBeenCalledTimes(2);
+    f.cfg.profileColorPricing.rates.BLACK = "-1";
+    await expect(s.service.writeModel("staff", "request", f.modelInput)).rejects.toThrow();
+    expect(s.db.doorModel.upsert).toHaveBeenCalledTimes(2);
+  });
   it("only accepts READY glass photos and records their catalog revision", async () => {
     const f = fixture();
     f.materialInput.configuration.imageMediaId = "glass-image";

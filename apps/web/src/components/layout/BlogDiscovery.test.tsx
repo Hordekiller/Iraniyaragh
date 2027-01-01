@@ -5,6 +5,10 @@ import { MemoryRouter } from 'react-router-dom'
 import { BlogNavProvider } from '../../lib/blog-nav'
 import { HomeBlogSection } from '../content/HomeBlogSection'
 import { SiteHeader } from './SiteHeader'
+import { TopBar } from './TopBar'
+import { HeroSlider } from '../content/HeroSlider'
+import { FooterSettingsContext } from '../../lib/footer-settings-context'
+import { defaultStorefrontFooter, defaultStorefrontIdentity } from '@iranyaragh/contracts/storefront-footer.cjs'
 import { SiteNavigationDrawer } from './SiteNavigationDrawer'
 
 const { api } = vi.hoisted(() => ({ api: { listCategories: vi.fn(async () => []) } }))
@@ -76,4 +80,14 @@ describe('published blog discovery', () => {
     expect(html).toContain('loading="lazy"')
     expect(html).not.toContain('/large.webp')
   })
+})
+
+it('shares the public tagline with the header and empty hero fallback without a client fetch', () => {
+  const identity = { ...defaultStorefrontIdentity(), footerTagline: 'عبارت آزمایشی فروشگاه' }
+  render(<MemoryRouter><FooterSettingsContext.Provider value={{ ...defaultStorefrontFooter(), identity }}>
+    {header}<TopBar /><HeroSlider banners={[]} />
+  </FooterSettingsContext.Provider></MemoryRouter>)
+  expect(screen.getAllByText(identity.footerTagline)).toHaveLength(3)
+  expect(screen.queryByText(defaultStorefrontIdentity().footerTagline)).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: identity.footerTagline })).toBeVisible()
 })

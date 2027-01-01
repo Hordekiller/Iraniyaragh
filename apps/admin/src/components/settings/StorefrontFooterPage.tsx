@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
-import type { FooterExternalLink, FooterAppProvider, FooterGroup, StorefrontFooterAdmin, StorefrontFooterPublic } from '@iranyaragh/contracts';
+import type { FooterExternalLink, FooterAppProvider, FooterGroup, StorefrontFooterAdmin, StorefrontFooterLayout } from '@iranyaragh/contracts';
 import { defaultStorefrontFooter, normalizeStorefrontFooter } from '@iranyaragh/contracts/storefront-footer.cjs';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -19,7 +19,7 @@ export function StorefrontFooterPage() {
 }
 function FooterEditor() {
   const [config, setConfig] = useState<StorefrontFooterAdmin | null>(null);
-  const [draft, setDraft] = useState<StorefrontFooterPublic>(defaultStorefrontFooter);
+  const [draft, setDraft] = useState<StorefrontFooterLayout>(defaultStorefrontFooter);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ severity: 'success' | 'error'; text: string } | null>(null);
   const [reload, setReload] = useState(0);

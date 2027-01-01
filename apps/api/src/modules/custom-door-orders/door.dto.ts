@@ -27,6 +27,7 @@ import type {
   DoorBasis,
   DoorMaterialConfiguration,
   DoorModelConfiguration,
+  DoorProfileColorPricing,
   DoorStatus,
   DoorType,
 } from "@iranyaragh/contracts";
@@ -159,7 +160,29 @@ export class DoorBillingMinimumDto {
   @IsInt() @Min(1) @Max(2147483647)
   heightMm!: number;
 }
+export class DoorProfileColorRatesDto {
+  @ApiProperty({ type: String, nullable: true, pattern: amountPattern.source })
+  @ValidateIf((_, value) => value !== null) @Matches(amountPattern) BLACK!: string | null;
+  @ApiProperty({ type: String, nullable: true, pattern: amountPattern.source })
+  @ValidateIf((_, value) => value !== null) @Matches(amountPattern) WHITE!: string | null;
+  @ApiProperty({ type: String, nullable: true, pattern: amountPattern.source })
+  @ValidateIf((_, value) => value !== null) @Matches(amountPattern) GOLD!: string | null;
+  @ApiProperty({ type: String, nullable: true, pattern: amountPattern.source })
+  @ValidateIf((_, value) => value !== null) @Matches(amountPattern) BRONZE!: string | null;
+}
+export class DoorProfileColorPricingDto implements DoorProfileColorPricing {
+  @ApiProperty({ type: String, enum: ["PER_DOOR", "PER_PROFILE_METER"] })
+  @IsEnum(["PER_DOOR", "PER_PROFILE_METER"])
+  basis!: DoorProfileColorPricing["basis"];
+  @ApiProperty({ type: DoorProfileColorRatesDto })
+  @IsDefined() @IsObject() @ValidateNested() @Type(() => DoorProfileColorRatesDto)
+  rates!: DoorProfileColorRatesDto;
+}
 export class DoorModelConfigurationDto implements DoorModelConfiguration {
+  @ApiPropertyOptional({ type: DoorProfileColorPricingDto })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject() @ValidateNested() @Type(() => DoorProfileColorPricingDto)
+  profileColorPricing?: DoorProfileColorPricingDto;
   @ApiPropertyOptional({ type: DoorBillingMinimumDto })
   @ValidateIf((_, value) => value !== undefined)
   @IsObject()

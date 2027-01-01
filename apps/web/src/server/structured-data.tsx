@@ -1,7 +1,8 @@
 import { Parser } from 'htmlparser2'
-import type { BlogPublicPost, BlogPublicSummary, PublicReviewList } from '@iranyaragh/contracts'
+import type { BlogPublicPost, BlogPublicSummary, PublicReviewList, StorefrontPublicIdentity } from '@iranyaragh/contracts'
 import type { CatalogProduct } from '../services/catalog/types'
 import { serializeJsonLd } from '../lib/json-ld'
+import { defaultStorefrontIdentity } from '@iranyaragh/contracts/storefront-footer.cjs'
 import { absolute, entityPath, STORE_NAME } from './policy'
 import { INSTAGRAM_URL, SITE_ADDRESS_LINE, SITE_EMAIL, SITE_PHONE, SITE_MOBILE, SITE_POSTAL_CODE } from '../lib/site-config'
 import { productStructuredData, productVariantGroup } from '../lib/product-json-ld'
@@ -77,10 +78,10 @@ export function productJsonLd(product: CatalogProduct, reviews: PublicReviewList
 }
 
 /** Organization identity. Contact fields appear only when the deployment configured verified values. */
-export function organizationJsonLd() {
+export function organizationJsonLd(identity: StorefrontPublicIdentity = defaultStorefrontIdentity()) {
   return {
     '@context': 'https://schema.org', '@type': 'Organization', '@id': absolute('/#organization'), name: STORE_NAME, url: absolute('/'),
-    description: 'فروشگاه تخصصی یراق‌آلات کابینت و ابزار', knowsAbout: ['یراق‌آلات کابینت', 'ابزار', 'ساخت درب سفارشی'],
+    description: identity.organizationDescription, knowsAbout: ['یراق‌آلات کابینت', 'ابزار', 'ساخت درب سفارشی'],
     hasMerchantReturnPolicy: { '@type': 'MerchantReturnPolicy', merchantReturnLink: absolute('/help/returns-support') },
     logo: { '@type': 'ImageObject', url: absolute('/brand/wordmark-print.png?v=20261104'), width: 1086, height: 370 },
     ...(INSTAGRAM_URL ? { sameAs: [INSTAGRAM_URL] } : {}),

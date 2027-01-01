@@ -5,6 +5,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { MobileBottomNav } from './MobileBottomNav'
 import { jsonRequest } from '../../lib/auth/request'
 import { SiteFooter } from './SiteFooter'
+import { FooterSettingsContext } from '../../lib/footer-settings-context'
+import { defaultStorefrontFooter, defaultStorefrontIdentity } from '@iranyaragh/contracts/storefront-footer.cjs'
 
 vi.mock('../../lib/auth/request', () => ({ jsonRequest: vi.fn() }))
 const auth = vi.hoisted(() => ({ phase: 'authenticated' }))
@@ -138,4 +140,20 @@ it('loads only first-party, live, published generic badge images during footer d
   details.open = false
   fireEvent(details, new Event('toggle', { bubbles: true }))
   expect(screen.queryByAltText(valid.label)).toBeNull()
+})
+
+it('uses published public identity in initial footer HTML without eagerly loading trust seals', () => {
+  const identity = { footerTagline: 'عبارت آزمایشی', organizationDescription: 'معرفی آزمایشی' }
+  const html = renderToString(<MemoryRouter><FooterSettingsContext.Provider value={{ ...defaultStorefrontFooter(), identity }}><SiteFooter /></FooterSettingsContext.Provider></MemoryRouter>)
+  expect(html).toContain(identity.footerTagline)
+  expect(html).toContain(identity.organizationDescription)
+  expect(html).not.toContain(defaultStorefrontIdentity().footerTagline)
+  expect(jsonRequest).not.toHaveBeenCalled()
+})
+
+it('preserves the original tagline for a legacy layout-only provider', () => {
+  const html = renderToString(<MemoryRouter><FooterSettingsContext.Provider value={defaultStorefrontFooter()}><SiteFooter /></FooterSettingsContext.Provider></MemoryRouter>)
+  expect(html).toContain(defaultStorefrontIdentity().footerTagline)
+  expect(html).not.toContain(defaultStorefrontIdentity().organizationDescription)
+  expect(jsonRequest).not.toHaveBeenCalled()
 })

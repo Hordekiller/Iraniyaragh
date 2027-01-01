@@ -535,3 +535,14 @@ describe("DoorProformaNotice", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+
+it("shows the server's profile color surcharge only on snapshots that recorded it", () => {
+  const baseLine = { item: 0, title: "TEST DOOR", quantity: 1, widthMm: 500, heightMm: 1000, unitTotal: "2500", total: "2500", parts: [], model: catalog.models[0], materials: [] };
+  const quote: DoorQuoteSnapshot = { currency: "IRR", lines: [baseLine], reasons: [], calculatedTotal: "2500", total: "2500", adjustments: [], approvalReason: null };
+  const { rerender } = render(<DoorSummary quote={quote} />);
+  expect(screen.queryByText("تعرفه اضافه رنگ پروفیل (هر درب)")).not.toBeInTheDocument();
+  rerender(<DoorSummary quote={{ ...quote, lines: [{ ...baseLine, profileColorPrice: { color: "GOLD", basis: "PER_DOOR", rate: "500", amount: "500" } }] }} />);
+  expect(screen.getByText("تعرفه اضافه رنگ پروفیل (هر درب)")).toBeInTheDocument();
+  expect(screen.getByText("تعرفه اضافه رنگ پروفیل (هر درب)").parentElement).toHaveTextContent("۵۰۰ ریال");
+});
