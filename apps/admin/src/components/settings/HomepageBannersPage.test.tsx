@@ -45,3 +45,30 @@ describe('homepage banner settings', () => {
     expect(readHomepageBanners).not.toHaveBeenCalled();
   });
 });
+
+it('shows a removed target and saves the explicitly selected real category ID', async () => {
+  auth.user.permissions = ['settings.manage'];
+  const placed = { ...config.banners[0], placement: 'AFTER_RAILS', afterCategoryId: 'gone' };
+  vi.mocked(readHomepageBanners).mockResolvedValueOnce({ config: { ...config, banners: [placed] }, media,
+    categories: [{ id: 'stable', name: 'یراق', slug: 'new-name' }] } as never);
+  vi.mocked(saveHomepageBanners).mockResolvedValueOnce(config);
+  render(<HomepageBannersPage />);
+  const select = await screen.findByRole('combobox', { name: 'جایگاه بنر' });
+  expect(select).toHaveTextContent('gone');
+  fireEvent.mouseDown(select);
+  fireEvent.click(await screen.findByRole('option', { name: /new-name/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'ذخیره و انتشار' }));
+  await screen.findByText('بنرها ذخیره شدند.');
+  expect(saveHomepageBanners).toHaveBeenCalledWith({ expectedVersion: 4, banners: [{ ...banner, afterCategoryId: 'stable' }] }, expect.any(String));
+});
+
+it('does not silently assign a category when the grid is full', async () => {
+  auth.user.permissions = ['settings.manage'];
+  const grid = Array.from({ length: 4 }, (_, i) => ({ ...config.banners[0], id: 'b' + i }));
+  vi.mocked(readHomepageBanners).mockResolvedValueOnce({ config: { ...config, banners: grid }, media, categories: [] } as never);
+  render(<HomepageBannersPage />);
+  await screen.findAllByLabelText(/^عنوان/);
+  fireEvent.click(screen.getByRole('button', { name: 'افزودن بنر' }));
+  expect(screen.getByText('دسته را انتخاب کنید.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'ذخیره و انتشار' })).toBeDisabled();
+});

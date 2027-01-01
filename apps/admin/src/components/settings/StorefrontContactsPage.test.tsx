@@ -29,6 +29,25 @@ describe('storefront contact settings', () => {
     await screen.findByText('راه‌های ارتباطی ذخیره و منتشر شدند.');
     expect(saveStorefrontContacts).toHaveBeenCalledWith({ expectedVersion: 2, links: [] });
   });
+  it('requires an attested draft before publishing a changed seal', async () => {
+    render(<StorefrontContactsPage />);
+    const id = await screen.findByRole('textbox', { name: 'شناسه نماد' });
+    fireEvent.change(id, { target: { value: '42' } });
+    const publish = screen.getByRole('button', { name: 'ذخیره و انتشار' });
+    expect(publish).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /تأیید می‌کنم/ }));
+    expect(publish).toBeEnabled();
+    fireEvent.click(publish);
+    await screen.findByText('راه‌های ارتباطی ذخیره و منتشر شدند.');
+    expect(saveStorefrontContacts).toHaveBeenCalledWith({ expectedVersion: 0, links: [], trustSeal: { id: '42', code: expect.any(String) }, trustSealVerified: true });
+  });
+  it('allows explicit withdrawal without altering links', async () => {
+    render(<StorefrontContactsPage />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'نمایش نماد در پایین فروشگاه' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره و انتشار' }));
+    await screen.findByText('راه‌های ارتباطی ذخیره و منتشر شدند.');
+    expect(saveStorefrontContacts).toHaveBeenCalledWith({ expectedVersion: 0, links: [], trustSeal: null });
+  });
   it('does not request settings without the permission', () => {
     auth.user.permissions = [];
     render(<StorefrontContactsPage />);

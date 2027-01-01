@@ -1,3 +1,4 @@
+import { renderToString } from 'react-dom/server'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -163,21 +164,31 @@ describe('HomePage', () => {
   })
 
   it('keeps all eight configured carousels and special offers; places the new banners once and retains product repetition', async () => {
-    const slugs = ['hinges', 'drawer-slides', 'cabinet-legs', 'adhesives', 'screws-and-wall-plugs', 'angle-brackets-and-connectors', 'cabinet-gas-springs', 'cabinet-magnets']
+    const slugs = ['hinges', 'renamed-rail', 'cabinet-legs', 'adhesives', 'screws-and-wall-plugs', 'angle-brackets-and-connectors', 'cabinet-gas-springs', 'cabinet-magnets']
     const roots = slugs.map((slug, index) => ({ id: `cat-${index}`, name: `دسته ${index}`, slug, parentId: null, productCount: 1, image: '' }))
     const slide = (id: string): HomepageBannerPublic => ({ id, title: id, subtitle: null, ctaLabel: 'مشاهده', href: '/help', imageAlt: id, desktopImage: { url: '/image.webp', width: 1200, height: 600 }, mobileImage: null })
+    const html = renderToString(<MemoryRouter><CatalogProvider api={catalogApi()}><HomePage
+      initialCatalog={{ categories: roots, categoryCollections: roots.map(category => ({ category, sortBy: 'NEWEST', products: [PRODUCT] })) }}
+      initialBanners={[{ ...slide('target'), afterCategoryId: 'cat-1' }, { ...slide('orphan'), placement: 'AFTER_SCREWS' }]}
+    /></CatalogProvider></MemoryRouter>)
+    expect(html.indexOf('aria-label="target"')).toBeGreaterThan(html.indexOf('جدیدترین دسته 1'))
+    expect(html.indexOf('aria-label="target"')).toBeLessThan(html.indexOf('جدیدترین دسته 2'))
+    expect(html.indexOf('aria-label="orphan"')).toBeGreaterThan(html.indexOf('جدیدترین دسته 7'))
+    expect(html.match(/aria-label="orphan"/g)).toHaveLength(1)
     const offerProduct = { ...PRODUCT, stockStatus: 'IN_STOCK' as const, oldPrice: { amount: '2000000', currency: 'IRR' as const } }
     renderHome(catalogApi({
       listCategories: vi.fn(async () => roots),
       getHomepageCollections: vi.fn(async () => ({ version: 1, sections: roots.map(root => ({ categoryId: root.id, sortBy: 'NEWEST' as const })), updatedAt: null })),
       listProducts: vi.fn(async () => ({ items: [offerProduct], meta: { page: 1, perPage: 8, pages: 1, total: 1 } })),
-      getHomepageBanners: vi.fn(async () => [...['بنر۱', 'بنر۲', 'بنر۳', 'بنر۴'].map(slide), { ...slide('همکاری'), placement: 'AFTER_RAILS' as const }, { ...slide('درب'), placement: 'AFTER_SCREWS' as const, href: '/custom-doors' }]),
+      getHomepageBanners: vi.fn(async () => [...['بنر۱', 'بنر۲', 'بنر۳', 'بنر۴'].map(slide), { ...slide('همکاری'), placement: 'AFTER_RAILS' as const, afterCategoryId: 'cat-1' }, { ...slide('درب'), afterCategoryId: 'deleted-category', href: '/custom-doors' }]),
     }))
     const rail = await screen.findByRole('region', { name: 'جدیدترین دسته 1' })
     const project = await screen.findByRole('region', { name: 'همکاری' })
     const screws = screen.getByRole('region', { name: 'جدیدترین دسته 4' })
     const doors = screen.getByRole('region', { name: 'درب' })
     expect(rail.compareDocumentPosition(project) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(project.compareDocumentPosition(screws) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'جدیدترین دسته 7' }).compareDocumentPosition(doors) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screws.compareDocumentPosition(doors) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(project).getByRole('link')).toHaveAttribute('href', '/help')
     expect(within(doors).getByRole('link')).toHaveAttribute('href', '/custom-doors')

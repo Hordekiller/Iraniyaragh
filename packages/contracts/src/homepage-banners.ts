@@ -9,6 +9,7 @@ export type HomepageBannerInput = {
   id: string;
   /** Homepage promotional banners alone support these placements; omitted means the existing four-banner grid. */
   placement?: HomepageBannerPlacement;
+  afterCategoryId?: string;
   title: string;
   subtitle: string | null;
   ctaLabel: string;
@@ -29,6 +30,7 @@ export type HomepageBannerAdmin = HomepageBannerInput & {
 export type HomepageBannerPublic = {
   id: string;
   placement?: HomepageBannerPlacement;
+  afterCategoryId?: string;
   title: string;
   subtitle: string | null;
   ctaLabel: string;

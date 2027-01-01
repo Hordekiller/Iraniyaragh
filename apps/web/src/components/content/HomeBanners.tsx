@@ -42,7 +42,7 @@ export function HomeBanners({ banners, loading = false, standalone = false }: { 
             <BannerLink
               href={banner.href}
               label={`${banner.title}؛ ${banner.ctaLabel}`}
-              className={`group relative block aspect-[16/9] overflow-hidden rounded-2xl bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2 ${standalone ? 'min-h-52 sm:aspect-[3/1]' : 'sm:aspect-[2/1]'}`}
+              className={`group relative block aspect-[16/9] overflow-hidden rounded-2xl bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2 ${standalone ? 'w-full min-h-52 sm:aspect-[3/1]' : 'sm:aspect-[2/1]'}`}
             >
               <picture>
                 {banner.mobileImage && <source media="(max-width: 639px)" srcSet={banner.mobileImage.url} />}

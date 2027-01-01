@@ -1682,6 +1682,7 @@ model StorefrontContactConfig {
   id        String   @id @default("storefront") @db.VarChar(32)
   version   Int      @default(0)
   links     Json     @default("[]")
+  trustSeal Json?
   updatedAt DateTime @updatedAt
 }
 

@@ -105,3 +105,21 @@ test('payment return permits only the fixed first-party navigation fallback', ()
     assert.match(contentToInspect(path, allowed + '\n' + load), /https:/);
   }
 });
+
+
+test('allows only fixed official eNAMAD query templates on footer anchor and image', () => {
+  const footer = fileURLToPath(new URL('../src/components/layout/SiteFooter.tsx', import.meta.url));
+  const link = '<a href={`https://trustseal.enamad.ir/?${sealQuery}`} />';
+  const image = '<img src={`https://trustseal.enamad.ir/logo.aspx?${sealQuery}`} />';
+  assert.doesNotMatch(contentToInspect(footer, link + image), /https:/);
+  assert.match(contentToInspect(file, link + image), /https:/);
+  for (const invalid of [
+    image.replace('trustseal.enamad.ir', 'other.example.org'),
+    image.replace('logo.aspx', 'tracking.aspx'),
+    image.replace('sealQuery', 'userUrl'),
+    image.replace('${sealQuery}', '${sealQuery}&tracking=1'),
+    image.replace('<img', '<script'),
+    link.replace('href', 'src'),
+    'fetch(`https://trustseal.enamad.ir/logo.aspx?${sealQuery}`)',
+  ]) assert.match(contentToInspect(footer, invalid), /https:/);
+});

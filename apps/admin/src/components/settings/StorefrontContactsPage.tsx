@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Alert, Button, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
-import type { ContactChannel, StorefrontContactLink, StorefrontContactsAdmin } from '@iranyaragh/contracts';
+import { Alert, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import { DEFAULT_STOREFRONT_TRUST_SEAL, isStorefrontTrustSeal } from '@iranyaragh/contracts/storefront-trust-seal.cjs';
+import type { StorefrontTrustSeal, ContactChannel, StorefrontContactLink, StorefrontContactsAdmin } from '@iranyaragh/contracts';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { canManageSettings } from '@/lib/settings/settings-permissions';
@@ -26,6 +27,8 @@ export function StorefrontContactsPage() {
 function ContactsEditor() {
   const [config, setConfig] = useState<StorefrontContactsAdmin | null>(null);
   const [links, setLinks] = useState<StorefrontContactLink[]>([]);
+  const [seal, setSeal] = useState<StorefrontTrustSeal | null>(null);
+  const [sealVerified, setSealVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ severity: 'success' | 'error'; text: string } | null>(null);
   const [reload, setReload] = useState(0);
@@ -33,7 +36,7 @@ function ContactsEditor() {
   useEffect(() => {
     const controller = new AbortController();
     readStorefrontContacts(controller.signal)
-      .then(value => { setConfig(value); setLinks(value.links); })
+      .then(value => { setConfig(value); setLinks(value.links); setSeal(value.trustSeal === undefined ? DEFAULT_STOREFRONT_TRUST_SEAL : value.trustSeal); setSealVerified(false); })
       .catch(error => { if (!(error instanceof ApiAbortError)) setMessage({ severity: 'error', text: 'دریافت تنظیمات ارتباطی انجام نشد. دوباره تلاش کنید.' }); });
     return () => controller.abort();
   }, [reload]);
@@ -44,11 +47,11 @@ function ContactsEditor() {
   const add = () => { setLinks(current => [...current, { id: randomUuid(), channel: 'instagram', label: 'اینستاگرام', value: '' }]); setMessage(null); };
   const remove = (id: string) => { setLinks(current => current.filter(item => item.id !== id)); setMessage(null); };
   async function save() {
-    if (!config || busy) return;
+    if (!config || busy || (sealDirty && seal !== null && (!sealVerified || !isStorefrontTrustSeal(seal)))) return;
     setBusy(true); setMessage(null);
     try {
-      const saved = await saveStorefrontContacts({ expectedVersion: config.version, links });
-      setConfig(saved); setLinks(saved.links); setMessage({ severity: 'success', text: 'راه‌های ارتباطی ذخیره و منتشر شدند.' });
+      const saved = await saveStorefrontContacts({ expectedVersion: config.version, links, ...(sealDirty ? { trustSeal: seal, ...(seal !== null ? { trustSealVerified: true as const } : {}) } : {}) });
+      setConfig(saved); setLinks(saved.links); setSeal(saved.trustSeal === undefined ? DEFAULT_STOREFRONT_TRUST_SEAL : saved.trustSeal); setSealVerified(false); setMessage({ severity: 'success', text: 'راه‌های ارتباطی ذخیره و منتشر شدند.' });
     } catch (error) {
       if (error instanceof ApiClientError && error.code === 'STALE_VERSION') {
         setMessage({ severity: 'error', text: 'این تنظیمات هم‌زمان تغییر کرده‌اند؛ نسخهٔ جدید دریافت شد. دوباره بررسی کنید.' }); setReload(value => value + 1);
@@ -56,7 +59,9 @@ function ContactsEditor() {
     } finally { setBusy(false); }
   }
 
-  const dirty = config !== null && JSON.stringify(links) !== JSON.stringify(config.links);
+  const sealDirty = config !== null && JSON.stringify(seal) !== JSON.stringify(config.trustSeal === undefined ? DEFAULT_STOREFRONT_TRUST_SEAL : config.trustSeal);
+  const dirty = config !== null && (JSON.stringify(links) !== JSON.stringify(config.links) || sealDirty);
+  const sealValid = !sealDirty || seal === null || (sealVerified && isStorefrontTrustSeal(seal));
   return <Stack gap={3}>
     <PageHeader title="راه‌های ارتباطی شناور" description="پیوندهای دکمهٔ ارتباط بالای راهنمای صفحه را مدیریت کنید. هر مورد را می‌توانید اضافه، ویرایش یا حذف کنید." breadcrumbs={[{ label: 'تنظیمات', href: '/settings' }, { label: 'راه‌های ارتباطی' }]} />
     <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 } }}>
@@ -77,9 +82,20 @@ function ContactsEditor() {
               <Stack direction="row" gap={1}><Button color="error" type="button" disabled={busy} onClick={() => remove(link.id)}>حذف</Button></Stack>
             </Stack>
           </Paper>)}
+          <Paper variant="outlined" sx={{ p: 2 }} component="fieldset" aria-label="نماد اعتماد">
+            <Stack gap={1}>
+              <Typography variant="h6">نماد اعتماد الکترونیکی</Typography>
+              <FormControlLabel control={<Checkbox checked={seal !== null} disabled={busy} onChange={event => { setSeal(event.target.checked ? { ...DEFAULT_STOREFRONT_TRUST_SEAL } : null); setSealVerified(false); }} />} label="نمایش نماد در پایین فروشگاه" />
+              {seal && <>
+                <TextField label="شناسه نماد" value={seal.id} disabled={busy} inputProps={{ maxLength: 12, dir: 'ltr' }} onChange={event => { setSeal({ ...seal, id: event.target.value }); setSealVerified(false); }} />
+                <TextField label="کد عمومی نماد" value={seal.code} disabled={busy} inputProps={{ maxLength: 128, dir: 'ltr' }} onChange={event => { setSeal({ ...seal, code: event.target.value }); setSealVerified(false); }} />
+                {sealDirty && <FormControlLabel control={<Checkbox checked={sealVerified} onChange={event => setSealVerified(event.target.checked)} disabled={busy} />} label="تأیید می‌کنم شناسه و کد از نماد رسمی همین فروشگاه گرفته شده‌اند" />}
+              </>}
+            </Stack>
+          </Paper>
           <Stack direction="row" gap={1} flexWrap="wrap">
             <Button variant="outlined" disabled={busy || links.length >= 12} onClick={add}>افزودن راه ارتباطی</Button>
-            <Button variant="contained" disabled={busy || !dirty} onClick={() => void save()}>{busy ? 'در حال ذخیره…' : 'ذخیره و انتشار'}</Button>
+            <Button variant="contained" disabled={busy || !dirty || !sealValid} onClick={() => void save()}>{busy ? 'در حال ذخیره…' : 'ذخیره و انتشار'}</Button>
           </Stack>
           <Typography variant="caption" color="text.secondary">نسخهٔ {config.version} · آخرین تغییر: {config.updatedAt ? new Date(config.updatedAt).toLocaleString('fa-IR') : 'هنوز ذخیره نشده'}</Typography>
         </>}

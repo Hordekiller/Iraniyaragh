@@ -30,7 +30,7 @@ export type HomeCatalog = {
 const fixtureCatalogEnabled = process.env.NEXT_PUBLIC_FIXTURE_CATALOG === 'true'
 const HOME_PRODUCT_LIMIT = 8
 
-export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [], highlightsSlot }: { initialCatalog?: HomeCatalog; initialHeroSlides?: HomepageBannerPublic[] | null; latestArticles?: BlogPublicSummary[]; highlightsSlot?: ReactNode } = {}) {
+export function HomePage({ initialCatalog, initialBanners, initialHeroSlides, latestArticles = [], highlightsSlot }: { initialCatalog?: HomeCatalog; initialBanners?: HomepageBannerPublic[] | null; initialHeroSlides?: HomepageBannerPublic[] | null; latestArticles?: BlogPublicSummary[]; highlightsSlot?: ReactNode } = {}) {
   const api = useCatalogApi()
   const navigate = useNavigate()
   const location = useLocation()
@@ -39,7 +39,8 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(!initialCatalog)
   const [attempt, setAttempt] = useState(0)
-  const [banners, setBanners] = useState<HomepageBannerPublic[] | null>(api.getHomepageBanners ? null : [])
+  const [clientBanners, setBanners] = useState<HomepageBannerPublic[] | null>(api.getHomepageBanners ? null : [])
+  const banners = initialBanners ?? clientBanners
   const [clientHeroSlides, setClientHeroSlides] = useState<HomepageBannerPublic[] | null>(null)
   // undefined: legacy client entry has not received a server snapshot. null:
   // the server attempted the read and the bundled fallback must stay in place.
@@ -56,14 +57,14 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
   }, [api, initialHeroSlides])
 
   useEffect(() => {
-    if (!api.getHomepageBanners) return
+    if (initialBanners || !api.getHomepageBanners) return
     let cancelled = false
     api.getHomepageBanners().then(
       items => { if (!cancelled) setBanners(items) },
       () => { if (!cancelled) setBanners([]) }, // decorative content: fail closed, never show placeholders
     )
     return () => { cancelled = true }
-  }, [api, attempt])
+  }, [api, attempt, initialBanners])
 
   useEffect(() => {
     const state = location.state as HomePageLocationState | null
@@ -130,11 +131,11 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
   // Genuine promotions only: products whose catalog price is verifiably below their recorded previous price.
   const offerProducts = [...new Map((catalog?.categoryCollections ?? []).flatMap(item => item.products ?? [])
     .filter(product => verifiedDiscountPercent(product) !== null).map(product => [product.id, product])).values()]
-  const bannerBlock = <HomeBanners key="home-banners" banners={(banners ?? []).filter(banner => banner.placement === undefined)} loading={banners === null} />
-  const placedBanners = (banners ?? []).filter(banner => banner.placement === 'AFTER_RAILS' || banner.placement === 'AFTER_SCREWS')
-  // Anchor to existing category slugs, not array indices or names. If the
-  // operator removes the corresponding carousel, keep the enabled banner at the end.
-  const categorySlugForBanner = (banner: HomepageBannerPublic) => banner.placement === 'AFTER_RAILS' ? 'drawer-slides' : 'screws-and-wall-plugs'
+  const bannerBlock = <HomeBanners key="home-banners" banners={(banners ?? []).filter(banner => !banner.afterCategoryId && !banner.placement)} loading={banners === null} />
+  const placedBanners = (banners ?? []).filter(banner => banner.afterCategoryId || banner.placement)
+  const position = (banner: HomepageBannerPublic) => catalog?.categoryCollections.findIndex(
+    ({ category, products }) => category.id === banner.afterCategoryId && Boolean(products?.length),
+  )
   const bannerFor = (banner: HomepageBannerPublic) => <HomeBanners key={`home-placed-${banner.id}`} banners={[banner]} standalone />
   const offersBlock = offerProducts.length > 0 ? (
     <ProductCarousel showEndMoreLink homeQuickAdd key="home-offers" id="home-offers" variant="offer" title="پیشنهادهای ویژه" description="کالاهایی که قیمت فعلی‌شان از قیمت قبلی ثبت‌شده کمتر است" products={offerProducts} moreHref={ROUTES.search} />
@@ -191,9 +192,9 @@ export function HomePage({ initialCatalog, initialHeroSlides, latestArticles = [
             ) : products.length === 0 ? null : (
               <ProductCarousel showEndMoreLink homeQuickAdd key={category.id} id={`home-category-${category.slug}`} title={sortBy === 'BESTSELLING' ? `پرفروش‌های ${category.name}` : `جدیدترین ${category.name}`} description={sortBy === 'BESTSELLING' ? 'بر پایهٔ فروش ثبت‌شده و منهای مرجوعی‌های ثبت‌شده' : 'جدیدترین کالاهای منتشرشده در این دسته'} products={products} moreHref={ROUTES.category(category.slug)} />
             ), ...(index === 0 ? [bannerBlock, offersBlock] : []),
-              ...placedBanners.filter(banner => categorySlugForBanner(banner) === category.slug).map(bannerFor)])}
+              ...placedBanners.filter(banner => position(banner) === index).map(bannerFor)])}
             {catalog.categoryCollections.length === 0 && <>{bannerBlock}{offersBlock}</>}
-            {placedBanners.filter(banner => !catalog.categoryCollections.some(({ category }) => category.slug === categorySlugForBanner(banner))).map(bannerFor)}
+            {placedBanners.filter(banner => position(banner) === -1).map(bannerFor)}
           </div>
       )}
       <HomeBlogSection posts={latestArticles} />
