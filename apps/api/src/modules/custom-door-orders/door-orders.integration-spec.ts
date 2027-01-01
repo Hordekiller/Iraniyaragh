@@ -1050,6 +1050,79 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
     ).rejects.toMatchObject({ status: 503 });
   });
 
+  it("rejects manual approval when a selected slot has no consumption rule", async () => {
+    const materialId = materials[0].id;
+    const modelId = await catalog.writeModel(staff.userId, key(), {
+      code: `fixture-${run}-incomplete-slot`,
+      title: "TEST ONLY incomplete slot",
+      type: model.type,
+      active: true,
+      imageMediaId: null,
+      expectedVersion: 0,
+      configuration: {
+        ...model.configuration,
+        slots: [...model.configuration.slots, {
+          key: "additional-glass", title: "TEST ONLY additional glass",
+          materialIds: [materialId], required: true,
+        }],
+      },
+    });
+    const input = inputs();
+    input.items[0].modelId = modelId;
+    input.items[0].selections.push({ slot: "additional-glass", materialId });
+    const order = await service.create(commandActor(actor), input, key());
+    expect(order.status).toBe("PENDING_QUOTE_APPROVAL");
+    await expect(service.approveQuote(commandActor(staff), order.id, {
+      expectedVersion: order.version, total: "30000", adjustments: [],
+      reason: "TEST ONLY manual price",
+      lineTotals: [{ total: "30000", reason: "TEST ONLY manual price" }],
+    }, key())).rejects.toMatchObject({ status: 409 });
+    const stored = await service.detail(actor, order.id);
+    expect(stored.quote).toEqual(order.quote);
+    expect(stored.requirements).toEqual(order.requirements);
+  });
+
+  it("blocks legacy approved zero quotes from acceptance and production while preserving cancellation", async () => {
+    const original = await create();
+    const zero = { ...original.quote.snapshot, total: "0", calculatedTotal: "0", deposit: "0" };
+    const legacy = await prisma.$transaction(async (tx) => {
+      const quote = await tx.doorQuotation.create({
+        data: {
+          orderId: original.id, version: original.quote.version + 1,
+          approved: true, total: 0n, deposit: 0n,
+          snapshot: JSON.parse(JSON.stringify(zero)),
+        },
+      });
+      await tx.doorOrder.update({
+        where: { id: original.id },
+        data: { currentQuoteVersion: quote.version, customerAcceptedQuoteVersion: null },
+      });
+      return quote;
+    });
+    await expect(service.accept(commandActor(actor), original.id, original.version, key()))
+      .rejects.toMatchObject({ status: 409 });
+    await prisma.doorOrder.update({
+      where: { id: original.id },
+      data: {
+        customerAcceptedQuoteVersion: legacy.version,
+        status: "AWAITING_TECHNICAL_APPROVAL", technicalApproved: true,
+      },
+    });
+    const stored = await service.detail(actor, original.id);
+    await expect(service.technical(commandActor(staff), original.id, stored.version, "TEST ONLY", key()))
+      .rejects.toMatchObject({ status: 409 });
+    await expect(service.transition(commandActor(staff), original.id, {
+      expectedVersion: stored.version, status: "APPROVED_FOR_PRODUCTION",
+      reason: "TEST ONLY",
+    }, key())).rejects.toMatchObject({ status: 409 });
+    const cancelled = await service.transition(commandActor(staff), original.id, {
+      expectedVersion: stored.version, status: "CANCELLED", reason: "TEST ONLY",
+    }, key());
+    expect(cancelled.status).toBe("CANCELLED");
+    const persisted = await prisma.doorQuotation.findUniqueOrThrow({ where: { id: legacy.id } });
+    expect(persisted.snapshot).toEqual(zero);
+  });
+
   it("keeps a zero-net synthetic estimate pending and blocks acceptance and payment", async () => {
     const initial = await service.preview(inputs());
     expect(initial.total).not.toBeNull();
