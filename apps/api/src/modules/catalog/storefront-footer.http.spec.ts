@@ -65,7 +65,8 @@ describe('footer settings HTTP security and contract', () => {
       { ...body, actorId: 'spoofed' },
       { ...body, directions: { ...body.directions, html: '<script></script>' } },
       { ...body, directions: { label: 'نقشه', url: 'https://evil.test/map', enabled: true } },
-      { ...body, androidApp: { label: 'برنامه', url: 'https://myket.ir/app/wrong', enabled: true } },
+      { ...body, androidApps: body.androidApps.map(item => item.provider === 'myket' ? { ...item, enabled: true, url: 'https://myket.ir/app/wrong' } : item) },
+      { ...body, androidApps: body.androidApps.map(item => item.provider === 'googlePlay' ? { ...item, enabled: true, url: 'https://play.google.com/store/apps/details?id=com.other' } : item) },
     ]) expect((await call('PUT', '/admin', 'staff', invalid)).status).toBe(400);
   });
 });

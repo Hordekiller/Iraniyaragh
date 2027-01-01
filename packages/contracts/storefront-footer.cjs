@@ -10,13 +10,15 @@ const ROUTES = Object.freeze([
 ]);
 const FOOTER_ROUTES = Object.freeze(ROUTES.map(([route]) => route));
 const FOOTER_GROUPS = Object.freeze(GROUPS.map(([id]) => id));
+const APP_PROVIDERS = Object.freeze([['myket', 'دریافت برنامه از مایکت'], ['googlePlay', 'دریافت برنامه از گوگل پلی'], ['cafeBazaar', 'دریافت برنامه از کافه بازار']]);
+const FOOTER_APP_PROVIDERS = Object.freeze(APP_PROVIDERS.map(([provider]) => provider));
 const LEGACY_ROUTES = ['about','contact','categories','search','cart','account','blog','help','privacy','terms'];
 function defaultStorefrontFooter() {
   return {
     groups: GROUPS.map(([id, label]) => ({ id, label })),
     quickLinks: ROUTES.map(([route, label, group]) => ({ route, label, group, enabled: true })),
     directions: { label: 'مسیریابی فروشگاه', url: '', enabled: false },
-    androidApp: { label: 'دریافت برنامه از مایکت', url: '', enabled: false },
+    androidApps: APP_PROVIDERS.map(([provider, label]) => ({ provider, label, url: '', enabled: false })),
   };
 }
 function normalizeLabel(value) {
@@ -29,9 +31,18 @@ function normalizeFooterUrl(value, kind) {
   let url;
   try { url = new URL(value); } catch { return null; }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
-  if (kind === 'androidApp') {
+  if (kind === 'myket') {
     return url.hostname === 'myket.ir' && url.pathname === '/app/com.iraniyaragh.app' && !url.search && !url.hash ? url.href : null;
   }
+  if (kind === 'googlePlay') {
+    return url.hostname === 'play.google.com' && url.pathname === '/store/apps/details'
+      && url.searchParams.size === 1 && url.searchParams.get('id') === 'com.iraniyaragh.app' && !url.hash ? url.href : null;
+  }
+  if (kind === 'cafeBazaar') {
+    return url.hostname === 'cafebazaar.ir' && url.pathname === '/app/com.iraniyaragh.app' && !url.search && !url.hash ? url.href : null;
+  }
+  if (kind !== 'directions') return null;
+
   const googleMaps = ['www.google.com', 'maps.google.com'].includes(url.hostname)
     && (url.pathname === '/maps' || url.pathname.startsWith('/maps/'));
   const shortGoogle = url.hostname === 'maps.app.goo.gl' && /^\/[a-zA-Z0-9_-]+\/?$/.test(url.pathname) && !url.search && !url.hash;
@@ -46,6 +57,27 @@ function external(input, kind) {
   const label = normalizeLabel(input.label);
   const url = normalizeFooterUrl(input.url, kind);
   return label && url !== null && (!input.enabled || url !== '') ? { label, enabled: input.enabled, url } : null;
+}
+function normalizeAndroidApps(raw, defaults) {
+  if (raw.androidApps === undefined) {
+    // A published/older snapshot has one Myket entry. Preserve that explicit consent,
+    // caption and link; the two new providers are not enabled or filled in.
+    const previous = external(raw.androidApp, 'myket');
+    if (!previous) return null;
+    return defaults.androidApps.map(item => item.provider === 'myket' ? { ...item, ...previous } : item);
+  }
+  if (raw.androidApp !== undefined || !Array.isArray(raw.androidApps) || raw.androidApps.length !== FOOTER_APP_PROVIDERS.length) return null;
+  const seen = new Set();
+  const apps = [];
+  for (const item of raw.androidApps) {
+    if (!item || !FOOTER_APP_PROVIDERS.includes(item.provider) || seen.has(item.provider) || Object.keys(item).some(key => !['provider','label','url','enabled'].includes(key))) return null;
+    const { provider, ...link } = item;
+    const normalized = external(link, provider);
+    if (!normalized) return null;
+    seen.add(provider);
+    apps.push({ provider, ...normalized });
+  }
+  return apps;
 }
 function normalizeStorefrontFooter(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.quickLinks)) return null;
@@ -82,7 +114,7 @@ function normalizeStorefrontFooter(raw) {
     if (!seen.has(link.route)) quickLinks.push({ ...link, enabled: false });
   }
   const directions = external(raw.directions, 'directions');
-  const androidApp = external(raw.androidApp, 'androidApp');
-  return directions && androidApp ? { groups, quickLinks, directions, androidApp } : null;
+  const androidApps = normalizeAndroidApps(raw, defaults);
+  return directions && androidApps ? { groups, quickLinks, directions, androidApps } : null;
 }
-module.exports = { FOOTER_GROUPS, FOOTER_ROUTES, defaultStorefrontFooter, normalizeStorefrontFooter, normalizeFooterUrl };
+module.exports = { FOOTER_APP_PROVIDERS, FOOTER_GROUPS, FOOTER_ROUTES, defaultStorefrontFooter, normalizeStorefrontFooter, normalizeFooterUrl };

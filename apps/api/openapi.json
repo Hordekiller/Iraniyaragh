@@ -10377,7 +10377,7 @@
                         "groups",
                         "quickLinks",
                         "directions",
-                        "androidApp"
+                        "androidApps"
                       ],
                       "additionalProperties": false,
                       "properties": {
@@ -10487,27 +10487,42 @@
                             }
                           }
                         },
-                        "androidApp": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "required": [
-                            "label",
-                            "url",
-                            "enabled"
-                          ],
-                          "properties": {
-                            "label": {
-                              "type": "string",
-                              "minLength": 2,
-                              "maxLength": 60
-                            },
-                            "url": {
-                              "type": "string",
-                              "maxLength": 700,
-                              "description": "Empty when disabled, or exact HTTPS Myket listing for com.iraniyaragh.app."
-                            },
-                            "enabled": {
-                              "type": "boolean"
+                        "androidApps": {
+                          "type": "array",
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "description": "Ordered provider entries, each provider exactly once; disabled links do not publish URLs.",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "provider",
+                              "label",
+                              "url",
+                              "enabled"
+                            ],
+                            "properties": {
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "myket",
+                                  "googlePlay",
+                                  "cafeBazaar"
+                                ]
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 2,
+                                "maxLength": 60
+                              },
+                              "url": {
+                                "type": "string",
+                                "maxLength": 700,
+                                "description": "Empty when disabled, or a verified HTTPS package-specific listing for com.iraniyaragh.app on the selected provider."
+                              },
+                              "enabled": {
+                                "type": "boolean"
+                              }
                             }
                           }
                         }
@@ -10552,7 +10567,7 @@
                             "groups",
                             "quickLinks",
                             "directions",
-                            "androidApp",
+                            "androidApps",
                             "version",
                             "updatedAt"
                           ],
@@ -10663,27 +10678,42 @@
                                 }
                               }
                             },
-                            "androidApp": {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "required": [
-                                "label",
-                                "url",
-                                "enabled"
-                              ],
-                              "properties": {
-                                "label": {
-                                  "type": "string",
-                                  "minLength": 2,
-                                  "maxLength": 60
-                                },
-                                "url": {
-                                  "type": "string",
-                                  "maxLength": 700,
-                                  "description": "Empty when disabled, or exact HTTPS Myket listing for com.iraniyaragh.app."
-                                },
-                                "enabled": {
-                                  "type": "boolean"
+                            "androidApps": {
+                              "type": "array",
+                              "minItems": 3,
+                              "maxItems": 3,
+                              "description": "Ordered provider entries, each provider exactly once; disabled links do not publish URLs.",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "provider",
+                                  "label",
+                                  "url",
+                                  "enabled"
+                                ],
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "myket",
+                                      "googlePlay",
+                                      "cafeBazaar"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "maxLength": 700,
+                                    "description": "Empty when disabled, or a verified HTTPS package-specific listing for com.iraniyaragh.app on the selected provider."
+                                  },
+                                  "enabled": {
+                                    "type": "boolean"
+                                  }
                                 }
                               }
                             },
@@ -10801,7 +10831,7 @@
                   "groups",
                   "quickLinks",
                   "directions",
-                  "androidApp",
+                  "androidApps",
                   "expectedVersion"
                 ],
                 "additionalProperties": false,
@@ -10912,27 +10942,42 @@
                       }
                     }
                   },
-                  "androidApp": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "label",
-                      "url",
-                      "enabled"
-                    ],
-                    "properties": {
-                      "label": {
-                        "type": "string",
-                        "minLength": 2,
-                        "maxLength": 60
-                      },
-                      "url": {
-                        "type": "string",
-                        "maxLength": 700,
-                        "description": "Empty when disabled, or exact HTTPS Myket listing for com.iraniyaragh.app."
-                      },
-                      "enabled": {
-                        "type": "boolean"
+                  "androidApps": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "description": "Ordered provider entries, each provider exactly once; disabled links do not publish URLs.",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "provider",
+                        "label",
+                        "url",
+                        "enabled"
+                      ],
+                      "properties": {
+                        "provider": {
+                          "type": "string",
+                          "enum": [
+                            "myket",
+                            "googlePlay",
+                            "cafeBazaar"
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 60
+                        },
+                        "url": {
+                          "type": "string",
+                          "maxLength": 700,
+                          "description": "Empty when disabled, or a verified HTTPS package-specific listing for com.iraniyaragh.app on the selected provider."
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        }
                       }
                     }
                   },
@@ -10968,7 +11013,7 @@
                             "groups",
                             "quickLinks",
                             "directions",
-                            "androidApp",
+                            "androidApps",
                             "version",
                             "updatedAt"
                           ],
@@ -11079,27 +11124,42 @@
                                 }
                               }
                             },
-                            "androidApp": {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "required": [
-                                "label",
-                                "url",
-                                "enabled"
-                              ],
-                              "properties": {
-                                "label": {
-                                  "type": "string",
-                                  "minLength": 2,
-                                  "maxLength": 60
-                                },
-                                "url": {
-                                  "type": "string",
-                                  "maxLength": 700,
-                                  "description": "Empty when disabled, or exact HTTPS Myket listing for com.iraniyaragh.app."
-                                },
-                                "enabled": {
-                                  "type": "boolean"
+                            "androidApps": {
+                              "type": "array",
+                              "minItems": 3,
+                              "maxItems": 3,
+                              "description": "Ordered provider entries, each provider exactly once; disabled links do not publish URLs.",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "provider",
+                                  "label",
+                                  "url",
+                                  "enabled"
+                                ],
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "myket",
+                                      "googlePlay",
+                                      "cafeBazaar"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "maxLength": 700,
+                                    "description": "Empty when disabled, or a verified HTTPS package-specific listing for com.iraniyaragh.app on the selected provider."
+                                  },
+                                  "enabled": {
+                                    "type": "boolean"
+                                  }
                                 }
                               }
                             },

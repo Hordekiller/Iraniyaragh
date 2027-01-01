@@ -24,6 +24,19 @@ describe('footer settings editor', () => {
     const savedLinks = vi.mocked(saveStorefrontFooter).mock.calls[0]![0].quickLinks;
     expect(savedLinks.findIndex(item => item.route === 'contact')).toBeLessThan(savedLinks.findIndex(item => item.route === 'returns'));
   });
+  it('allows each published provider to be enabled, labeled and reordered independently', async () => {
+    render(<StorefrontFooterPage />);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'نشانی HTTPS کافه بازار' }), { target: { value: 'https://cafebazaar.ir/app/com.iraniyaragh.app' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'نمایش کافه بازار' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'عنوان کافه بازار' }), { target: { value: 'نصب از بازار' } });
+    fireEvent.click(screen.getByRole('button', { name: 'بالا بردن کافه بازار' }));
+    fireEvent.click(screen.getByRole('button', { name: 'بالا بردن کافه بازار' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره و انتشار' }));
+    await screen.findByText(/پابرگ ذخیره شد/);
+    const providers = vi.mocked(saveStorefrontFooter).mock.calls[0]![0].androidApps;
+    expect(providers[0]).toEqual({ provider: 'cafeBazaar', enabled: true, label: 'نصب از بازار', url: 'https://cafebazaar.ir/app/com.iraniyaragh.app' });
+    expect(providers.slice(1).every(item => !item.enabled && item.url === '')).toBe(true);
+  });
   it('does not load settings without permission', () => {
     auth.user.permissions = [];
     render(<StorefrontFooterPage />);

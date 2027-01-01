@@ -1,13 +1,15 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
-import type { FooterExternalLink, FooterGroup, StorefrontFooterAdmin, StorefrontFooterPublic } from '@iranyaragh/contracts';
+import type { FooterExternalLink, FooterAppProvider, FooterGroup, StorefrontFooterAdmin, StorefrontFooterPublic } from '@iranyaragh/contracts';
 import { defaultStorefrontFooter, normalizeStorefrontFooter } from '@iranyaragh/contracts/storefront-footer.cjs';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { canManageSettings } from '@/lib/settings/settings-permissions';
 import { readStorefrontFooter, saveStorefrontFooter } from '@/lib/settings/storefront-footer-api';
 import { ApiAbortError, ApiClientError } from '@/lib/api/client';
+
+const APP_PROVIDER_LABELS: Record<FooterAppProvider, string> = { myket: 'مایکت', googlePlay: 'گوگل پلی', cafeBazaar: 'کافه بازار' };
 
 export function StorefrontFooterPage() {
   const { user, isRestoring } = useAuth();
@@ -25,7 +27,7 @@ function FooterEditor() {
     const controller = new AbortController();
     readStorefrontFooter(controller.signal).then(value => {
       if (controller.signal.aborted) return;
-      setConfig(value); setDraft({ groups: value.groups, quickLinks: value.quickLinks, directions: value.directions, androidApp: value.androidApp });
+      setConfig(value); setDraft({ groups: value.groups, quickLinks: value.quickLinks, directions: value.directions, androidApps: value.androidApps });
     }).catch(error => { if (!controller.signal.aborted && !(error instanceof ApiAbortError)) setMessage({ severity: 'error', text: 'دریافت تنظیمات انجام نشد.' }); });
     return () => controller.abort();
   }, [reload]);
@@ -48,17 +50,29 @@ function FooterEditor() {
       return { ...current, groups };
     });
   }
-  function external(key: 'directions' | 'androidApp', patch: Partial<FooterExternalLink>) {
-    setDraft(current => ({ ...current, [key]: { ...current[key], ...patch } }));
+  function directions(patch: Partial<FooterExternalLink>) {
+    setDraft(current => ({ ...current, directions: { ...current.directions, ...patch } }));
+  }
+  function appLink(provider: FooterAppProvider, patch: Partial<FooterExternalLink>) {
+    setDraft(current => ({ ...current, androidApps: current.androidApps.map(item => item.provider === provider ? { ...item, ...patch } : item) }));
+  }
+  function moveApp(index: number, offset: number) {
+    setDraft(current => {
+      const androidApps = [...current.androidApps];
+      const target = index + offset;
+      if (target < 0 || target >= androidApps.length) return current;
+      [androidApps[index], androidApps[target]] = [androidApps[target]!, androidApps[index]!];
+      return { ...current, androidApps };
+    });
   }
   const normalized = normalizeStorefrontFooter(draft);
-  const dirty = config && JSON.stringify(draft) !== JSON.stringify({ groups: config.groups, quickLinks: config.quickLinks, directions: config.directions, androidApp: config.androidApp });
+  const dirty = config && JSON.stringify(draft) !== JSON.stringify({ groups: config.groups, quickLinks: config.quickLinks, directions: config.directions, androidApps: config.androidApps });
   async function save() {
     if (!config || !normalized || busy) return;
     setBusy(true); setMessage(null);
     try {
       const saved = await saveStorefrontFooter({ expectedVersion: config.version, ...normalized });
-      setConfig(saved); setDraft({ groups: saved.groups, quickLinks: saved.quickLinks, directions: saved.directions, androidApp: saved.androidApp });
+      setConfig(saved); setDraft({ groups: saved.groups, quickLinks: saved.quickLinks, directions: saved.directions, androidApps: saved.androidApps });
       setMessage({ severity: 'success', text: 'پابرگ ذخیره شد؛ تغییرات پس از بازخوانی کش نمایش داده می‌شوند.' });
     } catch (error) {
       if (error instanceof ApiClientError && error.code === 'STALE_VERSION') {
@@ -88,12 +102,23 @@ function FooterEditor() {
         <Button disabled={busy || !draft.quickLinks.slice(index + 1).some(link => link.group === item.group)} aria-label={`پایین بردن ${item.label}`} onClick={() => move(index, 1)}>پایین</Button>
       </Stack></Paper>)}
       </Stack></Paper>)}
-      {(['directions', 'androidApp'] as const).map(key => <Paper key={key} variant="outlined" sx={{ p: 2 }}><Stack gap={2}>
-        <Typography variant="h6">{key === 'directions' ? 'مسیریابی فروشگاه' : 'برنامهٔ اندروید (فقط در اندروید)'}</Typography>
-        <FormControlLabel label="نمایش" control={<Checkbox checked={draft[key].enabled} disabled={busy} onChange={event => external(key, { enabled: event.target.checked })} />} />
-        <TextField size="small" label="عنوان نمایشی" value={draft[key].label} disabled={busy} inputProps={{ maxLength: 60 }} onChange={event => external(key, { label: event.target.value })} />
-        <TextField size="small" label="نشانی HTTPS" value={draft[key].url} disabled={busy} inputProps={{ dir: 'ltr', maxLength: 700 }} onChange={event => external(key, { url: event.target.value })} helperText={key === 'directions' ? 'پیوند دقیق مکان را از گوگل‌مپ، نشان یا بلد وارد کنید. هیچ نقشه یا مکانی خودکار ایجاد نمی‌شود.' : 'فقط نشانی صفحهٔ رسمی همین برنامه در مایکت، بدون پارامتر اضافی، مجاز است.'} />
-      </Stack></Paper>)}
+      <Paper variant="outlined" sx={{ p: 2 }}><Stack gap={2}>
+        <Typography variant="h6">مسیریابی فروشگاه</Typography>
+        <FormControlLabel label="نمایش" control={<Checkbox checked={draft.directions.enabled} disabled={busy} onChange={event => directions({ enabled: event.target.checked })} />} />
+        <TextField size="small" label="عنوان مسیریابی" value={draft.directions.label} disabled={busy} inputProps={{ maxLength: 60 }} onChange={event => directions({ label: event.target.value })} />
+        <TextField size="small" label="نشانی HTTPS مسیریابی" value={draft.directions.url} disabled={busy} inputProps={{ dir: 'ltr', maxLength: 700 }} onChange={event => directions({ url: event.target.value })} helperText="پیوند دقیق مکان را از گوگل‌مپ، نشان یا بلد وارد کنید. هیچ نقشه یا مکانی خودکار ایجاد نمی‌شود." />
+      </Stack></Paper>
+      <Paper variant="outlined" sx={{ p: 2 }}><Stack gap={2}>
+        <Typography variant="h6">برنامهٔ اندروید</Typography>
+        <Alert severity="info">هر فروشگاه برنامه مستقل است. فقط پس از تأیید انتشار واقعی، نشانی رسمی برنامه با بستهٔ com.iraniyaragh.app را وارد و نمایش آن را فعال کنید. پیوندها فقط در مرورگر اندروید دیده می‌شوند.</Alert>
+        {draft.androidApps.map((item, index) => <Paper key={item.provider} variant="outlined" sx={{ p: 2 }}><Stack gap={1.5}>
+          <Typography fontWeight={700}>{APP_PROVIDER_LABELS[item.provider]}</Typography>
+          <FormControlLabel label={`نمایش ${APP_PROVIDER_LABELS[item.provider]}`} control={<Checkbox checked={item.enabled} disabled={busy} onChange={event => appLink(item.provider, { enabled: event.target.checked })} />} />
+          <TextField size="small" label={`عنوان ${APP_PROVIDER_LABELS[item.provider]}`} value={item.label} disabled={busy} inputProps={{ maxLength: 60 }} onChange={event => appLink(item.provider, { label: event.target.value })} />
+          <TextField size="small" label={`نشانی HTTPS ${APP_PROVIDER_LABELS[item.provider]}`} value={item.url} disabled={busy} inputProps={{ dir: 'ltr', maxLength: 700 }} onChange={event => appLink(item.provider, { url: event.target.value })} helperText="فقط پیوند رسمی همین برنامه، بدون پارامتر اضافی یا فایل نصب مستقیم." />
+          <Stack direction="row" gap={1}><Button disabled={busy || index === 0} aria-label={`بالا بردن ${APP_PROVIDER_LABELS[item.provider]}`} onClick={() => moveApp(index, -1)}>بالا</Button><Button disabled={busy || index === draft.androidApps.length - 1} aria-label={`پایین بردن ${APP_PROVIDER_LABELS[item.provider]}`} onClick={() => moveApp(index, 1)}>پایین</Button></Stack>
+        </Stack></Paper>)}
+      </Stack></Paper>
       {!normalized && <Alert severity="warning">عنوان‌ها و نشانی‌های اختیاری را بررسی کنید. برای فعال‌سازی نشانی معتبر لازم است.</Alert>}
       <Stack direction="row" gap={1}><Button disabled={busy || !dirty || !normalized} variant="contained" onClick={() => void save()}>{busy ? 'در حال ذخیره…' : 'ذخیره و انتشار'}</Button><Button disabled={busy} onClick={() => setDraft(defaultStorefrontFooter())}>بازنشانی پیش‌فرض</Button></Stack>
       <Typography variant="caption">نسخهٔ {config.version}</Typography>

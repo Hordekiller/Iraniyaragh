@@ -38,11 +38,19 @@ it.each([
 ])('only recommends app on Android: %s', (ua, android) => {
   vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(ua)
   const config = defaultStorefrontFooter()
-  config.androidApp = { enabled: true, label: 'دریافت برنامه از مایکت', url: 'https://myket.ir/app/com.iraniyaragh.app' }
+  config.androidApps = [
+    { provider: 'cafeBazaar', enabled: true, label: 'دریافت برنامه از کافه بازار', url: 'https://cafebazaar.ir/app/com.iraniyaragh.app' },
+    { provider: 'myket', enabled: true, label: 'دریافت برنامه از مایکت', url: 'https://myket.ir/app/com.iraniyaragh.app' },
+    { provider: 'googlePlay', enabled: false, label: 'دریافت برنامه از گوگل پلی', url: '' },
+  ]
   config.directions = { enabled: true, label: 'نقشهٔ آزمایشی', url: 'https://www.google.com/maps/search/?api=1&query=example' }
   show(config)
   expect(screen.getByRole('link', { name: /نقشهٔ آزمایشی/ })).toHaveAttribute('rel', 'noopener noreferrer')
   const app = screen.queryByRole('link', { name: /دریافت برنامه از مایکت/ })
-  if (android) expect(app).toHaveAttribute('href', config.androidApp.url)
-  else expect(app).not.toBeInTheDocument()
+  if (android) {
+    expect(app).toHaveAttribute('href', config.androidApps[1]!.url)
+    const region = within(screen.getByRole('region', { name: 'دریافت برنامه اندروید' }))
+    expect(region.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([config.androidApps[0]!.url, config.androidApps[1]!.url])
+  } else expect(app).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /دریافت برنامه از گوگل پلی/ })).not.toBeInTheDocument()
 })
