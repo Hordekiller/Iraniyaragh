@@ -5,6 +5,7 @@ import { OutboxConsumerService } from "../outbox/outbox-consumer.service";
 import { CustomerSmsDeliveryService } from "../notifications/customer-sms-delivery.service";
 import { SmsTemplateSettingsService } from "../notifications/sms-template-settings.service";
 import { randomUUID } from "node:crypto";
+import { recordTransition } from "../../common/state-machine";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaService } from "../../database/prisma.service";
 import { assertIsolatedTestDatabase } from "../../test/database-url.guard";
@@ -1108,7 +1109,13 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
     input.items[0].modelId = modelId;
     input.items[0].selections.push({ slot: "legacy-extra-glass", materialId });
     const order = await service.create(commandActor(actor), input, key());
-    const snapshot = { ...order.quote.snapshot, total: "30000", deposit: "30000" };
+    const snapshot = {
+      ...order.quote.snapshot,
+      lines: order.quote.snapshot.lines.map((line) => ({
+        ...line, total: "30000", unitTotal: "30000",
+      })),
+      total: "30000", deposit: "30000",
+    };
     const legacy = await prisma.$transaction(async (tx) => {
       const quote = await tx.doorQuotation.create({
         data: {
@@ -1130,6 +1137,16 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
           currentQuoteVersion: quote.version, customerAcceptedQuoteVersion: quote.version,
           status: "AWAITING_DEPOSIT",
         },
+      });
+      // The database requires the commercial amount to reconcile with the
+      // current append-only quote, just as the historical approval path did.
+      await tx.order.update({
+        where: { id: order.id },
+        data: { subtotal: 30000n, grandTotal: 30000n,
+          pricePolicyRevision: `custom-door:q${quote.version}` },
+      });
+      await recordTransition(tx, "order", order.id, "DRAFT", "PENDING_PAYMENT", {
+        actorId: staff.userId, requestId: key(), reason: "DOOR_QUOTE_APPROVED",
       });
       return quote;
     });
@@ -1169,7 +1186,18 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
 
   it("blocks legacy approved zero quotes from acceptance and production while preserving cancellation", async () => {
     const original = await create();
-    const zero = { ...original.quote.snapshot, total: "0", calculatedTotal: "0", deposit: "0" };
+    const zero = {
+      ...original.quote.snapshot,
+      lines: original.quote.snapshot.lines.map((line) => ({
+        ...line,
+        model: {
+          ...line.model,
+          configuration: { ...line.model.configuration, discount: line.unitTotal! },
+        },
+        total: "0", unitTotal: "0",
+      })),
+      total: "0", calculatedTotal: "0", deposit: "0",
+    };
     const legacy = await prisma.$transaction(async (tx) => {
       const quote = await tx.doorQuotation.create({
         data: {
@@ -1181,6 +1209,21 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
       await tx.doorOrder.update({
         where: { id: original.id },
         data: { currentQuoteVersion: quote.version, customerAcceptedQuoteVersion: null },
+      });
+      // Represent the historical all-discounted approved quote coherently;
+      // retain the actual DB evidence guard and do not alter real tariffs.
+      await tx.order.update({
+        where: { id: original.id },
+        data: { subtotal: 0n, grandTotal: 0n,
+          pricePolicyRevision: `custom-door:q${quote.version}` },
+      });
+      // Legacy auto-approval used to create BOM rows even for zero net value.
+      await tx.doorMaterialRequirement.createMany({
+        data: zero.lines.flatMap((line) => line.parts).map((part, ordinal) => ({
+          orderId: original.id, quoteId: quote.id, ordinal,
+          materialId: part.materialId, variantId: part.variantId,
+          snapshot: JSON.parse(JSON.stringify(part)),
+        })),
       });
       return quote;
     });
