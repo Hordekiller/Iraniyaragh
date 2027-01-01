@@ -1142,6 +1142,31 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
     expect((await prisma.doorQuotation.findUniqueOrThrow({ where: { id: legacy.id } })).snapshot).toEqual(snapshot);
   });
 
+  it("blocks payment for an accepted positive quote missing its connected stock requirements", async () => {
+    const order = await create(true);
+    const snapshot = { ...order.quote.snapshot, deposit: order.quote.snapshot.total };
+    await prisma.$transaction(async (tx) => {
+      const quote = await tx.doorQuotation.create({
+        data: {
+          orderId: order.id, version: order.quote.version + 1, approved: true,
+          total: BigInt(order.quote.snapshot.total!), deposit: BigInt(order.quote.snapshot.total!),
+          snapshot: JSON.parse(JSON.stringify(snapshot)),
+        },
+      });
+      // Deliberately omit BOM rows for this isolated corruption regression.
+      await tx.doorOrder.update({
+        where: { id: order.id },
+        data: { currentQuoteVersion: quote.version, customerAcceptedQuoteVersion: quote.version },
+      });
+    });
+    const authorizations = vi.mocked(provider.authorize).mock.calls.length;
+    await expect(initiation.initiate({
+      userId: actor.userId, orderId: order.id, idempotencyKey: key(), requestId: key(),
+    })).rejects.toMatchObject({ status: 409 });
+    expect(vi.mocked(provider.authorize).mock.calls).toHaveLength(authorizations);
+    expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(0);
+  });
+
   it("blocks legacy approved zero quotes from acceptance and production while preserving cancellation", async () => {
     const original = await create();
     const zero = { ...original.quote.snapshot, total: "0", calculatedTotal: "0", deposit: "0" };
