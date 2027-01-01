@@ -11,7 +11,7 @@ val DeepGreenContainer = Color(0xFFE8F1FF)
 val OnDeepGreenContainer = Color(0xFF003070)
 
 val Emerald = Color(0xFF5D6878)
-val EmeraldLight = Color(0xFF318CFF)
+val EmeraldLight = Color(0xFF86BEFF)
 val EmeraldContainer = Color(0xFFE8EDF3)
 val OnEmeraldContainer = Color(0xFF101827)
 

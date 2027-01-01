@@ -63,6 +63,7 @@ object NetworkModule {
 
     val catalogApi: CatalogApi by lazy { retrofit.create(CatalogApi::class.java) }
     val blogApi: BlogApi by lazy { retrofit.create(BlogApi::class.java) }
+    internal val highlights by lazy { retrofit.create(HighlightsApi::class.java) }
     private val privateRetrofit: Retrofit by lazy {
         val refresh = checkNotNull(BuildConfig.API_BASE_URL.toHttpUrl().resolve("auth/native/refresh"))
         Retrofit.Builder()
@@ -78,6 +79,7 @@ object NetworkModule {
             .build()
     }
 
+    internal val support by lazy { privateRetrofit.create(SupportApi::class.java) }
     internal val planning by lazy { privateRetrofit.create(PlanningApi::class.java) }
     internal val features by lazy { privateRetrofit.create(CustomerFeaturesApi::class.java) }
     val nativeAuthApi: NativeAuthApi by lazy { privateRetrofit.create(NativeAuthApi::class.java) }

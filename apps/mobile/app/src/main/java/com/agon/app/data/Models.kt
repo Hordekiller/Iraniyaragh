@@ -41,6 +41,7 @@ data class Category(
     val subcategories: List<String>,
     val productCount: Int,
     val imageUrl: String? = null,
+    val slug: String = "",
 )
 
 data class Brand(
@@ -231,7 +232,7 @@ data class Address(
 )
 
 sealed interface ArticleBlock {
-    data class Text(val value: String) : ArticleBlock
+    data class Text(val value: String, val heading: Boolean = false) : ArticleBlock
     data class Image(val url: String) : ArticleBlock
 }
 

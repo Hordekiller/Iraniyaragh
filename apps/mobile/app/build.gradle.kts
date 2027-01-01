@@ -14,8 +14,8 @@ android {
         applicationId = "com.iraniyaragh.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.2.1"
+        versionCode = 6
+        versionName = "1.3.0"
 
         buildConfigField(
             "String",

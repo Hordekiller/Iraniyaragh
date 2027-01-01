@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,7 +36,7 @@ internal fun WebsiteFallbackPanel(title: String, description: String, destinatio
     var linkError by remember { mutableStateOf(false) }
     Scaffold(topBar = {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "بازگشت")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
         }
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(IraniyaraghSpacing.xl),

@@ -10,6 +10,10 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -25,16 +29,16 @@ fun CatalogImage(
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     val safeFallback = fallbackRes?.takeIf { it != 0 }
+    var failed by remember(url) { mutableStateOf(false) }
     when {
-        !url.isNullOrBlank() -> {
+        !url.isNullOrBlank() && !failed -> {
             AsyncImage(
                 model = url,
                 contentDescription = contentDescription,
                 contentScale = contentScale,
-                modifier = modifier,
+                modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
                 placeholder = safeFallback?.let { painterResource(it) },
-                fallback = safeFallback?.let { painterResource(it) },
-                error = safeFallback?.let { painterResource(it) },
+                onError = { failed = true },
             )
         }
 
