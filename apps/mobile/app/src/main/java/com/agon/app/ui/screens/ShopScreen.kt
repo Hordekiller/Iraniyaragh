@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.agon.app.data.NetworkStatus
 import com.agon.app.data.SortOption
+import com.agon.app.data.ShopPriceSelection
 import com.agon.app.data.formatToman
 import com.agon.app.data.toPersian
 import com.agon.app.ui.components.CatalogImage
@@ -412,8 +413,9 @@ fun ShopScreen(
             onDismissRequest = { showFilterSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
-            var priceRange by remember {
-                mutableStateOf(vm.shopMinPriceToman.toFloat()..vm.shopMaxPriceToman.toFloat())
+            val ceiling = vm.shopPriceSelection.sliderCeiling(vm.shopCatalogMaxPriceToman)
+            var priceRange by remember(vm.shopPriceSelection, ceiling) {
+                mutableStateOf(vm.shopPriceSelection.sliderRange(vm.shopCatalogMaxPriceToman))
             }
             Column(
                 modifier = Modifier
@@ -429,7 +431,7 @@ fun ShopScreen(
                     Text("فیلترهای تخصصی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     TextButton(onClick = {
                         vm.clearAllShopFilters()
-                        priceRange = 0f..20_000_000f
+                        priceRange = 0f..vm.shopCatalogMaxPriceToman.toFloat()
                     }) {
                         Text("بازنشانی")
                     }
@@ -481,20 +483,19 @@ fun ShopScreen(
                     Text("از ${formatToman(priceRange.start.toLong())}", style = MaterialTheme.typography.bodySmall)
                     Text("تا ${formatToman(priceRange.endInclusive.toLong())}", style = MaterialTheme.typography.bodySmall)
                 }
-                RangeSlider(
-                    value = priceRange,
-                    onValueChange = { priceRange = it },
-                    valueRange = 0f..20_000_000f,
-                    onValueChangeFinished = {
-                        vm.shopMinPriceToman = priceRange.start.toLong()
-                        vm.shopMaxPriceToman = priceRange.endInclusive.toLong()
-                    },
-                )
+                if (ceiling > 0L) {
+                    RangeSlider(
+                        value = priceRange,
+                        onValueChange = { priceRange = it },
+                        valueRange = 0f..ceiling.toFloat(),
+                        onValueChangeFinished = {
+                            vm.shopPriceSelection = ShopPriceSelection.fromSlider(priceRange, ceiling)
+                        },
+                    )
+                }
 
                 Button(
                     onClick = {
-                        vm.shopMinPriceToman = priceRange.start.toLong()
-                        vm.shopMaxPriceToman = priceRange.endInclusive.toLong()
                         showFilterSheet = false
                     },
                     modifier = Modifier
