@@ -1,0 +1,12 @@
+export type FooterRoute = 'about' | 'contact' | 'categories' | 'search' | 'cart' | 'account' | 'blog' | 'help' | 'privacy' | 'terms' | 'orders' | 'customDoors' | 'trade' | 'shipping' | 'returns';
+export type FooterGroup = 'shopping' | 'support' | 'storeInfo';
+export type FooterGroupConfig = { id: FooterGroup; label: string };
+export type FooterQuickLink = { route: FooterRoute; group: FooterGroup; label: string; enabled: boolean };
+export type FooterExternalLink = { label: string; url: string; enabled: boolean };
+export type FooterAppProvider = 'myket' | 'googlePlay' | 'cafeBazaar';
+export type FooterAppLink = FooterExternalLink & { provider: FooterAppProvider };
+export type StorefrontFooterPublic = { groups: FooterGroupConfig[]; quickLinks: FooterQuickLink[]; directions: FooterExternalLink; androidApps: FooterAppLink[] };
+export type StorefrontFooterAdmin = StorefrontFooterPublic & { version: number; updatedAt: string | null };
+export type StorefrontFooterUpdate = StorefrontFooterPublic & { expectedVersion: number };
+export type StorefrontFooterPublicResponse = { data: StorefrontFooterPublic };
+export type StorefrontFooterAdminResponse = { data: { config: StorefrontFooterAdmin } };

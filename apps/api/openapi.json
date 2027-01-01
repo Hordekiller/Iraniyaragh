@@ -10356,6 +10356,987 @@
         ]
       }
     },
+    "/catalog/storefront-footer": {
+      "get": {
+        "operationId": "StorefrontFooterController_publicConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "groups",
+                        "quickLinks",
+                        "directions",
+                        "androidApps"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "groups": {
+                          "type": "array",
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "id",
+                              "label"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "enum": [
+                                  "shopping",
+                                  "support",
+                                  "storeInfo"
+                                ]
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 2,
+                                "maxLength": 60
+                              }
+                            }
+                          }
+                        },
+                        "quickLinks": {
+                          "type": "array",
+                          "minItems": 15,
+                          "maxItems": 15,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "route",
+                              "label",
+                              "group",
+                              "enabled"
+                            ],
+                            "properties": {
+                              "route": {
+                                "type": "string",
+                                "enum": [
+                                  "categories",
+                                  "search",
+                                  "cart",
+                                  "customDoors",
+                                  "trade",
+                                  "account",
+                                  "orders",
+                                  "shipping",
+                                  "returns",
+                                  "contact",
+                                  "help",
+                                  "about",
+                                  "blog",
+                                  "privacy",
+                                  "terms"
+                                ]
+                              },
+                              "group": {
+                                "type": "string",
+                                "enum": [
+                                  "shopping",
+                                  "support",
+                                  "storeInfo"
+                                ]
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 2,
+                                "maxLength": 60
+                              },
+                              "enabled": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "description": "Ordered fixed route allowlist; each route exactly once."
+                        },
+                        "directions": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "label",
+                            "url",
+                            "enabled"
+                          ],
+                          "properties": {
+                            "label": {
+                              "type": "string",
+                              "minLength": 2,
+                              "maxLength": 60
+                            },
+                            "url": {
+                              "type": "string",
+                              "maxLength": 700,
+                              "description": "Empty when disabled, or an HTTPS URL on an allowed map provider. The store never fetches the URL."
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          }
+                        },
+                        "androidApps": {
+                          "type": "array",
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "description": "Ordered provider entries, each provider exactly once; disabled links do not publish URLs.",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "provider",
+                              "label",
+                              "url",
+                              "enabled"
+                            ],
+                            "properties": {
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "myket",
+                                  "googlePlay",
+                                  "cafeBazaar"
+                                ]
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 2,
+                                "maxLength": 60
+                              },
+                              "url": {
+                                "type": "string",
+                                "maxLength": 700,
+                                "description": "Empty when disabled, or a verified HTTPS package-specific listing for com.iraniyaragh.app on the selected provider."
+                              },
+                              "enabled": {
+                                "type": "boolean"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Published storefront footer links",
+        "tags": [
+          "StorefrontFooter"
+        ]
+      }
+    },
+    "/catalog/storefront-footer/admin": {
+      "get": {
+        "operationId": "StorefrontFooterController_adminConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "config"
+                      ],
+                      "properties": {
+                        "config": {
+                          "type": "object",
+                          "required": [
+                            "groups",
+                            "quickLinks",
+                            "directions",
+                            "androidApps",
+                            "version",
+                            "updatedAt"
+                          ],
+                          "properties": {
+                            "groups": {
+                              "type": "array",
+                              "minItems": 3,
+                              "maxItems": 3,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "id",
+                                  "label"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "enum": [
+                                      "shopping",
+                                      "support",
+                                      "storeInfo"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  }
+                                }
+                              }
+                            },
+                            "quickLinks": {
+                              "type": "array",
+                              "minItems": 15,
+                              "maxItems": 15,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "route",
+                                  "label",
+                                  "group",
+                                  "enabled"
+                                ],
+                                "properties": {
+                                  "route": {
+                                    "type": "string",
+                                    "enum": [
+                                      "categories",
+                                      "search",
+                                      "cart",
+                                      "customDoors",
+                                      "trade",
+                                      "account",
+                                      "orders",
+                                      "shipping",
+                                      "returns",
+                                      "contact",
+                                      "help",
+                                      "about",
+                                      "blog",
+                                      "privacy",
+                                      "terms"
+                                    ]
+                                  },
+                                  "group": {
+                                    "type": "string",
+                                    "enum": [
+                                      "shopping",
+                                      "support",
+                                      "storeInfo"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  },
+                                  "enabled": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              },
+                              "description": "Ordered fixed route allowlist; each route exactly once."
+                            },
+                            "directions": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "label",
+                                "url",
+                                "enabled"
+                              ],
+                              "properties": {
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "url": {
+                                  "type": "string",
+                                  "maxLength": 700,
+                                  "description": "Empty when disabled, or an HTTPS URL on an allowed map provider. The store never fetches the URL."
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "androidApps": {
+                              "type": "array",
+                              "minItems": 3,
+                              "maxItems": 3,
+                              "description": "Ordered provider entries, each provider exactly once; disabled links do not publish URLs.",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "provider",
+                                  "label",
+                                  "url",
+                                  "enabled"
+                                ],
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "myket",
+                                      "googlePlay",
+                                      "cafeBazaar"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "maxLength": 700,
+                                    "description": "Empty when disabled, or a verified HTTPS package-specific listing for com.iraniyaragh.app on the selected provider."
+                                  },
+                                  "enabled": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              }
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "AUTH_SESSION_INVALID",
+                        "AUTH_REAUTHENTICATION_REQUIRED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        401
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "FORBIDDEN"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        403
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "StorefrontFooter"
+        ]
+      },
+      "put": {
+        "operationId": "StorefrontFooterController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "groups",
+                  "quickLinks",
+                  "directions",
+                  "androidApps",
+                  "expectedVersion"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "groups": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "label"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "enum": [
+                            "shopping",
+                            "support",
+                            "storeInfo"
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 60
+                        }
+                      }
+                    }
+                  },
+                  "quickLinks": {
+                    "type": "array",
+                    "minItems": 15,
+                    "maxItems": 15,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "route",
+                        "label",
+                        "group",
+                        "enabled"
+                      ],
+                      "properties": {
+                        "route": {
+                          "type": "string",
+                          "enum": [
+                            "categories",
+                            "search",
+                            "cart",
+                            "customDoors",
+                            "trade",
+                            "account",
+                            "orders",
+                            "shipping",
+                            "returns",
+                            "contact",
+                            "help",
+                            "about",
+                            "blog",
+                            "privacy",
+                            "terms"
+                          ]
+                        },
+                        "group": {
+                          "type": "string",
+                          "enum": [
+                            "shopping",
+                            "support",
+                            "storeInfo"
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 60
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "description": "Ordered fixed route allowlist; each route exactly once."
+                  },
+                  "directions": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "url",
+                      "enabled"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 60
+                      },
+                      "url": {
+                        "type": "string",
+                        "maxLength": 700,
+                        "description": "Empty when disabled, or an HTTPS URL on an allowed map provider. The store never fetches the URL."
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "androidApps": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "description": "Ordered provider entries, each provider exactly once; disabled links do not publish URLs.",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "provider",
+                        "label",
+                        "url",
+                        "enabled"
+                      ],
+                      "properties": {
+                        "provider": {
+                          "type": "string",
+                          "enum": [
+                            "myket",
+                            "googlePlay",
+                            "cafeBazaar"
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 60
+                        },
+                        "url": {
+                          "type": "string",
+                          "maxLength": 700,
+                          "description": "Empty when disabled, or a verified HTTPS package-specific listing for com.iraniyaragh.app on the selected provider."
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "config"
+                      ],
+                      "properties": {
+                        "config": {
+                          "type": "object",
+                          "required": [
+                            "groups",
+                            "quickLinks",
+                            "directions",
+                            "androidApps",
+                            "version",
+                            "updatedAt"
+                          ],
+                          "properties": {
+                            "groups": {
+                              "type": "array",
+                              "minItems": 3,
+                              "maxItems": 3,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "id",
+                                  "label"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "enum": [
+                                      "shopping",
+                                      "support",
+                                      "storeInfo"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  }
+                                }
+                              }
+                            },
+                            "quickLinks": {
+                              "type": "array",
+                              "minItems": 15,
+                              "maxItems": 15,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "route",
+                                  "label",
+                                  "group",
+                                  "enabled"
+                                ],
+                                "properties": {
+                                  "route": {
+                                    "type": "string",
+                                    "enum": [
+                                      "categories",
+                                      "search",
+                                      "cart",
+                                      "customDoors",
+                                      "trade",
+                                      "account",
+                                      "orders",
+                                      "shipping",
+                                      "returns",
+                                      "contact",
+                                      "help",
+                                      "about",
+                                      "blog",
+                                      "privacy",
+                                      "terms"
+                                    ]
+                                  },
+                                  "group": {
+                                    "type": "string",
+                                    "enum": [
+                                      "shopping",
+                                      "support",
+                                      "storeInfo"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  },
+                                  "enabled": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              },
+                              "description": "Ordered fixed route allowlist; each route exactly once."
+                            },
+                            "directions": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "label",
+                                "url",
+                                "enabled"
+                              ],
+                              "properties": {
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 60
+                                },
+                                "url": {
+                                  "type": "string",
+                                  "maxLength": 700,
+                                  "description": "Empty when disabled, or an HTTPS URL on an allowed map provider. The store never fetches the URL."
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "androidApps": {
+                              "type": "array",
+                              "minItems": 3,
+                              "maxItems": 3,
+                              "description": "Ordered provider entries, each provider exactly once; disabled links do not publish URLs.",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "provider",
+                                  "label",
+                                  "url",
+                                  "enabled"
+                                ],
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "myket",
+                                      "googlePlay",
+                                      "cafeBazaar"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 2,
+                                    "maxLength": 60
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "maxLength": 700,
+                                    "description": "Empty when disabled, or a verified HTTPS package-specific listing for com.iraniyaragh.app on the selected provider."
+                                  },
+                                  "enabled": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              }
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_FOOTER"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        400
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "AUTH_SESSION_INVALID",
+                        "AUTH_REAUTHENTICATION_REQUIRED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        401
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "FORBIDDEN"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        403
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "requestId",
+                    "statusCode"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "STALE_VERSION"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        409
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "tags": [
+          "StorefrontFooter"
+        ]
+      }
+    },
     "/catalog/storefront-contacts": {
       "get": {
         "operationId": "StorefrontContactsController_publicConfig",

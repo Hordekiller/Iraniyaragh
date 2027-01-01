@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ChevronDown, MapPin, Phone, ShoppingBag, UserRound } from 'lucide-react'
+import { ChevronDown, MapPin, Phone } from 'lucide-react'
 import {
   HAS_SITE_PHONE,
   SITE_ADDRESS_LINE,
@@ -13,7 +13,7 @@ import {
 import { gregorianToJalali, toPersianDigits } from '../../lib/format'
 import { ROUTES } from '../../lib/routes'
 import { StoreBrandLogo } from '../brand/StoreBrandLogo'
-import { useHasBlog } from '../../lib/blog-nav-context'
+import { FooterQuickLinks, FooterExtras } from './FooterLinks'
 
 function currentJalaliYear(): number {
   const now = new Date()
@@ -23,38 +23,23 @@ function currentJalaliYear(): number {
 const hasContactBlock = HAS_SITE_PHONE || SITE_MOBILE !== null || SITE_ADDRESS_LINE !== null || SITE_POSTAL_CODE !== null
 
 export function SiteFooter() {
-  const hasBlog = useHasBlog()
   return (
     <footer className="mt-8 bg-white border-t border-slate-100">
       <div className="max-w-[1280px] mx-auto px-4 lg:px-6">
         <details className="group">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-sm py-3 text-sm font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800 [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-sm py-3 text-sm font-bold group-open:border-b group-open:border-slate-100 text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800 [&::-webkit-details-marker]:hidden">
             اطلاعات و پیوندهای فروشگاه
             <ChevronDown size={18} aria-hidden="true" className="shrink-0 group-open:rotate-180" />
           </summary>
-          <div className="py-8 lg:py-10 grid gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-5">
+          <div className="py-5 lg:py-10 grid gap-6 lg:gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-3">
               <Link to={ROUTES.home} aria-label="بازگشت به صفحهٔ اصلی فروشگاه"><StoreBrandLogo variant="wordmark" loading="lazy" /></Link>
               <p className="mt-2 text-[13px] leading-7 text-slate-600">{SITE_TAGLINE}</p>
             </div>
 
-            <nav aria-label="دسترسی‌های فروشگاه" className="lg:col-span-3">
-              <h2 className="font-black text-sm text-slate-900">دسترسی سریع</h2>
-              <ul className="mt-4 space-y-3 text-[13px] text-slate-600">
-                <li><Link to={ROUTES.about} className="hover:text-brand-800 focus-visible:underline">دربارهٔ ایرانی یراق</Link></li>
-                <li><Link to={ROUTES.contact} className="hover:text-brand-800 focus-visible:underline">تماس و پشتیبانی</Link></li>
-                <li><Link to={ROUTES.categories} className="hover:text-brand-800 focus-visible:underline">دسته‌بندی کالاها</Link></li>
-                <li><Link to={ROUTES.search} className="hover:text-brand-800 focus-visible:underline">جستجوی کالا</Link></li>
-                <li><Link to={ROUTES.cart} className="inline-flex items-center gap-2 hover:text-brand-800 focus-visible:underline"><ShoppingBag size={15} aria-hidden="true" /> سبد خرید</Link></li>
-                <li><Link to={ROUTES.account} className="inline-flex items-center gap-2 hover:text-brand-800 focus-visible:underline"><UserRound size={15} aria-hidden="true" /> حساب کاربری</Link></li>
-                {hasBlog && <li><Link to={ROUTES.blog} className="hover:text-brand-800 focus-visible:underline">مقالات و راهنماها</Link></li>}
-                <li><Link to={ROUTES.help} className="hover:text-brand-800 focus-visible:underline">راهنمای مشتری</Link></li>
-                <li><Link to={ROUTES.privacy} className="hover:text-brand-800 focus-visible:underline">حریم خصوصی</Link></li>
-                <li><Link to={ROUTES.terms} className="hover:text-brand-800 focus-visible:underline">قوانین و شرایط فروش</Link></li>
-              </ul>
-            </nav>
+            <FooterQuickLinks />
 
-            <div className="lg:col-span-4">
+            <div className="border-t border-slate-100 pt-5 lg:col-span-3 lg:border-t-0 lg:pt-0">
               <h2 className="font-black text-sm text-slate-900">ارتباط با فروشگاه</h2>
               {hasContactBlock ? (
                 <address className="mt-4 not-italic text-[13px] leading-7 text-slate-600">
@@ -78,6 +63,7 @@ export function SiteFooter() {
                   اطلاعات تماس فروشگاه هنوز منتشر نشده است.
                 </p>
               )}
+              <FooterExtras />
               <a
                 href="https://trustseal.enamad.ir/?id=8119011&Code=rwTZwxgkNaMb5nO8mWJkYJWzTIGgPpV3"
                 target="_blank"

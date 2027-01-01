@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import RootLayout from './layout'
 
 vi.mock('../server/blog', () => ({ hasLiveBlog: async () => false }))
+vi.mock('../server/storefront-footer', () => ({ storefrontFooter: async () => ({ groups: [], quickLinks: [], directions: { enabled: false }, androidApps: [] }) }))
 vi.mock('../components/next/Storefront', () => ({
   Storefront: ({ children, consentNotice }: { children: ReactNode; consentNotice?: ReactNode }) => <>{consentNotice}{children}</>,
 }))

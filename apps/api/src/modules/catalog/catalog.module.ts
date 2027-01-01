@@ -23,6 +23,8 @@ import { HomepageHighlightsController } from './homepage-highlights.controller';
 import { HomepageBannersService } from './homepage-banners.service';
 import { StorefrontHelperController } from './storefront-helper.controller';
 import { StorefrontHelperService } from './storefront-helper.service';
+import { StorefrontFooterController } from './storefront-footer.controller';
+import { StorefrontFooterService } from './storefront-footer.service';
 import { StorefrontContactsController } from './storefront-contacts.controller';
 import { StorefrontContactsService } from './storefront-contacts.service';
 import { HomepageHeroController } from './homepage-hero.controller';
@@ -34,5 +36,5 @@ import { SeoAuditService } from './seo-audit.service';
 import { SeoBulkController } from './seo-bulk.controller';
 import { SeoBulkService } from './seo-bulk.service';
 
-@Module({ imports: [AuditModule, AuthModule], controllers: [ProductComplementsController, SearchController, WishlistController, ShopController, CatalogController, SeoPagesController, SeoAuditController, SeoBulkController, HomepageCollectionsController, HomepageBannersController, HomepageHighlightsController, HomepageHeroController, StorefrontHelperController, StorefrontContactsController], providers: [PageIntroService, ProductComplementsService, SearchAdminService, SearchEngine, WishlistService, ShopService, CatalogService, SeoPagesService, SeoAuditService, SeoBulkService, CatalogIdempotencyService, CatalogImportService, HomepageCollectionsService, HomepageBannersService, HomepageHighlightsService, HomepageHeroService, StorefrontHelperService, StorefrontContactsService], exports: [HomepageHighlightsService, CatalogService, CatalogImportService, CatalogIdempotencyService] })
+@Module({ imports: [AuditModule, AuthModule], controllers: [ProductComplementsController, SearchController, WishlistController, ShopController, CatalogController, SeoPagesController, SeoAuditController, SeoBulkController, HomepageCollectionsController, HomepageBannersController, HomepageHighlightsController, HomepageHeroController, StorefrontHelperController, StorefrontFooterController, StorefrontContactsController], providers: [PageIntroService, ProductComplementsService, SearchAdminService, SearchEngine, WishlistService, ShopService, CatalogService, SeoPagesService, SeoAuditService, SeoBulkService, CatalogIdempotencyService, CatalogImportService, HomepageCollectionsService, HomepageBannersService, HomepageHighlightsService, HomepageHeroService, StorefrontHelperService, StorefrontFooterService, StorefrontContactsService], exports: [HomepageHighlightsService, CatalogService, CatalogImportService, CatalogIdempotencyService] })
 export class CatalogModule {}
