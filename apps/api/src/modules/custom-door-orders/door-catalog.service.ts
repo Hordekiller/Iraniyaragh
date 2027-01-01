@@ -19,7 +19,7 @@ import {
 import { AuditLogService } from "../audit/audit-log.service";
 import { MediaService } from "../media/media.service";
 import type { DoorMaterialWriteDto, DoorModelWriteDto } from "./door.dto";
-import { effectiveMinimum, doorMoney, withoutLegacyDeposit } from "./door-pricing";
+import { effectiveMinimum, doorMoney, validateProfileColorPricing, withoutLegacyDeposit } from "./door-pricing";
 
 export const asDoorJson = (value: unknown): Prisma.InputJsonValue =>
   JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
@@ -131,6 +131,7 @@ export class DoorCatalogService {
     )
       throw new BadRequestException("دامنه ابعاد نامعتبر است.");
     effectiveMinimum(cfg.billingMinimum);
+    validateProfileColorPricing(cfg.profileColorPricing);
     doorMoney(cfg.discount);
     doorMoney(cfg.minimumTotal);
     if (cfg.labor) {
@@ -185,6 +186,8 @@ export class DoorCatalogService {
           ...cfg,
           // A legacy editor omits this field. Preserve any versioned override.
           billingMinimum: cfg.billingMinimum ?? (current?.configuration as unknown as DoorModel["configuration"] | undefined)?.billingMinimum,
+          // Older editors must not silently erase an explicitly configured tariff.
+          profileColorPricing: cfg.profileColorPricing ?? (current?.configuration as unknown as DoorModel["configuration"] | undefined)?.profileColorPricing,
         }),
         imageMediaId: input.imageMediaId,
         version: (current?.version ?? 0) + 1,

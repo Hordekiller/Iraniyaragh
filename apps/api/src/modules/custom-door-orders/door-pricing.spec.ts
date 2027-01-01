@@ -55,6 +55,84 @@ describe("Custom door pricing (integer IRR / rational measurement)", () => {
     expect(baseline.total).toBe("19001");
     expect(baseline.lines[0].materials.map((material) => material.id)).toEqual(["glass", "profile", "hinge"]);
   });
+  it("prices explicit color surcharges per door and per measured profile meter, preserving physical BOM and prior quotes", () => {
+    const f = pricingFixture();
+    const baseline = structuredClone(priceDoors([f.item], f.models, f.materials));
+    const rates = { BLACK: "0", WHITE: "150", GOLD: "500", BRONZE: null };
+    f.cfg.profileColorPricing = { basis: "PER_DOOR", rates };
+    const pick = (profileColor: "BLACK" | "WHITE" | "GOLD" | "BRONZE") => ({ ...f.item, manufacturing: { ...f.item.manufacturing!, profileColor } });
+    expect(priceDoors([pick("BLACK")], f.models, f.materials).total).toBe("19001");
+    expect(priceDoors([pick("WHITE")], f.models, f.materials).total).toBe("19151");
+    const fixed = priceDoors([{ ...pick("GOLD"), quantity: 2 }], f.models, f.materials);
+    expect(fixed.total).toBe("39002");
+    expect(fixed.lines[0].profileColorPrice).toEqual({ color: "GOLD", basis: "PER_DOOR", rate: "500", amount: "500" });
+    f.cfg.profileColorPricing.basis = "PER_PROFILE_METER";
+    const meter = priceDoors([pick("GOLD")], f.models, f.materials);
+    expect(meter.total).toBe("20501");
+    expect(meter.lines[0].parts).toEqual(baseline.lines[0].parts);
+    expect(meter.lines[0].profileColorPrice?.amount).toBe("1500");
+    f.cfg.components[1].wasteBps = 1000;
+    f.cfg.taxBps = 1000;
+    f.cfg.discount = "100";
+    const changed = priceDoors([pick("GOLD")], f.models, f.materials);
+    expect(changed.lines[0].profileColorPrice?.amount).toBe("1650");
+    expect(changed.total).toBe("23277");
+    expect(baseline.total).toBe("19001");
+    expect(baseline.lines[0].profileColorPrice?.amount).toBe("0");
+  });
+  it("routes unset, omitted, and unusable profile-color tariffs to a manager without treating them as zero", () => {
+    const f = pricingFixture();
+    f.cfg.profileColorPricing!.rates.BLACK = null;
+    let quote = priceDoors([f.item], f.models, f.materials);
+    expect(quote.total).toBeNull();
+    expect(quote.calculatedTotal).toBeNull();
+    expect(quote.lines[0].profileColorPrice?.amount).toBeNull();
+    expect(quote.reasons.join(" ")).toContain("تعرفه مصوب");
+    f.cfg.discount = "999999";
+    expect(priceDoors([f.item], f.models, f.materials).total).toBeNull();
+    f.cfg.discount = "0";
+    delete f.cfg.profileColorPricing;
+    quote = priceDoors([f.item], f.models, f.materials);
+    expect(quote.total).toBeNull();
+    expect(quote.lines[0].profileColorPrice).toBeUndefined();
+    expect(priceDoors([{ ...f.item, manufacturing: undefined }], f.models, f.materials).total).toBeNull();
+    f.cfg.profileColorPricing = { basis: "PER_PROFILE_METER", rates: { BLACK: "500", WHITE: null, GOLD: null, BRONZE: null } };
+    expect(priceDoors([{ ...f.item, manufacturing: undefined }], f.models, f.materials).total).toBeNull();
+    f.materials[1].configuration.unit = "EACH";
+    f.cfg.components[1].basis = "FIXED";
+    quote = priceDoors([f.item], f.models, f.materials);
+    expect(quote.total).toBeNull();
+    expect(quote.reasons.join(" ")).toContain("واحد متر");
+    f.cfg.slots = f.cfg.slots.filter(slot => slot.key !== "profile");
+    f.cfg.components = f.cfg.components.filter(component => component.slot !== "profile");
+    f.item.selections = f.item.selections.filter(selection => selection.slot !== "profile");
+    expect(priceDoors([f.item], f.models, f.materials).total).toBeNull();
+    // Explicit zero is independent of metered quantities; no extra charge is an actual tariff choice.
+    f.cfg.profileColorPricing.rates.BLACK = "0";
+    expect(priceDoors([f.item], f.models, f.materials).total).toBe("13001");
+    // A current client selecting a color must get an explicit rate even on a model without a separately-selected profile.
+    delete f.cfg.profileColorPricing;
+    expect(priceDoors([f.item], f.models, f.materials).total).toBeNull();
+    // Legacy requests without any color or profile requirement remain supported.
+    expect(priceDoors([{ ...f.item, manufacturing: undefined }], f.models, f.materials).total).toBe("13001");
+  });
+  it("rejects corrupt profile-color tariff shape, invalid/negative rates and overflow", async () => {
+    const f = pricingFixture();
+    const valid = f.cfg.profileColorPricing!;
+    for (const value of [null, {}, { ...valid, basis: "BAD" }, { ...valid, rates: null }, { ...valid, rates: { BLACK: "0", WHITE: "0", GOLD: "0", RED: "0" } }, { ...valid, rates: { ...valid.rates, GOLD: "-1" } }, { ...valid, rates: { ...valid.rates, GOLD: "9223372036854775808" } }]) {
+      f.cfg.profileColorPricing = value as never;
+      expect(() => priceDoors([f.item], f.models, f.materials)).toThrow();
+    }
+    f.cfg.profileColorPricing = { ...valid, rates: { ...valid.rates, BLACK: "9223372036854775807" } };
+    expect(() => priceDoors([f.item], f.models, f.materials)).toThrow();
+    f.cfg.profileColorPricing = valid;
+    const good = plainToInstance(DoorModelConfigurationDto, f.cfg);
+    expect(await validate(good, { whitelist: true, forbidNonWhitelisted: true })).toEqual([]);
+    for (const value of [null, {}, { ...valid, rates: { BLACK: "0" } }, { ...valid, rates: { ...valid.rates, GOLD: -1 } }, { ...valid, rates: { ...valid.rates, RED: "0" } }]) {
+      const dto = plainToInstance(DoorModelConfigurationDto, { ...f.cfg, profileColorPricing: value });
+      expect(await validate(dto, { whitelist: true, forbidNonWhitelisted: true })).not.toEqual([]);
+    }
+  });
   it("requires a rule for each selected slot even when material IDs repeat", () => {
     const f = pricingFixture();
     f.cfg.slots.push({

@@ -52,6 +52,16 @@ class DoorContractTest {
         assertFalse(quote.matches(DoorInput(listOf(item.copy(selections = emptyList())))))
     }
 
+    @Test fun serverColorPriceBreakdownIsAdditiveAndCannotOverrideSelectedColor() {
+        val raw = NetworkModule.json.encodeToString(DoorSnapshot.serializer(),quote.copy(total = "5000", lines = listOf(line.copy(total = "5000"))))
+        val withColorPrice = raw.replace("\"item\":0", "\"item\":0,\"profileColorPrice\":{\"color\":\"BLACK\",\"basis\":\"PER_DOOR\",\"rate\":\"500\",\"amount\":\"500\"}")
+        assertTrue(withColorPrice.contains("\"profileColorPrice\""))
+        val decoded = NetworkModule.json.decodeFromString(DoorSnapshot.serializer(), withColorPrice)
+        assertEquals("5000",decoded.total)
+        assertTrue(decoded.matches(DoorInput(listOf(item))))
+        assertFalse(decoded.matches(DoorInput(listOf(item.copy(manufacturing = manufacturing.copy(profileColor = "GOLD"))))))
+    }
+
     @Test fun paymentNeedsExactAcceptedServerVersionBalanceAndNoPendingPayment() {
         val order = DoorRecord("o","N","buyer","AWAITING_DEPOSIT",5,2,listOf(item),
             DoorQuote("q",2,true,quote),"1000","3500",emptyList(),"date")

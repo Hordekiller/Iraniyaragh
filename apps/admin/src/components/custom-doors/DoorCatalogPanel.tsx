@@ -18,11 +18,13 @@ import {
 } from "@mui/material";
 import {
   DOOR_HANDLE_IMAGE_CODES,
+  DOOR_PROFILE_COLORS,
   DOOR_GLASS_SAMPLES, doorGlassSample, type DoorGlassSampleKey,
   type DoorCatalog,
   type DoorMaterial,
   type DoorModel,
   type DoorModelConfiguration,
+  type DoorProfileColorPricing,
 } from "@iranyaragh/contracts";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useAuth } from "@/lib/auth/AuthProvider";
@@ -325,6 +327,9 @@ function DoorModelEditor({
   const [busy, setBusy] = useState(false);
   const cfg = model.configuration;
   const billingMinimum = cfg.billingMinimum ?? { widthMm: 500, heightMm: 1000 };
+  const profileColorPricing: DoorProfileColorPricing = cfg.profileColorPricing ?? {
+    basis: "PER_DOOR", rates: { BLACK: null, WHITE: null, GOLD: null, BRONZE: null },
+  };
   const patch = (value: Partial<DoorModelConfiguration>) =>
     setModel((m) => ({
       ...m,
@@ -790,6 +795,20 @@ function DoorModelEditor({
               <Numeric key={axis} label={axis === "widthMm" ? "عرض محاسباتی (میلی‌متر)" : "ارتفاع محاسباتی (میلی‌متر)"}
                 value={billingMinimum[axis]}
                 onChange={v => patch({ billingMinimum: { ...billingMinimum, [axis]: Number(v) } })} />
+            ))}
+          </Stack>
+          <Typography variant="h6">تعرفه اضافه رنگ پروفیل</Typography>
+          <Alert severity="info">تعرفه اضافی به قیمت پایه متریال افزوده می‌شود؛ خالی یعنی نیازمند تأیید مدیر و صفر یعنی بدون هزینه اضافه.</Alert>
+          <TextField select label="مبنای تعرفه رنگ پروفیل" value={profileColorPricing.basis}
+            onChange={e => patch({ profileColorPricing: { ...profileColorPricing, basis: e.target.value as DoorProfileColorPricing["basis"] } })}>
+            <MenuItem value="PER_DOOR">به ازای هر درب</MenuItem>
+            <MenuItem value="PER_PROFILE_METER">به ازای متر طول پروفیل محاسبه‌شده</MenuItem>
+          </TextField>
+          <Stack direction={{ xs: "column", md: "row" }} gap={2}>
+            {(Object.keys(DOOR_PROFILE_COLORS) as Array<keyof typeof DOOR_PROFILE_COLORS>).map(color => (
+              <Numeric key={color} required={false} label={`تعرفه رنگ ${DOOR_PROFILE_COLORS[color]} (ریال)`}
+                value={profileColorPricing.rates[color] ?? ""}
+                onChange={value => patch({ profileColorPricing: { ...profileColorPricing, rates: { ...profileColorPricing.rates, [color]: value === "" ? null : value } } })} />
             ))}
           </Stack>
           <Typography variant="h6">اجرت، خدمات و هزینه‌ها</Typography>
