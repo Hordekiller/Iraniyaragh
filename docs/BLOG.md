@@ -81,8 +81,9 @@ removes archived renditions after 30 days.
 The root layout and homepage share the first public blog-list request during
 server rendering. The homepage displays up to three due published articles in
 publication order, using the CARD WebP rendition when present. The fetch uses
-60-second revalidation and a 1.5-second deadline. The next request after cache
-expiry can trigger background refresh. An empty or unavailable list hides the
+a 1.5-second deadline. React shares one lookup per server render. Next does
+not reuse this listing across requests. Public list and article responses
+require revalidation before reuse, including after a withdrawal. An empty or unavailable list hides the
 section and the navigation link without blocking the storefront.
 
 ## SEO surface
@@ -135,8 +136,9 @@ Header, navigation drawer, homepage content section and footer use the same
 server-resolved `hasLiveBlog` state through `BlogNavProvider`. They add no independent
 blog polling or per-surface API request. The public API counts only due published
 articles; draft, in-review, future-scheduled and archived content does not enable links.
-The existing public-state revalidation boundary is 60 seconds, so publication/archive
-visibility follows a page/data refresh rather than requiring a new image deployment.
+The layout caches only the presence boolean for up to five seconds per process.
+Concurrent misses share one lookup. An unavailable API hides links for 500 ms.
+Homepage content always reads the current list and updates the flag immediately.
 A browser that retains the previous shared layout may need a full page reload after
 publication or archive to receive the updated server-resolved state.
 An API failure hides these links. Homepage content is included in initial server HTML
@@ -167,3 +169,22 @@ table for new saves. Keep the applied migration, media rows and object keys.
 Before re-enabling writes, verify the stored references and READY renditions
 against current article HTML. Do not reverse the scope constraint or remove the
 relationship table while blog assets are in use.
+
+## Article discovery outbox (#129)
+
+The forward migration records future changes only. A transaction trigger coalesces
+edits by article slug, queues both sides of a live rename, defers scheduled posts
+and removes pending schedules cancelled before publication. No article body,
+operator identity or provider credential enters this table.
+
+The isolated drain accepts a transport supplied by the caller. No production
+transport, credentials, scheduler or historical backfill are enabled. It leases up
+to 50 intents for two minutes with skip-locked selection. A newer commit clears
+the old claim. Only explicit retry-safe failures back off for 1, 2, 4 and 8
+minutes. The fifth failure or a permanent refusal enters DEAD. Lost responses
+and expired claims enter UNKNOWN for reconciliation. ACCEPTED refers only to
+transport acceptance. No outcome establishes search indexing.
+
+Before enabling delivery, verify the origin, provider authorization and response
+mapping, operator access to dead letters and the cost of uncached first-page
+reads on the shared layout. Other entity types are outside this slice.
