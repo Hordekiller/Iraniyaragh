@@ -260,7 +260,7 @@ describe('ProductPage structured offer parity', () => {
     const schema = () => JSON.parse(container.querySelector('script[type="application/ld+json"]')!.textContent!)[0]
     expect(schema()).toMatchObject({ '@type': 'Product', sku: 'TEST-DEFAULT', offers: { price: '150000', availability: 'https://schema.org/InStock' } })
     fireEvent.click(screen.getByRole('button', { name: 'انتخاب دوم آزمایشی' }))
-    expect(schema()).toMatchObject({ sku: 'TEST-OTHER', offers: { price: '250000' } })
+    expect(schema()).toMatchObject({ sku: 'TEST-OTHER', offers: { price: '250000', url: expect.stringMatching(/\?variant=seo-other$/u) } })
     expect(schema()).not.toHaveProperty('aggregateRating')
   })
 })
