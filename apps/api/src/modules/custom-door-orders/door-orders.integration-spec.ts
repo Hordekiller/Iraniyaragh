@@ -566,6 +566,14 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
         snapshot: JSON.parse(JSON.stringify(originalSnapshot)),
       },
     });
+    // An otherwise legitimate historical accepted quote retains its real BOM.
+    await tx.doorMaterialRequirement.createMany({
+      data: order.quote.snapshot.lines.flatMap((line) => line.parts).map((part, ordinal) => ({
+        orderId: order.id, quoteId: historicalQuote.id, ordinal,
+        materialId: part.materialId, variantId: part.variantId,
+        snapshot: JSON.parse(JSON.stringify(part)),
+      })),
+    });
     await tx.doorOrder.update({
       where: { id: order.id },
       data: { currentQuoteVersion: historicalQuote.version, customerAcceptedQuoteVersion: historicalQuote.version },
@@ -1080,6 +1088,58 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
     const stored = await service.detail(actor, order.id);
     expect(stored.quote).toEqual(order.quote);
     expect(stored.requirements).toEqual(order.requirements);
+  });
+
+  it("blocks payment for legacy positive accepted quotes with missing slot rules", async () => {
+    const materialId = materials[0].id;
+    const modelId = await catalog.writeModel(staff.userId, key(), {
+      code: `fixture-${run}-legacy-unpriced-slot`,
+      title: "TEST ONLY legacy unpriced slot",
+      type: model.type, active: true, imageMediaId: null, expectedVersion: 0,
+      configuration: {
+        ...model.configuration,
+        slots: [...model.configuration.slots, {
+          key: "legacy-extra-glass", title: "TEST ONLY legacy extra glass",
+          materialIds: [materialId], required: true,
+        }],
+      },
+    });
+    const input = inputs();
+    input.items[0].modelId = modelId;
+    input.items[0].selections.push({ slot: "legacy-extra-glass", materialId });
+    const order = await service.create(commandActor(actor), input, key());
+    const snapshot = { ...order.quote.snapshot, total: "30000", deposit: "30000" };
+    const legacy = await prisma.$transaction(async (tx) => {
+      const quote = await tx.doorQuotation.create({
+        data: {
+          orderId: order.id, version: order.quote.version + 1,
+          approved: true, total: 30000n, deposit: 30000n,
+          snapshot: JSON.parse(JSON.stringify(snapshot)),
+        },
+      });
+      await tx.doorMaterialRequirement.createMany({
+        data: snapshot.lines.flatMap((line) => line.parts).map((part, ordinal) => ({
+          orderId: order.id, quoteId: quote.id, ordinal,
+          materialId: part.materialId, variantId: part.variantId,
+          snapshot: JSON.parse(JSON.stringify(part)),
+        })),
+      });
+      await tx.doorOrder.update({
+        where: { id: order.id },
+        data: {
+          currentQuoteVersion: quote.version, customerAcceptedQuoteVersion: quote.version,
+          status: "AWAITING_DEPOSIT",
+        },
+      });
+      return quote;
+    });
+    const authorizations = vi.mocked(provider.authorize).mock.calls.length;
+    await expect(initiation.initiate({
+      userId: actor.userId, orderId: order.id, idempotencyKey: key(), requestId: key(),
+    })).rejects.toMatchObject({ status: 409 });
+    expect(vi.mocked(provider.authorize).mock.calls).toHaveLength(authorizations);
+    expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(0);
+    expect((await prisma.doorQuotation.findUniqueOrThrow({ where: { id: legacy.id } })).snapshot).toEqual(snapshot);
   });
 
   it("blocks legacy approved zero quotes from acceptance and production while preserving cancellation", async () => {
