@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { doorPaid } from '../custom-door-orders/door-pricing';
 import { assertSnapshotRequirements } from '../custom-door-orders/door-quote-coverage';
-import type { DoorQuoteSnapshot } from '@iranyaragh/contracts';
 import {
   ConflictException,
   Inject,
@@ -10,7 +9,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { PaymentInitiationResponse } from '@iranyaragh/contracts';
+import type { DoorQuoteSnapshot, PaymentInitiationResponse } from '@iranyaragh/contracts';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { advisoryLockIdKey } from '../../common/advisory-lock';
