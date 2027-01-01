@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
-import { DEFAULT_STOREFRONT_TRUST_SEAL, isStorefrontTrustSeal, type StorefrontTrustSeal, type StorefrontContactsPublic } from '@iranyaragh/contracts'
+import type { StorefrontTrustSeal, StorefrontContactsPublic } from '@iranyaragh/contracts'
+import { DEFAULT_STOREFRONT_TRUST_SEAL, isStorefrontTrustSeal } from '@iranyaragh/contracts/storefront-trust-seal.cjs'
 import { jsonRequest } from '../../lib/auth/request'
 import { Link } from 'react-router-dom'
 import { ChevronDown, MapPin, Phone, ShoppingBag, UserRound } from 'lucide-react'
