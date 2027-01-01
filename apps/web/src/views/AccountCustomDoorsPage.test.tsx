@@ -92,6 +92,9 @@ describe('custom door payment and authenticated browser return', () => {
     render(journey(request))
     await screen.findByText(order.number)
     expect(screen.queryByRole('button', { name: payLabel })).toBeNull()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } })
+    expect(screen.queryByRole('button', { name: /تأیید مشخصات و قیمت/ })).toBeNull()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '2' } })
     click('تأیید مشخصات و قیمت نسخه 2')
     await screen.findByRole('button', { name: payLabel })
     expect(request).toHaveBeenNthCalledWith(2, api + '/accept', {
