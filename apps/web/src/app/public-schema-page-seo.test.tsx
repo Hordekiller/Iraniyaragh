@@ -34,12 +34,13 @@ it.each(cases)('uses the published $key SEO fields in document schema without ch
       breadcrumb: nodes.find(n => n['@type'] === 'BreadcrumbList'),
     }
   }
-  const fetch = vi.fn()
+  const seoFetch = vi.fn()
     .mockResolvedValueOnce(Response.json({ data: {} }))
     .mockResolvedValueOnce(Response.json({ data: {} }))
     .mockResolvedValueOnce(Response.json({ data: { seoTitle: '  عنوان منتشرشده  ', seoDescription: '  توضیح منتشرشده  ', canonical: 'https://evil.invalid/', indexable: !c.index, type: 'Product' } }))
     .mockResolvedValueOnce(Response.json({ data: { seoTitle: 'عنوان منتشرشده', seoDescription: 'توضیح منتشرشده' } }))
     .mockRejectedValueOnce(new Error('unavailable'))
+  const fetch = vi.fn((url: string) => url.endsWith('/seo/help-editorial') ? Promise.resolve(Response.json({ data: {} })) : seoFetch())
   vi.stubGlobal('fetch', fetch)
   const original = await render()
   const originalMeta = await c.meta()
@@ -57,6 +58,7 @@ it.each(cases)('uses the published $key SEO fields in document schema without ch
   expect(changedMeta.robots).toMatchObject({ index: c.index })
   expect(changed.breadcrumb).toEqual(original.breadcrumb)
   expect(await render()).toEqual(original)
-  expect(fetch).toHaveBeenCalledTimes(5)
-  for (const call of fetch.mock.calls) expect(call[0]).toBe('https://fixture.invalid/api/v1/catalog/seo/pages/' + c.key)
+  expect(seoFetch).toHaveBeenCalledTimes(5)
+  expect(fetch.mock.calls.filter(call => call[0].endsWith('/seo/help-editorial'))).toHaveLength(c.key === 'help' ? 3 : c.key === 'help-checkout' ? 5 : 0)
+  for (const call of fetch.mock.calls.filter(call => !call[0].endsWith('/seo/help-editorial'))) expect(call[0]).toBe('https://fixture.invalid/api/v1/catalog/seo/pages/' + c.key)
 })

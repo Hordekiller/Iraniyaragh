@@ -19,3 +19,13 @@ describe('Persian help search', () => {
     expect(searchHelp('واژهناشناخته')).toEqual([])
   })
 })
+
+it('shares edited summaries and body with search while rejecting unknown fields', async () => {
+  const { editorialHelpTopics, readHelpEditorial, HELP_TOPICS } = await import('./help-content')
+  expect(editorialHelpTopics({})).toEqual(HELP_TOPICS)
+  const data = readHelpEditorial({ 'help-find-products': 'جستجوی تازه', 'help-compare-wishlist-body': 'ذخیره آزمایشی', draft: 'خصوصی', 'help-compare-wishlist': '<script>' })
+  expect(data).toEqual({ 'help-find-products': 'جستجوی تازه', 'help-compare-wishlist-body': 'ذخیره آزمایشی' })
+  const topics = editorialHelpTopics(data)
+  expect(searchHelp('جستجوی تازه', topics)[0]?.slug).toBe('find-products')
+  expect(searchHelp('ذخیره آزمایشی', topics)[0]?.slug).toBe('compare-wishlist')
+})

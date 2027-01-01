@@ -6,7 +6,7 @@ import { searchHelp } from '../lib/help-search'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, BookOpen, ChevronDown, MousePointerClick, Search, X } from 'lucide-react'
 import { SupplierContactCard } from '../components/legal/LegalDocument'
-import { HELP_TOPICS, helpTopic, type HelpNoteKind, type HelpSection, type HelpTopic } from '../lib/help-content'
+import { HELP_TOPICS, type HelpNoteKind, type HelpSection, type HelpTopic } from '../lib/help-content'
 import { ROUTES } from '../lib/routes'
 import { startTour } from '../lib/help-tour-state'
 import { tourById } from '../lib/help-tours'
@@ -59,11 +59,11 @@ const groups: { label: string; slugs: HelpTopic['slug'][] }[] = [
   { label: 'پروژه و تخفیف', slugs: ['projects', 'trade', 'loyalty-discounts'] },
 ]
 
-export function HelpPage() {
+export function HelpPage({ editorialTopics = HELP_TOPICS }: { editorialTopics?: readonly HelpTopic[] } = {}) {
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
   const [group, setGroup] = useState<typeof groups[number] | null>(null)
-  const topics = searchHelp(query).filter(topic => !group || group.slugs.includes(topic.slug))
+  const topics = searchHelp(query, editorialTopics).filter(topic => !group || group.slugs.includes(topic.slug))
   return <article className="mx-auto max-w-[1000px] px-4 py-6 lg:px-6 lg:py-10">
     <header className="rounded-3xl border border-brand-100 bg-brand-50 p-5 sm:p-8">
       <h1 className="flex items-center gap-3 text-xl font-black text-slate-950 lg:text-2xl">
@@ -116,7 +116,7 @@ export function HelpPage() {
       <ol className="mt-4 grid gap-3 sm:grid-cols-2">
         {topics.map(topic => <li key={topic.slug}>
           <Link to={ROUTES.helpTopic(topic.slug)} className="group flex h-full items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition-colors hover:border-brand-200 hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
-            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-black text-brand-900">{(HELP_TOPICS.indexOf(topic) + 1).toLocaleString('fa-IR')}</span>
+            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-black text-brand-900">{(editorialTopics.indexOf(topic) + 1).toLocaleString('fa-IR')}</span>
             <span className="min-w-0 flex-1"><span className="block text-sm font-black text-slate-900">{topic.title}</span><span className="mt-1 block text-xs leading-6 text-slate-600">{topic.summary}</span></span>
             <ArrowLeft size={16} aria-hidden="true" className="mt-1 shrink-0 text-brand-800" />
           </Link>
@@ -129,23 +129,23 @@ export function HelpPage() {
 }
 
 /** Next passes `slug` itself (no react-router <Route> exists there); the client router supplies it via the URL. */
-export function HelpTopicPage({ slug: slugProp }: { slug?: string } = {}) {
+export function HelpTopicPage({ slug: slugProp, editorialTopics = HELP_TOPICS }: { slug?: string; editorialTopics?: readonly HelpTopic[] } = {}) {
   const params = useParams<{ slug: string }>()
   const slug = slugProp ?? params.slug ?? ''
   const navigate = useNavigate()
   const helperEnabled = useHelperEnabled()
-  const topic = helpTopic(slug)
+  const topic = editorialTopics.find(item => item.slug === slug)
   if (!topic) return <NotFoundPage />
-  const index = HELP_TOPICS.findIndex(item => item.slug === topic.slug)
+  const index = editorialTopics.findIndex(item => item.slug === topic.slug)
   const tour = helperEnabled && topic.tour ? tourById(topic.tour) : undefined
-  const related = topic.related.map(helpTopic).filter((item): item is HelpTopic => item !== undefined)
+  const related = topic.related.map(slug => editorialTopics.find(item => item.slug === slug)).filter((item): item is HelpTopic => item !== undefined)
   return <article className="mx-auto max-w-[860px] px-4 py-12 lg:px-6 lg:py-16">
     <nav aria-label="مسیر صفحه" className="text-xs text-slate-500">
       <Link to={ROUTES.help} className="font-bold hover:text-brand-800">مرکز راهنمای مشتری</Link>
       <span aria-hidden="true"> / </span><span aria-current="page">{topic.title}</span>
     </nav>
     <header className="mt-4">
-      <p className="text-xs font-bold text-brand-800">راهنمای {(index + 1).toLocaleString('fa-IR')} از {HELP_TOPICS.length.toLocaleString('fa-IR')}</p>
+      <p className="text-xs font-bold text-brand-800">راهنمای {(index + 1).toLocaleString('fa-IR')} از {editorialTopics.length.toLocaleString('fa-IR')}</p>
       <h1 className="mt-1 text-xl font-black text-slate-900 lg:text-2xl">{topic.title}</h1>
       <p className="mt-3 text-sm leading-7 text-slate-600 [overflow-wrap:anywhere]"><IntroText fallback={topic.summary} /></p>
       {tour && <div className="mt-4 rounded-3xl border border-brand-200 bg-brand-50 p-4">

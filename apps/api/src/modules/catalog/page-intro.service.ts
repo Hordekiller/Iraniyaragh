@@ -1,12 +1,14 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import type { PageIntroCommand, PageIntroKey, PageIntroState } from '@iranyaragh/contracts';
+import { Prisma } from '@prisma/client';
+import { HELP_EDITORIAL_KEYS, type HelpEditorial, type PageIntroCommand, type PageIntroKey, type PageIntroState } from '@iranyaragh/contracts';
 import { getRequestId } from '../../common/request-context';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
 
 const pages: Record<PageIntroKey, number> = {
   terms: 1, help: 2, 'help-checkout': 3, 'help-payment': 4, 'help-returns-support': 5, about: 6, contact: 7,
+  'help-find-products': 8, 'help-compare-wishlist': 9, 'help-find-products-faq-answer': 10, 'help-compare-wishlist-body': 11,
 };
 function checkKey(key: string): asserts key is PageIntroKey {
   if (!Object.hasOwn(pages, key)) throw new NotFoundException();
@@ -48,6 +50,15 @@ export class PageIntroService {
       where: { page }, orderBy: { version: 'desc' }, select: { published: true },
     });
     return validIntro(row?.published) ? row.published : null;
+  }
+
+  async publishedHelp(): Promise<HelpEditorial> {
+    const rows = await this.prisma.$queryRaw<Array<{page:string;published:string|null}>>`
+      SELECT DISTINCT ON ("page") "page", "published"
+      FROM "PageIntroRevision" WHERE "page" IN (${Prisma.join([...HELP_EDITORIAL_KEYS])})
+      ORDER BY "page", "version" DESC
+    `;
+    return Object.fromEntries(rows.flatMap(row => validIntro(row.published) ? [[row.page, row.published]] : [])) as HelpEditorial;
   }
 
   async read(page: string): Promise<PageIntroState> {

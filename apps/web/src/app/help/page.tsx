@@ -1,4 +1,5 @@
 import { IntroProvider } from '../../components/legal/PublishedIntro'
+import { publishedHelpTopics } from '../../server/help-editorial'
 import { HelpPage } from '../../views/HelpPage'
 import { type SearchParams } from '../../server/policy'
 import { pageMetadata, resolvedPageSeo } from '../../server/seo-pages'
@@ -14,6 +15,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   return pageMetadata('help', { ...info, indexable: Object.keys(await searchParams).length === 0 })
 }
 export default async function Page() {
+  const editorialTopics = await publishedHelpTopics()
   const seo = await resolvedPageSeo('help', info)
-  return <><JsonLd data={[webpageJsonLd(seo), breadcrumb([{ name: 'خانه', path: '/' }, { name: 'مرکز راهنمای مشتری', path: '/help' }])]} /><IntroProvider value={seo.intro}><HelpPage /></IntroProvider></>
+  return <><JsonLd data={[webpageJsonLd(seo), breadcrumb([{ name: 'خانه', path: '/' }, { name: 'مرکز راهنمای مشتری', path: '/help' }])]} /><IntroProvider value={seo.intro}><HelpPage editorialTopics={editorialTopics} /></IntroProvider></>
 }
