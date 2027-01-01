@@ -36,6 +36,7 @@ import {
   withoutLegacyDeposit,
 } from "./door-pricing";
 import { assertDoorTransition } from "./door-state";
+import { assertSnapshotCoverage, assertSnapshotRequirements } from "./door-quote-coverage";
 import type {
   DoorOrderDto,
   DoorPageDto,
@@ -104,6 +105,13 @@ function publicSnapshot(stored: DoorQuoteSnapshot): DoorQuoteSnapshot {
     })),
   };
 }
+function assertQuoteRequirements(row: Row, q: Row["quotes"][number]) {
+  assertSnapshotRequirements(
+    row.items, row.requirements, q.id,
+    q.snapshot as unknown as DoorQuoteSnapshot,
+  );
+}
+
 function quoteView(q: Row["quotes"][number]): DoorQuote {
   return {
     id: q.id,
@@ -566,6 +574,7 @@ export class DoorOrdersService {
         const originalSnapshot = withoutLegacyDeposit(
           previous.snapshot as unknown as DoorQuoteSnapshot,
         );
+        assertSnapshotCoverage(row.items, originalSnapshot);
         if (
           input.lineTotals.length !== originalSnapshot.lines.length ||
           input.lineTotals.reduce(
@@ -666,6 +675,8 @@ export class DoorOrdersService {
         const q = currentDoorQuote(row);
         if (
           !q.approved ||
+          q.total === null ||
+          q.total <= 0n ||
           ![
             "AWAITING_DEPOSIT",
             "DEPOSIT_PAID",
@@ -673,6 +684,7 @@ export class DoorOrdersService {
           ].includes(row.status)
         )
           doorConflict("قیمت قطعی برای پذیرش آماده نیست.");
+        assertQuoteRequirements(row, q);
         const funded = doorPaid(row.order.payments) === q.total!;
         await tx.doorOrder.update({
           where: { id },
@@ -717,10 +729,13 @@ export class DoorOrdersService {
         const q = currentDoorQuote(row);
         if (
           !q.approved ||
+          q.total === null ||
+          q.total <= 0n ||
           row.customerAcceptedQuoteVersion !== q.version ||
           doorPaid(row.order.payments) !== q.total!
         )
           doorConflict("پرداخت کامل یا پذیرش نسخه جاری کامل نیست.");
+        assertQuoteRequirements(row, q);
         await tx.doorOrder.update({
           where: { id },
           data: {
@@ -751,8 +766,9 @@ export class DoorOrdersService {
         (r) => r.quoteId === q.id && r.variantId,
       );
       const delivery = input.delivery ?? row.delivery;
+      if (input.status !== "CANCELLED") assertQuoteRequirements(row, q);
       assertDoorTransition(row.status, input.status, {
-        approved: q.approved,
+        approved: q.approved && q.total !== null && q.total > 0n,
         accepted: row.customerAcceptedQuoteVersion === q.version,
         remaining: q.total === null ? 1n : q.total - paid,
         technical: row.technicalApproved,

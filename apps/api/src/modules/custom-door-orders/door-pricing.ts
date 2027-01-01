@@ -200,11 +200,17 @@ export function priceDoors(
         stockUnit: material.configuration.stockUnit,
       });
     }
-    for (const material of chosen)
-      if (!parts.some((p) => p.materialId === material.id)) {
-        reasons.push(prefix + `قاعده محاسبه ${material.title} تعیین نشده است.`);
+    // Each selected slot needs its own rule. The same material can be used
+    // in multiple slots; a priced part for one slot cannot cover another.
+    for (const slot of cfg.slots) {
+      if (
+        selected.has(slot.key) &&
+        !cfg.components.some((component) => component.slot === slot.key)
+      ) {
+        reasons.push(prefix + `قاعده محاسبه ${slot.title} تعیین نشده است.`);
         lineComplete = false;
       }
+    }
     if (cfg.labor)
       unit +=
         doorMoney(cfg.labor.fixed) +
@@ -241,7 +247,10 @@ export function priceDoors(
       materials: chosen,
     };
   });
-  const approved = complete && reasons.length === 0;
+  // A zero estimate is not an approved payable quote.
+  if (complete && calculated === 0n)
+    reasons.push("مبلغ نهایی سفارش باید مثبت و مورد تأیید مدیر باشد.");
+  const approved = complete && calculated > 0n && reasons.length === 0;
   return {
     currency: "IRR",
     lines,
