@@ -43,7 +43,11 @@ describe.sequential('Generic trust badge disposable PostgreSQL lifecycle', () =>
       mediaId: media, enabled: true, expiresAt: null };
     await service.update(actor, run, { expectedVersion: 0, approvedDomains: [issuerDomain], domainsAttested: true, publicationAttested: true, badges: [badge] });
     expect(await prisma.storefrontTrustBadgeMediaReference.findUnique({ where: { configId_mediaId: { configId: 'storefront', mediaId: media } } })).toMatchObject({ mediaState: 'READY' });
-    await expect(prisma.productMedia.update({ where: { id: media }, data: { state: 'ARCHIVED', archivedAt: new Date() } })).rejects.toMatchObject({ code: 'P2003' });
+    // PostgreSQL RESTRICT on this composite key produces SQLSTATE 23001;
+    // Prisma 6.19 reports it as an unknown request error, not P2003.
+    await expect(prisma.productMedia.update({ where: { id: media }, data: { state: 'ARCHIVED', archivedAt: new Date() } }))
+      .rejects.toThrow(/code: "23001"[\s\S]*violates RESTRICT setting of foreign key constraint[\s\S]*StorefrontTrustBadgeMediaReference_mediaId_mediaState_fkey/u);
+    expect(await prisma.productMedia.findUnique({ where: { id: media } })).toMatchObject({ state: 'READY', archivedAt: null });
     expect(await service.readPublic()).toMatchObject([{ id: 'synthetic', image: { url: `/media/products/test/badge-${run}/card.webp` } }]);
     expect(await prisma.auditLog.count({ where: { actorId: actor, action: 'storefront.trust_badges.updated' } })).toBe(1);
     await service.update(actor, run + '-withdraw', { expectedVersion: 1, approvedDomains: [], badges: [] });
