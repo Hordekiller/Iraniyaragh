@@ -1,4 +1,5 @@
 'use client';
+import { InvoiceNoteCorrections } from './InvoiceNoteCorrections';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
@@ -71,6 +72,7 @@ function Documents({id}:{id?:string}) {
       <Alert severity="info">این سند از اطلاعات ثبت‌شدهٔ زمان صدور نمایش داده می‌شود. برای وضعیت پرداخت و وصول، جزئیات سفارش و دفترکل را بررسی کنید.</Alert>
       <Typography className={printStyles.pageFooter}>{document.number} — فاکتور فروشگاهی ایرانی یراق — واحد مبالغ: ریال</Typography>
       </Stack>
+      <InvoiceNoteCorrections id={document.id} number={document.number}/>
       <InvoicePublication id={document.id}/>
       <InvoicePdfActions id={document.id} number={document.number}/>
     </>}

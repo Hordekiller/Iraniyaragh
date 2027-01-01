@@ -1,3 +1,4 @@
+import { receipt, issueNoteCorrection } from './invoice-note-correction';
 import { ConflictException, HttpException, Inject, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -119,6 +120,18 @@ export class InvoiceDocumentService {
         return { document: view(stored), committedVersion: sealed.version, replayed: false };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }),
     }); } catch (error) { return this.safeFailure(error); }
+  }
+  async readNote(id: string, version: number) {
+    invoiceDraftId(id);
+    try {
+      const row = await this.prisma.invoiceNoteCorrection.findFirst({ where: { documentId: id, ...(version ? { version } : {}) }, orderBy: { version: "desc" } });
+      if (!row) throw missing();
+      return receipt(row, false);
+    } catch (error) { return this.safeFailure(error); }
+  }
+  async correctNote(actorId: string, requestId: string, id: string, input: Parameters<typeof issueNoteCorrection>[5], key: string) {
+    try { return await issueNoteCorrection(this.prisma, this.audit, actorId, requestId, id, input, key); }
+    catch (error) { return this.safeFailure(error); }
   }
   private safeFailure(error: unknown): never {
     if (error instanceof HttpException) throw error;
