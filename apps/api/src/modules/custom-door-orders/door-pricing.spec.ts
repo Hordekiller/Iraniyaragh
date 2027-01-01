@@ -20,6 +20,41 @@ describe("Custom door pricing (integer IRR / rational measurement)", () => {
     expect(q).not.toHaveProperty("deposit");
     expect(q).not.toHaveProperty("depositPolicy");
   });
+  it("requires a rule for each selected slot even when material IDs repeat", () => {
+    const f = pricingFixture();
+    f.cfg.slots.push({
+      key: "second-glass",
+      title: "TEST ONLY second glass",
+      materialIds: ["glass"],
+      required: true,
+    });
+    f.item.selections.push({ slot: "second-glass", materialId: "glass" });
+    const incomplete = priceDoors([f.item], f.models, f.materials);
+    expect(incomplete.total).toBeNull();
+    expect(incomplete.calculatedTotal).toBeNull();
+    expect(incomplete.reasons.join(" ")).toContain("TEST ONLY second glass");
+
+    f.cfg.components.push({ ...f.cfg.components[0], slot: "second-glass" });
+    const complete = priceDoors([f.item], f.models, f.materials);
+    expect(complete.total).toBe("24002");
+    expect(complete.lines[0].parts.filter((p) => p.materialId === "glass")).toHaveLength(2);
+  });
+  it("permits explicit zero-rated components on positive quotes but never auto-approves a zero total", () => {
+    const f = pricingFixture();
+    f.materials[0].configuration.rate = "0";
+    expect(priceDoors([f.item], f.models, f.materials).total).toBe("14000");
+
+    f.materials.forEach((material) => {
+      material.configuration.rate = "0";
+    });
+    f.cfg.labor = { fixed: "0", perSquareMeter: "0" };
+    const zero = priceDoors([f.item], f.models, f.materials);
+    expect(zero.calculatedTotal).toBe("0");
+    expect(zero.total).toBeNull();
+    expect(zero.reasons.length).toBeGreaterThan(0);
+    f.cfg.labor.fixed = "1";
+    expect(priceDoors([f.item], f.models, f.materials).total).toBe("1");
+  });
   it("prices each undersized dimension at 50 by 100 cm without changing physical dimensions", () => {
     const fixture = pricingFixture();
     fixture.cfg.slots = fixture.cfg.slots.slice(0, 1);
