@@ -247,6 +247,7 @@ enum StocktakeScopeType {
 }
 
 model User {
+  invoiceNoteCorrections InvoiceNoteCorrection[]
   supportConversation SupportConversation?
   campaignConsent InboxCampaignConsent?
   newsletterConsents NewsletterConsent[]
@@ -744,6 +745,7 @@ model ProductMedia {
   categoryImages Category[] @relation("CategoryImage")
   brandImages Brand[] @relation("BrandImage")
   shopReferences ShopAssetReference[]
+  trustBadgeReferences StorefrontTrustBadgeMediaReference[]
   highlightReferences HomepageHighlightMediaReference[]
   doorModels       DoorModel[]
   blogPostCovers   BlogPost[]
@@ -1681,6 +1683,34 @@ model StorefrontContactConfig {
   id        String   @id @default("storefront") @db.VarChar(32)
   version   Int      @default(0)
   links     Json     @default("[]")
+  trustSeal Json?
+  updatedAt DateTime @updatedAt
+}
+
+model StorefrontTrustBadgeConfig {
+  id String @id @default("storefront") @db.VarChar(32)
+  version Int @default(0)
+  approvedDomains Json @default("[]")
+  badges Json @default("[]")
+  updatedAt DateTime @updatedAt
+  media StorefrontTrustBadgeMediaReference[]
+}
+
+model StorefrontTrustBadgeMediaReference {
+  configId String @db.VarChar(32)
+  mediaId String
+  mediaState MediaState @default(READY)
+  config StorefrontTrustBadgeConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+  media ProductMedia @relation(fields: [mediaId, mediaState], references: [id, state], onDelete: Restrict, onUpdate: Restrict)
+  @@id([configId, mediaId])
+  @@index([mediaId])
+}
+
+/// Versioned, public-only footer presentation. No customer information.
+model StorefrontFooterConfig {
+  id        String   @id @default("storefront") @db.VarChar(32)
+  version   Int      @default(0)
+  config    Json
   updatedAt DateTime @updatedAt
 }
 
@@ -2694,6 +2724,7 @@ model InvoiceSeriesCounter {
 }
 
 model InvoiceDocument {
+  noteCorrections InvoiceNoteCorrection[]
   returns             OrderReturn[]
   shippingReconciliations ShippingReconciliationRevision[]
   pdfArtifacts        InvoicePdfArtifact[]
@@ -3370,6 +3401,18 @@ enum BlogPostStatus {
   IN_REVIEW
   PUBLISHED
   ARCHIVED
+}
+
+/// Coalesce article changes per canonical path. No post body, actor or recipient.
+model BlogDiscoveryIntent {
+  slug        String    @id @db.VarChar(250)
+  dueAt       DateTime
+  attempts    Int       @default(0)
+  claim       String?   @db.Uuid
+  outcome     String?   @db.VarChar(16)
+  scheduled   Boolean   @default(false)
+
+  @@index([outcome, dueAt])
 }
 
 /// Governed editorial article. `bodyHtml` is only ever written through the server
@@ -4458,4 +4501,22 @@ model PageIntroRevision {
 
   @@id([page, version])
   @@index([page, action, version])
+}
+
+model InvoiceNoteCorrection {
+  documentId String
+  version    Int
+  number     String @unique
+  actorId    String
+  requestId  String @db.VarChar(100)
+  keyHash    String @db.Char(64)
+  reason     String @db.VarChar(500)
+  note       String @db.VarChar(500)
+  deltaIrr   BigInt @default(0)
+  issuedAt   DateTime @default(now())
+  document   InvoiceDocument @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor      User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([documentId, version])
+  @@unique([documentId, actorId, keyHash])
 }

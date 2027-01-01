@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { doorPaid } from '../custom-door-orders/door-pricing';
+import { assertSnapshotRequirements } from '../custom-door-orders/door-quote-coverage';
 import {
   ConflictException,
   Inject,
@@ -8,7 +9,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { PaymentInitiationResponse } from '@iranyaragh/contracts';
+import type { DoorQuoteSnapshot, PaymentInitiationResponse } from '@iranyaragh/contracts';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { advisoryLockIdKey } from '../../common/advisory-lock';
@@ -170,6 +171,19 @@ export class PaymentInitiationService {
               if (!quote?.approved || quote.version !== door.currentQuoteVersion || quote.total === null || door.customerAcceptedQuoteVersion !== quote.version || ['DRAFT','PENDING_QUOTE_APPROVAL','CANCELLED','COMPLETED'].includes(door.status)) {
                 throw new ConflictException({ code: 'DOOR_STATE_CONFLICT', message: 'A final accepted door quotation is required before payment.' });
               }
+              // Validate the immutable accepted quote before registering or replaying
+              // a payment. The existing order lock protects this version.
+              const [items, requirements] = await Promise.all([
+                tx.doorOrderItem.findMany({
+                  where: { orderId: door.id }, orderBy: { ordinal: 'asc' },
+                  select: { modelId: true, configuration: true },
+                }),
+                tx.doorMaterialRequirement.findMany({
+                  where: { orderId: door.id, quoteId: quote.id },
+                  select: { quoteId: true, ordinal: true, materialId: true, variantId: true },
+                }),
+              ]);
+              assertSnapshotRequirements(items, requirements, quote.id, quote.snapshot as unknown as DoorQuoteSnapshot);
               const paid = doorPaid(order.payments);
               amount = quote.total - paid;
               if (amount <= 0n) throw new ConflictException({ code: 'PAYMENT_STATE_CONFLICT', message: 'No payable balance remains.' });

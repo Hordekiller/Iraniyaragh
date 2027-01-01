@@ -29,3 +29,10 @@
   .sheet a { color: #111; text-decoration: none; }
   .brand { width: 70mm; }
 }
+
+.correction { overflow-wrap: anywhere; }
+@media print {
+  :global(body:has([data-note-print])) .sheet { display: none !important; }
+  .correction[data-note-print], .correction[data-note-print] * { visibility: visible !important; color: #111 !important; }
+  .correction[data-note-print] { position: absolute; inset: 0 0 auto; width: 100%; background: white; }
+}

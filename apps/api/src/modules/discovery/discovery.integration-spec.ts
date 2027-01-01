@@ -103,6 +103,59 @@ describe.sequential('Real catalog sitemap PostgreSQL acceptance', () => {
       await prisma.brand.delete({ where: { id: demoBrand.id } });
     }
   });
+  it('reconciles renamed URLs, moved ancestors and the last active variant across public policy and gzip shards', async () => {
+    const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId } });
+    const variant = await prisma.productVariant.findFirstOrThrow({ where: { productId: liveId } });
+    const leaf = categories.at(-1)!;
+    const moved = await prisma.category.create({ data: { name: 'TEST ONLY ' + run, slug: 'seo-' + run + '-moved' } });
+    const renamed = liveSlug + '-changed', newLeaf = leafSlug + '-changed';
+    const snapshot = async () => {
+      const result = new Set<string>();
+      const index = (await service.index()).body.toString();
+      for (const url of locations(index).filter(url => /\/(products|categories|brands)-/u.test(url))) {
+        const xml = gunzipSync((await service.shard(filename(url))).body).toString();
+        for (const location of locations(xml)) {
+          const path = new URL(location).pathname;
+          if (path.includes(run)) {
+            expect(result.has(path)).toBe(false);
+            result.add(path);
+          }
+        }
+      }
+      return result;
+    };
+    try {
+      const before = await snapshot();
+      expect(before.size).toBe(6);
+      await prisma.$transaction([
+        prisma.product.update({ where: { id: liveId }, data: { slug: renamed } }),
+        prisma.category.update({ where: { id: leaf }, data: { slug: newLeaf, parentId: moved.id } }),
+      ]);
+      const expected = new Set([`/products/${renamed}`, `/categories/${newLeaf}`, `/categories/${moved.slug}`, `/brands/${brand.slug}`]);
+      expect(await snapshot()).toEqual(expected);
+      expect((await service.catalogPolicy('categories', rootSlug)).data.indexable).toBe(false);
+      await expect(service.catalogPolicy('products', liveSlug)).rejects.toMatchObject({ status: 404 });
+      await prisma.productVariant.update({ where: { id: variant.id }, data: { status: 'INACTIVE', isActive: false } });
+      expect(await snapshot()).toEqual(new Set());
+      for (const path of expected) {
+        const [, kind, slug] = path.split('/');
+        expect((await service.catalogPolicy(kind!, slug!)).data.indexable).toBe(false);
+      }
+      await prisma.productVariant.update({ where: { id: variant.id }, data: { status: 'ACTIVE', isActive: true } });
+      expect(await snapshot()).toEqual(expected);
+      await prisma.product.update({ where: { id: liveId }, data: { brandId: null } });
+      expected.delete(`/brands/${brand.slug}`);
+      expect(await snapshot()).toEqual(expected);
+      expect((await service.catalogPolicy('brands', brand.slug)).data.indexable).toBe(false);
+    } finally {
+      await prisma.$transaction([
+        prisma.productVariant.update({ where: { id: variant.id }, data: { status: 'ACTIVE', isActive: true } }),
+        prisma.product.update({ where: { id: liveId }, data: { slug: liveSlug, brandId } }),
+        prisma.category.update({ where: { id: leaf }, data: { slug: leafSlug, parentId: categories.at(-2)! } }),
+        prisma.category.delete({ where: { id: moved.id } }),
+      ]);
+    }
+  });
   it('revalidates an old shard after archival rather than serving stale public URLs', async () => {
     const oldIndex = (await service.index()).body.toString();
     await prisma.product.update({ where: { id: liveId }, data: { status: 'ARCHIVED' } });

@@ -64,6 +64,8 @@ describe('blog HTTP security and contract', () => {
     const response = await call('GET', '/posts?page=2');
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toContain('public');
+    expect(response.headers.get('cache-control')).toBe('public, no-cache, must-revalidate');
+    expect((await call('GET', '/posts/slug')).headers.get('cache-control')).toBe('public, no-cache, must-revalidate');
     expect(service.listPublic).toHaveBeenCalledWith(2);
     for (const page of ['0', '-1', 'abc', '99999999']) expect((await call('GET', `/posts?page=${page}`)).status).toBe(400);
     expect((await call('GET', '/posts/slug')).status).toBe(200);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { doorPaid, priceDoors } from "./door-pricing";
 import { assertDoorTransition, DOOR_STATUSES } from "./door-state";
 import { DOOR_STATUSES as CONTRACT_DOOR_STATUSES } from "@iranyaragh/contracts";
-import { DoorOrderDto, normalizeDoorDigits } from "./door.dto";
+import { DoorModelConfigurationDto, DoorOrderDto, normalizeDoorDigits } from "./door.dto";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
 
@@ -19,6 +19,76 @@ describe("Custom door pricing (integer IRR / rational measurement)", () => {
     expect(q.total).toBe("19001");
     expect(q).not.toHaveProperty("deposit");
     expect(q).not.toHaveProperty("depositPolicy");
+  });
+  it("prices configured mirror and profile alternatives without repricing prior snapshots", () => {
+    const f = pricingFixture();
+    const baseline = structuredClone(priceDoors([f.item], f.models, f.materials));
+    const mirror = {
+      ...f.materials[0], id: "mirror", code: "fixture-mirror",
+      title: "TEST ONLY mirror", configuration: {
+        ...f.materials[0].configuration, rate: "20002", color: "TEST ONLY bronze",
+      },
+    };
+    const profile = {
+      ...f.materials[1], id: "alternate-profile", code: "fixture-alternate-profile",
+      title: "TEST ONLY alternate profile", configuration: {
+        ...f.materials[1].configuration, rate: "3000", color: "TEST ONLY gold",
+      },
+    };
+    f.materials.push(mirror, profile);
+    f.cfg.slots[0].materialIds.push(mirror.id);
+    f.cfg.slots[1].materialIds.push(profile.id);
+    const selection = (slot: string, materialId: string) => ({
+      ...f.item,
+      selections: f.item.selections.map((s) => s.slot === slot ? { slot, materialId } : s),
+    });
+    expect(priceDoors([selection("glass", mirror.id)], f.models, f.materials).total).toBe("24001");
+    expect(priceDoors([selection("profile", profile.id)], f.models, f.materials).total).toBe("22001");
+    const both = selection("glass", mirror.id);
+    both.selections = both.selections.map((s) =>
+      s.slot === "profile" ? { slot: s.slot, materialId: profile.id } : s,
+    );
+    const updated = priceDoors([both], f.models, f.materials);
+    expect(updated.total).toBe("27001");
+    expect(updated.lines[0].parts.map((part) => part.amount)).toEqual(["10001", "9000", "6000"]);
+    expect(updated.lines[0]).toMatchObject({ widthMm: f.item.widthMm, heightMm: f.item.heightMm });
+    expect(baseline.total).toBe("19001");
+    expect(baseline.lines[0].materials.map((material) => material.id)).toEqual(["glass", "profile", "hinge"]);
+  });
+  it("requires a rule for each selected slot even when material IDs repeat", () => {
+    const f = pricingFixture();
+    f.cfg.slots.push({
+      key: "second-glass",
+      title: "TEST ONLY second glass",
+      materialIds: ["glass"],
+      required: true,
+    });
+    f.item.selections.push({ slot: "second-glass", materialId: "glass" });
+    const incomplete = priceDoors([f.item], f.models, f.materials);
+    expect(incomplete.total).toBeNull();
+    expect(incomplete.calculatedTotal).toBeNull();
+    expect(incomplete.reasons.join(" ")).toContain("TEST ONLY second glass");
+
+    f.cfg.components.push({ ...f.cfg.components[0], slot: "second-glass" });
+    const complete = priceDoors([f.item], f.models, f.materials);
+    expect(complete.total).toBe("24002");
+    expect(complete.lines[0].parts.filter((p) => p.materialId === "glass")).toHaveLength(2);
+  });
+  it("permits explicit zero-rated components on positive quotes but never auto-approves a zero total", () => {
+    const f = pricingFixture();
+    f.materials[0].configuration.rate = "0";
+    expect(priceDoors([f.item], f.models, f.materials).total).toBe("14000");
+
+    f.materials.forEach((material) => {
+      material.configuration.rate = "0";
+    });
+    f.cfg.labor = { fixed: "0", perSquareMeter: "0" };
+    const zero = priceDoors([f.item], f.models, f.materials);
+    expect(zero.calculatedTotal).toBe("0");
+    expect(zero.total).toBeNull();
+    expect(zero.reasons.length).toBeGreaterThan(0);
+    f.cfg.labor.fixed = "1";
+    expect(priceDoors([f.item], f.models, f.materials).total).toBe("1");
   });
   it("prices each undersized dimension at 50 by 100 cm without changing physical dimensions", () => {
     const fixture = pricingFixture();
@@ -295,5 +365,45 @@ describe("Production/financial separation", () => {
     expect(() =>
       assertDoorTransition("AWAITING_SETTLEMENT", "COMPLETED", context),
     ).not.toThrow();
+  });
+});
+
+describe("model billing minimum", () => {
+  it("uses net cuts for area, raw labor dimensions and unchanged physical requirements", () => {
+    const f = pricingFixture();
+    f.cfg.components[0].widthDeductionMm = 100;
+    f.cfg.components[0].heightDeductionMm = 150;
+    const item = { ...f.item, widthMm: 600, heightMm: 1100 };
+    const quote = () => priceDoors([item], f.models, f.materials).lines[0];
+    const baseline = quote();
+    expect(baseline.billingMinimum).toEqual({ widthMm: 500, heightMm: 1000 });
+    f.cfg.billingMinimum = { widthMm: 500, heightMm: 1000 };
+    expect(quote()).toEqual(baseline);
+    f.cfg.billingMinimum = { widthMm: 550, heightMm: 900 };
+    const custom = quote();
+    expect(custom.parts.map(p => p.amount)).toEqual(["5226", "6800", "6000"]);
+    expect(custom.total).toBe("20346");
+    expect(custom.parts.map(p => [p.quantityNumerator, p.quantityDenominator])).toEqual(
+      baseline.parts.map(p => [p.quantityNumerator, p.quantityDenominator]));
+    expect(custom).toMatchObject({ widthMm: 600, heightMm: 1100, billingMinimum: f.cfg.billingMinimum });
+    f.cfg.billingMinimum = { widthMm: 700, heightMm: 1200 };
+    expect(quote().total).toBe("23881");
+    f.cfg.components[0].widthDeductionMm = 600;
+    expect(quote).toThrow();
+  });
+  it.each([null, [], {}, { widthMm: 10 }, ...[-1, 0, 0.5, 2147483648, "500"].map(widthMm => ({ widthMm, heightMm: 1 })),
+    {widthMm: 2, heightMm: 1, other: true}])("rejects invalid minima %j", async value => {
+    const f = pricingFixture();
+    Object.assign(f.cfg, { billingMinimum: value });
+    expect(await validate(plainToInstance(DoorModelConfigurationDto, f.cfg), { whitelist: true, forbidNonWhitelisted: true })).not.toHaveLength(0);
+    expect(() => priceDoors([f.item], f.models, f.materials)).toThrow();
+  });
+  it("accepts legacy and explicit models and rejects price overflow", async () => {
+    const f = pricingFixture();
+    expect(await validate(plainToInstance(DoorModelConfigurationDto, f.cfg))).toEqual([]);
+    f.cfg.billingMinimum = { widthMm: 2147483647, heightMm: 2147483647 };
+    expect(await validate(plainToInstance(DoorModelConfigurationDto, f.cfg))).toEqual([]);
+    f.materials[0].configuration.rate = "9223372036854775807";
+    expect(() => priceDoors([f.item], f.models, f.materials)).toThrow();
   });
 });

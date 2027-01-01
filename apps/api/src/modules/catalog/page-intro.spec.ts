@@ -64,3 +64,16 @@ it('forwards the authenticated actor and exact version and keeps staff reads sep
     .toEqual({ data: { version: 3 } });
   expect(write).toHaveBeenCalledWith('terms', 'operator', body);
 });
+
+it('exposes only validated public help slots', async () => {
+  const queryRaw = vi.fn().mockResolvedValue([
+    { page: 'help-find-products', published: 'متن عمومی' },
+    { page: 'help-compare-wishlist', published: '<script>' },
+    { page: 'help-compare-wishlist-body', published: null },
+  ]);
+  const service = new PageIntroService({ $queryRaw: queryRaw } as never, {} as never);
+  const controller = new SeoPagesController({} as never, service);
+  expect(await controller.publicHelpEditorial()).toEqual({ data: { 'help-find-products': 'متن عمومی' } });
+  expect(queryRaw).toHaveBeenCalledTimes(1);
+  expect(String(queryRaw.mock.calls[0][0])).toContain('SELECT DISTINCT ON');
+});

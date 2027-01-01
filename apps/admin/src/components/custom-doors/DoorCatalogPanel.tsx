@@ -324,6 +324,7 @@ function DoorModelEditor({
   const [model, setModel] = useState(() => initial ?? freshModel());
   const [busy, setBusy] = useState(false);
   const cfg = model.configuration;
+  const billingMinimum = cfg.billingMinimum ?? { widthMm: 500, heightMm: 1000 };
   const patch = (value: Partial<DoorModelConfiguration>) =>
     setModel((m) => ({
       ...m,
@@ -783,6 +784,14 @@ function DoorModelEditor({
             افزودن جزء فرمول
           </Button>
           <Divider />
+          <Typography variant="h6">حداقل ابعاد محاسبه قیمت، نه ابعاد واقعی برش</Typography>
+          <Stack direction={{ xs: "column", md: "row" }} gap={2}>
+            {(["widthMm", "heightMm"] as const).map(axis => (
+              <Numeric key={axis} label={axis === "widthMm" ? "عرض محاسباتی (میلی‌متر)" : "ارتفاع محاسباتی (میلی‌متر)"}
+                value={billingMinimum[axis]}
+                onChange={v => patch({ billingMinimum: { ...billingMinimum, [axis]: Number(v) } })} />
+            ))}
+          </Stack>
           <Typography variant="h6">اجرت، خدمات و هزینه‌ها</Typography>
           <FormControlLabel
             control={

@@ -191,7 +191,11 @@ export function ProductPage({ initialProduct, initialReviews = null, serverStruc
   // counts and dates that are not returned are never invented (spec §7).
   const structuredData: Record<string, unknown>[] = []
   if (!serverStructuredData) {
-    const productData = productStructuredData(product, ROUTES.product(product.slug), richTextToPlainText(product.description ?? ''), selectedVariant, undefined, initialReviews)
+    const baseUrl = ROUTES.product(product.slug)
+    const offerUrl = selectedVariant && selectedVariant !== defaultCatalogVariant(variants)
+      ? variantUrl(baseUrl, selectedVariant.id)
+      : baseUrl
+    const productData = productStructuredData(product, offerUrl, richTextToPlainText(product.description ?? ''), selectedVariant, undefined, initialReviews)
     if (productData) structuredData.push(productData)
   }
   for (const media of serverStructuredData ? [] : product.media) {

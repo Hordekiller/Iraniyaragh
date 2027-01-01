@@ -1,4 +1,4 @@
-import { HELP_TOPICS } from './help-content'
+import { HELP_TOPICS, type HelpTopic } from './help-content'
 
 function normalize(value: string) {
   return value.normalize('NFKC').toLowerCase()
@@ -8,7 +8,7 @@ function normalize(value: string) {
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
-const index = HELP_TOPICS.map(topic => {
+const buildIndex = (topics: readonly HelpTopic[]) => topics.map(topic => {
   const title = normalize(topic.title)
   const summary = normalize(topic.summary)
   const body = normalize([
@@ -22,11 +22,11 @@ const index = HELP_TOPICS.map(topic => {
 })
 
 /** Search locally. Keep the original reading order for equally relevant results. */
-export function searchHelp(query: string) {
+export function searchHelp(query: string, topics: readonly HelpTopic[] = HELP_TOPICS) {
   const normalized = normalize(query)
-  if (!normalized) return HELP_TOPICS
+  if (!normalized) return topics
   const words = normalized.split(' ')
-  return index.flatMap(({ topic, title, summary, body }) => {
+  return buildIndex(topics).flatMap(({ topic, title, summary, body }) => {
     let score = 0
     for (const word of words) {
       if (title.includes(word)) score += 4

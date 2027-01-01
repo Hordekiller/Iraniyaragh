@@ -1,4 +1,5 @@
 import 'server-only'
+import { blogPresence } from './blog-presence'
 import { cache } from 'react'
 import { notFound, permanentRedirect } from 'next/navigation'
 import type { BlogPublicList, BlogPublicListResponse, BlogPublicPost, BlogPublicPostResponse } from '@iranyaragh/contracts'
@@ -23,11 +24,17 @@ export const blogPost = cache(async (slug: string): Promise<BlogPublicPost> => {
   return result.post
 })
 // React shares this result across the root layout and homepage during server rendering.
-export const firstLiveBlogPage = cache(async (): Promise<BlogPublicList | null> => {
+const loadFirstPage = cache(async (): Promise<BlogPublicList | null> => {
   if (isolatedFixture()) return fixtureBlogList(1)
   try { return await fetchLiveBlogPage(apiOrigin()) } catch { return null }
 })
 
-export async function hasLiveBlog(): Promise<boolean> {
-  return ((await firstLiveBlogPage())?.meta.total ?? 0) > 0
-}
+const navigation = blogPresence(loadFirstPage)
+
+export const firstLiveBlogPage = cache(async () => {
+  const page = await loadFirstPage()
+  navigation.observe(page)
+  return page
+})
+
+export const hasLiveBlog = navigation.read

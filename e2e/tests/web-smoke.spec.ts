@@ -8,6 +8,18 @@ import {
 } from './helpers';
 
 async function openStorefrontFooter(page: Page) {
+  // This suite runs the standalone Next server, not the production nginx
+  // same-origin API proxy. Forward only this public read to the genuine
+  // disposable API; preserve its status and body (never fabricate a seal).
+  const origin = new URL(page.url()).origin;
+  const api = new URL(process.env.API_E2E_URL ?? 'http://127.0.0.1:4000');
+  await page.route(url => url.origin === origin && url.pathname === '/api/v1/catalog/storefront-contacts' &&
+    (url.search === '' || url.search === '?includeTrustBadges=1'), async route => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const requested = new URL(route.request().url());
+    const upstream = await page.request.get(new URL(requested.pathname + requested.search, api).href, { maxRedirects: 0 });
+    await route.fulfill({ status: upstream.status(), contentType: upstream.headers()['content-type'], body: await upstream.body() });
+  });
   const footer = page.getByRole('contentinfo');
   const disclosure = footer.locator('details');
   await expect(disclosure).toHaveJSProperty('open', false);
@@ -20,7 +32,7 @@ test.describe('web: storefront shell', () => {
   test('remains usable while the approved Enamad image request is pending', async ({ page }) => {
     const logo = 'https://trustseal.enamad.ir/logo.aspx?id=8119011&Code=rwTZwxgkNaMb5nO8mWJkYJWzTIGgPpV3';
     // Model an unavailable external image without fabricating a successful
-    // response or replacing any application/API path.
+    // issuer response; the isolated API read remains genuine.
     await page.route(logo, () => {});
     const network = createExternalRequestsTracker(page);
     // Lazy loading may start before navigation finishes. Observe first so an

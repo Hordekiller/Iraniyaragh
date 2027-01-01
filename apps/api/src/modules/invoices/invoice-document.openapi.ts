@@ -17,6 +17,7 @@ const document = object({ ...summary, draftId: text, draftVersion: integer, orde
   lines: { type: 'array', minItems: 1, maxItems: 50, items: object({ orderItemId: text, variantId: text, sku: text, title: text,
     quantity: { type: 'integer', minimum: 1, maximum: 1000 }, unitPrice: money, discount: money, netAmount: money, tax: money, total: money }) } });
 export const invoiceDocumentOpenApi = {
+  noteCorrection: object({ data: object({ documentId: text, version: integer, number: text, note: text, reason: text, actorId: text, issuedAt: date, delta: money, replayed: { type: "boolean" } }) }),
   read: object({ data: object({ document }) }),
   issue: object({ data: object({ document, committedVersion: integer, replayed: { type: 'boolean', description: 'Returns the original immutable issued document on replay.' } }) }),
   list: object({ data: object({ items: { type: 'array', maxItems: 100, items: object({ ...summary, total: money }) }, count: integer, offset: integer,

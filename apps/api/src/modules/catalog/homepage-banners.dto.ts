@@ -1,4 +1,4 @@
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Matches, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { HomepageBannerPlacement } from '@iranyaragh/contracts';
 
@@ -23,6 +23,7 @@ export class BannersUpdateDto {
 
 /** The homepage promotional editor alone accepts two independently placed banners. */
 class HomepagePromoBannerDto extends BannerDto {
+  @ValidateIf((_, value) => value !== undefined) @Matches(/^[A-Za-z0-9_-]{1,128}$/u) afterCategoryId?: string;
   @ValidateIf((_, value) => value !== undefined) @IsIn(['AFTER_RAILS', 'AFTER_SCREWS']) placement?: HomepageBannerPlacement;
 }
 export class HomepagePromoBannersUpdateDto {

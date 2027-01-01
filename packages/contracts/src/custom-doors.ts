@@ -13,7 +13,9 @@ export type DoorPricingComponent = {
   wasteBps: number;
   minimumQuantity: string;
 };
+export type DoorBillingMinimum = { widthMm: number; heightMm: number };
 export type DoorModelConfiguration = {
+  billingMinimum?: DoorBillingMinimum;
   technical: {
     minWidthMm: number;
     maxWidthMm: number;
@@ -108,6 +110,7 @@ export type DoorPricingLine = {
   quantity: number;
   widthMm: number;
   heightMm: number;
+  billingMinimum?: DoorBillingMinimum;
   unitTotal: string | null;
   total: string | null;
   parts: {

@@ -15,6 +15,8 @@ const CONFIG_ID = 'storefront';
 // Value imports from the unbuilt contracts package crash compiled Node; keep in sync with HOMEPAGE_BANNER_SLOTS.
 const HOMEPAGE_BANNER_SLOTS = 4;
 const HOMEPAGE_PROMO_BANNER_SLOTS = 6;
+const legacySlug = { AFTER_RAILS: 'drawer-slides', AFTER_SCREWS: 'screws-and-wall-plugs' };
+const placedBanner = (b: HomepageBannerInput) => b?.afterCategoryId !== undefined || b?.placement !== undefined;
 const PLACEMENTS = new Set(['AFTER_RAILS', 'AFTER_SCREWS']);
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
@@ -74,9 +76,11 @@ const date = (value: unknown): value is string | null => value === null || (type
 export function validateBanners(input: HomepageBannersUpdate, allowHomepagePlacements = false): HomepageBannerInput[] {
   const banners = input?.banners;
   const ok = Number.isSafeInteger(input?.expectedVersion) && input.expectedVersion >= 0 && Array.isArray(banners) && banners.length <= (allowHomepagePlacements ? HOMEPAGE_PROMO_BANNER_SLOTS : HOMEPAGE_BANNER_SLOTS) &&
-    banners.filter(b => b?.placement === undefined).length <= HOMEPAGE_BANNER_SLOTS &&
-    banners.every(b => b?.placement === undefined || (allowHomepagePlacements && PLACEMENTS.has(b.placement))) &&
-    (['AFTER_RAILS', 'AFTER_SCREWS'] as const).every(placement => banners.filter(b => b?.placement === placement).length <= 1) &&
+    banners.filter(b => !placedBanner(b)).length <= HOMEPAGE_BANNER_SLOTS &&
+    banners.filter(placedBanner).length <= (allowHomepagePlacements ? 2 : 0) &&
+    banners.every(b => (b?.placement === undefined || PLACEMENTS.has(b.placement)) &&
+      (b?.afterCategoryId === undefined || (typeof b.afterCategoryId === 'string' && MEDIA_ID.test(b.afterCategoryId)))) &&
+    new Set(banners.filter(placedBanner).map(b => b.afterCategoryId ? 'id:' + b.afterCategoryId : 'legacy:' + b.placement)).size === banners.filter(placedBanner).length &&
     new Set(banners.map(b => b?.id)).size === banners.length &&
     banners.every(b => b && typeof b.id === 'string' && ID.test(b.id) && text(b.title, 80, 1) && (b.subtitle === null || text(b.subtitle, 160)) &&
       text(b.ctaLabel, 40, 1) && typeof b.href === 'string' && isSafeBannerHref(b.href) && typeof b.desktopMediaId === 'string' && MEDIA_ID.test(b.desktopMediaId) &&
@@ -85,7 +89,7 @@ export function validateBanners(input: HomepageBannersUpdate, allowHomepagePlace
       !(b.publishAt && b.unpublishAt && Date.parse(b.unpublishAt) <= Date.parse(b.publishAt)));
   if (!ok) throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Banner fields are incomplete, unsafe or exceed the available slots.' });
   return banners.map(b => ({
-    id: b.id, ...(b.placement !== undefined ? { placement: b.placement } : {}), title: b.title.trim(), subtitle: b.subtitle?.trim() || null, ctaLabel: b.ctaLabel.trim(), href: b.href, desktopMediaId: b.desktopMediaId,
+    id: b.id, ...(b.afterCategoryId !== undefined ? { afterCategoryId: b.afterCategoryId } : {}), ...(b.placement !== undefined ? { placement: b.placement } : {}), title: b.title.trim(), subtitle: b.subtitle?.trim() || null, ctaLabel: b.ctaLabel.trim(), href: b.href, desktopMediaId: b.desktopMediaId,
     mobileMediaId: b.mobileMediaId, imageAlt: b.imageAlt.trim(), enabled: b.enabled,
     publishAt: b.publishAt ? new Date(b.publishAt).toISOString() : null, unpublishAt: b.unpublishAt ? new Date(b.unpublishAt).toISOString() : null,
   }));
@@ -120,11 +124,35 @@ export class HomepageBannersService {
     return map;
   }
 
-  private async project(row: HomepageBannerConfig | null): Promise<HomepageBannersAdminConfig> {
+  private async targets(items: HomepageBannerInput[], client: Pick<PrismaService, 'category'>, previous?: HomepageBannerInput[]) {
+    const placed = items.filter(placedBanner);
+    if (!placed.length || (!previous && placed.every(item => item.afterCategoryId))) return items;
+    const earlier = (item: HomepageBannerInput) => previous?.find(old => old.id === item.id);
+    const rows = await client.category.findMany({
+      where: { OR: [
+        { id: { in: placed.flatMap(item => item.afterCategoryId ? [item.afterCategoryId] : []) } },
+        { slug: { in: placed.flatMap(item => item.placement && !item.afterCategoryId ? [legacySlug[item.placement]] : []) } },
+      ] }, select: { id: true, slug: true },
+    });
+    const used = new Set<string>();
+    return items.map(item => {
+      const old = earlier(item);
+      const retained = old && item.placement && old.placement === item.placement ? old.afterCategoryId : undefined;
+      const target = item.afterCategoryId ?? retained ?? (item.placement ? rows.find(row => row.slug === legacySlug[item.placement!])?.id : undefined);
+      if (!target) return item;
+      if (previous && (used.has(target) || (item.afterCategoryId && !rows.some(row => row.id === target) && old?.afterCategoryId !== target))) {
+        throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Choose a distinct existing banner category.' });
+      }
+      used.add(target);
+      return { ...item, afterCategoryId: target };
+    });
+  }
+
+  private async project(row: HomepageBannerConfig | null, client: Pick<PrismaService, 'category' | 'productMedia'> = this.prisma): Promise<HomepageBannersAdminConfig> {
     const ordinary = (row?.banners ?? DEFAULT_BANNERS) as unknown as HomepageBannerInput[];
     const placed = (row?.placedBanners ?? []) as unknown as HomepageBannerInput[];
-    const stored = [...ordinary, ...placed.filter(item => !ordinary.some(other => other.id === item.id))];
-    const images = await this.images(stored.flatMap(b => b.mobileMediaId ? [b.desktopMediaId, b.mobileMediaId] : [b.desktopMediaId]));
+    const stored = await this.targets([...ordinary, ...placed.filter(item => !ordinary.some(other => other.id === item.id))], client);
+    const images = await this.images(stored.flatMap(b => b.mobileMediaId ? [b.desktopMediaId, b.mobileMediaId] : [b.desktopMediaId]), client);
     const banners: HomepageBannerAdmin[] = stored.map(b => ({ ...b, desktopImage: images.get(b.desktopMediaId) ?? null, mobileImage: b.mobileMediaId ? images.get(b.mobileMediaId) ?? null : null }));
     return { version: row?.version ?? 0, banners, updatedAt: row?.updatedAt.toISOString() ?? null };
   }
@@ -137,7 +165,7 @@ export class HomepageBannersService {
   async readPublic(now = new Date()): Promise<HomepageBannersPublicConfig> {
     const config = await this.readAdmin();
     return { banners: config.banners.flatMap(b => !isLive(b, now) || !b.desktopImage ? [] : [{
-      id: b.id, ...(b.placement !== undefined ? { placement: b.placement } : {}), title: b.title, subtitle: b.subtitle, ctaLabel: b.ctaLabel, href: b.href, imageAlt: b.imageAlt, desktopImage: b.desktopImage, mobileImage: b.mobileImage,
+      id: b.id, ...(b.afterCategoryId !== undefined ? { afterCategoryId: b.afterCategoryId } : {}), ...(b.placement !== undefined ? { placement: b.placement } : {}), title: b.title, subtitle: b.subtitle, ctaLabel: b.ctaLabel, href: b.href, imageAlt: b.imageAlt, desktopImage: b.desktopImage, mobileImage: b.mobileImage,
     }]) };
   }
 
@@ -167,16 +195,17 @@ export class HomepageBannersService {
       const ids = [...new Set(banners.flatMap(b => b.mobileMediaId ? [b.desktopMediaId, b.mobileMediaId] : [b.desktopMediaId]))];
       const images = await this.images(ids, tx);
       if (ids.some(id => !images.has(id))) throw new BadRequestException({ code: 'INVALID_MEDIA', message: 'Every banner image must be a ready, processed image.' });
-      const before = await this.project(current);
+      const before = await this.project(current, tx);
+      const normalized = await this.targets(banners, tx, before.banners);
       const data = {
-        banners: banners.filter(item => item.placement === undefined) as unknown as Prisma.InputJsonValue,
-        placedBanners: banners.filter(item => item.placement !== undefined) as unknown as Prisma.InputJsonValue,
+        banners: normalized.filter(item => !placedBanner(item)) as unknown as Prisma.InputJsonValue,
+        placedBanners: normalized.filter(placedBanner) as unknown as Prisma.InputJsonValue,
       };
       const nextVersion = (current?.version ?? 0) + 1;
       const row = current
         ? await tx.homepageBannerConfig.update({ where: { id: CONFIG_ID }, data: { version: nextVersion, ...data } })
         : await tx.homepageBannerConfig.create({ data: { id: CONFIG_ID, version: nextVersion, ...data } });
-      const result = await this.project(row);
+      const result = await this.project(row, tx);
       await this.audit.record({ actorId, requestId, action: 'storefront.homepage_banners.updated', entityType: 'homepage_banner_config', entityId: CONFIG_ID, before, after: result }, tx);
       await tx.homepageBannerCommand.create({ data: { actorId, keyHash, payloadHash, response: result as unknown as Prisma.InputJsonObject } });
       return result;

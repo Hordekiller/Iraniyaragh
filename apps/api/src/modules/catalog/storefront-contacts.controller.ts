@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Header, Inject, Put, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { Body, Controller, Get, Header, Inject, Logger, Optional, Put, Query, Res } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import type { Response } from 'express';
 import type { StorefrontContactsAdminResponse, StorefrontContactsPublicResponse } from '@iranyaragh/contracts';
 import { getRequestId } from '../../common/request-context';
@@ -7,19 +7,27 @@ import { CurrentPrincipal, RequireAuthentication, RequirePermission } from '../a
 import type { AuthPrincipalContext } from '../auth/auth-principal.service';
 import { supportChatAvailable } from '../support-chat/support-chat-availability';
 import { StorefrontContactsService } from './storefront-contacts.service';
+import { StorefrontTrustBadgesService } from './storefront-trust-badges.service';
 
 @Controller({ path: 'catalog/storefront-contacts', version: '1' })
 export class StorefrontContactsController {
-  constructor(@Inject(StorefrontContactsService) private readonly service: StorefrontContactsService) {}
+  private readonly logger = new Logger(StorefrontContactsController.name);
+  constructor(@Inject(StorefrontContactsService) private readonly service: StorefrontContactsService, @Optional() @Inject(StorefrontTrustBadgesService) private readonly badges?: StorefrontTrustBadgesService) {}
 
   @Get()
   @ApiOperation({ summary: 'Published storefront contact links' })
-  async publicConfig(@Res({ passthrough: true }) response: Pick<Response, 'setHeader'>): Promise<StorefrontContactsPublicResponse> {
+  @ApiQuery({ name: 'includeTrustBadges', required: false, enum: ['1'], description: 'Include published generic trust badges; no-store response.' })
+  async publicConfig(@Res({ passthrough: true }) response: Pick<Response, 'setHeader'>, @Query('includeTrustBadges') includeTrustBadges?: string): Promise<StorefrontContactsPublicResponse> {
     const contacts = await this.service.readPublic();
     const available = supportChatAvailable();
     // Never cache permission to open a live chat; the default contact payload is unchanged.
-    response.setHeader('Cache-Control', available ? 'no-store' : 'public, max-age=15, stale-while-revalidate=30');
-    return { data: available ? { ...contacts, supportChatAvailable: true } : contacts };
+    response.setHeader('Cache-Control', available || includeTrustBadges === '1' ? 'no-store' : 'public, max-age=15, stale-while-revalidate=30');
+    const trustBadges = includeTrustBadges === '1' && this.badges ? await this.badges.readPublic().catch(() => {
+      // An unavailable optional badge projection must not take down the existing seal or contacts.
+      this.logger.warn('Generic storefront trust badge projection unavailable');
+      return [];
+    }) : undefined;
+    return { data: { ...contacts, ...(available ? { supportChatAvailable: true as const } : {}), ...(trustBadges !== undefined ? { trustBadges } : {}) } };
   }
 
   @Get('admin')

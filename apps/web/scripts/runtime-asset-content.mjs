@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
+const ENAMAD_FOOTER = fileURLToPath(new URL('../src/components/layout/SiteFooter.tsx', import.meta.url));
 const PAYMENT_DOCUMENT = fileURLToPath(new URL('../src/server/android-payment-start.ts', import.meta.url));
 const PAYMENT_RETURN = fileURLToPath(new URL('../src/server/android-payment-return.ts', import.meta.url));
 const ROBOTS_FILE = fileURLToPath(new URL('../public/robots.txt', import.meta.url));
@@ -48,12 +49,28 @@ function isVariantVocabulary(node) {
   return ts.isPropertyAssignment(property) && property.initializer === call && property.name.getText().replace(/^['"]|['"]$/g, '') === 'variesBy';
 }
 
-function removeSchemaIdentifiers(file, content) {
+// The existing operator-approved eNAMAD exception supports a typed, owner-managed
+// id/code query. Exempt only these two exact JSX attribute templates in the
+// footer; arbitrary strings, hosts, paths, suffixes, scripts and fetches fail.
+function isApprovedSealTemplate(file, node) {
+  if (file !== ENAMAD_FOOTER || !ts.isTemplateExpression(node) || node.templateSpans.length !== 1 ||
+      node.templateSpans[0].literal.text !== '' || !ts.isIdentifier(node.templateSpans[0].expression) ||
+      node.templateSpans[0].expression.text !== 'sealQuery') return false;
+  const expression = node.parent;
+  if (!ts.isJsxExpression(expression) || !ts.isJsxAttribute(expression.parent)) return false;
+  const attr = expression.parent;
+  const element = attr.parent.parent;
+  if (!ts.isJsxOpeningElement(element) && !ts.isJsxSelfClosingElement(element)) return false;
+  return (element.tagName.getText() === 'a' && attr.name.getText() === 'href' && node.head.text === 'https://trustseal.enamad.ir/?') ||
+    (element.tagName.getText() === 'img' && attr.name.getText() === 'src' && node.head.text === 'https://trustseal.enamad.ir/logo.aspx?');
+}
+
+function removeExemptIdentifiers(file, content) {
   const kind = /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, kind);
   const ranges = [];
   function visit(node) {
-    if ((ts.isStringLiteral(node) && isSchemaIdentifier(node)) || isVariantVocabulary(node)) ranges.push([node.getStart(source), node.end]);
+    if ((ts.isStringLiteral(node) && isSchemaIdentifier(node)) || isVariantVocabulary(node) || isApprovedSealTemplate(file, node)) ranges.push([node.getStart(source), node.end]);
     ts.forEachChild(node, visit);
   }
   visit(source);
@@ -65,7 +82,7 @@ function removeSchemaIdentifiers(file, content) {
 export function contentToInspect(file, content) {
   if (LEGAL_TXT.test(file)) return '';
   let result = content.replace(/xmlns(?::\w+)?="(?:https?:\/\/[^"]*)"/g, '');
-  if (/\.[cm]?[jt]sx?$/.test(file)) result = removeSchemaIdentifiers(file, result);
+  if (/\.[cm]?[jt]sx?$/.test(file)) result = removeExemptIdentifiers(file, result);
   if (/\.html$/.test(file)) {
     // Valid inline JSON-LD is a data block, not an executable/resource request.
     // Preserve the opening tag so an external src attribute still fails policy.

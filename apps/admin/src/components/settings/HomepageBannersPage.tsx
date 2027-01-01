@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Alert, Box, Button, FormControlLabel, MenuItem, Paper, Stack, Switch, TextField, Typography } from '@mui/material';
-import type { HomepageBannerAdmin, HomepageBannerInput, HomepageBannerMediaOption, HomepageBannerPlacement, HomepageBannersAdminConfig, HomepageBannersUpdate } from '@iranyaragh/contracts';
+import type { HomepageBannerAdmin, HomepageBannerInput, HomepageBannerMediaOption, CategorySummary, HomepageBannersAdminConfig, HomepageBannersUpdate } from '@iranyaragh/contracts';
 import { HOMEPAGE_BANNER_SLOTS, HOMEPAGE_PROMO_BANNER_SLOTS } from '@iranyaragh/contracts';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -25,13 +25,14 @@ function errorText(error: unknown, kind: 'banners' | 'hero') {
 }
 
 const toInput = (banner: HomepageBannerAdmin): HomepageBannerInput => ({
-  id: banner.id, ...(banner.placement !== undefined ? { placement: banner.placement } : {}), title: banner.title, subtitle: banner.subtitle, ctaLabel: banner.ctaLabel, href: banner.href, desktopMediaId: banner.desktopMediaId,
+  id: banner.id, ...(banner.afterCategoryId ? { afterCategoryId: banner.afterCategoryId } : {}), ...(banner.placement !== undefined ? { placement: banner.placement } : {}), title: banner.title, subtitle: banner.subtitle, ctaLabel: banner.ctaLabel, href: banner.href, desktopMediaId: banner.desktopMediaId,
   mobileMediaId: banner.mobileMediaId, imageAlt: banner.imageAlt, enabled: banner.enabled, publishAt: banner.publishAt, unpublishAt: banner.unpublishAt,
 });
 const toLocal = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date(iso).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
 const fromLocal = (value: string) => (value ? new Date(value).toISOString() : null);
 
-type ReadConfig = typeof readHomepageBanners;
+type ReadConfig = (signal?: AbortSignal) => Promise<{ config: HomepageBannersAdminConfig; media: HomepageBannerMediaOption[]; categories?: CategorySummary[] }>;
+const ordinary = (banner: HomepageBannerInput) => !banner.placement && banner.afterCategoryId === undefined;
 type SaveConfig = typeof saveHomepageBanners;
 
 export function HomepageMediaPage({ kind, read, save }: { kind: 'banners' | 'hero'; read: ReadConfig; save: SaveConfig }) {
@@ -84,6 +85,7 @@ function Preview({ banner, media, kind }: { banner: HomepageBannerInput; media: 
 
 function HomepageBannersEditor({ kind, read, save }: { kind: 'banners' | 'hero'; read: ReadConfig; save: SaveConfig }) {
   const [config, setConfig] = useState<HomepageBannersAdminConfig | null>(null);
+  const [categories, setCategories] = useState<CategorySummary[]>([]);
   const [media, setMedia] = useState<HomepageBannerMediaOption[]>([]);
   const [banners, setBanners] = useState<HomepageBannerInput[]>([]);
   const [loading, setLoading] = useState(true);
@@ -102,7 +104,7 @@ function HomepageBannersEditor({ kind, read, save }: { kind: 'banners' | 'hero';
     try {
       const result = await read(request.signal);
       if (!life.current.alive) return;
-      setConfig(result.config); setMedia(result.media);
+      setConfig(result.config); setMedia(result.media); setCategories(result.categories ?? []);
       if (!pending.current) setBanners(result.config.banners.map(toInput));
       setStale(false);
     } catch (cause) {
@@ -124,9 +126,8 @@ function HomepageBannersEditor({ kind, read, save }: { kind: 'banners' | 'hero';
   const add = () => {
     const limit = kind === 'hero' ? HOMEPAGE_BANNER_SLOTS : HOMEPAGE_PROMO_BANNER_SLOTS;
     if (banners.length >= limit || media.length === 0) return;
-    const placement = kind === 'banners' && banners.filter(item => !item.placement).length >= HOMEPAGE_BANNER_SLOTS
-      ? (!banners.some(item => item.placement === 'AFTER_RAILS') ? 'AFTER_RAILS' : 'AFTER_SCREWS') : undefined;
-    setBanners(current => [...current, { id: randomUuid(), ...(placement ? { placement } : {}), title: '', subtitle: null, ctaLabel: 'مشاهده محصولات', href: '/', desktopMediaId: media[0]!.id, mobileMediaId: null, imageAlt: '', enabled: false, publishAt: null, unpublishAt: null }]);
+    const needsTarget = kind === 'banners' && banners.filter(ordinary).length >= HOMEPAGE_BANNER_SLOTS;
+    setBanners(current => [...current, { id: randomUuid(), ...(needsTarget ? { afterCategoryId: '' } : {}), title: '', subtitle: null, ctaLabel: 'مشاهده محصولات', href: '/', desktopMediaId: media[0]!.id, mobileMediaId: null, imageAlt: '', enabled: false, publishAt: null, unpublishAt: null }]);
     touch();
   };
   const move = (index: number, delta: -1 | 1) => {
@@ -152,9 +153,10 @@ function HomepageBannersEditor({ kind, read, save }: { kind: 'banners' | 'hero';
     }
   }
 
+  const incomplete = banners.some(item => item.afterCategoryId === '');
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (life.current.flight || !config || loading || Boolean(loadError) || stale || uncertain) return;
+    if (incomplete || life.current.flight || !config || loading || Boolean(loadError) || stale || uncertain) return;
     pending.current = { body: { expectedVersion: config.version, banners }, key: `homepage-${kind}-${randomUuid()}` };
     life.current.flight = true; setBusy(true); setError(null); setSaved(false);
     try { await execute(); } finally { life.current.flight = false; if (life.current.alive) setBusy(false); }
@@ -171,7 +173,7 @@ function HomepageBannersEditor({ kind, read, save }: { kind: 'banners' | 'hero';
   const slotLimit = hero ? HOMEPAGE_BANNER_SLOTS : HOMEPAGE_PROMO_BANNER_SLOTS;
   const itemName = hero ? 'اسلاید' : 'بنر';
   return <Box>
-    <PageHeader title={hero ? 'اسلایدر بالای صفحهٔ اصلی' : 'بنرهای تبلیغاتی صفحهٔ اصلی'} description={hero ? 'حداکثر چهار اسلاید بالای صفحه؛ ترتیب، تصویر، پیوند و زمان‌بندی را مدیریت کنید.' : 'چهار بنر میان کاروسل‌ها و دو جایگاه مستقل پس از کاروسل ریل و پیچ؛ تصویر، پیوند و زمان‌بندی را مدیریت کنید.'} breadcrumbs={[{ label: 'تنظیمات', href: '/settings' }, { label: hero ? 'اسلایدها' : 'بنرها' }]} />
+    <PageHeader title={hero ? 'اسلایدر بالای صفحهٔ اصلی' : 'بنرهای تبلیغاتی صفحهٔ اصلی'} description={hero ? 'حداکثر چهار اسلاید بالای صفحه؛ ترتیب، تصویر، پیوند و زمان‌بندی را مدیریت کنید.' : 'چهار بنر میان کاروسل‌ها و دو جایگاه مستقل پس از کاروسل دسته‌های انتخابی؛ تصویر، پیوند و زمان‌بندی را مدیریت کنید.'} breadcrumbs={[{ label: 'تنظیمات', href: '/settings' }, { label: hero ? 'اسلایدها' : 'بنرها' }]} />
     <Stack gap={2}>
       <Alert severity="info">{hero ? 'تصاویر آمادهٔ یراق کابینت نیز در فهرست تصاویر هستند.' : 'برای بنرهای گروهی و دو جایگاه مستقل می‌توانید از تصاویر آمادهٔ یراق کابینت یا رسانهٔ کالاها استفاده کنید.'} برای تصویر تازه، آن را در رسانهٔ یک کالا بارگذاری کنید و پس از «آماده» شدن اینجا انتخاب کنید. {itemName} غیرفعال یا خارج از بازهٔ انتشار نمایش داده نمی‌شود.</Alert>
       {loading && <Typography role="status">در حال دریافت تنظیمات…</Typography>}
@@ -196,10 +198,18 @@ function HomepageBannersEditor({ kind, read, save }: { kind: 'banners' | 'hero';
                     <Button type="button" color="error" disabled={locked} onClick={() => remove(index)}>حذف</Button>
                   </Stack>
                 </Stack>
-                {!hero && <TextField select size="small" fullWidth label="جایگاه بنر" value={banner.placement ?? ''} disabled={locked} onChange={event => patch(index, { placement: (event.target.value || undefined) as HomepageBannerPlacement | undefined })}>
-                  <MenuItem value="" disabled={banners.filter(item => !item.placement && item.id !== banner.id).length >= HOMEPAGE_BANNER_SLOTS}>گروه چهار بنر فعلی</MenuItem>
-                  <MenuItem value="AFTER_RAILS" disabled={banners.some(item => item.id !== banner.id && item.placement === 'AFTER_RAILS')}>پس از کاروسل ریل کشو</MenuItem>
-                  <MenuItem value="AFTER_SCREWS" disabled={banners.some(item => item.id !== banner.id && item.placement === 'AFTER_SCREWS')}>پس از کاروسل پیچ و رولپلاک</MenuItem>
+                {!hero && <TextField select size="small" fullWidth label="جایگاه بنر"
+                  value={banner.afterCategoryId === '' ? 'pending' : banner.afterCategoryId ? 'category:' + banner.afterCategoryId : banner.placement ?? 'grid'}
+                  disabled={locked} helperText={banner.afterCategoryId === '' ? 'دسته را انتخاب کنید.' : 'اگر کاروسل دسته نمایش داده نشود، بنر در انتها قرار می‌گیرد.'}
+                  onChange={event => patch(index, { placement: undefined, afterCategoryId: event.target.value === 'grid' ? undefined : event.target.value.slice(9) })}>
+                  <MenuItem value="grid" disabled={banners.filter(item => ordinary(item) && item.id !== banner.id).length >= HOMEPAGE_BANNER_SLOTS}>گروه چهار بنر فعلی</MenuItem>
+                  {banner.afterCategoryId === '' && <MenuItem disabled value="pending">انتخاب دسته</MenuItem>}
+                  {banner.placement && !banner.afterCategoryId && <MenuItem disabled value={banner.placement}>جایگاه قدیمی بدون دسته ({banner.placement})</MenuItem>}
+                  {banner.afterCategoryId && !categories.some(item => item.id === banner.afterCategoryId) &&
+                    <MenuItem disabled value={'category:' + banner.afterCategoryId}>دسته حذف شده یا در دسترس نیست ({banner.afterCategoryId})</MenuItem>}
+                  {categories.map(category => <MenuItem key={category.id} value={'category:' + category.id}
+                    disabled={banners.some(other => other.id !== banner.id && other.afterCategoryId === category.id) ||
+                      (ordinary(banner) && banners.filter(item => !ordinary(item)).length >= 2)}>پس از {category.name} ({category.slug})</MenuItem>)}
                 </TextField>}
                 <Stack direction={{ xs: 'column', md: 'row' }} gap={1.5}>
                   <TextField size="small" fullWidth required label="عنوان" value={banner.title} disabled={locked} placeholder={SUGGESTIONS[index]} inputProps={{ maxLength: 80 }} onChange={event => patch(index, { title: event.target.value })} />
@@ -225,7 +235,7 @@ function HomepageBannersEditor({ kind, read, save }: { kind: 'banners' | 'hero';
           <Stack direction="row" gap={1} flexWrap="wrap">
             <Button type="button" variant="outlined" disabled={locked || banners.length >= slotLimit || media.length === 0} onClick={add}>افزودن {itemName}</Button>
             {uncertain && <Button type="button" variant="outlined" onClick={() => void retry()}>بررسی و تکرار همان ذخیره</Button>}
-            <Button type="submit" variant="contained" disabled={locked}>{busy ? 'در حال ذخیره…' : 'ذخیره و انتشار'}</Button>
+            <Button type="submit" variant="contained" disabled={locked || incomplete}>{busy ? 'در حال ذخیره…' : 'ذخیره و انتشار'}</Button>
           </Stack>
           <Typography variant="caption" color="text.secondary">پیش‌نمایش بالا با داده‌های همین فرم ساخته می‌شود و تا ذخیره نکنید در فروشگاه اعمال نمی‌شود. ذخیره نیازمند تأیید تازهٔ ورود است.</Typography>
         </Stack>

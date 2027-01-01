@@ -134,8 +134,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var shopSubcategory by mutableStateOf("همه")
     var shopSelectedBrandIds by mutableStateOf(setOf<String>())
     var shopOnlyInStock by mutableStateOf(false)
-    var shopMinPriceToman by mutableStateOf(0L)
-    var shopMaxPriceToman by mutableStateOf(20_000_000L)
+    internal var shopPriceSelection by mutableStateOf(ShopPriceSelection())
+    internal var shopCatalogMaxPriceToman by mutableStateOf(0L)
+        private set
     var shopSelectedAttributes by mutableStateOf(setOf<String>())
     var shopSortOption by mutableStateOf(SortOption.BEST_SELLING)
     var shopIsGridView by mutableStateOf(true)
@@ -311,11 +312,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 categories = snapshot.categories
                 brands = snapshot.brands
                 allProducts = snapshot.products
-                if (shopMaxPriceToman > 0 && snapshot.maxPriceToman > 0 &&
-                    shopMaxPriceToman < snapshot.maxPriceToman
-                ) {
-                    shopMaxPriceToman = snapshot.maxPriceToman
-                }
+                // Refresh the available range, not the customer's chosen filter.
+                if (!snapshot.productsFailed) shopCatalogMaxPriceToman = snapshot.maxPriceToman.coerceAtLeast(0L)
                 if (snapshot.productsFailed && snapshot.products.isEmpty()) {
                     catalogLoadState = CatalogLoadState.ERROR
                     catalogErrorFa = "دریافت محصولات از سرور ناموفق بود. اتصال اینترنت را بررسی کنید."
@@ -443,8 +441,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         shopSubcategory = "همه"
         shopSelectedBrandIds = emptySet()
         shopOnlyInStock = false
-        shopMinPriceToman = 0L
-        shopMaxPriceToman = 20_000_000L
+        shopPriceSelection = ShopPriceSelection()
         shopSelectedAttributes = emptySet()
     }
 
@@ -454,7 +451,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (shopSubcategory != "همه") count++
         count += shopSelectedBrandIds.size
         if (shopOnlyInStock) count++
-        if (shopMinPriceToman > 0L || shopMaxPriceToman < 20_000_000L) count++
+        if (shopPriceSelection.isActive) count++
         count += shopSelectedAttributes.size
         return count
     }
@@ -465,7 +462,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val subOk = shopSubcategory == "همه" || p.subcategoryFa == shopSubcategory
             val brandOk = shopSelectedBrandIds.isEmpty() || p.brandId in shopSelectedBrandIds
             val stockOk = !shopOnlyInStock || p.isAvailableOnline
-            val priceOk = p.minPrice in shopMinPriceToman..shopMaxPriceToman
+            val priceOk = shopPriceSelection.matches(p.minPrice, p.priceAvailable)
             val attrOk = shopSelectedAttributes.isEmpty() || shopSelectedAttributes.all { attr ->
                 p.attributes.any { it.contains(attr) }
             }
