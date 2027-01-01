@@ -384,6 +384,9 @@ function DoorOrdersContent({ id, report }: { id?: string; report: boolean }) {
                     {doorMoneyLabel(part.amount)}
                   </Typography>
                 ))}
+                {line.profileColorPrice && (
+                  <Typography variant="body2">تعرفه اضافه رنگ پروفیل (هر درب): {doorMoneyLabel(line.profileColorPrice.amount)}</Typography>
+                )}
                 <Typography variant="body2">
                   اجرت ثابت:{" "}
                   {doorMoneyLabel(

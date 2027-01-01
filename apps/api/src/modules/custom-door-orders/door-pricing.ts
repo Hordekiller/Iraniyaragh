@@ -9,6 +9,8 @@ import type {
   DoorMaterial,
   DoorModel,
   DoorPricingComponent,
+  DoorProfileColorPricing,
+  DoorProfileColorPrice,
   DoorQuoteSnapshot,
 } from "@iranyaragh/contracts";
 
@@ -32,6 +34,16 @@ export function doorMoney(value: string): bigint {
   )
     throw new BadRequestException("مبلغ باید عدد صحیح ریالی معتبر باشد.");
   return BigInt(value);
+}
+const PROFILE_COLORS = ["BLACK", "WHITE", "GOLD", "BRONZE"] as const;
+export function validateProfileColorPricing(value: DoorProfileColorPricing | undefined) {
+  if (value === undefined) return;
+  if (!value || typeof value !== "object" || Object.keys(value).length !== 2 ||
+      !["PER_DOOR", "PER_PROFILE_METER"].includes(value.basis) ||
+      !value.rates || typeof value.rates !== "object" || Object.keys(value.rates).length !== PROFILE_COLORS.length ||
+      PROFILE_COLORS.some(color => !Object.prototype.hasOwnProperty.call(value.rates, color)))
+    throw new BadRequestException("تعرفه رنگ پروفیل نامعتبر است.");
+  for (const color of PROFILE_COLORS) if (value.rates[color] !== null) doorMoney(value.rates[color]);
 }
 export function checkedMoney(value: bigint): bigint {
   if (value < 0n || value > MAX_DOOR_MONEY)
@@ -165,6 +177,14 @@ export function priceDoors(
       lineComplete = false;
     }
     const parts: DoorQuoteSnapshot["lines"][number]["parts"] = [];
+    const colorPricing = cfg.profileColorPricing;
+    validateProfileColorPricing(colorPricing);
+    const color = item.manufacturing?.profileColor;
+    const colorRequired = colorPricing !== undefined || color !== undefined || chosen.some(material => material.category === "PROFILE");
+    const colorRate = color && colorPricing ? colorPricing.rates[color] : null;
+    let colorAmount = 0n;
+    let colorComplete = true;
+    let profileMeters = false;
     for (const component of cfg.components) {
       const id = selected.get(component.slot);
       if (!id) continue;
@@ -174,6 +194,15 @@ export function priceDoors(
       const billed = component.basis === "AREA" && cfg.billingMinimum
         ? measured(item, component, material.configuration.unit, billingMinimum)
         : { n, d };
+      // A color surcharge is a price adjustment, never an invented material or
+      // inventory requirement. Use the same charged profile quantity as the base tariff.
+      if (material.category === "PROFILE" && colorPricing?.basis === "PER_PROFILE_METER" && colorRate !== null && colorRate !== "0") {
+        if (material.configuration.unit !== "M") colorComplete = false;
+        else {
+          profileMeters = true;
+          colorAmount = checkedMoney(colorAmount + ceilDiv(billed.n * doorMoney(colorRate), billed.d));
+        }
+      }
       const rate = material.configuration.rate;
       const expired =
         material.configuration.validUntil !== null &&
@@ -209,7 +238,27 @@ export function priceDoors(
       ) {
         reasons.push(prefix + `قاعده محاسبه ${slot.title} تعیین نشده است.`);
         lineComplete = false;
+        if (colorPricing?.basis === "PER_PROFILE_METER" && materialMap.get(selected.get(slot.key)!)?.category === "PROFILE")
+          colorComplete = false;
       }
+    }
+    let profileColorPrice: DoorProfileColorPrice | undefined;
+    if (colorRequired) {
+      if (!color || !colorPricing || colorRate === null) {
+        reasons.push(prefix + "رنگ پروفیل یا تعرفه مصوب آن نیازمند تعیین و تأیید مدیر است.");
+        lineComplete = false;
+        colorComplete = false;
+      } else if (colorPricing.basis === "PER_PROFILE_METER" && colorRate !== "0" && (!profileMeters || !colorComplete)) {
+        reasons.push(prefix + "تعرفه متری رنگ پروفیل به اجزای پروفیل با واحد متر نیاز دارد.");
+        lineComplete = false;
+        colorComplete = false;
+      } else {
+        if (colorPricing.basis === "PER_DOOR") colorAmount = doorMoney(colorRate);
+        if (colorRate === "0") colorComplete = true;
+        unit = checkedMoney(unit + colorAmount);
+      }
+      if (color && colorPricing)
+        profileColorPrice = { color, basis: colorPricing.basis, rate: colorRate, amount: colorComplete ? colorAmount.toString() : null };
     }
     if (cfg.labor)
       unit +=
@@ -222,9 +271,11 @@ export function priceDoors(
     for (const extra of cfg.additional) unit += doorMoney(extra.amount);
     unit += ceilDiv(unit * BigInt(cfg.taxBps), 10000n);
     const discount = doorMoney(cfg.discount);
-    if (discount > unit)
-      throw new UnprocessableEntityException("تخفیف از مبلغ ردیف بیشتر است.");
-    unit -= discount;
+    if (discount > unit) {
+      // An incomplete quote cannot establish whether the final discount is excessive.
+      if (lineComplete)
+        throw new UnprocessableEntityException("تخفیف از مبلغ ردیف بیشتر است.");
+    } else unit -= discount;
     if (unit < doorMoney(cfg.minimumTotal)) unit = doorMoney(cfg.minimumTotal);
     checkedMoney(unit);
     const total = checkedMoney(unit * BigInt(item.quantity));
@@ -240,6 +291,7 @@ export function priceDoors(
       widthMm: item.widthMm,
       heightMm: item.heightMm,
       billingMinimum,
+      ...(profileColorPrice ? { profileColorPrice } : {}),
       unitTotal: lineComplete ? unit.toString() : null,
       total: lineComplete ? total.toString() : null,
       parts,

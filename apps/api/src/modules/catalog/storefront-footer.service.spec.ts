@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { defaultStorefrontFooter, normalizeFooterUrl, normalizeStorefrontFooter } from '@iranyaragh/contracts/storefront-footer.cjs';
+import { defaultStorefrontFooter, defaultStorefrontIdentity, normalizeFooterUrl, normalizeStorefrontFooter } from '@iranyaragh/contracts/storefront-footer.cjs';
 import { StorefrontFooterService, validateFooterUpdate } from './storefront-footer.service';
 import { StorefrontFooterController } from './storefront-footer.controller';
 
@@ -7,6 +7,7 @@ describe('storefront footer', () => {
   it('preserves all 15 grouped defaults and disables optional links', () => {
     const config = defaultStorefrontFooter();
     expect(validateFooterUpdate({ expectedVersion: 0, ...config })).toEqual({ expectedVersion: 0, ...config });
+    expect(() => validateFooterUpdate({ expectedVersion: 0, ...config, identity: defaultStorefrontIdentity() })).toThrow();
     expect(config.quickLinks).toHaveLength(15);
     expect(config.directions).toMatchObject({ enabled: false, url: '' });
     expect(config.androidApps).toHaveLength(3);
@@ -102,17 +103,28 @@ describe('storefront footer', () => {
     const tx = { $executeRaw: vi.fn(), storefrontFooterConfig: table };
     const prisma = { storefrontFooterConfig: table, $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)) };
     const audit = { record: vi.fn() };
-    const service = new StorefrontFooterService(prisma as never, audit as never);
-    expect(await service.readPublic()).toEqual(defaultStorefrontFooter());
+    const service = new StorefrontFooterService(prisma as never, audit as never, { readIdentity: vi.fn(async () => defaultStorefrontIdentity()) } as never);
+    expect(await service.readPublic()).toEqual({ ...defaultStorefrontFooter(), identity: defaultStorefrontIdentity() });
     const config = defaultStorefrontFooter();
     config.quickLinks[0]!.enabled = false;
     config.directions.url = 'https://www.google.com/maps/search/?api=1&query=example';
     config.androidApps[2]!.url = 'https://cafebazaar.ir/app/com.iraniyaragh.app';
     expect(await service.update('staff', 'req', { expectedVersion: 0, ...config })).toMatchObject({ version: 1, ...config });
-    expect(await service.readPublic()).toEqual({ ...config, directions: { ...config.directions, url: '' }, androidApps: config.androidApps.map(item => ({ ...item, url: '' })) });
+    expect(await service.readPublic()).toEqual({ ...config, identity: defaultStorefrontIdentity(), directions: { ...config.directions, url: '' }, androidApps: config.androidApps.map(item => ({ ...item, url: '' })) });
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'storefront.footer.updated' }), tx);
     await expect(service.update('staff', 'req', { expectedVersion: 0, ...config })).rejects.toMatchObject({ status: 409 });
     const controller = new StorefrontFooterController(service);
-    expect(await controller.publicConfig()).toEqual({ data: { ...config, directions: { ...config.directions, url: '' }, androidApps: config.androidApps.map(item => ({ ...item, url: '' })) } });
+    expect(await controller.publicConfig()).toEqual({ data: { ...config, identity: defaultStorefrontIdentity(), directions: { ...config.directions, url: '' }, androidApps: config.androidApps.map(item => ({ ...item, url: '' })) } });
   });
+  it('retains validated enabled map and application destinations when projecting identity', async () => {
+    const config = defaultStorefrontFooter();
+    config.directions = { label: 'مسیریابی فروشگاه', enabled: true, url: 'https://www.google.com/maps/search/?api=1&query=example' };
+    config.androidApps[0] = { provider: 'myket', label: 'مایکت', enabled: true, url: 'https://myket.ir/app/com.iraniyaragh.app' };
+    const identity = { footerTagline: 'متن آزمایشی', organizationDescription: 'معرفی آزمایشی' };
+    const prisma = { storefrontFooterConfig: { findUnique: async () => ({ config, version: 2, updatedAt: new Date() }) } };
+    const service = new StorefrontFooterService(prisma as never, {} as never, { readIdentity: async () => identity } as never);
+    expect(await service.readPublic()).toMatchObject({ identity, directions: config.directions, androidApps: config.androidApps });
+    expect(await service.readAdmin()).not.toHaveProperty('identity');
+  });
+
 });

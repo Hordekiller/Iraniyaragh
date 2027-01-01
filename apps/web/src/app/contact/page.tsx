@@ -1,3 +1,4 @@
+import { storefrontFooter } from '../../server/storefront-footer'
 import { IntroProvider } from '../../components/legal/PublishedIntro'
 import { ContactPage } from '../../views/StoreInfoPages'
 import { STORE_PAGES } from '../../lib/store-pages'
@@ -10,6 +11,6 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   return pageMetadata('contact', { ...info, indexable: Object.keys(await searchParams).length === 0 })
 }
 export default async function Page() {
-  const seo = await resolvedPageSeo('contact', info)
-  return <><JsonLd data={[organizationJsonLd(), websiteJsonLd(), webpageJsonLd(seo), breadcrumb([{ name: 'خانه', path: '/' }, { name: info.title, path: info.path }])]} /><IntroProvider value={seo.intro}><ContactPage /></IntroProvider></>
+  const [seo, footer] = await Promise.all([resolvedPageSeo('contact', info), storefrontFooter()])
+  return <><JsonLd data={[organizationJsonLd(footer.identity), websiteJsonLd(), webpageJsonLd(seo), breadcrumb([{ name: 'خانه', path: '/' }, { name: info.title, path: info.path }])]} /><IntroProvider value={seo.intro}><ContactPage /></IntroProvider></>
 }

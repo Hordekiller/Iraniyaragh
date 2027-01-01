@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { StorefrontContactsController } from './storefront-contacts.controller';
-import { StorefrontContactsService, validateContactsUpdate } from './storefront-contacts.service';
+import { StorefrontContactsService, validateContactsUpdate, validateIdentityUpdate } from './storefront-contacts.service';
+
+import { defaultStorefrontIdentity } from '@iranyaragh/contracts/storefront-footer.cjs';
+import { Prisma } from '@prisma/client';
 
 const link = { id: 'instagram', channel: 'instagram' as const, label: 'اینستاگرام', value: 'https://www.instagram.com/iraniyaragh/' };
 
@@ -61,5 +64,48 @@ describe('storefront contacts', () => {
     expect(response.setHeader).toHaveBeenCalledWith('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
     await controller.update({ userId: 'staff' } as never, { expectedVersion: 0, links: [] });
     expect(service.update).toHaveBeenCalledWith('staff', expect.anything(), { expectedVersion: 0, links: [] });
+  });
+});
+
+describe('published storefront identity', () => {
+  const copy = { footerTagline: 'یراق‌آلات آزمایشی', organizationDescription: 'معرفی آزمایشی فروشگاه' };
+  it('validates only complete plain bounded copy and explicit reset', () => {
+    expect(validateIdentityUpdate({ expectedVersion: 0, identity: { ...copy, footerTagline: '  یراق‌آلات آزمایشی  ' } })).toEqual({ expectedVersion: 0, identity: copy });
+    expect(validateIdentityUpdate({ expectedVersion: 0, identity: null }).identity).toBeNull();
+    for (const raw of [null, [], { expectedVersion: -1, identity: copy }, { expectedVersion: 0 }, { expectedVersion: 0, identity: copy, links: [] },
+      ...['', 'x'.repeat(101), '<b>زشت</b>', 'متن\nدیگر', 'متن\u202e', '\u200c\u200c'].map(footerTagline => ({ expectedVersion: 0, identity: { ...copy, footerTagline } })),
+      { expectedVersion: 0, identity: { ...copy, organizationDescription: 'x'.repeat(241) } },
+      { expectedVersion: 0, identity: { ...copy, secret: 'private' } }]) expect(() => validateIdentityUpdate(raw)).toThrow();
+  });
+  it('publishes, versions, audits and preserves links, disabled seal and old writers; reset restores defaults', async () => {
+    let row: Record<string, unknown> | null = null;
+    const table = {
+      findUnique: vi.fn(async () => row),
+      upsert: vi.fn(async ({ create, update }: { create: Record<string, unknown>; update: Record<string, unknown> }) => {
+        const patch = row ? update : create;
+        row = { links: [], ...row, ...patch, updatedAt: new Date(), ...(patch.publicIdentity === Prisma.DbNull ? { publicIdentity: null } : {}) };
+        return row;
+      }),
+    };
+    const tx = { $executeRaw: vi.fn(), storefrontContactConfig: table };
+    const audit = { record: vi.fn() };
+    const service = new StorefrontContactsService({ storefrontContactConfig: table, $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx) } as never, audit as never);
+    expect(await service.readIdentity()).toEqual(defaultStorefrontIdentity());
+    expect(await service.updateIdentity('staff', 'req', { expectedVersion: 0, identity: copy })).toMatchObject({ identity: copy, version: 1 });
+    expect(await service.readIdentity()).toEqual(copy);
+    expect(await service.readPublic()).not.toHaveProperty('identity');
+    await service.update('staff', 'req', { expectedVersion: 1, links: [link], trustSeal: null, identity: { ...copy, footerTagline: 'ناخواسته' } });
+    expect(await service.readAdmin()).toMatchObject({ links: [link], trustSeal: null, identity: copy, version: 2 });
+    await expect(service.updateIdentity('staff','req',{ expectedVersion: 1, identity: null })).rejects.toMatchObject({ status: 409 });
+    const result = await service.updateIdentity('staff','req',{ expectedVersion: 2, identity: null });
+    expect(result).toMatchObject({ identity: defaultStorefrontIdentity(), version: 3 });
+    expect(await service.readAdmin()).toMatchObject({ links: [link], trustSeal: null });
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'storefront.identity.updated', before: { identity: copy, version: 2 }, after: result }), tx);
+    expect(table.findUnique).toHaveBeenCalledWith({ where: { id: 'storefront' }, select: { publicIdentity: true } });
+  });
+  it('falls back from corrupt persisted data and exposes only validated copy', async () => {
+    const service = new StorefrontContactsService({ storefrontContactConfig: { findUnique: async () => ({ publicIdentity: { ...copy, organizationDescription: '<img>' }, links: [], version: 3, updatedAt: new Date() }) } } as never, {} as never);
+    expect(await service.readIdentity()).toEqual(defaultStorefrontIdentity());
+    expect((await service.readAdmin()).identity).toEqual(defaultStorefrontIdentity());
   });
 });

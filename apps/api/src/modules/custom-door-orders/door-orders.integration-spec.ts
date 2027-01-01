@@ -1279,6 +1279,35 @@ describe.sequential("Custom door orders PostgreSQL integration", () => {
     expect((await service.detail(actor, order.id)).quote.snapshot).toEqual(order.quote.snapshot);
   });
 
+  it("uses configured profile color prices in preview and persisted quotes, while unconfigured color cannot pay", async () => {
+    const code = `fixture-${run}-profile-colors`;
+    const profileColorPricing = { basis: "PER_PROFILE_METER", rates: { BLACK: "0", WHITE: "300", GOLD: "500", BRONZE: null } } as const;
+    const config = { ...model.configuration, profileColorPricing };
+    const id = await catalog.writeModel(staff.userId, key(), { code, title: "TEST ONLY profile colors", type: model.type, active: true, imageMediaId: null, expectedVersion: 0, configuration: config });
+    const pick = (profileColor: "BLACK" | "WHITE" | "GOLD" | "BRONZE") => ({ items: [{ ...inputs().items[0], modelId: id, manufacturing: { ...inputs().items[0].manufacturing!, profileColor } }] });
+    const base = await service.preview(pick("BLACK"));
+    const gold = await service.preview(pick("GOLD"));
+    expect(BigInt(gold.total!) - BigInt(base.total!)).toBe(1500n);
+    expect(gold.lines[0].parts).toEqual(base.lines[0].parts);
+    const stored = await service.create(commandActor(actor), pick("GOLD"), key());
+    expect(stored.quote.snapshot.total).toBe(gold.total);
+    expect(stored.quote.snapshot.lines[0].profileColorPrice?.amount).toBe("1500");
+    const before = vi.mocked(provider.authorize).mock.calls.length;
+    const pending = await service.create(commandActor(actor), pick("BRONZE"), key());
+    expect(pending.status).toBe("PENDING_QUOTE_APPROVAL");
+    expect(pending.quote.snapshot.total).toBeNull();
+    await expect(service.accept(commandActor(actor), pending.id, pending.version, key())).rejects.toMatchObject({ status: 409 });
+    await expect(initiation.initiate({ userId: actor.userId, orderId: pending.id, idempotencyKey: key(), requestId: key() })).rejects.toMatchObject({ status: 409 });
+    expect(vi.mocked(provider.authorize).mock.calls.length).toBe(before);
+    await catalog.writeModel(staff.userId, key(), { code, title: "TEST ONLY profile colors", type: model.type, active: true, imageMediaId: null, expectedVersion: 1, configuration: { ...config, profileColorPricing: { ...profileColorPricing, rates: { ...profileColorPricing.rates, GOLD: "700" } } } });
+    const updated = await service.preview(pick("GOLD"));
+    expect(BigInt(updated.total!) - BigInt(base.total!)).toBe(2100n);
+    expect((await service.detail(actor, stored.id)).quote.snapshot).toEqual(stored.quote.snapshot);
+    const history = await catalog.history("MODEL", id);
+    expect(history).toHaveLength(2);
+    expect(history[0].snapshot).toMatchObject({ configuration: { profileColorPricing: { rates: { GOLD: "700" } } } });
+  });
+
   it("serializes model edits, reprices an unlocked preview and requires acceptance of the persisted quote", async () => {
     const preview = await service.preview(inputs());
     const original = await create();

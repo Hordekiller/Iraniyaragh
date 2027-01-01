@@ -12,12 +12,13 @@ import {
   SITE_PHONE,
   SITE_PHONE_PERSIAN,
   SITE_POSTAL_CODE,
-  SITE_TAGLINE,
 } from '../../lib/site-config'
 import { gregorianToJalali, toPersianDigits } from '../../lib/format'
 import { ROUTES } from '../../lib/routes'
 import { StoreBrandLogo } from '../brand/StoreBrandLogo'
 import { FooterQuickLinks, FooterExtras } from './FooterLinks'
+import { useStorefrontIdentity } from '../../lib/footer-settings-context'
+import { defaultStorefrontIdentity } from '@iranyaragh/contracts/storefront-footer.cjs'
 
 function currentJalaliYear(): number {
   const now = new Date()
@@ -44,6 +45,7 @@ function safeBadge(value: unknown): value is StorefrontTrustBadgePublic {
 const hasContactBlock = HAS_SITE_PHONE || SITE_MOBILE !== null || SITE_ADDRESS_LINE !== null || SITE_POSTAL_CODE !== null
 
 export function SiteFooter() {
+  const identity = useStorefrontIdentity()
   const [seal, setSeal] = useState<StorefrontTrustSeal | null>(null)
   const [badges, setBadges] = useState<StorefrontTrustBadgePublic[]>([])
   useEffect(() => {
@@ -99,7 +101,8 @@ export function SiteFooter() {
           <div className="py-5 lg:py-10 grid gap-6 lg:gap-8 lg:grid-cols-12">
             <div className="lg:col-span-3">
               <Link to={ROUTES.home} aria-label="بازگشت به صفحهٔ اصلی فروشگاه"><StoreBrandLogo variant="wordmark" loading="lazy" /></Link>
-              <p className="mt-2 text-[13px] leading-7 text-slate-600">{SITE_TAGLINE}</p>
+              <p className="mt-2 text-[13px] leading-7 text-slate-600">{identity.footerTagline}</p>
+              {identity.organizationDescription !== defaultStorefrontIdentity().organizationDescription && <p className="mt-2 text-[13px] leading-7 text-slate-600">{identity.organizationDescription}</p>}
             </div>
 
             <FooterQuickLinks />

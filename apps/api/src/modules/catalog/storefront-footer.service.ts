@@ -4,6 +4,7 @@ import type { StorefrontFooterAdmin, StorefrontFooterUpdate } from '@iranyaragh/
 import { defaultStorefrontFooter, normalizeStorefrontFooter } from '@iranyaragh/contracts/storefront-footer.cjs';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
+import { StorefrontContactsService } from './storefront-contacts.service';
 
 export function validateFooterUpdate(raw: unknown): StorefrontFooterUpdate {
   const input = raw as StorefrontFooterUpdate;
@@ -17,15 +18,15 @@ export function validateFooterUpdate(raw: unknown): StorefrontFooterUpdate {
 
 @Injectable()
 export class StorefrontFooterService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(AuditLogService) private readonly audit: AuditLogService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(AuditLogService) private readonly audit: AuditLogService, @Inject(StorefrontContactsService) private readonly contacts: StorefrontContactsService) {}
   private project(row: { config: Prisma.JsonValue; version: number; updatedAt: Date } | null): StorefrontFooterAdmin {
     const config = normalizeStorefrontFooter(row?.config) ?? defaultStorefrontFooter();
     return { ...config, version: row?.version ?? 0, updatedAt: row?.updatedAt.toISOString() ?? null };
   }
   async readAdmin() { return this.project(await this.prisma.storefrontFooterConfig.findUnique({ where: { id: 'storefront' } })); }
   async readPublic() {
-    const { groups, quickLinks, directions, androidApps, iosInstall } = await this.readAdmin();
-    return { groups, quickLinks, directions: directions.enabled ? directions : { ...directions, url: '' }, androidApps: androidApps.map(app => app.enabled ? app : { ...app, url: '' }), iosInstall };
+    const [{ groups, quickLinks, directions, androidApps, iosInstall }, identity] = await Promise.all([this.readAdmin(), this.contacts.readIdentity()]);
+    return { identity, groups, quickLinks, directions: directions.enabled ? directions : { ...directions, url: '' }, androidApps: androidApps.map(app => app.enabled ? app : { ...app, url: '' }), iosInstall };
   }
   async update(actorId: string, requestId: string, raw: unknown): Promise<StorefrontFooterAdmin> {
     const { expectedVersion, ...config } = validateFooterUpdate(raw);
