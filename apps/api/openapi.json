@@ -9167,6 +9167,20 @@
         ]
       }
     },
+    "/catalog/seo/help-editorial": {
+      "get": {
+        "operationId": "SeoPagesController_publicHelpEditorial",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SeoPages"
+        ]
+      }
+    },
     "/catalog/admin/page-intros/{key}": {
       "get": {
         "operationId": "SeoPagesController_introduction",

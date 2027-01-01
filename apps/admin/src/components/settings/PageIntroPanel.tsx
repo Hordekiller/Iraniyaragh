@@ -12,6 +12,10 @@ const labels: Record<PageIntroKey, string> = {
   terms: 'قوانین و شرایط فروش', help: 'مرکز راهنما', 'help-checkout': 'راهنمای تکمیل سفارش و ارسال',
   'help-payment': 'راهنمای پرداخت', 'help-returns-support': 'راهنمای مرجوعی و گارانتی',
   about: 'دربارهٔ فروشگاه', contact: 'تماس و پشتیبانی',
+  'help-find-products': 'معرفی راهنمای انتخاب کالا',
+  'help-compare-wishlist': 'معرفی راهنمای مقایسه و علاقه‌مندی‌ها',
+  'help-find-products-faq-answer': 'پاسخ پرسش جستجوی بدون نتیجه',
+  'help-compare-wishlist-body': 'راهنمای ذخیره کالا برای بعد',
 };
 
 export function PageIntroPanel() {
@@ -26,7 +30,7 @@ function PageSelector() {
   return <Paper sx={{ p: { xs: 2, md: 3 }, minWidth: 0 }}>
     <Stack spacing={2} sx={{ overflowWrap: 'anywhere' }}>
       <Typography variant="h6" component="h1">متن آغازین صفحه‌های عمومی</Typography>
-      <Typography>فقط معرفی کوتاه صفحه را بنویسید. شرایط فروش، حقوق مشتری، زمان تحویل، هزینه و راه‌های تماس را در این متن تغییر ندهید.</Typography>
+      <Typography>فقط متن کوتاه معرفی یا راهنمای انتخاب‌شده را بنویسید. شرایط فروش، حقوق مشتری، زمان تحویل، هزینه و راه‌های تماس را در این متن تغییر ندهید.</Typography>
       <TextField select label="صفحهٔ عمومی" value={page} onChange={event => setPage(event.target.value as PageIntroKey)}>
         {Object.entries(labels).map(([key, label]) => <MenuItem key={key} value={key}>{label}</MenuItem>)}
       </TextField>

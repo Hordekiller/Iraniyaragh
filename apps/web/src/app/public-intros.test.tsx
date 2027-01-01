@@ -5,7 +5,7 @@ import { PAGE_INTROS } from '@iranyaragh/contracts'
 import About from './about/page'
 import Contact from './contact/page'
 import Help from './help/page'
-import Topic from './help/[slug]/page'
+import Topic, { generateMetadata as topicMetadata } from './help/[slug]/page'
 import Policy, { generateMetadata } from './policies/[slug]/page'
 
 vi.mock('server-only', () => ({}))
@@ -25,15 +25,18 @@ const pages = {
 }
 
 it.each(Object.keys(pages) as (keyof typeof pages)[])('renders the existing %s default or only its published intro on the server', async key => {
-  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: {} }))
-    .mockResolvedValueOnce(Response.json({ data: { intro: 'راهنمای تازه', draft: 'خصوصی' } }))
+  let reads = 0
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith('/seo/help-editorial')) return Response.json({ data: {} })
+    return Response.json({ data: ++reads === 1 ? {} : { intro: 'راهنمای تازه', draft: 'خصوصی' } })
+  })
   vi.stubGlobal('fetch', fetch)
   const html = async () => renderToStaticMarkup(<MemoryRouter>{await pages[key]()}</MemoryRouter>)
   const original = await html()
   expect(original).toContain(PAGE_INTROS[key])
   const changed = await html()
   expect(changed).toBe(original.replace(PAGE_INTROS[key], 'راهنمای تازه'))
-  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(fetch).toHaveBeenCalledTimes(key.startsWith('help') ? 4 : 2)
   expect(fetch).toHaveBeenCalledWith('https://fixture.invalid/api/v1/catalog/seo/pages/' + key, expect.anything())
 })
 
@@ -57,5 +60,26 @@ it('keeps the privacy page outside the editable policy slot', async () => {
   const html = renderToStaticMarkup(<MemoryRouter>{await Policy(props('privacy'))}</MemoryRouter>)
   expect(html).toContain('حریم خصوصی')
   expect(html).not.toContain(PAGE_INTROS.terms)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('uses the published editorial summary on the topic and landing page, never a draft', async () => {
+  const summary = 'راهنمای تازهٔ جستجوی کالا'
+  const fetch = vi.fn(async (url: string) => Response.json({ data: url.endsWith('/seo/help-editorial')
+    ? { 'help-find-products': summary, draft: 'خصوصی' } : {} }))
+  vi.stubGlobal('fetch', fetch)
+  for (const element of [await Help(), await Topic(props('find-products'))]) {
+    const html = renderToStaticMarkup(<MemoryRouter>{element}</MemoryRouter>)
+    expect(html).toContain(summary)
+    expect(html).not.toContain('خصوصی')
+  }
+})
+
+it('rejects unknown guide slugs before fetching content or metadata', async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const params = Promise.resolve({ slug: 'unknown-guide' })
+  await expect(Topic({ params })).rejects.toThrow()
+  await expect(topicMetadata({ params, searchParams: Promise.resolve({}) })).rejects.toThrow()
   expect(fetch).not.toHaveBeenCalled()
 })

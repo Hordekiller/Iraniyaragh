@@ -31,3 +31,5 @@ version of that same page and creates a draft. Audit events record version and
 source without copy. Check a staff session, permission denial, fresh MFA and
 anonymous rendering in isolation before release. For application rollback,
 restore the previous code and retain the additive table and audit history.
+
+The same revision workflow covers four fixed help prose slots: find-products and compare-wishlist summaries, the find-products search FAQ answer, and the compare-wishlist save-for-later paragraph. A single no-store public projection exposes only validated published text; route identity, tour controls and policies remain code-owned, and defaults stay identical.

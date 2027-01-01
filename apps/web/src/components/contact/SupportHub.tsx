@@ -32,14 +32,20 @@ export function SupportHub({ close, chatStatus, panel, channels }: { close: () =
   const title = useId()
   const main = useRef<HTMLDivElement>(null)
   const [help, setHelp] = useState<typeof import('../../lib/help-search') | null>(null)
+  const [editorialTopics, setEditorialTopics] = useState<readonly import('../../lib/help-content').HelpTopic[]>()
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
     if (section !== 'guides' || help) return
-    void import('../../lib/help-search').then(setHelp).catch(() => setUnavailable(true))
+    let active = true
+    void Promise.all([import('../../lib/help-search'), import('../../lib/help-content')]).then(async ([search, content]) => {
+      const data = await content.fetchHelpEditorial(process.env.NEXT_PUBLIC_API_BASE_URL ?? '')
+      if (active) { setEditorialTopics(content.editorialHelpTopics(data)); setHelp(search) }
+    }).catch(() => { if (active) setUnavailable(true) })
+    return () => { active = false }
   }, [section, help])
   const statusText = chatStatus === 'available' ? null : chatStatusText[chatStatus]
   const matched = guides.filter(guide => normalize(guide.title + ' ' + guide.summary).includes(normalize(query)))
-  const topics = (help?.searchHelp(query) ?? []).filter(topic => !matched.some(link => link.href === ROUTES.helpTopic(topic.slug)))
+  const topics = (help?.searchHelp(query, editorialTopics) ?? []).filter(topic => !matched.some(link => link.href === ROUTES.helpTopic(topic.slug)))
   function select(next: Section, focusSearch = false) {
     if (next === 'messages') setHasOpenedMessages(true)
     setSection(next)

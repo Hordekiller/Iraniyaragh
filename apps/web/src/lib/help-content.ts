@@ -4,7 +4,7 @@
  * announced (returns, warranty, delivery times, support hours) are deliberately
  * marked `pending` and are never invented — keep that rule when editing.
  */
-import type { HelpTopicSlug } from '@iranyaragh/contracts'
+import { PAGE_INTROS, HELP_EDITORIAL_KEYS, type HelpEditorial, type HelpTopicSlug } from '@iranyaragh/contracts'
 import { ROUTES } from './routes'
 
 export type HelpNoteKind = 'tip' | 'warning' | 'pending'
@@ -77,7 +77,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
   {
     slug: 'find-products',
     title: 'پیدا کردن و انتخاب کالا',
-    summary: 'دسته‌بندی، جستجو، پرفروش‌ها و انتخاب تنوع محصول.',
+    summary: PAGE_INTROS['help-find-products'],
     action: { to: ROUTES.categories, label: 'دسته‌بندی کالاها' },
     tour: 'shopping',
     sections: [
@@ -102,7 +102,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
       },
     ],
     faq: [
-      { question: 'نتیجه‌ای در جستجو نیست، چه کنم؟', answer: 'عبارت کوتاه‌تر یا ساده‌تری بنویسید، یا از دسته‌بندی‌ها بگردید. اگر کالای مورد نظر در فروشگاه نباشد، نمایش داده نمی‌شود.' },
+      { question: 'نتیجه‌ای در جستجو نیست، چه کنم؟', answer: PAGE_INTROS['help-find-products-faq-answer'] },
     ],
     related: ['compare-wishlist', 'projects', 'cart', 'custom-doors'],
   },
@@ -273,7 +273,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
   {
     slug: 'compare-wishlist',
     title: 'مقایسه و علاقه‌مندی‌ها',
-    summary: 'مدل‌ها را کنار هم بسنجید و کالاهای دلخواه را برای بعد نگه دارید.',
+    summary: PAGE_INTROS['help-compare-wishlist'],
     action: { to: ROUTES.shop, label: 'انتخاب کالا در فروشگاه' },
     sections: [
       {
@@ -287,7 +287,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
       },
       {
         heading: 'ذخیره برای بعد',
-        paragraphs: ['در صفحهٔ کالا روی قلب بزنید. از بخش «علاقه‌مندی‌ها» در فروشگاه، کالا را دوباره باز کنید. برای برداشتن آن، قلب را دوباره بزنید. اگر کالا دیگر در دسترس نیست، از گزینهٔ حذف در فهرست استفاده کنید.'],
+        paragraphs: [PAGE_INTROS['help-compare-wishlist-body']],
         note: { kind: 'tip', text: 'ذخیرهٔ کالا در این فهرست، قیمت یا موجودی را رزرو نمی‌کند. برای نگه داشتن تنوع و تعداد مشخص، از لیست خرید پروژه استفاده کنید.' },
       },
     ],
@@ -604,4 +604,39 @@ export function helpTopic(slug: string): HelpTopic | undefined {
 
 export function isHelpSlug(slug: string): boolean {
   return helpTopic(slug) !== undefined
+}
+
+/** Only fixed public prose fields may override their built-in values. */
+export function readHelpEditorial(value: unknown): HelpEditorial {
+  if (!value || typeof value !== 'object') return {}
+  const record = value as Record<string, unknown>
+  return Object.fromEntries(HELP_EDITORIAL_KEYS.flatMap(key => {
+    const text = record[key]
+    return typeof text === 'string' && text.trim() && text.length <= 300 && !/[<>\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(text) ? [[key, text]] : []
+  }))
+}
+
+export function editorialHelpTopics(value: HelpEditorial): readonly HelpTopic[] {
+  return HELP_TOPICS.map(topic => {
+    if (topic.slug === 'find-products') return { ...topic,
+      summary: value['help-find-products'] ?? topic.summary,
+      faq: topic.faq?.map((item, index) => index === 0 ? { ...item, answer: value['help-find-products-faq-answer'] ?? item.answer } : item),
+    }
+    if (topic.slug === 'compare-wishlist') return { ...topic,
+      summary: value['help-compare-wishlist'] ?? topic.summary,
+      sections: topic.sections.map((section, index) => index === 1 ? { ...section,
+        paragraphs: section.paragraphs?.map((paragraph, i) => i === 0 ? value['help-compare-wishlist-body'] ?? paragraph : paragraph),
+      } : section),
+    }
+    return topic
+  })
+}
+
+export async function fetchHelpEditorial(base: string): Promise<HelpEditorial> {
+  try {
+    const response = await fetch(base.replace(/\/$/, '') + '/api/v1/catalog/seo/help-editorial', { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(1500) })
+    if (!response.ok) return {}
+    const payload = await response.json() as { data?: unknown }
+    return readHelpEditorial(payload.data)
+  } catch { return {} }
 }
