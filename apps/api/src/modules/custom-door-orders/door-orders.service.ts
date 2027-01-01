@@ -104,6 +104,45 @@ function publicSnapshot(stored: DoorQuoteSnapshot): DoorQuoteSnapshot {
     })),
   };
 }
+/** Price approval may replace amounts, never supply missing consumption rules.
+ * Validate immutable quote configuration against persisted slot selections. */
+function assertQuoteCoverage(row: Row, snapshot: DoorQuoteSnapshot) {
+  if (snapshot.lines.length !== row.items.length)
+    doorConflict("جزئیات محاسبه سفارش کامل نیست؛ سفارش باید دوباره قیمت‌گذاری شود.");
+  for (const [index, item] of row.items.entries()) {
+    const line = snapshot.lines[index];
+    const selections = itemView(item).selections;
+    if (line.item !== index || line.model.id !== item.modelId)
+      doorConflict("جزئیات محاسبه سفارش کامل نیست؛ سفارش باید دوباره قیمت‌گذاری شود.");
+    const expected = new Map<string, number>();
+    for (const selection of selections) {
+      const rules = line.model.configuration.components.filter(
+        (component) => component.slot === selection.slot,
+      );
+      if (!rules.length)
+        doorConflict(`قاعده مصرف گزینه ${selection.slot} در نسخه قیمت ثبت نشده است؛ پس از تکمیل مدل، سفارش را دوباره ثبت و قیمت‌گذاری کنید.`);
+      expected.set(selection.materialId, (expected.get(selection.materialId) ?? 0) + rules.length);
+    }
+    for (const [materialId, count] of expected)
+      if (line.parts.filter((part) => part.materialId === materialId).length < count)
+        doorConflict("نیازمندی مصرف متریال در نسخه قیمت ناقص است؛ سفارش باید دوباره قیمت‌گذاری شود.");
+  }
+}
+
+function assertQuoteRequirements(row: Row, q: Row["quotes"][number]) {
+  const snapshot = q.snapshot as unknown as DoorQuoteSnapshot;
+  assertQuoteCoverage(row, snapshot);
+  for (const [ordinal, part] of snapshot.lines.flatMap((line) => line.parts).entries()) {
+    if (part.variantId && !row.requirements.some(
+      (requirement) => requirement.quoteId === q.id &&
+        requirement.ordinal === ordinal &&
+        requirement.variantId === part.variantId &&
+        requirement.materialId === part.materialId,
+    ))
+      doorConflict("نیازمندی متریال متصل به انبار در نسخه قیمت ثبت نشده است؛ سفارش نیازمند بررسی مدیر است.");
+  }
+}
+
 function quoteView(q: Row["quotes"][number]): DoorQuote {
   return {
     id: q.id,
@@ -566,6 +605,7 @@ export class DoorOrdersService {
         const originalSnapshot = withoutLegacyDeposit(
           previous.snapshot as unknown as DoorQuoteSnapshot,
         );
+        assertQuoteCoverage(row, originalSnapshot);
         if (
           input.lineTotals.length !== originalSnapshot.lines.length ||
           input.lineTotals.reduce(
@@ -675,6 +715,7 @@ export class DoorOrdersService {
           ].includes(row.status)
         )
           doorConflict("قیمت قطعی برای پذیرش آماده نیست.");
+        assertQuoteRequirements(row, q);
         const funded = doorPaid(row.order.payments) === q.total!;
         await tx.doorOrder.update({
           where: { id },
@@ -725,6 +766,7 @@ export class DoorOrdersService {
           doorPaid(row.order.payments) !== q.total!
         )
           doorConflict("پرداخت کامل یا پذیرش نسخه جاری کامل نیست.");
+        assertQuoteRequirements(row, q);
         await tx.doorOrder.update({
           where: { id },
           data: {
@@ -755,6 +797,7 @@ export class DoorOrdersService {
         (r) => r.quoteId === q.id && r.variantId,
       );
       const delivery = input.delivery ?? row.delivery;
+      if (input.status !== "CANCELLED") assertQuoteRequirements(row, q);
       assertDoorTransition(row.status, input.status, {
         approved: q.approved && q.total !== null && q.total > 0n,
         accepted: row.customerAcceptedQuoteVersion === q.version,
