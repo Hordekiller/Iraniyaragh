@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,9 +26,12 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.Architecture
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.SupportAgent
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Badge
@@ -83,6 +87,7 @@ private data class PromoBanner(
 @Composable
 fun HomeScreen(
     vm: AppViewModel,
+    onChat: () -> Unit,
     onNavigateToSearch: () -> Unit,
     onNavigateToShopCategory: (String?) -> Unit,
     onNavigateToProduct: (String) -> Unit,
@@ -91,6 +96,11 @@ fun HomeScreen(
     onNavigateToArticle: (String) -> Unit,
     onNavigateToArticlesList: () -> Unit,
 ) {
+    LifecycleResumeEffect(vm) {
+        vm.loadHighlights()
+        onPauseOrDispose { }
+    }
+    val browser = LocalUriHandler.current
     val brandColors = IraniyaraghTheme.brandColors
     val byCategory = remember(vm.allProducts) { vm.allProducts.groupBy { it.categoryId } }
     val banners = listOf(
@@ -141,8 +151,11 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IraniyaraghLogo()
+                        IraniyaraghLogo(Modifier.weight(1f))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            IconButton(onClick = onChat) {
+                                Icon(Icons.Outlined.SupportAgent, "گفت‌وگو با پشتیبانی", tint = MaterialTheme.colorScheme.primary)
+                            }
                             IconButton(onClick = onNavigateToNotifications) {
                                 BadgedBox(
                                     badge = {
@@ -248,31 +261,32 @@ fun HomeScreen(
                             shape = MaterialTheme.shapes.large,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(186.dp),
+                                .heightIn(min = 186.dp),
                         ) {
                             Box {
                                 Image(
                                     painter = painterResource(b.imageRes),
-                                    contentDescription = b.titleFa,
+                                    contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.matchParentSize(),
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxSize()
+                                        .matchParentSize()
                                         .background(
                                             Brush.horizontalGradient(
                                                 colors = listOf(
-                                                    Color(0xD9003070),
-                                                    Color(0x99101827),
-                                                    Color(0x33101827),
+                                                    Color(0x73101827),
+                                                    Color(0xBF101827),
+                                                    Color(0xF2003070),
                                                 )
                                             )
                                         )
                                 )
                                 Column(
                                     modifier = Modifier
-                                        .fillMaxSize()
+                                        .fillMaxWidth()
+                                        .heightIn(min = 186.dp)
                                         .padding(IraniyaraghSpacing.lg),
                                     verticalArrangement = Arrangement.SpaceBetween,
                                 ) {
@@ -283,7 +297,7 @@ fun HomeScreen(
                                         Text(
                                             text = b.badgeFa,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
+                                            color = brandColors.onBronze,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         )
@@ -332,8 +346,21 @@ fun HomeScreen(
                 }
             }
 
-            // Visual Product Categories (All 8 categories)
-            item {
+            if (vm.highlights.isNotEmpty()) item(key = "highlights") {
+                HighlightStrip(vm.highlights) { path ->
+                    val slug = path.substringAfterLast('/')
+                    val product = vm.allProducts.find { it.slug == slug }
+                    val category = vm.categories.find { it.slug == slug }
+                    when {
+                        path.startsWith("/blog/") && slug.length <= 170 -> onNavigateToArticle(slug)
+                        path.startsWith("/products/") && product != null -> onNavigateToProduct(product.id)
+                        path.startsWith("/categories/") && category != null -> onNavigateToShopCategory(category.id)
+                        else -> runCatching { browser.openUri("https://iraniyaragh.com$path") }
+                            .onFailure { vm.showMessage("مرورگر در دسترس نیست.") }
+                    }
+                }
+            }
+            if (vm.categories.isNotEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(IraniyaraghSpacing.md)) {
                     SectionHeader(
                         title = "دسته‌بندی تخصصی یراق‌آلات",
@@ -360,7 +387,7 @@ fun HomeScreen(
                 Surface(
                     onClick = onNavigateToCustomDoor,
                     shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = com.agon.app.ui.theme.DeepGreenDark,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = IraniyaraghSpacing.lg),
@@ -375,11 +402,11 @@ fun HomeScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Outlined.Architecture, contentDescription = null, tint = brandColors.bronze, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Architecture, contentDescription = null, tint = Color(0xFFC7E4FF), modifier = Modifier.size(18.dp))
                                 Text(
                                     text = "سفارش اختصاصی درب شیشه‌ای",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = brandColors.bronze,
+                                    color = Color(0xFFC7E4FF),
                                 )
                             }
                             Text(
@@ -396,14 +423,14 @@ fun HomeScreen(
                             Button(
                                 onClick = onNavigateToCustomDoor,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = brandColors.bronze,
-                                    contentColor = brandColors.onBronze,
+                                    containerColor = Color.White,
+                                    contentColor = com.agon.app.ui.theme.DeepGreenDark,
                                 ),
                                 shape = MaterialTheme.shapes.small,
                             ) {
                                 Text("پیکربندی و استعلام قیمت", style = MaterialTheme.typography.labelLarge)
                                 Spacer(Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
                         }
 
@@ -421,8 +448,8 @@ fun HomeScreen(
             }
 
             // Featured & New Arrivals Carousel
-            item {
-                val featured = vm.allProducts.filter { it.isFeatured || it.isNewArrival }
+            val featured = vm.allProducts.filter { it.isFeatured || it.isNewArrival }
+            if (featured.isNotEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(IraniyaraghSpacing.md)) {
                     SectionHeader(
                         title = "منتخب ویژه و تازه‌های انبار",
@@ -449,8 +476,8 @@ fun HomeScreen(
             }
 
             // Special Offers & Campaigns Grid-like section
-            item {
-                val offers = vm.allProducts.filter { it.isSpecialOffer }
+            val offers = vm.allProducts.filter { it.isSpecialOffer }
+            if (offers.isNotEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(IraniyaraghSpacing.md)) {
                     SectionHeader(
                         title = "پیشنهادهای ویژه همکاران و مشتریان",
@@ -477,7 +504,7 @@ fun HomeScreen(
             }
 
             // Popular Brands Strip
-            item {
+            if (vm.brands.isNotEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(IraniyaraghSpacing.md)) {
                     SectionHeader(
                         title = "برندهای معتبر همکار",
@@ -507,7 +534,7 @@ fun HomeScreen(
                                         Icon(Icons.Outlined.Verified, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                                         Text(brand.nameFa, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     }
-                                    Text(
+                                    if (brand.nameEn != brand.nameFa || brand.originFa.isNotBlank()) Text(
                                         text = listOf(brand.nameEn, brand.originFa)
                                             .filter { it.isNotBlank() }
                                             .joinToString(" • "),
@@ -522,8 +549,8 @@ fun HomeScreen(
             }
 
             // Personalized Recommendations
-            item {
-                val recommended = vm.recommendedProducts
+            val recommended = vm.recommendedProducts
+            if (recommended.isNotEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(IraniyaraghSpacing.md)) {
                     SectionHeader(
                         title = "کالاهای منتخب برای مرور",
@@ -550,7 +577,7 @@ fun HomeScreen(
             }
 
             // Real category rows grow with the server catalogue, not a fixed list of demo categories.
-            items(vm.categories, key = { "category-row:" + it.id }) { category ->
+            items(vm.categories.filter { !byCategory[it.id].isNullOrEmpty() }, key = { "category-row:" + it.id }) { category ->
                 val products = byCategory[category.id].orEmpty()
                 Column(verticalArrangement = Arrangement.spacedBy(IraniyaraghSpacing.md)) {
                     SectionHeader(title = category.nameFa, subtitle = "", actionLabel = "مشاهده دسته",
@@ -572,7 +599,7 @@ fun HomeScreen(
             }
 
             // Educational Articles Carousel
-            item {
+            if (vm.articles.isNotEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(IraniyaraghSpacing.md)) {
                     SectionHeader(
                         title = "مجله فنی و راهنمای نصب",
@@ -670,6 +697,7 @@ private fun ArticleCarouselCard(
                 ) {
                     Text(
                         text = article.categoryFa,
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall,
                         color = IraniyaraghTheme.brandColors.bronze,
                     )

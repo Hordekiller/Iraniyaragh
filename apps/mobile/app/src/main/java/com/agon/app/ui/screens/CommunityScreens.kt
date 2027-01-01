@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.AssignmentReturn
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -52,6 +54,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.agon.app.data.ArticleBlock
 import com.agon.app.data.formatToman
 import com.agon.app.data.toPersian
@@ -85,7 +89,7 @@ fun WishlistScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "بازگشت")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
                     }
                     Text("علاقه‌مندی‌ها", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
@@ -134,7 +138,7 @@ fun WishlistScreen(
 }
 
 @Composable
-fun ReturnsScreen(vm: AppViewModel, onBack: () -> Unit) {
+fun ReturnsScreen(vm: AppViewModel, onBack: () -> Unit, onChat: () -> Unit) {
     val handler = androidx.compose.ui.platform.LocalUriHandler.current
     CustomerPanel("پیگیری مرجوعی", onBack) {
         item {
@@ -142,14 +146,16 @@ fun ReturnsScreen(vm: AppViewModel, onBack: () -> Unit) {
         }
         item { Text("قبل از ارسال کالا، روش بازگشت را با فروشگاه هماهنگ کنید. گارانتی هر کالا را در صفحه همان محصول ببینید.") }
         item {
-            androidx.compose.material3.Button(onClick = { runCatching { handler.openUri("https://iraniyaragh.com/contact") }
-                .onFailure { vm.showMessage("مرورگر در دسترس نیست") } }) { Text("تماس با پشتیبانی") }
+            Button(onClick = onChat) { Text("گفت‌وگو با پشتیبانی") }
+            TextButton(onClick = { runCatching { handler.openUri("https://iraniyaragh.com/contact") }
+                .onFailure { vm.showMessage("مرورگر در دسترس نیست") } }) { Text("راه‌های تماس در سایت") }
         }
     }
 }
 
 @Composable
 fun ArticlesScreen(
+    onChat: () -> Unit,
     vm: AppViewModel,
     onBack: () -> Unit,
     onOpenArticle: (String) -> Unit,
@@ -164,9 +170,10 @@ fun ArticlesScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "بازگشت")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
                     }
-                    Text("مجله آموزشی و فنی ایرانی یراق", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("مجلهٔ آموزشی", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onChat) { Icon(Icons.Outlined.SupportAgent, "گفت‌وگو با پشتیبانی") }
                 }
             }
         }
@@ -179,7 +186,23 @@ fun ArticlesScreen(
             contentPadding = PaddingValues(IraniyaraghSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(IraniyaraghSpacing.md),
         ) {
-            if (vm.articlesLoading && vm.articles.isEmpty()) item { Text("در حال دریافت مقالات…") }
+            item {
+                Surface(onClick = onChat, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Outlined.SupportAgent, null, Modifier.size(36.dp))
+                        Column {
+                            Text("در انتخاب یا نصب یراق سؤال دارید؟", style = MaterialTheme.typography.titleMedium)
+                            Text("از پشتیبانی بپرسید", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+            if (vm.articlesLoading && vm.articles.isEmpty()) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (!vm.articlesLoading && vm.articlesErrorFa == null && vm.articles.isEmpty()) item {
+                Text("هنوز آموزشی منتشر نشده است.")
+                TextButton({ vm.loadArticles(reset = true) }) { Text("به‌روزرسانی") }
+            }
             vm.articlesErrorFa?.let { error ->
                 item { Text(error); TextButton(onClick = { vm.loadArticles(reset = vm.articles.isEmpty()) }) { Text("تلاش دوباره") } }
             }
@@ -201,8 +224,8 @@ fun ArticlesScreen(
                         )
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(art.categoryFa, style = MaterialTheme.typography.labelSmall, color = IraniyaraghTheme.brandColors.bronze)
-                                Text("${art.dateFa} • ${art.readMinutes.toPersian()} دقیقه", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(art.categoryFa, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = IraniyaraghTheme.brandColors.bronze)
+                                Text("${art.dateFa.toPersianDigits()} • ${art.readMinutes.toPersian()} دقیقه", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(art.titleFa, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(art.summaryFa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -219,12 +242,14 @@ fun ArticlesScreen(
 
 @Composable
 fun ArticleDetailScreen(
+    onChat: () -> Unit,
     articleId: String,
     vm: AppViewModel,
     onBack: () -> Unit,
     onNavigateToProduct: (String) -> Unit,
 ) {
     LaunchedEffect(articleId) { vm.loadArticle(articleId) }
+    val scroll = rememberLazyListState()
     val article = vm.articleDetails
     val related = article?.relatedProductIds.orEmpty().mapNotNull { pid -> vm.allProducts.find { it.id == pid } }
 
@@ -238,14 +263,31 @@ fun ArticleDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "بازگشت")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
                     }
-                    Text(article?.categoryFa ?: "مجله ایرانی یراق", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(article?.categoryFa ?: "مجله ایرانی یراق", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onChat) { Icon(Icons.Outlined.SupportAgent, "پرسش دربارهٔ آموزش") }
+                }
+            }
+        },
+        bottomBar = {
+            if (article != null) Surface(shadowElevation = 4.dp) {
+                Column {
+                    LinearProgressIndicator(progress = {
+                        val info = scroll.layoutInfo
+                        if (info.totalItemsCount == 0) 0f else if (!scroll.canScrollForward) 1f
+                        else (info.visibleItemsInfo.lastOrNull()?.index ?: 0).toFloat() / info.totalItemsCount
+                    }, modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = onChat, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.SupportAgent, null)
+                        Text("پرسش دربارهٔ این آموزش", Modifier.padding(horizontal = 8.dp))
+                    }
                 }
             }
         }
     ) { innerPadding ->
         LazyColumn(
+            state = scroll,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -274,13 +316,16 @@ fun ArticleDetailScreen(
             item {
                 Text(article.titleFa, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
-                Text("${article.dateFa} • زمان مطالعه ${article.readMinutes.toPersian()} دقیقه", style = MaterialTheme.typography.labelMedium, color = IraniyaraghTheme.brandColors.bronze)
+                Text("${article.dateFa.toPersianDigits()} • زمان مطالعه ${article.readMinutes.toPersian()} دقیقه", style = MaterialTheme.typography.labelMedium, color = IraniyaraghTheme.brandColors.bronze)
             }
             items(article.blocks) { block ->
                 when (block) {
-                    is ArticleBlock.Text -> Text(block.value, style = MaterialTheme.typography.bodyLarge)
+                    is ArticleBlock.Text -> if (block.heading) {
+                        Text(block.value, Modifier.padding(top = 8.dp).semantics { heading() },
+                            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+                    } else Text(block.value, style = MaterialTheme.typography.bodyLarge)
                     is ArticleBlock.Image -> CatalogImage(block.url, contentDescription = "تصویر مقاله",
-                        modifier = Modifier.fillMaxWidth().height(220.dp), contentScale = ContentScale.Fit)
+                        modifier = Modifier.fillMaxWidth().height(220.dp).clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Fit)
                 }
             }
             if (related.isNotEmpty()) {

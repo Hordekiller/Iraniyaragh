@@ -4,6 +4,8 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.text.Html
 import android.text.style.ImageSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.BulletSpan
 import com.agon.app.data.Article
 import com.agon.app.data.ArticleBlock
 import java.net.URI
@@ -83,8 +85,18 @@ private fun blogBlocks(html: String): List<ArticleBlock> {
     }, null)
     return buildList {
         fun addText(start: Int, end: Int) {
-            parsed.subSequence(start, end).toString().lineSequence()
-                .map(String::trim).filter(String::isNotEmpty).forEach { add(ArticleBlock.Text(it)) }
+            var offset = start
+            parsed.subSequence(start, end).toString().split('\n').forEach { line ->
+                val stop = offset + line.length
+                if (line.isNotBlank()) {
+                    // Android's HTML reader marks headings and list items with spans.
+                    val heading = parsed.getSpans(offset, stop, RelativeSizeSpan::class.java).any { it.sizeChange > 1f }
+                    val bullet = parsed.getSpans(offset, stop, BulletSpan::class.java).isNotEmpty()
+                    val prefix = if (bullet) "• " else ""
+                    add(ArticleBlock.Text(prefix + line.trim(), heading))
+                }
+                offset = stop + 1
+            }
         }
         var start = 0
         for (span in parsed.getSpans(0, parsed.length, ImageSpan::class.java).sortedBy { parsed.getSpanStart(it) }) {

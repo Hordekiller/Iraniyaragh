@@ -210,6 +210,10 @@ class NativeAuthRepository(
     private var access: String? = null
     private var accessValidUntil = 0L
     private var uncertainRefresh = false
+    // The authentication principal is a User ID; the commerce account ID is a
+    // different, server-linked Customer ID. Bind only after a verified account read.
+    private var principalUserId: String? = null
+    private var boundAccountId: String? = null
 
     suspend fun requestOtp(input: String): OtpChallengeDto = sessionMutex.withLock {
         val mobile = requireNotNull(normalizeCustomerMobile(input))
@@ -220,26 +224,47 @@ class NativeAuthRepository(
 
     suspend fun verifyOtp(challengeId: String, code: String): CustomerAccountDto = sessionMutex.withLock {
         require(Regex("[0-9]{6}").matches(code))
-        install(api.verifyOtp(AndroidOtpVerify(challengeId, code, ANDROID_OTP_CLIENT, store.instanceId())).data)
-        val bearer = "Bearer " + checkNotNull(access)
-        try {
+        // Never leave the old account active while verifying a replacement OTP.
+        // A new bearer must not become available to stale UI if the account read fails.
+        clear()
+        val session = assertCustomerSession(
+            api.verifyOtp(AndroidOtpVerify(challengeId, code, ANDROID_OTP_CLIENT, store.instanceId())).data,
+        )
+        val bearer = "Bearer " + session.accessToken
+        val account = try {
             api.account(bearer).data.account
         } catch (e: HttpException) {
             if (e.code() != 404) throw e
             api.initializeAccount(bearer, EmptyData()).data.account
         }
+        require(account.id.isNotBlank())
+        install(session)
+        boundAccountId = account.id
+        account
     }
 
-    suspend fun restoreAccount(): CustomerAccountDto? {
-        val bearer = authorizedHeaderOrNull() ?: return null
-        return api.account(bearer).data.account
+    suspend fun restoreAccount(): CustomerAccountDto? = sessionMutex.withLock {
+        boundAccountId = null
+        val bearer = authorizedHeaderLocked() ?: return@withLock null
+        val account = api.account(bearer).data.account
+        require(account.id.isNotBlank())
+        boundAccountId = account.id
+        account
     }
 
-    suspend fun authorizedHeaderOrNull(): String? = sessionMutex.withLock {
+    suspend fun authorizedHeaderOrNull(): String? = sessionMutex.withLock { authorizedHeaderLocked() }
+
+    /** Private chat must never borrow a bearer installed for a different account. */
+    suspend fun authorizedHeaderForAccountOrNull(accountId: String): String? = sessionMutex.withLock {
+        authorizedHeaderLocked(accountId)
+    }
+
+    private suspend fun authorizedHeaderLocked(expectedAccount: String? = null): String? {
+        if (expectedAccount != null && (boundAccountId != expectedAccount || principalUserId == null)) return null
         val existing = access
-        if (existing != null && clockMillis() < accessValidUntil) return@withLock "Bearer " + existing
-        if (uncertainRefresh) return@withLock null
-        val refresh = store.refreshToken() ?: return@withLock null
+        if (existing != null && clockMillis() < accessValidUntil) return "Bearer " + existing
+        if (uncertainRefresh) return null
+        val refresh = store.refreshToken() ?: return null
         val binding = store.instanceId()
         access = null
         accessValidUntil = 0L
@@ -250,10 +275,16 @@ class NativeAuthRepository(
         val renewed = try {
             api.refresh(AndroidSessionRequest(refresh, binding)).data
         } catch (e: HttpException) {
-            if (e.code() == 401) return@withLock null
+            if (e.code() == 401) {
+                principalUserId = null
+                boundAccountId = null
+                return null
+            }
             requireReauthentication()
         } catch (e: CancellationException) {
             uncertainRefresh = true
+            principalUserId = null
+            boundAccountId = null
             throw e
         } catch (e: IOException) {
             // The refresh HTTP request is one-shot and its client cannot
@@ -276,15 +307,22 @@ class NativeAuthRepository(
             requireReauthentication()
         }
         try {
+            // A known session must never rotate into a different principal,
+            // including when another Activity changed the shared token store.
+            if (principalUserId != null && renewed.principal.userId != principalUserId) requireReauthentication()
             install(renewed, previousRefresh = refresh)
         } catch (e: CancellationException) {
             uncertainRefresh = true
+            principalUserId = null
+            boundAccountId = null
             throw e
         } catch (_: Exception) {
             // No bearer is installed until the distinct replacement is stored.
             requireReauthentication()
         }
-        "Bearer " + checkNotNull(access)
+        // Bound callers may only receive a bearer for their verified account.
+        if (expectedAccount != null && boundAccountId != expectedAccount) return null
+        return "Bearer " + checkNotNull(access)
     }
 
     suspend fun logout(): Boolean = sessionMutex.withLock {
@@ -304,6 +342,10 @@ class NativeAuthRepository(
 
     private fun requireReauthentication(): Nothing {
         uncertainRefresh = true
+        access = null
+        accessValidUntil = 0L
+        principalUserId = null
+        boundAccountId = null
         // Do not leak or log the transport/decoder error.
         throw NativeReauthenticationRequired()
     }
@@ -312,13 +354,19 @@ class NativeAuthRepository(
         access = null
         accessValidUntil = 0
         uncertainRefresh = false
+        principalUserId = null
+        boundAccountId = null
         store.clearRefreshToken()
     }
 
     private suspend fun install(raw: NativeSessionDto, previousRefresh: String? = null) {
         val session = assertCustomerSession(raw)
         require(session.refreshToken != previousRefresh) { "Invalid native renewal response." }
+        // Only a successful renewal of this exact principal retains its
+        // currently verified commerce-account binding.
+        if (previousRefresh == null || principalUserId != session.principal.userId) boundAccountId = null
         store.saveRefreshToken(session.refreshToken)
+        principalUserId = session.principal.userId
         access = session.accessToken
         accessValidUntil = clockMillis() + (session.expiresInSeconds * 1000L - 5000L).coerceAtLeast(0L)
         uncertainRefresh = false

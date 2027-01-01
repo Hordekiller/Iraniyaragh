@@ -12,6 +12,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -83,6 +84,7 @@ import com.agon.app.ui.screens.SearchScreen
 import com.agon.app.ui.screens.SettingsScreen
 import com.agon.app.ui.screens.ShopScreen
 import com.agon.app.ui.screens.SupportAboutScreen
+import com.agon.app.ui.screens.SupportChatScreen
 import com.agon.app.ui.screens.WishlistScreen
 import com.agon.app.ui.theme.IraniyaraghAppTheme
 import com.agon.app.ui.theme.IraniyaraghTheme
@@ -123,6 +125,11 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
             }
 
+            LaunchedEffect(darkTheme) {
+                val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                bars.isAppearanceLightStatusBars = !darkTheme
+                if (android.os.Build.VERSION.SDK_INT >= 26) bars.isAppearanceLightNavigationBars = !darkTheme
+            }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 IraniyaraghAppTheme(darkTheme = darkTheme) {
                     IraniyaraghApp(vm = vm)
@@ -206,7 +213,7 @@ fun IraniyaraghApp(vm: AppViewModel) {
         NavHost(
             navController = navController,
             startDestination = "home",
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
             composable("home") {
                 HomeScreen(
@@ -220,6 +227,7 @@ fun IraniyaraghApp(vm: AppViewModel) {
                     onNavigateToCustomDoor = { navController.navigate("custom_door") },
                     onNavigateToNotifications = { navController.navigate("notifications") },
                     onNavigateToArticle = { aid -> navController.navigate("article/$aid") },
+                    onChat = { navController.navigate("chat") },
                     onNavigateToArticlesList = { navController.navigate("articles") },
                 )
             }
@@ -263,6 +271,7 @@ fun IraniyaraghApp(vm: AppViewModel) {
                     onNavigateToNotifications = { navController.navigate("notifications") },
                     onNavigateToArticles = { navController.navigate("articles") },
                     onNavigateToSettings = { navController.navigate("settings") },
+                    onChat = { navController.navigate("chat") },
                     onNavigateToSupport = { navController.navigate("support") },
                     onNavigateToProjects = { vm.planner.discardSelection(); navController.navigate("projects") },
                     onNavigateToComparison = { navController.navigate("compare") },
@@ -430,6 +439,7 @@ fun IraniyaraghApp(vm: AppViewModel) {
 
             composable("returns") {
                 ReturnsScreen(
+                    onChat = { navController.navigate("chat") },
                     vm = vm,
                     onBack = { navController.popBackStack() },
                 )
@@ -439,6 +449,7 @@ fun IraniyaraghApp(vm: AppViewModel) {
                 ArticlesScreen(
                     vm = vm,
                     onBack = { navController.popBackStack() },
+                    onChat = { navController.navigate("chat") },
                     onOpenArticle = { aid -> navController.navigate("article/$aid") },
                 )
             }
@@ -450,6 +461,7 @@ fun IraniyaraghApp(vm: AppViewModel) {
                 val aid = entry.arguments?.getString("articleId") ?: "art1"
                 ArticleDetailScreen(
                     articleId = aid,
+                    onChat = { navController.navigate("chat/article") },
                     vm = vm,
                     onBack = { navController.popBackStack() },
                     onNavigateToProduct = { pid -> navController.navigate("product/$pid") },
@@ -464,8 +476,15 @@ fun IraniyaraghApp(vm: AppViewModel) {
                 )
             }
 
+            composable("chat") {
+                SupportChatScreen(vm, null, { navController.popBackStack() }, { navController.navigate("auth") })
+            }
+            composable("chat/article") {
+                SupportChatScreen(vm, vm.articleDetails?.titleFa, { navController.popBackStack() }, { navController.navigate("auth") })
+            }
             composable("support") {
                 SupportAboutScreen(
+                    onChat = { navController.navigate("chat") },
                     vm = vm,
                     onBack = { navController.popBackStack() },
                 )

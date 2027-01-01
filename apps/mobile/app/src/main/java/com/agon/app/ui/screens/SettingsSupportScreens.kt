@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Call
@@ -79,7 +79,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "بازگشت")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
                     }
                     Text("تنظیمات و مدیریت نشست", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
@@ -185,6 +185,7 @@ fun SettingsScreen(
 
 @Composable
 fun SupportAboutScreen(
+    onChat: () -> Unit,
     vm: AppViewModel,
     onBack: () -> Unit,
 ) {
@@ -201,9 +202,9 @@ fun SupportAboutScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "بازگشت")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
                     }
-                    Text("پشتیبانی، پرسش‌های متداول و درباره ما", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("پشتیبانی و دربارهٔ ما", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -216,6 +217,9 @@ fun SupportAboutScreen(
             contentPadding = PaddingValues(IraniyaraghSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(IraniyaraghSpacing.md),
         ) {
+            item {
+                Button(onClick = onChat, modifier = Modifier.fillMaxWidth()) { Text("گفت‌وگو با پشتیبانی") }
+            }
             // About Us Card
             item {
                 Surface(

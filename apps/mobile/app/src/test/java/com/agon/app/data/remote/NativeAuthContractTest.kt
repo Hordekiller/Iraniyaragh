@@ -1,6 +1,7 @@
 package com.agon.app.data.remote
 
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -225,6 +226,106 @@ class NativeAuthContractTest {
         assertNull(store.saved)
         assertNull(NativeAuthRepository(api, store, { now }).restoreAccount())
         assertEquals(2, requests)
+    }
+
+    @Test fun failedReplacementAccountReadNeverInstallsItsBearerOrLeaksToOldOwner(): Unit = runBlocking {
+        val accountA = "commerce-account-a"
+        val accountB = "commerce-account-b"
+        val principalA = "authenticated-user-a"
+        val principalB = "authenticated-user-b"
+        val sessionA = result.copy(accessToken = "bearer-a", refreshToken = previous,
+            principal = result.principal.copy(userId = principalA))
+        val sessionB = result.copy(accessToken = "bearer-b",
+            principal = result.principal.copy(userId = principalB))
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val store = Store(null, instance)
+        var nextSession = sessionA
+        var failRead = false
+        val api = object : Api() {
+            override suspend fun verifyOtp(body: AndroidOtpVerify) = Envelope(nextSession)
+            override suspend fun account(authorization: String): Envelope<CustomerAccountData> {
+                if (authorization == "Bearer bearer-b" && failRead) {
+                    assertNull(store.saved)
+                    started.complete(Unit)
+                    finish.await()
+                    throw IOException("Synthetic account read failure")
+                }
+                val id = if (authorization == "Bearer bearer-a") accountA else accountB
+                return Envelope(CustomerAccountData(CustomerAccountDto(id, "+989000000001", version = 1)))
+            }
+        }
+        val repo = NativeAuthRepository(api, store, { 10L })
+        assertEquals(accountA, repo.verifyOtp("challenge-a", "001122").id)
+        assertEquals("Bearer bearer-a", repo.authorizedHeaderForAccountOrNull(accountA))
+        assertNull(repo.authorizedHeaderForAccountOrNull(principalA))
+        nextSession = sessionB
+        failRead = true
+        val verification = async { runCatching { repo.verifyOtp("challenge-b", "001122") } }
+        started.await()
+        val staleRead = async { repo.authorizedHeaderForAccountOrNull(accountA) }
+        finish.complete(Unit)
+        assertTrue(verification.await().exceptionOrNull() is IOException)
+        assertNull(staleRead.await())
+        assertNull(repo.authorizedHeaderOrNull())
+        assertNull(repo.authorizedHeaderForAccountOrNull(accountB))
+        assertNull(store.saved)
+        failRead = false
+        assertEquals(accountB, repo.verifyOtp("challenge-b", "001122").id)
+        assertNull(repo.authorizedHeaderForAccountOrNull(accountA))
+        assertEquals("Bearer bearer-b", repo.authorizedHeaderForAccountOrNull(accountB))
+    }
+
+    @Test fun boundCustomerCanRenewSamePrincipalButCannotRotateToAnother(): Unit = runBlocking {
+        val account = "commerce-account"
+        val initial = result.copy(accessToken = "initial", refreshToken = previous, expiresInSeconds = 6)
+        var renewal = result.copy(accessToken = "renewed", expiresInSeconds = 6)
+        var now = 0L
+        var refreshes = 0
+        val store = Store(null, instance)
+        val api = object : Api() {
+            override suspend fun verifyOtp(body: AndroidOtpVerify) = Envelope(initial)
+            override suspend fun account(authorization: String) =
+                Envelope(CustomerAccountData(CustomerAccountDto(account, "+989000000001", version = 1)))
+            override suspend fun refresh(body: AndroidSessionRequest): Envelope<NativeSessionDto> {
+                refreshes++
+                return Envelope(renewal)
+            }
+        }
+        val repo = NativeAuthRepository(api, store, { now })
+        assertEquals(account, repo.verifyOtp("challenge", "001122").id)
+        assertNull(repo.authorizedHeaderForAccountOrNull(result.principal.userId))
+        now = 1000
+        assertEquals("Bearer renewed", repo.authorizedHeaderForAccountOrNull(account))
+        assertEquals(1, refreshes)
+        now = 2000
+        renewal = result.copy(accessToken = "other", refreshToken = "d".repeat(43),
+            principal = result.principal.copy(userId = "different-user"))
+        assertThrows(NativeReauthenticationRequired::class.java) {
+            runBlocking { repo.authorizedHeaderForAccountOrNull(account) }
+        }
+        assertNull(store.saved)
+        assertNull(repo.authorizedHeaderOrNull())
+        assertNull(repo.authorizedHeaderForAccountOrNull(account))
+        assertEquals(2, refreshes)
+    }
+
+    @Test fun restorationBindsCustomerOnlyAfterVerifiedReadAndLogoutClearsBinding(): Unit = runBlocking {
+        val account = "commerce-account"
+        val store = Store(previous, instance)
+        val api = object : Api() {
+            override suspend fun refresh(body: AndroidSessionRequest) = Envelope(result)
+            override suspend fun account(authorization: String) =
+                Envelope(CustomerAccountData(CustomerAccountDto(account, "+989000000001", version = 1)))
+            override suspend fun logout(body: AndroidSessionRequest) = Envelope(EmptyData())
+        }
+        val repo = NativeAuthRepository(api, store, { 10L })
+        assertNull(repo.authorizedHeaderForAccountOrNull(account))
+        assertEquals(account, repo.restoreAccount()?.id)
+        assertEquals("Bearer bearer-only", repo.authorizedHeaderForAccountOrNull(account))
+        assertTrue(repo.logout())
+        assertNull(repo.authorizedHeaderForAccountOrNull(account))
+        assertNull(store.saved)
     }
 
     @Test fun marksOnlyTheExactNativeRefreshRequestAsOneShot() {

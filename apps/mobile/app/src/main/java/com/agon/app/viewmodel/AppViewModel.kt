@@ -46,7 +46,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
 
     // Theme & Network / UI State Controls
-    var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+    private val appearance = application.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE)
+    private val savedTheme = appearance.getString("theme", null)
+    var themeMode by mutableStateOf(ThemeMode.entries.find { it.name == savedTheme } ?: ThemeMode.SYSTEM)
         private set
     var networkStatus by mutableStateOf(NetworkStatus.ONLINE)
         private set
@@ -248,13 +250,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateTheme(mode: ThemeMode) {
         themeMode = mode
+        appearance.edit().putString("theme", mode.name).apply()
     }
 
     fun updateNetworkStatus(status: NetworkStatus) {
         networkStatus = status
     }
 
+    internal var highlights by mutableStateOf(emptyList<HighlightGroup>())
+        private set
+    private var highlightJob: Job? = null
+    private var lastHighlightRead: Long? = null
+
+    internal fun loadHighlights(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && lastHighlightRead?.let { now - it < 30_000 } == true) return
+        lastHighlightRead = now
+        highlightJob?.cancel()
+        highlightJob = viewModelScope.launch {
+            try {
+                val groups = NetworkModule.highlights.read().data.visibleGroups()
+                ensureActive()
+                highlights = groups
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ensureActive()
+                highlights = emptyList()
+            }
+        }
+    }
+
     fun refreshHome() {
+        loadHighlights(force = true)
         loadCatalog(forceRefresh = true)
         loadArticles(reset = true)
     }
@@ -280,7 +308,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var articleRequest: String? = null
+
     fun loadArticle(slug: String) {
+        if (slug == articleRequest && articleDetails != null) return
+        articleRequest = slug
         articleJob?.cancel()
         articleDetails = null
         articleDetailErrorFa = null
@@ -615,6 +647,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun confirmNativeOtp(code: String) {
         val challenge = otpChallenge ?: return
         if (authBusy || SystemClock.elapsedRealtime() >= otpExpiresAtElapsed || !Regex("[0-9]{6}").matches(code)) return
+        // Bound chat jobs and customer-only state must not survive a new OTP
+        // verification, even when the subsequent account read fails.
+        if (userProfile.isLoggedIn || commerceOwner != null) {
+            clearCustomerPurchases()
+            userProfile = UserProfile()
+            addresses = emptyList()
+            orders = emptyList()
+            cartItems = emptyList()
+            guestTransferKeys.clear()
+        } else {
+            chat?.close()
+            chat = null
+        }
         runAuthOperation {
             val account = nativeAuth.verifyOtp(challenge.challengeId, code)
             applyCustomerAccount(account)
@@ -660,9 +705,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    internal var chat by mutableStateOf<ChatController?>(null)
+        private set
+
     private fun applyCustomerAccount(account: CustomerAccountDto) {
         val name = listOfNotNull(account.firstName, account.lastName).filter { it.isNotBlank() }.joinToString(" ")
         if (commerceOwner != account.id) feedback.clear()
+        if (commerceOwner != account.id || chat == null) {
+            chat?.close()
+            chat = ChatController(viewModelScope, NetworkModule.support) {
+                nativeAuth.authorizedHeaderForAccountOrNull(account.id)
+            }
+        }
         commerceOwner = account.id
         hub.bind(account)
         userProfile = UserProfile(isLoggedIn = true, fullNameFa = name.ifBlank { "حساب ایرانی یراق" },
@@ -1140,6 +1194,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun clearCustomerPurchases() {
         purchaseGeneration++
+        chat?.close()
+        chat = null
         doors.clear()
         planner.clear()
         hub.clear()

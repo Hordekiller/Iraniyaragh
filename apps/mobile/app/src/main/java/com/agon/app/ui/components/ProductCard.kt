@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddShoppingCart
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -107,6 +107,7 @@ fun ProductCard(
                             fallbackRes = product.images.firstOrNull(),
                             contentDescription = product.titleFa,
                             modifier = Modifier.matchParentSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                         )
                         // Top-start discount badge
                         if (product.discountPercent > 0) {
@@ -194,6 +195,7 @@ fun ProductCard(
                     ) {
                         Text(
                             text = product.brandFa,
+                            modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.labelSmall,
                             color = brandColors.bronze,
                             maxLines = 1,
@@ -240,22 +242,16 @@ fun ProductCard(
                         verticalAlignment = Alignment.Bottom,
                     ) {
                         Surface(
-                            onClick = {
-                                if (isAvailable) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onQuickAdd()
-                                }
-                            },
-                            enabled = isAvailable,
+                            onClick = onQuickAdd,
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isAvailable) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.size(36.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Filled.AddShoppingCart,
-                                    contentDescription = "افزودن سریع به سبد",
-                                    tint = if (isAvailable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = "مشاهدهٔ مدل‌ها",
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -298,6 +294,7 @@ fun ProductCard(
                             fallbackRes = product.images.firstOrNull(),
                             contentDescription = product.titleFa,
                             modifier = Modifier.matchParentSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                         )
                         if (product.discountPercent > 0 && !isPreview) {
                             DiscountBadge(
@@ -313,23 +310,11 @@ fun ProductCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "${product.brandFa} • ${product.categoryFa}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = brandColors.bronze,
-                            )
-                            if (!isPreview) {
-                                Text(
-                                    text = product.sku,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                        val metadata = listOf(product.brandFa, product.categoryFa, if (isPreview) "" else product.sku)
+                            .filter { it.isNotBlank() }.joinToString(" • ")
+                        if (metadata.isNotBlank()) {
+                            Text(metadata, style = MaterialTheme.typography.labelSmall, color = brandColors.bronze,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(
                             text = if (searchHighlightQuery.isNotBlank()) {
@@ -342,7 +327,7 @@ fun ProductCard(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (!isPreview) {
+                        if (!isPreview && product.shortSpecFa.isNotBlank() && product.shortSpecFa != metadata) {
                             Text(
                                 text = product.shortSpecFa,
                                 style = MaterialTheme.typography.bodySmall,
@@ -351,37 +336,9 @@ fun ProductCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = availability.cardAvailabilityLabelFa,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = availabilityColor,
-                                )
-                                if (!isPreview) {
-                                    Surface(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onQuickAdd()
-                                        },
-                                        enabled = isAvailable,
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                    ) {
-                                        Text(
-                                            text = "+ افزودن",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        )
-                                    }
-                                }
-                            }
+                        Text(availability.cardAvailabilityLabelFa, style = MaterialTheme.typography.labelSmall,
+                            color = availabilityColor)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             PriceDisplay(
                                 priceToman = defaultVariant.priceToman,
                                 previousPriceToman = if (isPreview) null else defaultVariant.previousPriceToman,

@@ -53,6 +53,7 @@ internal fun CategoryDto.toCategory(): Category {
         subcategories = children.map { it.nameFa },
         productCount = productCount,
         imageUrl = image.bestUrl(480),
+        slug = slug,
     )
 }
 

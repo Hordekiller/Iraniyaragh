@@ -20,7 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.Business
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.AssignmentReturn
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -74,6 +74,7 @@ fun AccountScreen(
     onNavigateToNotifications: () -> Unit,
     onNavigateToArticles: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onChat: () -> Unit,
     onNavigateToSupport: () -> Unit,
     onNavigateToProjects: () -> Unit,
     onNavigateToComparison: () -> Unit,
@@ -102,7 +103,7 @@ fun AccountScreen(
         item {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.primary,
+                color = com.agon.app.ui.theme.DeepGreenDark,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(IraniyaraghSpacing.lg), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -230,8 +231,8 @@ fun AccountScreen(
                 title = "پشتیبانی، آموزش و تنظیمات",
                 rows = listOf(
                     AccountRowData(Icons.Outlined.Info, "مجله آموزشی و راهنمای نصب", "مطالعه مقاله‌ها", onClick = onNavigateToArticles),
-                    AccountRowData(Icons.Outlined.SupportAgent, "پشتیبانی مشتریان، تماس و درباره ما", null, onClick = onNavigateToSupport),
-                    AccountRowData(Icons.AutoMirrored.Outlined.HelpOutline, "پرسش‌های متداول و حریم خصوصی", null, onClick = onNavigateToSupport),
+                    AccountRowData(Icons.Outlined.SupportAgent, "گفت‌وگو با پشتیبانی", "راهنمای خرید و نصب", onClick = onChat),
+                    AccountRowData(Icons.AutoMirrored.Outlined.HelpOutline, "تماس، دربارهٔ ما و حریم خصوصی", null, onClick = onNavigateToSupport),
                     AccountRowData(Icons.Outlined.Settings, "تنظیمات اپلیکیشن (تم، شبکه، اعلان)", vm.themeMode.labelFa, onClick = onNavigateToSettings),
                     AccountRowData(Icons.Outlined.Devices, "حساب و نشانی‌ها", "تنظیمات", onClick = onNavigateToSettings),
                 ),
@@ -345,7 +346,7 @@ private fun AccountSectionCard(title: String, rows: List<AccountRowData>) {
                     if (row.trailing != null) {
                         Text(row.trailing, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (idx < rows.lastIndex) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

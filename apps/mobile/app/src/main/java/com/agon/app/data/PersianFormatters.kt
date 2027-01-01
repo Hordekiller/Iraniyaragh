@@ -75,19 +75,22 @@ fun highlightMatches(
     val tokens = normalizeSearchText(trimmed).split(" ").filter { it.length >= 2 }
     if (tokens.isEmpty()) return AnnotatedString(text)
 
+    // Normalization trims leading whitespace. Restore its offset in the displayed title.
+    val offset = text.indexOfFirst { !it.isWhitespace() && it != '\u200c' }.coerceAtLeast(0)
     val normText = normalizeSearchText(text)
     return buildAnnotatedString {
         append(text)
         tokens.forEach { token ->
             var idx = normText.indexOf(token)
-            while (idx >= 0 && idx + token.length <= text.length) {
+            while (idx >= 0 && offset + idx + token.length <= text.length) {
                 addStyle(
                     style = SpanStyle(
                         color = highlightColor,
+                        background = highlightColor.copy(alpha = 0.10f),
                         fontWeight = FontWeight.Bold,
                     ),
-                    start = idx,
-                    end = idx + token.length,
+                    start = offset + idx,
+                    end = offset + idx + token.length,
                 )
                 idx = normText.indexOf(token, idx + token.length)
             }

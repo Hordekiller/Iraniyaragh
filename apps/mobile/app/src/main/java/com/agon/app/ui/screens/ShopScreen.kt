@@ -58,7 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -176,7 +175,7 @@ fun ShopScreen(
                             Text(
                                 text = "همه دسته‌ها",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (vm.shopCategoryId == null) Color.White else MaterialTheme.colorScheme.onSurface,
+                                color = if (vm.shopCategoryId == null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             )
                         }
@@ -205,7 +204,7 @@ fun ShopScreen(
                                 Text(
                                     text = cat.nameFa,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
