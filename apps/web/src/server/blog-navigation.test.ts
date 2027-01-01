@@ -3,6 +3,7 @@ vi.mock('./catalog', () => ({ apiOrigin: () => 'https://api.example.test' }))
 import { blogList, blogPost, firstLiveBlogPage, hasLiveBlog } from './blog'
 
 it('does not cache withdrawn homepage content behind the navigation flag', async () => {
+  vi.stubEnv('NEXT_PUBLIC_FIXTURE_CATALOG', 'false')
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: { items: [], meta: { total: 1 } } }))
     .mockResolvedValueOnce(Response.json({ data: { items: [], meta: { total: 0 } } }))
   vi.stubGlobal('fetch', fetch)
@@ -12,7 +13,7 @@ it('does not cache withdrawn homepage content behind the navigation flag', async
     expect((await firstLiveBlogPage())?.meta.total).toBe(0)
     expect(await hasLiveBlog()).toBe(false)
     expect(fetch).toHaveBeenCalledTimes(2)
-  } finally { vi.unstubAllGlobals() }
+  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs() }
 })
 
 it('keeps isolated fixture pages independent from the public navigation cache', async () => {
